@@ -116,6 +116,8 @@ namespace SMS.Api.Data
         public DbSet<ApplicationDraft> ApplicationDrafts { get; set; } = null!;
         public DbSet<Admission> Admissions { get; set; } = null!;
         public DbSet<SMS.Api.Models.AcademicManagement.DesignationMaster> DesignationMasters { get; set; } = null!;
+        public DbSet<CurriculumSyllabus> CurriculumSyllabi { get; set; } = null!;
+        public DbSet<CurriculumUnit> CurriculumUnits { get; set; } = null!;
 
         // Homework Module
         public DbSet<Homework> Homeworks { get; set; } = null!;
@@ -285,6 +287,7 @@ namespace SMS.Api.Data
             ConfigureTeacherAttendanceCorrection(modelBuilder);
             ConfigureAdmission(modelBuilder);
             ConfigureDesignationMaster(modelBuilder);
+            ConfigureCurriculumEntities(modelBuilder);
             ConfigureStaffRelations(modelBuilder);
 
             ConfigureStandardTableNames(modelBuilder);
@@ -2369,6 +2372,41 @@ namespace SMS.Api.Data
                 entity.Property(x => x.PendingActionJson).HasColumnName("pending_action_json");
                 entity.Property(x => x.IsActionExecuted).HasColumnName("is_action_executed");
                 entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            });
+        }
+
+        private void ConfigureCurriculumEntities(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<CurriculumSyllabus>(entity =>
+            {
+                entity.ToTable("curriculum_syllabi");
+                entity.HasKey(x => x.Id);
+                entity.Property(x => x.Title).HasMaxLength(200).IsRequired();
+                entity.Property(x => x.ClassName).HasMaxLength(60).IsRequired();
+                entity.Property(x => x.SectionName).HasMaxLength(40);
+                entity.Property(x => x.SubjectName).HasMaxLength(120).IsRequired();
+                entity.Property(x => x.AcademicYear).HasMaxLength(40).IsRequired();
+                entity.Property(x => x.BranchName).HasMaxLength(100);
+                entity.Property(x => x.Board).HasMaxLength(60);
+                entity.Property(x => x.Term).HasMaxLength(60);
+                entity.Property(x => x.Status).HasMaxLength(30).IsRequired();
+                entity.Property(x => x.CreatedByName).HasMaxLength(120);
+                entity.Property(x => x.CreatedByRole).HasMaxLength(60);
+                entity.Property(x => x.CreatedByUserId).HasMaxLength(120);
+
+                entity.HasMany(x => x.Units)
+                    .WithOne(u => u.Syllabus)
+                    .HasForeignKey(u => u.SyllabusId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<CurriculumUnit>(entity =>
+            {
+                entity.ToTable("curriculum_units");
+                entity.HasKey(x => x.Id);
+                entity.Property(x => x.UnitTitle).HasMaxLength(200).IsRequired();
+                entity.Property(x => x.TargetMonth).HasMaxLength(40);
+                entity.Property(x => x.CompletionStatus).HasMaxLength(30).IsRequired();
             });
         }
     }
