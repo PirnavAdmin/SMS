@@ -18,6 +18,7 @@ import { ThemeCustomizer } from "./components/ThemeCustomizer";
 import { createPortal } from "react-dom";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
 import { LandingView } from "./components/modules/Auth/LandingView";
+import { LandingExperience } from "./components/modules/Auth/LandingExperience";
 import { LoginView } from "./components/modules/Auth/LoginView";
 import { ProfileCompletionView } from "./components/modules/Auth/ProfileCompletionView";
 import { ChangePasswordModal } from "./components/modules/Auth/ChangePasswordModal";
@@ -378,7 +379,7 @@ const MainLayout: React.FC = () => {
       );
     }
     return (
-      <LandingView
+      <LandingExperience
         onLoginClick={(role) => {
           setSelectedPortalRole(role);
           try {

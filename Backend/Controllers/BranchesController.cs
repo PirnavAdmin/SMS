@@ -78,62 +78,35 @@ namespace SMS.Api.Controllers
                             PropertyNameCaseInsensitive = true
                         });
 
-                        if (jsonCampuses != null)
+                        if (jsonCampuses != null && jsonCampuses.Count > 0)
                         {
                             var existingBranches = await _context.Branches.ToListAsync();
                             bool changed = false;
 
-                            if (jsonCampuses.Count == 0)
+                            foreach (var jc in jsonCampuses)
                             {
-                                foreach (var eb in existingBranches)
-                                {
-                                    if (eb.Status != "Inactive")
-                                    {
-                                        eb.Status = "Inactive";
-                                        changed = true;
-                                    }
-                                }
-                            }
-                            else
-                            {
-                                foreach (var eb in existingBranches)
-                                {
-                                    bool stillExists = jsonCampuses.Any(jc =>
-                                        (jc.BranchId > 0 && jc.BranchId == eb.BranchId) ||
-                                        string.Equals(eb.BranchName.Trim(), jc.Name?.Trim(), StringComparison.OrdinalIgnoreCase) ||
-                                        (!string.IsNullOrWhiteSpace(jc.Code) && string.Equals(eb.BranchCode.Trim(), jc.Code.Trim(), StringComparison.OrdinalIgnoreCase)));
-                                    if (!stillExists && eb.Status != "Inactive")
-                                    {
-                                        eb.Status = "Inactive";
-                                        changed = true;
-                                    }
-                                }
+                                if (string.IsNullOrWhiteSpace(jc.Name)) continue;
+                                var match = existingBranches.FirstOrDefault(eb =>
+                                    string.Equals(eb.BranchName.Trim(), jc.Name.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                                    (!string.IsNullOrWhiteSpace(jc.Code) && string.Equals(eb.BranchCode.Trim(), jc.Code.Trim(), StringComparison.OrdinalIgnoreCase)));
 
-                                foreach (var jc in jsonCampuses)
+                                if (match == null)
                                 {
-                                    if (string.IsNullOrWhiteSpace(jc.Name)) continue;
-                                    var match = existingBranches.FirstOrDefault(eb =>
-                                        string.Equals(eb.BranchName.Trim(), jc.Name.Trim(), StringComparison.OrdinalIgnoreCase) ||
-                                        (!string.IsNullOrWhiteSpace(jc.Code) && string.Equals(eb.BranchCode.Trim(), jc.Code.Trim(), StringComparison.OrdinalIgnoreCase)));
-
-                                    if (match == null)
+                                    _context.Branches.Add(new Branch
                                     {
-                                        _context.Branches.Add(new Branch
-                                        {
-                                            BranchName = jc.Name.Trim(),
-                                            BranchCode = !string.IsNullOrWhiteSpace(jc.Code) ? jc.Code.Trim().ToUpper() : jc.Name.Trim().Substring(0, Math.Min(5, jc.Name.Trim().Length)).ToUpper(),
-                                            Address = jc.Address?.Trim() ?? "",
-                                            Phone = jc.Phone?.Trim() ?? "",
-                                            Email = jc.Email?.Trim() ?? "",
-                                            Status = string.IsNullOrWhiteSpace(jc.Status) ? "Active" : jc.Status
-                                        });
-                                        changed = true;
-                                    }
-                                    else if (!string.IsNullOrWhiteSpace(jc.Status) && match.Status != jc.Status)
-                                    {
-                                        match.Status = jc.Status;
-                                        changed = true;
-                                    }
+                                        BranchName = jc.Name.Trim(),
+                                        BranchCode = !string.IsNullOrWhiteSpace(jc.Code) ? jc.Code.Trim().ToUpper() : jc.Name.Trim().Substring(0, Math.Min(5, jc.Name.Trim().Length)).ToUpper(),
+                                        Address = jc.Address?.Trim() ?? "",
+                                        Phone = jc.Phone?.Trim() ?? "",
+                                        Email = jc.Email?.Trim() ?? "",
+                                        Status = string.IsNullOrWhiteSpace(jc.Status) ? "Active" : jc.Status
+                                    });
+                                    changed = true;
+                                }
+                                else if (!string.IsNullOrWhiteSpace(jc.Status) && match.Status != jc.Status)
+                                {
+                                    match.Status = jc.Status;
+                                    changed = true;
                                 }
                             }
 
@@ -160,6 +133,18 @@ namespace SMS.Api.Controllers
                         Status = b.Status ?? "Active"
                     })
                     .ToListAsync();
+
+                // If Branches exist in table but settings is missing or empty, sync them to settings
+                if (list.Count > 0 && settings != null && (string.IsNullOrWhiteSpace(settings.CampusesJson) || settings.CampusesJson == "[]"))
+                {
+                    try
+                    {
+                        settings.CampusesJson = System.Text.Json.JsonSerializer.Serialize(list);
+                        settings.UpdatedAt = DateTime.UtcNow;
+                        await _context.SaveChangesAsync();
+                    }
+                    catch { }
+                }
 
                 // If Branches table is still empty but settings has campuses, return settings campuses
                 if (list.Count == 0 && settings != null && !string.IsNullOrWhiteSpace(settings.CampusesJson))

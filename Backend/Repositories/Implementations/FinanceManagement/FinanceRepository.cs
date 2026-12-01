@@ -3,6 +3,7 @@ namespace SMS.Api.Repositories.Implementations.FinanceManagement;
 using Microsoft.EntityFrameworkCore;
 using SMS.Api.Data;
 using SMS.Api.Dtos.FinanceManagement;
+using SMS.Api.Models;
 using SMS.Api.Models.FinanceManagement;
 using SMS.Api.Repositories.Interfaces.FinanceManagement;
 using System;
@@ -301,6 +302,74 @@ public class FinanceRepository : IFinanceRepository
                 : null;
 
             _context.FeePayments.Add(payment);
+
+            // Check if this payment is for an Admission Application and auto-settle / auto-enroll
+            if (!string.IsNullOrWhiteSpace(payment.StudentId))
+            {
+                AdmissionApplication? matchedApp = null;
+                if (int.TryParse(payment.StudentId, out int admId))
+                {
+                    matchedApp = await _context.AdmissionApplications.FirstOrDefaultAsync(a => a.Id == admId && !a.IsDeleted);
+                }
+                if (matchedApp == null)
+                {
+                    matchedApp = await _context.AdmissionApplications.FirstOrDefaultAsync(a =>
+                        (!string.IsNullOrEmpty(a.AdmissionNo) && a.AdmissionNo == payment.StudentId) ||
+                        (!string.IsNullOrEmpty(a.RegistrationNo) && a.RegistrationNo == payment.StudentId));
+                }
+
+                if (matchedApp != null)
+                {
+                    bool isAdmFee = (!string.IsNullOrWhiteSpace(payment.FeeHeadName) && payment.FeeHeadName.Contains("Admission", StringComparison.OrdinalIgnoreCase)) ||
+                                    (!string.IsNullOrWhiteSpace(payment.PaidItemsJson) && payment.PaidItemsJson.Contains("Admission", StringComparison.OrdinalIgnoreCase)) ||
+                                    (!string.IsNullOrWhiteSpace(payment.Remarks) && payment.Remarks.Contains("Admission", StringComparison.OrdinalIgnoreCase));
+
+                    bool isSecDeposit = (!string.IsNullOrWhiteSpace(payment.FeeHeadName) && (payment.FeeHeadName.Contains("Security Deposit", StringComparison.OrdinalIgnoreCase) || payment.FeeHeadName.Contains("Hostel Deposit", StringComparison.OrdinalIgnoreCase))) ||
+                                        (!string.IsNullOrWhiteSpace(payment.PaidItemsJson) && payment.PaidItemsJson.Contains("Security Deposit", StringComparison.OrdinalIgnoreCase)) ||
+                                        (!string.IsNullOrWhiteSpace(payment.Remarks) && payment.Remarks.Contains("Security Deposit", StringComparison.OrdinalIgnoreCase));
+
+                    if (isAdmFee)
+                    {
+                        matchedApp.AdmissionFeePaid = true;
+                        matchedApp.AdmissionFeeAmount = (matchedApp.AdmissionFeeAmount ?? 0m) + payment.Amount;
+                        matchedApp.AdmissionFeeReceiptNo = payment.ReceiptNo;
+                    }
+
+                    if (isSecDeposit)
+                    {
+                        matchedApp.HostelSecurityDepositPaid = true;
+                        matchedApp.SecurityDepositAmount = (matchedApp.SecurityDepositAmount ?? 0m) + payment.Amount;
+                        matchedApp.SecurityDepositReceiptNo = payment.ReceiptNo;
+                    }
+
+                    if (string.Equals(matchedApp.Status, "Pending", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bool isResident = string.Equals(matchedApp.StudentType, "Residential", StringComparison.OrdinalIgnoreCase);
+                        bool depOk = !isResident || matchedApp.HostelSecurityDepositPaid;
+                        bool admOk = matchedApp.AdmissionFeePaid || isAdmFee;
+
+                        if (depOk && admOk)
+                        {
+                            matchedApp.Status = "Enrolled";
+                            if (string.IsNullOrWhiteSpace(matchedApp.AdmissionNo) || matchedApp.AdmissionNo.StartsWith("REG-", StringComparison.OrdinalIgnoreCase))
+                            {
+                                var maxAdm = await _context.AdmissionApplications
+                                    .Where(a => a.AdmissionNo != null && a.AdmissionNo.StartsWith("2026EN"))
+                                    .OrderByDescending(a => a.AdmissionNo)
+                                    .Select(a => a.AdmissionNo)
+                                    .FirstOrDefaultAsync();
+
+                                int nextNum = 1;
+                                if (maxAdm != null && maxAdm.Length >= 10 && int.TryParse(maxAdm.Substring(6), out int parsedNum))
+                                {
+                                    nextNum = parsedNum + 1;
+                                }
+                                matchedApp.AdmissionNo = $"2026EN{nextNum:D4}";
+                            }
+                        }
+                    }
+                }
+            }
 
             bool isEffectiveCollection = payment.Amount > 0 &&
                 !string.Equals(payment.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) &&

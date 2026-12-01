@@ -974,7 +974,15 @@ public class FinanceMasterRepository : IFinanceMasterRepository
                         return payDate >= ayRange.Value.Start && payDate <= ayRange.Value.End;
                     })
                     : payslipsList;
-                consumed += scopedPayslips.Sum(p => p.NetPay);
+
+                // Deduplicate payslips that already have a corresponding Expense recorded
+                var existingPayrollExpenseInvoices = scopedExpenses
+                    .Where(e => !string.IsNullOrEmpty(e.ReferenceNo) && e.ReferenceNo.StartsWith("PAYSLIP-"))
+                    .Select(e => e.ReferenceNo)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                var unrecordedPayslips = scopedPayslips.Where(p => !existingPayrollExpenseInvoices.Contains($"PAYSLIP-{p.PayslipId}"));
+                consumed += unrecordedPayslips.Sum(p => p.NetPay);
             }
 
             result.Add(new FinancialBudgetDto
@@ -1778,6 +1786,65 @@ public class FinanceMasterRepository : IFinanceMasterRepository
         }
 
         return result;
+    }
+
+    public async Task<object> GetPayrollSummaryReportAsync(string? month, int? year, string? branch)
+    {
+        string targetMonth = !string.IsNullOrWhiteSpace(month) ? month.Trim() : DateTime.UtcNow.ToString("MMMM");
+        int targetYear = year.HasValue && year.Value > 0 ? year.Value : DateTime.UtcNow.Year;
+
+        var payslipQuery = _context.Payslips.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(targetMonth))
+        {
+            payslipQuery = payslipQuery.Where(p => p.Month.ToLower() == targetMonth.ToLower());
+        }
+        if (targetYear > 0)
+        {
+            payslipQuery = payslipQuery.Where(p => p.Year == targetYear);
+        }
+        if (!string.IsNullOrWhiteSpace(branch) && !branch.Equals("All", StringComparison.OrdinalIgnoreCase) && !branch.Equals("All Branches", StringComparison.OrdinalIgnoreCase))
+        {
+            payslipQuery = payslipQuery.Where(p => p.Branch == branch || string.IsNullOrEmpty(p.Branch));
+        }
+
+        var payslips = await payslipQuery.ToListAsync();
+
+        decimal totalPayable = payslips.Sum(p => p.NetPay);
+        decimal totalPaid = payslips.Where(p => p.Status == "Paid" || p.Status == "Disbursed").Sum(p => p.NetPay);
+        decimal outstandingSalary = Math.Max(0, totalPayable - totalPaid);
+
+        var staffQuery = _context.Staff.AsNoTracking().Where(s => s.IsActive ?? true);
+        if (!string.IsNullOrWhiteSpace(branch) && !branch.Equals("All", StringComparison.OrdinalIgnoreCase))
+        {
+            staffQuery = staffQuery.Where(s => s.BranchName == branch);
+        }
+        var activeStaff = await staffQuery.ToListAsync();
+        decimal expectedMonthlySalaries = activeStaff.Sum(s => s.NetSalary ?? s.MonthlySalary ?? 0m);
+
+        if (totalPayable == 0 && expectedMonthlySalaries > 0)
+        {
+            totalPayable = expectedMonthlySalaries;
+            outstandingSalary = expectedMonthlySalaries;
+        }
+
+        var deptBreakdown = activeStaff.GroupBy(s => s.Department ?? "General").Select(g => new
+        {
+            department = g.Key,
+            staffCount = g.Count(),
+            payable = g.Sum(s => s.NetSalary ?? s.MonthlySalary ?? 0m),
+            paid = payslips.Where(p => (p.Status == "Paid" || p.Status == "Disbursed") && g.Any(s => s.StaffId.ToString() == p.EmployeeId || s.EmployeeId == p.EmpId)).Sum(p => p.NetPay)
+        }).ToList();
+
+        return new
+        {
+            month = targetMonth,
+            year = targetYear,
+            totalSalaryPayable = totalPayable,
+            totalSalaryPaid = totalPaid,
+            outstandingSalary = outstandingSalary,
+            activeEmployeeCount = activeStaff.Count,
+            departmentBreakdown = deptBreakdown
+        };
     }
 
     // =========================================================================

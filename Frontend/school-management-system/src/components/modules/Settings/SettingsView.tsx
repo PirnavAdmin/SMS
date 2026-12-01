@@ -1058,7 +1058,15 @@ export const SettingsView: React.FC = () => {
 
   useEffect(() => {
     if (branches && branches.length > 0) {
-      setCampuses(branches);
+      setCampuses(branches.map((b: any) => ({
+        id: typeof b === 'object' && (b.id || b.Id) ? (b.id || b.Id) : `CMP-${(typeof b === 'object' && (b.branchId || b.BranchId)) || 1}`,
+        name: typeof b === 'string' ? b : (b.name || b.Name || b.branchName || b.BranchName || ''),
+        code: typeof b === 'string' ? b.replace(/\s+/g, '').slice(0, 6).toUpperCase() : (b.code || b.Code || b.branchCode || b.BranchCode || ''),
+        address: typeof b === 'string' ? '' : (b.address || b.Address || ''),
+        phone: typeof b === 'string' ? '' : (b.phone || b.Phone || ''),
+        email: typeof b === 'string' ? '' : (b.email || b.Email || ''),
+        status: typeof b === 'string' ? 'Active' : (b.status || b.Status || 'Active')
+      })));
     }
   }, [branches]);
 
@@ -1335,8 +1343,17 @@ export const SettingsView: React.FC = () => {
     const loadBackendData = async () => {
       try {
         const res: any = await fetchBranchesApi();
-        if (res?.success && Array.isArray(res.data)) {
-          setCampuses(res.data);
+        const resList = (res?.success && Array.isArray(res.data)) ? res.data : (Array.isArray(res) ? res : res?.data || []);
+        if (Array.isArray(resList) && resList.length > 0) {
+          setCampuses(resList.map((b: any) => ({
+            id: typeof b === 'object' && (b.id || b.Id) ? (b.id || b.Id) : `CMP-${(typeof b === 'object' && (b.branchId || b.BranchId)) || 1}`,
+            name: typeof b === 'string' ? b : (b.name || b.Name || b.branchName || b.BranchName || ''),
+            code: typeof b === 'string' ? b.replace(/\s+/g, '').slice(0, 6).toUpperCase() : (b.code || b.Code || b.branchCode || b.BranchCode || ''),
+            address: typeof b === 'string' ? '' : (b.address || b.Address || ''),
+            phone: typeof b === 'string' ? '' : (b.phone || b.Phone || ''),
+            email: typeof b === 'string' ? '' : (b.email || b.Email || ''),
+            status: typeof b === 'string' ? 'Active' : (b.status || b.Status || 'Active')
+          })));
           window.dispatchEvent(new Event("branches_updated"));
         }
       } catch (err) {
@@ -2841,72 +2858,86 @@ export const SettingsView: React.FC = () => {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {campuses.map((campus) => (
-              <div
-                key={campus.id}
-                className="glass-card p-5 rounded-3xl space-y-3 border border-slate-200 dark:border-slate-800 relative group"
+          {campuses.length === 0 ? (
+            <div className="p-8 text-center glass-card rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
+              <Building2 className="w-10 h-10 text-slate-400 mx-auto mb-2" />
+              <p className="text-sm font-bold text-slate-700 dark:text-slate-300">No campus branches configured</p>
+              <p className="text-xs text-slate-500 mb-3">Add your campus branch to manage branch-specific operations.</p>
+              <button
+                onClick={handleOpenAddCampus}
+                className="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
               >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono font-bold text-[10px] text-sky-700 bg-sky-50 dark:text-sky-300 dark:bg-sky-950/80 border border-sky-200/80 dark:border-sky-800/60 px-2.5 py-0.5 rounded-md">
-                    {campus.code}
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${campus.status === "Active"
-                      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                      : campus.status === "Inactive"
-                        ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                        : campus.status === "Closed"
-                          ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
-                          : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
-                      }`}
-                  >
-                    {campus.status}
-                  </span>
-                </div>
-
-                <h4 className="font-extrabold text-base text-slate-900 dark:text-white">
-                  {campus.name}
-                </h4>
-
-                <div className="space-y-1.5 text-xs text-slate-500">
-                  <div className="flex items-start gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                    <span className={campus.address?.trim() ? "" : "italic text-slate-400"}>
-                      {campus.address?.trim() || "Address not specified"}
+                <Plus className="w-3.5 h-3.5" /> Add Campus Branch
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {campuses.map((campus) => (
+                <div
+                  key={campus.id}
+                  className="glass-card p-5 rounded-3xl space-y-3 border border-slate-200 dark:border-slate-800 relative group"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono font-bold text-[10px] text-sky-700 bg-sky-50 dark:text-sky-300 dark:bg-sky-950/80 border border-sky-200/80 dark:border-sky-800/60 px-2.5 py-0.5 rounded-md">
+                      {campus.code}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${campus.status === "Active"
+                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                        : campus.status === "Inactive"
+                          ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                          : campus.status === "Closed"
+                            ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
+                            : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                        }`}
+                    >
+                      {campus.status}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span className={campus.phone?.trim() ? "" : "italic text-slate-400"}>
-                      {campus.phone?.trim() || "Not provided"}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span className={campus.email?.trim() ? "" : "italic text-slate-400"}>
-                      {campus.email?.trim() || "Not provided"}
-                    </span>
-                  </div>
-                </div>
 
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2">
-                  <button
-                    onClick={() => handleOpenEditCampus(campus)}
-                    className="p-1.5 text-slate-500 hover:text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950 rounded-lg transition-colors cursor-pointer"
-                  >
-                    <Edit className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => setDeletingCampus(campus)}
-                    className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950 rounded-lg transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <h4 className="font-extrabold text-base text-slate-900 dark:text-white">
+                    {campus.name}
+                  </h4>
+
+                  <div className="space-y-1.5 text-xs text-slate-500">
+                    <div className="flex items-start gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                      <span className={campus.address?.trim() ? "" : "italic text-slate-400"}>
+                        {campus.address?.trim() || "Address not specified"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className={campus.phone?.trim() ? "" : "italic text-slate-400"}>
+                        {campus.phone?.trim() || "Not provided"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className={campus.email?.trim() ? "" : "italic text-slate-400"}>
+                        {campus.email?.trim() || "Not provided"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2">
+                    <button
+                      onClick={() => handleOpenEditCampus(campus)}
+                      className="p-1.5 text-slate-500 hover:text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Edit className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => setDeletingCampus(campus)}
+                      className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950 rounded-lg transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

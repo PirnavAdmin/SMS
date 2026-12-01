@@ -39,6 +39,8 @@ public class PayslipResponseDto
     public object? Earnings { get; set; }
     public object? Deductions { get; set; }
     public object? LeaveDetails { get; set; }
+    public string? PaymentMethod { get; set; }
+    public string? TransactionReference { get; set; }
 }
 
 public class PayslipCreateDto
@@ -78,4 +80,6 @@ public class PayslipCreateDto
     public object? Earnings { get; set; }
     public object? Deductions { get; set; }
     public object? LeaveDetails { get; set; }
+    public string? PaymentMethod { get; set; }
+    public string? TransactionReference { get; set; }
 }

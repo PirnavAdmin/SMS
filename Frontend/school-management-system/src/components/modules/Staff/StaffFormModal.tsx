@@ -108,6 +108,8 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
           staffToEdit.joiningDate || new Date().toISOString().split("T")[0],
         employmentType: staffToEdit.employmentType || "",
         reportingManager: "",
+        salaryStructureId: staffToEdit.salaryStructureId ? String(staffToEdit.salaryStructureId) : "",
+        salaryStructureName: staffToEdit.salaryStructureName || "",
         status: staffToEdit.status || "Active",
         academicYear: "",
         assignedClasses: staffToEdit.assignedClasses || [],

@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
+using SMS.Api.Models.FinanceManagement;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -284,60 +285,235 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("process/step8-publish")]
-    public async Task<IActionResult> PublishPayslipsAndDisburse([FromQuery] string month = "July", [FromQuery] int year = 2026)
+    public async Task<IActionResult> PublishPayslipsAndDisburse([FromQuery] string? month = null, [FromQuery] int? year = null)
     {
-        var payslips = await _context.Payslips.Where(p => p.Month == month && p.Year == year).ToListAsync();
+        string targetMonth = !string.IsNullOrWhiteSpace(month) ? month.Trim() : DateTime.UtcNow.ToString("MMMM");
+        int targetYear = year ?? DateTime.UtcNow.Year;
 
+        var payslips = await _context.Payslips
+            .Where(p => p.Month.ToLower() == targetMonth.ToLower() && p.Year == targetYear)
+            .ToListAsync();
+
+        string todayStr = DateTime.UtcNow.ToString("yyyy-MM-dd");
         foreach (var p in payslips)
         {
             p.Status = "Paid";
+            p.PaymentDate = todayStr;
+            p.DisbursedDate = todayStr;
+            await RecordSalaryPaymentInFinanceAsync(p);
         }
 
         await _context.SaveChangesAsync();
-        return Ok(new { success = true, message = "Payslips published and salary disbursement marked as Paid." });
+        return Ok(new { success = true, message = $"Payslips published and salary disbursement marked as Paid for {targetMonth} {targetYear}." });
     }
 
-    // Reports
-    [HttpGet("reports/{reportType}")]
-    public async Task<IActionResult> GetPayrollReport(string reportType, [FromQuery] string month = "July", [FromQuery] int year = 2026)
+    [HttpPost("payslips/{id:int}/pay")]
+    public async Task<IActionResult> PayPayslip(int id, [FromBody] PayslipPaymentDto? dto)
     {
+        var payslip = await _context.Payslips.FindAsync(id);
+        if (payslip == null) return NotFound(new { success = false, message = "Payslip not found." });
+
+        payslip.Status = "Paid";
+        payslip.PaymentDate = dto?.PaymentDate ?? DateTime.UtcNow.ToString("yyyy-MM-dd");
+        payslip.DisbursedDate = dto?.PaymentDate ?? DateTime.UtcNow.ToString("yyyy-MM-dd");
+
+        string mode = dto?.PaymentMode ?? "Bank Transfer";
+        string reference = dto?.TransactionReference ?? $"TXN-PAY-{payslip.PayslipId}";
+
+        await RecordSalaryPaymentInFinanceAsync(payslip, mode, reference);
+        await _context.SaveChangesAsync();
+
+        return Ok(new { success = true, message = "Salary payment recorded successfully in Finance and Ledger.", data = payslip });
+    }
+
+    private async Task RecordSalaryPaymentInFinanceAsync(Payslip p, string paymentMode = "Bank Transfer", string? txnRef = null)
+    {
+        if (p.NetPay <= 0) return;
+
+        string expNo = $"EXP-PAYROLL-{p.PayslipId}";
+        bool alreadyRecorded = await _context.Expenses.AnyAsync(e => e.ExpenseNo == expNo);
+        if (alreadyRecorded) return;
+
+        int branchId = 0;
+        if (!string.IsNullOrWhiteSpace(p.Branch))
+        {
+            var br = await _context.Branches.AsNoTracking().FirstOrDefaultAsync(b => b.BranchName == p.Branch);
+            if (br != null) branchId = br.BranchId;
+        }
+
+        var account = await _context.FinancialAccounts
+            .FirstOrDefaultAsync(a => a.Type == "Bank" || a.Type == "Cash")
+            ?? await _context.FinancialAccounts.FirstOrDefaultAsync();
+
+        DateTime now = DateTime.UtcNow;
+        string reference = txnRef ?? $"REF-PAYROLL-{p.PayslipId}";
+
+        var expense = new Expense
+        {
+            ExpenseNo = expNo,
+            Date = now,
+            Category = "Staff Salaries & Payroll",
+            Vendor = p.EmployeeName,
+            Description = $"Salary Paid to {p.EmployeeName} ({p.EmpId}) for {p.Month} {p.Year}",
+            Amount = p.NetPay,
+            PaymentMethod = paymentMode,
+            Status = "Paid",
+            ReferenceNo = $"PAYSLIP-{p.PayslipId}",
+            BranchId = branchId,
+            FinancialAccountId = account?.Id
+        };
+        await _context.Expenses.AddAsync(expense);
+
+        if (account != null)
+        {
+            account.CurrentBalance -= p.NetPay;
+        }
+
+        var ledgerEntry = new LedgerEntry
+        {
+            TransactionDate = now,
+            TransactionType = "Payroll Disbursal",
+            Category = "Staff Salaries & Payroll",
+            Particulars = $"Salary Paid - {p.EmployeeName} ({p.EmpId}) - {p.Month} {p.Year}",
+            FinancialAccountId = account?.Id,
+            Credit = 0m,
+            Debit = p.NetPay,
+            Balance = account?.CurrentBalance ?? 0m,
+            ReferenceNo = reference,
+            AdmissionNo = account?.Name ?? "Main Operating Account",
+            BranchId = branchId
+        };
+        await _context.LedgerEntries.AddAsync(ledgerEntry);
+    }
+
+    [HttpGet("finance-summary")]
+    public async Task<IActionResult> GetPayrollFinanceSummary([FromQuery] string? month, [FromQuery] int? year, [FromQuery] string? branch)
+    {
+        string targetMonth = !string.IsNullOrWhiteSpace(month) ? month.Trim() : DateTime.UtcNow.ToString("MMMM");
+        int targetYear = year ?? DateTime.UtcNow.Year;
+
+        var payslipQuery = _context.Payslips.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(targetMonth))
+        {
+            payslipQuery = payslipQuery.Where(p => p.Month.ToLower() == targetMonth.ToLower());
+        }
+        if (targetYear > 0)
+        {
+            payslipQuery = payslipQuery.Where(p => p.Year == targetYear);
+        }
+        if (!string.IsNullOrWhiteSpace(branch) && !branch.Equals("All", StringComparison.OrdinalIgnoreCase) && !branch.Equals("All Branches", StringComparison.OrdinalIgnoreCase))
+        {
+            payslipQuery = payslipQuery.Where(p => p.Branch == branch || string.IsNullOrEmpty(p.Branch));
+        }
+
+        var payslips = await payslipQuery.ToListAsync();
+
+        decimal totalPayable = payslips.Sum(p => p.NetPay);
+        decimal totalPaid = payslips.Where(p => p.Status == "Paid" || p.Status == "Disbursed").Sum(p => p.NetPay);
+        decimal outstandingSalary = Math.Max(0, totalPayable - totalPaid);
+
+        var staffQuery = _context.Staff.AsNoTracking().Where(s => s.IsActive ?? true);
+        if (!string.IsNullOrWhiteSpace(branch) && !branch.Equals("All", StringComparison.OrdinalIgnoreCase))
+        {
+            staffQuery = staffQuery.Where(s => s.BranchName == branch);
+        }
+        var activeStaff = await staffQuery.ToListAsync();
+        decimal expectedMonthlySalaries = activeStaff.Sum(s => s.NetSalary ?? s.MonthlySalary ?? 0m);
+
+        if (totalPayable == 0 && expectedMonthlySalaries > 0)
+        {
+            totalPayable = expectedMonthlySalaries;
+            outstandingSalary = expectedMonthlySalaries;
+        }
+
+        var deptBreakdown = activeStaff.GroupBy(s => s.Department ?? "General").Select(g => new
+        {
+            department = g.Key,
+            staffCount = g.Count(),
+            payable = g.Sum(s => s.NetSalary ?? s.MonthlySalary ?? 0m),
+            paid = payslips.Where(p => (p.Status == "Paid" || p.Status == "Disbursed") && g.Any(s => s.StaffId.ToString() == p.EmployeeId || s.EmployeeId == p.EmpId)).Sum(p => p.NetPay)
+        }).ToList();
+
+        return Ok(new
+        {
+            success = true,
+            data = new
+            {
+                month = targetMonth,
+                year = targetYear,
+                totalSalaryPayable = totalPayable,
+                totalSalaryPaid = totalPaid,
+                outstandingSalary = outstandingSalary,
+                activeEmployeeCount = activeStaff.Count,
+                departmentBreakdown = deptBreakdown
+            }
+        });
+    }
+
+    // Reports - Completely Dynamic from Database Records
+    [HttpGet("reports/{reportType}")]
+    public async Task<IActionResult> GetPayrollReport(string reportType, [FromQuery] string? month = null, [FromQuery] int? year = null)
+    {
+        string targetMonth = !string.IsNullOrWhiteSpace(month) ? month.Trim() : DateTime.UtcNow.ToString("MMMM");
+        int targetYear = year ?? DateTime.UtcNow.Year;
+
         var staffList = await _context.Staff.AsNoTracking().ToListAsync();
+        var payslips = await _context.Payslips.AsNoTracking()
+            .Where(p => p.Month.ToLower() == targetMonth.ToLower() && p.Year == targetYear)
+            .ToListAsync();
 
         if (reportType.Equals("dept-expense", StringComparison.OrdinalIgnoreCase))
         {
-            var deptReport = staffList.GroupBy(s => s.Department).Select(g => new
+            var deptReport = staffList.GroupBy(s => s.Department ?? "General").Select(g =>
             {
-                department = g.Key,
-                employeeCount = g.Count(),
-                grossDisbursed = g.Sum(s => s.MonthlySalary > 0 ? s.MonthlySalary : 9100),
-                deductions = g.Count() * 560,
-                totalNetPaid = g.Sum(s => s.MonthlySalary > 0 ? s.MonthlySalary : 9100) - (g.Count() * 560)
+                var deptPayslips = payslips.Where(p => g.Any(s => s.StaffId.ToString() == p.EmployeeId || s.EmployeeId == p.EmpId)).ToList();
+                decimal gross = deptPayslips.Count > 0 ? deptPayslips.Sum(p => p.GrossEarnings) : g.Sum(s => s.GrossSalary ?? s.MonthlySalary ?? 0m);
+                decimal deductions = deptPayslips.Count > 0 ? deptPayslips.Sum(p => p.TotalDeductions) : g.Sum(s => Math.Max(0, (s.GrossSalary ?? s.MonthlySalary ?? 0m) - (s.NetSalary ?? s.MonthlySalary ?? 0m)));
+                decimal net = deptPayslips.Count > 0 ? deptPayslips.Sum(p => p.NetPay) : g.Sum(s => s.NetSalary ?? s.MonthlySalary ?? 0m);
+
+                return new
+                {
+                    department = g.Key,
+                    employeeCount = g.Count(),
+                    grossDisbursed = gross,
+                    deductions = deductions,
+                    totalNetPaid = net
+                };
             }).ToList();
 
             return Ok(new { success = true, data = deptReport });
         }
 
-        var reportData = staffList.Select(s => new
+        var reportData = staffList.Select(s =>
         {
-            employeeName = $"{s.FirstName} {s.LastName}",
-            employeeId = s.EmployeeId,
-            department = s.Department,
-            basicSalary = 7000,
-            employerEpf = 840,
-            employeeEpf = 840,
-            totalEpfDeposit = 1680,
-            esiNumber = "31-00-123456-000-1234",
-            monthlyGrossSalary = s.MonthlySalary > 0 ? s.MonthlySalary : 9100,
-            employerShareEsi = 296,
-            employeeShareEsi = 68,
-            totalEsiContribution = 364,
-            panDetails = "ABCDE1234F",
-            annualizedGross = (s.MonthlySalary > 0 ? s.MonthlySalary : 9100) * 12,
-            tdsDeduction = 0,
-            bankDetails = s.AccountNumber != null ? $"{s.BankName} - {s.AccountNumber}" : "UPI ID: Not set",
-            ifscCode = s.IfscCode ?? "CHAS001",
-            amountToTransfer = (s.MonthlySalary > 0 ? s.MonthlySalary : 9100) - 560,
-            disbursalStatus = "Disbursed"
+            var p = payslips.FirstOrDefault(item => item.EmployeeId == s.StaffId.ToString() || item.EmpId == s.EmployeeId);
+            decimal gross = p?.GrossEarnings ?? s.GrossSalary ?? s.MonthlySalary ?? 0m;
+            decimal basic = p?.BasicSalary ?? (gross * 0.5m);
+            decimal pf = p?.ProvidentFund ?? (gross * 0.12m);
+            decimal net = p?.NetPay ?? s.NetSalary ?? Math.Max(0, gross - pf);
+
+            return new
+            {
+                employeeName = $"{s.FirstName} {s.LastName}".Trim(),
+                employeeId = s.EmployeeId ?? s.StaffId.ToString(),
+                department = s.Department ?? "General",
+                basicSalary = basic,
+                employerEpf = pf,
+                employeeEpf = pf,
+                totalEpfDeposit = pf * 2,
+                esiNumber = s.PanNumber ?? "N/A",
+                monthlyGrossSalary = gross,
+                employerShareEsi = 0m,
+                employeeShareEsi = 0m,
+                totalEsiContribution = 0m,
+                panDetails = s.PanNumber ?? "N/A",
+                annualizedGross = gross * 12,
+                tdsDeduction = 0m,
+                bankDetails = !string.IsNullOrEmpty(s.AccountNumber) ? $"{s.BankName} - {s.AccountNumber}" : "UPI ID: Not set",
+                ifscCode = s.IfscCode ?? "N/A",
+                amountToTransfer = net,
+                disbursalStatus = p?.Status ?? "Pending"
+            };
         }).ToList();
 
         return Ok(new { success = true, data = reportData });
@@ -1101,6 +1277,12 @@ public class PayrollProcessingController : ControllerBase
         await _context.Payslips.AddAsync(entity);
         await _context.SaveChangesAsync();
 
+        if (entity.Status == "Paid" || entity.Status == "Disbursed")
+        {
+            await RecordSalaryPaymentInFinanceAsync(entity, dto.PaymentMethod ?? "Bank Transfer", dto.TransactionReference);
+            await _context.SaveChangesAsync();
+        }
+
         var responseDto = new PayslipResponseDto
         {
             Id = entity.PayslipId.ToString(),
@@ -1155,4 +1337,11 @@ public class PayrollProcessingController : ControllerBase
         await _context.SaveChangesAsync();
         return Ok(new { success = true, message = "Payslip deleted successfully." });
     }
+}
+
+public class PayslipPaymentDto
+{
+    public string? PaymentDate { get; set; }
+    public string? PaymentMode { get; set; }
+    public string? TransactionReference { get; set; }
 }

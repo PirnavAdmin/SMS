@@ -814,6 +814,10 @@ export interface BasicStaffFormState {
   licenseExpiryDate?: string;
   licenseType?: string;
 
+  // Salary Structure Assignment
+  salaryStructureId?: string | number;
+  salaryStructureName?: string;
+
   // SECTION 3: QUALIFICATIONS
   qualifications: StaffQualificationItem[];
 
@@ -868,6 +872,9 @@ export const defaultBasicStaffFormState = (
   licenseNumber: "",
   licenseExpiryDate: "",
   licenseType: "Commercial (HMV)",
+
+  salaryStructureId: "",
+  salaryStructureName: "",
 
   qualifications: [],
   experiences: [],
@@ -992,6 +999,8 @@ export function buildBasicStaffCreatePayload(
     qualification: formattedQual,
     experienceYears: Math.round(expYears * 10) / 10,
     salary: 0,
+    salaryStructureId: form.salaryStructureId ? String(form.salaryStructureId) : undefined,
+    salaryStructureName: form.salaryStructureName || undefined,
     status: form.status === "Active" ? "Active" : "Inactive",
     avatar:
       form.photoUrl ||
@@ -1114,6 +1123,8 @@ export function buildBasicStaffUpdatePayload(
     })) as any,
     status: form.status === "Active" ? "Active" : "Inactive",
     employmentType: form.employmentType || "Full-Time",
+    salaryStructureId: form.salaryStructureId ? String(form.salaryStructureId) : undefined,
+    salaryStructureName: form.salaryStructureName || undefined,
     address: form.presentAddress,
     presentAddress: form.presentAddress,
     permanentAddress: form.permanentAddress,

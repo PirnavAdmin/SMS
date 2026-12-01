@@ -330,12 +330,19 @@ export const StaffList: React.FC<{
         filterEmploymentType.toLowerCase();
 
     const effectiveBranch = (filterBranch && filterBranch !== "All") ? filterBranch : selectedBranch;
+    const effB = (effectiveBranch || "").trim().toLowerCase();
+    const effBBase = effB.replace(/ branch| campus/gi, "").trim();
+    const sB = (s.branch || "").trim().toLowerCase();
     const branchMatch =
       !effectiveBranch ||
       effectiveBranch === "All" ||
       effectiveBranch === "All Branches" ||
       effectiveBranch === "All Campuses" ||
-      (s.branch || "").trim().toLowerCase() === effectiveBranch.trim().toLowerCase();
+      !sB ||
+      sB === effB ||
+      sB === effBBase ||
+      (effBBase.length > 0 && sB.includes(effBBase)) ||
+      (sB.length > 0 && effB.includes(sB));
 
     const statusMatch =
       filterStatus === "All" || s.status === filterStatus;
@@ -928,7 +935,10 @@ export const StaffList: React.FC<{
               (s) => {
                 if (getStaffCategory(s) !== "Teaching Staff") return false;
                 if (!selectedBranch || selectedBranch === "All" || selectedBranch === "All Branches" || selectedBranch === "All Campuses") return true;
-                return (s.branch || "").trim().toLowerCase() === selectedBranch.trim().toLowerCase();
+                const selB = selectedBranch.trim().toLowerCase();
+                const selBBase = selB.replace(/ branch| campus/gi, "").trim();
+                const sB = (s.branch || "").trim().toLowerCase();
+                return !sB || sB === selB || sB === selBBase || (selBBase.length > 0 && sB.includes(selBBase)) || (sB.length > 0 && selB.includes(sB));
               }
             ).length,
           },
@@ -940,7 +950,10 @@ export const StaffList: React.FC<{
               (s) => {
                 if (getStaffCategory(s) !== "Non-Teaching Staff") return false;
                 if (!selectedBranch || selectedBranch === "All" || selectedBranch === "All Branches" || selectedBranch === "All Campuses") return true;
-                return (s.branch || "").trim().toLowerCase() === selectedBranch.trim().toLowerCase();
+                const selB = selectedBranch.trim().toLowerCase();
+                const selBBase = selB.replace(/ branch| campus/gi, "").trim();
+                const sB = (s.branch || "").trim().toLowerCase();
+                return !sB || sB === selB || sB === selBBase || (selBBase.length > 0 && sB.includes(selBBase)) || (sB.length > 0 && selB.includes(sB));
               }
             ).length,
           },

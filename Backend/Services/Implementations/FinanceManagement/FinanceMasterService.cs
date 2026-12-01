@@ -146,6 +146,11 @@ public class FinanceMasterService : IFinanceMasterService
         return _repository.GetClassWiseCollectionReportAsync(academicYear);
     }
 
+    public Task<object> GetPayrollSummaryReportAsync(string? month, int? year, string? branch)
+    {
+        return _repository.GetPayrollSummaryReportAsync(month, year, branch);
+    }
+
     public Task<List<ScholarshipMasterDto>> GetScholarshipsAsync(string? search, string? type, string? status)
     {
         return _repository.GetScholarshipsAsync(search, type, status);

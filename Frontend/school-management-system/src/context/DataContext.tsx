@@ -5009,6 +5009,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
                 salary: item.monthlySalary || item.grossSalary || 0,
                 grossSalary: item.grossSalary || item.monthlySalary || 0,
                 netSalary: item.netSalary || item.monthlySalary || 0,
+                salaryStructureId: item.salaryStructureId ? String(item.salaryStructureId) : (existing?.salaryStructureId ? String(existing.salaryStructureId) : ""),
                 salaryStructureName: item.salaryStructureName || "",
                 salaryStructureEffectiveDate: item.salaryStructureEffectiveDate || "",
                 designation: item.designation || "",
@@ -26626,8 +26627,26 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       if (
         selectedBranch &&
         selectedBranch !== "All Branches" &&
-        selectedBranch !== "All"
+        selectedBranch !== "All" &&
+        selectedBranch !== "All Campuses"
       ) {
+        const selB = String(selectedBranch).toLowerCase().trim();
+        const selBBase = selB.replace(/ branch| campus/gi, "").trim();
+
+        // Resolve active branch against master branches list for alias and address resolution
+        const matchedMasterBranch = branches?.find((b: any) => {
+          const bName = String(b.name || b.branchName || "").toLowerCase().trim();
+          const bCode = String(b.code || b.branchCode || "").toLowerCase().trim();
+          const bId = String(b.id || b.branchId || "").toLowerCase().trim();
+          return bName === selB || bName === selBBase || bCode === selB || bId === selB;
+        });
+
+        const masterName = String(matchedMasterBranch?.name || matchedMasterBranch?.branchName || "").toLowerCase().trim();
+        const masterCode = String(matchedMasterBranch?.code || matchedMasterBranch?.branchCode || "").toLowerCase().trim();
+        const masterId = String(matchedMasterBranch?.id || matchedMasterBranch?.branchId || "").toLowerCase().trim();
+        const masterAddr = String(matchedMasterBranch?.address || "").toLowerCase().trim();
+        const masterAddrBase = masterAddr.split(/[\s,]+/)[0] || "";
+
         const itemBranch =
           anyItem.branch ||
           anyItem.branchName ||
@@ -26636,6 +26655,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           anyItem.branchFilter ||
           anyItem.campus;
 
+        const itemBranchId = String(anyItem.branchId || anyItem.branch_id || anyItem.BranchId || "").trim();
+
         if (
           anyItem.applicableBranches &&
           Array.isArray(anyItem.applicableBranches)
@@ -26643,14 +26664,25 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           branchMatch =
             anyItem.applicableBranches.includes(selectedBranch) ||
             anyItem.applicableBranches.includes("All Branches") ||
-            anyItem.applicableBranches.includes("All");
-        } else if (itemBranch) {
-          const itemB = String(itemBranch).toLowerCase().trim();
-          const selB = String(selectedBranch).toLowerCase().trim();
+            anyItem.applicableBranches.includes("All") ||
+            Boolean(matchedMasterBranch && anyItem.applicableBranches.includes(matchedMasterBranch.name));
+        } else if (itemBranch || itemBranchId) {
+          const itemB = String(itemBranch || "").toLowerCase().trim();
+          const itemBBase = itemB.replace(/ branch| campus/gi, "").trim();
+
           branchMatch =
+            !itemB ||
             itemB === "all branches" ||
             itemB === "all" ||
-            itemB === selB;
+            itemB === selB ||
+            itemB === selBBase ||
+            (selBBase.length > 0 && itemB.includes(selBBase)) ||
+            (itemBBase.length > 0 && selB.includes(itemBBase)) ||
+            Boolean(masterName && (itemB === masterName || itemB.includes(masterName))) ||
+            Boolean(masterCode && (itemB === masterCode || itemB.includes(masterCode))) ||
+            Boolean(masterId && (itemB === masterId || itemBranchId === masterId)) ||
+            Boolean(masterAddr && itemB.includes(masterAddr)) ||
+            Boolean(masterAddrBase && masterAddrBase.length > 3 && itemB.includes(masterAddrBase));
         }
       }
 

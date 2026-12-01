@@ -44,6 +44,7 @@ public interface IFinanceMasterRepository
     Task<FinanceReportsSummaryDto> GetReportsSummaryAsync(string? academicYear);
     Task<DailyCollectionReportResponseDto> GetDailyCollectionReportAsync(string? date);
     Task<List<ClassWiseCollectionReportRowDto>> GetClassWiseCollectionReportAsync(string? academicYear);
+    Task<object> GetPayrollSummaryReportAsync(string? month, int? year, string? branch);
 
     // Scholarships
     Task<List<ScholarshipMasterDto>> GetScholarshipsAsync(string? search, string? type, string? status);

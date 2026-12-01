@@ -556,6 +556,92 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
   const [isStatusUpdateLoading, setIsStatusUpdateLoading] = useState(false);
   const [resendingEmailAppId, setResendingEmailAppId] = useState<number | string | null>(null);
 
+  const [payFeeAppModal, setPayFeeAppModal] = useState<{
+    app: AdmissionApplication;
+    outstandingAmount: number;
+    requiredAmount: number;
+    paidAmount: number;
+  } | null>(null);
+  const [payFeeAmountInput, setPayFeeAmountInput] = useState<number>(0);
+  const [payFeeMode, setPayFeeMode] = useState<string>("Cash");
+  const [payFeeTxnId, setPayFeeTxnId] = useState<string>("");
+  const [payFeeRemarks, setPayFeeRemarks] = useState<string>("");
+  const [isProcessingAppFee, setIsProcessingAppFee] = useState<boolean>(false);
+
+  const handleCollectAndAutoEnroll = async () => {
+    if (!payFeeAppModal || isProcessingAppFee) return;
+    setIsProcessingAppFee(true);
+    try {
+      const { app, outstandingAmount } = payFeeAppModal;
+      const amountToPay = Number(payFeeAmountInput) > 0 ? Number(payFeeAmountInput) : outstandingAmount;
+      const receiptNo = `REC-ADM-${Math.floor(100000 + Math.random() * 900000)}`;
+
+      const paymentPayload = {
+        receiptNo,
+        studentId: String(app.id || app.admissionNo || ""),
+        admissionNo: String(app.admissionNo || app.applicationNo || app.id || ""),
+        studentName: `${app.firstName || ""} ${app.lastName || ""}`.trim() || app.applicantName || "Student",
+        className: app.appliedClass || (app as any).className || "",
+        amountPaid: amountToPay,
+        amount: amountToPay,
+        discount: 0,
+        fine: 0,
+        paymentMode: (payFeeMode || "Cash") as any,
+        transactionId: payFeeTxnId.trim() || undefined,
+        paymentDate: new Date().toISOString().split("T")[0],
+        academicYear: app.academicYear || selectedAcademicYear || "2026-27",
+        feeHeadName: "Admission Fee",
+        remarks: payFeeRemarks.trim() || `Pre-Enrollment Fee Collection for ${app.firstName} ${app.lastName}`,
+        status: "Paid" as const,
+        paymentAllocation: [
+          {
+            academicYear: app.academicYear || selectedAcademicYear || "2026-27",
+            amount: amountToPay,
+            feeHeadName: "Admission Fee",
+            termName: "Pre-Enrollment",
+          },
+        ],
+      };
+
+      if (addFeePayment) {
+        addFeePayment(paymentPayload);
+      }
+      FinanceAPI.createFeePaymentApi(paymentPayload).catch(() => {});
+
+      if (updateAdmission) {
+        await updateAdmission(app.id, {
+          admissionFeePaid: true,
+          admissionFeeAmount: (Number(app.admissionFeeAmount) || 0) + amountToPay,
+          admissionFeeReceiptNo: receiptNo,
+          paidFee: (Number(app.paidFee) || 0) + amountToPay,
+        } as any);
+      }
+
+      // Auto-enroll student immediately!
+      const newAdmNo = await updateAdmissionStatus(app.id, "Enrolled");
+
+      addToast(
+        "success",
+        "Pre-Enrollment Fee Settled & Student Enrolled",
+        `Payment of ${formatCurrency(amountToPay)} received (Receipt #${receiptNo}). ${app.firstName} ${app.lastName} has been automatically enrolled!`,
+      );
+
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("admissions_updated"));
+        window.dispatchEvent(new CustomEvent("students_updated"));
+        window.dispatchEvent(new CustomEvent("finance_data_updated"));
+        window.dispatchEvent(new CustomEvent("fee_payment_collected"));
+      }
+
+      setPayFeeAppModal(null);
+    } catch (err: any) {
+      console.error("Payment & Auto-Enroll error:", err);
+      addToast("error", "Action Failed", err?.message || "Failed to process payment and enroll.");
+    } finally {
+      setIsProcessingAppFee(false);
+    }
+  };
+
   const handleResendEmail = async (app: any) => {
     if (!app || !app.id) return;
     setResendingEmailAppId(app.id);
@@ -1675,8 +1761,33 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
       } else if (timing === "Pay Before & After Enrollment") {
         const preAmt = Number(s.preEnrollmentAmount) || 0;
         requiredPreEnrollmentAmount += Math.min(total, preAmt);
+      } else if (s.items && s.items.length > 0) {
+        // Even if marked "Pay After Enrollment", any item explicitly for Admission/Registration Fee is pre-enrollment
+        const admItems = s.items.filter((i) => {
+          const n = (i.feeHeadName || "").toLowerCase();
+          const c = (i.category || "").toLowerCase();
+          return n.includes("admission") || n.includes("registration") || n.includes("pre-enrollment") || c.includes("admission");
+        });
+        const admTotal = admItems.reduce((sum, i) => sum + (Number(i.amount) || 0), 0);
+        if (admTotal > 0) {
+          requiredPreEnrollmentAmount += admTotal;
+        }
       }
     });
+
+    if (requiredPreEnrollmentAmount <= 0) {
+      const appAdmFee = getAppAdmissionFeeAmount(app);
+      if (appAdmFee > 0) {
+        requiredPreEnrollmentAmount += appAdmFee;
+      }
+    }
+
+    if (isResidentialApp(app)) {
+      const secDep = Number(app.securityDepositAmount) || applicableSecurityDeposit;
+      if (secDep > 0) {
+        requiredPreEnrollmentAmount += secDep;
+      }
+    }
 
     if (requiredPreEnrollmentAmount <= 0) {
       return {
@@ -1693,6 +1804,7 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
       String(app.applicationNo || "").toLowerCase().trim(),
       String(app.admissionNo || "").toLowerCase().trim(),
       String((app as any).registrationNo || "").toLowerCase().trim(),
+      String((app as any).studentId || "").toLowerCase().trim(),
     ].filter(Boolean);
 
     const validPayments = (feePayments || []).filter((p) => {
@@ -1704,13 +1816,14 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
       return false;
     });
 
-    let paidPreEnrollmentAmount = validPayments.reduce((sum, p) => sum + (Number(p.amountPaid || p.amount) || 0), 0);
+    let paidPreEnrollmentAmount = validPayments.reduce((sum, p) => sum + (Number(p.amountPaid || (p as any).amount) || 0), 0);
 
     if (app.hostelSecurityDepositPaid && Number(app.securityDepositAmount) > 0 && !validPayments.some(p => p.receiptNo === app.securityDepositReceiptNo)) {
       paidPreEnrollmentAmount += Number(app.securityDepositAmount);
     }
-    if (app.admissionFeePaid && Number(app.admissionFeeAmount) > 0 && !validPayments.some(p => p.receiptNo === app.admissionFeeReceiptNo)) {
-      paidPreEnrollmentAmount += Number(app.admissionFeeAmount);
+    const candidateAdmAmount = Number(app.admissionFeeAmount || getAppAdmissionFeeAmount(app) || 0);
+    if (app.admissionFeePaid && candidateAdmAmount > 0 && !validPayments.some(p => p.receiptNo === app.admissionFeeReceiptNo)) {
+      paidPreEnrollmentAmount += candidateAdmAmount;
     }
 
     const outstandingPreEnrollmentAmount = Math.max(0, requiredPreEnrollmentAmount - paidPreEnrollmentAmount);
@@ -6314,25 +6427,26 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                         ) : (
                           (() => {
                             const eligibility = getAppEnrollmentEligibility(app);
-                            const isEnrollBlocked = !eligibility.isEligible;
+                            const hasPreFee = eligibility.requiredPreEnrollmentAmount > 0;
+                            const isPreFeeDue = eligibility.outstandingPreEnrollmentAmount > 0;
                             const blockReason = eligibility.reason;
 
                             return (
                               <div className="flex flex-col items-center gap-1">
-                                {eligibility.requiredPreEnrollmentAmount > 0 && (
+                                {hasPreFee && (
                                   <span
                                     className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
-                                      eligibility.isEligible
+                                      !isPreFeeDue
                                         ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
                                         : "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300 border-amber-200 dark:border-amber-800"
                                     }`}
                                     title={
-                                      eligibility.isEligible
+                                      !isPreFeeDue
                                         ? `Pre-enrollment requirement fulfilled (${formatCurrency(eligibility.paidPreEnrollmentAmount)} paid)`
                                         : `Outstanding: ${formatCurrency(eligibility.outstandingPreEnrollmentAmount)}`
                                     }
                                   >
-                                    {eligibility.isEligible
+                                    {!isPreFeeDue
                                       ? "Pre-fee Cleared"
                                       : `Pre-fee Due: ${formatCurrency(eligibility.outstandingPreEnrollmentAmount)}`}
                                   </span>
@@ -6347,24 +6461,40 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                                   >
                                     Reject
                                   </button>
-                                  <button
-                                    disabled={isStatusUpdateLoading}
-                                    onClick={() => {
-                                      if (isEnrollBlocked) {
-                                        addToast("warning", "Pre-Enrollment Fee Payment Required", blockReason);
-                                        return;
-                                      }
-                                      setConfirmingApp({ app, status: "Enrolled" });
-                                    }}
-                                    title={isEnrollBlocked ? blockReason : "Enroll Student"}
-                                    className={`px-3.5 py-1.5 rounded-xl font-bold text-xs shadow-md flex items-center gap-1 transition-all ${
-                                      isEnrollBlocked
-                                        ? "bg-slate-300 dark:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-not-allowed"
-                                        : "bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
-                                    }`}
-                                  >
-                                    <UserCheck className="w-3.5 h-3.5" /> Enroll Student
-                                  </button>
+                                  {isPreFeeDue ? (
+                                    /* If pre-enrollment fee is due, Enroll button MUST NOT be available! Show Pay Fee & Enroll instead */
+                                    <button
+                                      disabled={isStatusUpdateLoading}
+                                      onClick={() => {
+                                        setPayFeeAmountInput(eligibility.outstandingPreEnrollmentAmount);
+                                        setPayFeeMode("Cash");
+                                        setPayFeeTxnId("");
+                                        setPayFeeRemarks(`Pre-Enrollment Fee Collection for ${app.firstName} ${app.lastName}`);
+                                        setPayFeeAppModal({
+                                          app,
+                                          outstandingAmount: eligibility.outstandingPreEnrollmentAmount,
+                                          requiredAmount: eligibility.requiredPreEnrollmentAmount,
+                                          paidAmount: eligibility.paidPreEnrollmentAmount,
+                                        });
+                                      }}
+                                      title={`Pre-enrollment fee of ${formatCurrency(eligibility.outstandingPreEnrollmentAmount)} must be paid before enrollment. Click to collect fee and auto-enroll.`}
+                                      className="px-3 py-1.5 rounded-xl font-bold text-xs shadow-md bg-amber-600 hover:bg-amber-500 text-white flex items-center gap-1 transition-all cursor-pointer"
+                                    >
+                                      <CreditCard className="w-3.5 h-3.5" /> Pay Fee & Enroll
+                                    </button>
+                                  ) : (
+                                    /* If no pre-enrollment fee is required OR if it's already paid, Enroll Student button IS available and enabled! */
+                                    <button
+                                      disabled={isStatusUpdateLoading}
+                                      onClick={() => {
+                                        setConfirmingApp({ app, status: "Enrolled" });
+                                      }}
+                                      title="Enroll Student"
+                                      className="px-3.5 py-1.5 rounded-xl font-bold text-xs shadow-md bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer flex items-center gap-1 transition-all"
+                                    >
+                                      <UserCheck className="w-3.5 h-3.5" /> Enroll Student
+                                    </button>
+                                  )}
                                 </div>
                               </div>
                             );
@@ -6927,6 +7057,165 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
         }}
         onCancel={() => setConfirmingApp(null)}
       />
+
+      {/* Pay Pre-Enrollment Fee & Auto-Enroll Modal */}
+      {payFeeAppModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl flex flex-col animate-in zoom-in-95">
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                  <CreditCard className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                    Pre-Enrollment Fee Payment
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Settle required fee to auto-enroll student
+                  </p>
+                </div>
+              </div>
+              <button
+                disabled={isProcessingAppFee}
+                onClick={() => setPayFeeAppModal(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+              {/* Student Summary Card */}
+              <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded-xl p-4 space-y-2">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                      {payFeeAppModal.app.firstName} {payFeeAppModal.app.lastName}
+                    </h4>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Admission No: <span className="font-semibold text-slate-700 dark:text-slate-300">{payFeeAppModal.app.admissionNo || payFeeAppModal.app.applicationNo || "Pending"}</span>
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                    Class: {payFeeAppModal.app.appliedClass}
+                  </span>
+                </div>
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-700 grid grid-cols-3 gap-2 text-center text-xs">
+                  <div className="bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-100 dark:border-slate-800">
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Total Required</span>
+                    <span className="font-extrabold text-slate-800 dark:text-slate-200">{formatCurrency(payFeeAppModal.requiredAmount)}</span>
+                  </div>
+                  <div className="bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-100 dark:border-slate-800">
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Paid So Far</span>
+                    <span className="font-extrabold text-emerald-600 dark:text-emerald-400">{formatCurrency(payFeeAppModal.paidAmount)}</span>
+                  </div>
+                  <div className="bg-amber-50 dark:bg-amber-950/40 p-2 rounded-lg border border-amber-200 dark:border-amber-800/50">
+                    <span className="text-amber-600 dark:text-amber-400 block text-[10px] uppercase font-bold">Due Balance</span>
+                    <span className="font-extrabold text-amber-700 dark:text-amber-300">{formatCurrency(payFeeAppModal.outstandingAmount)}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Payment Details Form */}
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Amount to Pay (₹) <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max={payFeeAppModal.outstandingAmount}
+                    value={payFeeAmountInput || ""}
+                    onChange={(e) => setPayFeeAmountInput(Math.max(0, Number(e.target.value)))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-bold text-sm focus:ring-2 focus:ring-amber-500 outline-none"
+                    placeholder="Enter payment amount"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Payment Mode <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={payFeeMode}
+                      onChange={(e) => setPayFeeMode(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-bold text-xs focus:ring-2 focus:ring-amber-500 outline-none"
+                    >
+                      <option value="Cash">Cash</option>
+                      <option value="Online / UPI">Online / UPI</option>
+                      <option value="Credit / Debit Card">Credit / Debit Card</option>
+                      <option value="Cheque">Cheque</option>
+                      <option value="Bank Transfer">Bank Transfer</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Transaction / Ref No.
+                    </label>
+                    <input
+                      type="text"
+                      value={payFeeTxnId}
+                      onChange={(e) => setPayFeeTxnId(e.target.value)}
+                      placeholder="Optional ref / UTR #"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-amber-500 outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Remarks
+                  </label>
+                  <input
+                    type="text"
+                    value={payFeeRemarks}
+                    onChange={(e) => setPayFeeRemarks(e.target.value)}
+                    placeholder="e.g. Admission Fee Paid - Auto Enrolled"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-amber-500 outline-none"
+                  />
+                </div>
+
+                <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs text-emerald-800 dark:text-emerald-300 flex items-start gap-2">
+                  <UserCheck className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <span>
+                    Upon confirming payment, the system will record the official receipt and <strong>automatically enroll</strong> {payFeeAppModal.app.firstName}.
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={isProcessingAppFee}
+                onClick={() => setPayFeeAppModal(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isProcessingAppFee || !payFeeAmountInput || payFeeAmountInput <= 0}
+                onClick={handleCollectAndAutoEnroll}
+                className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {isProcessingAppFee ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" /> Processing & Enrolling...
+                  </>
+                ) : (
+                  <>
+                    <CreditCard className="w-4 h-4" /> Collect {formatCurrency(payFeeAmountInput || payFeeAppModal.outstandingAmount)} & Auto-Enroll
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Post-Admission Permanent Fee Ledger Summary Modal */}
       {feeSummaryStudentId &&

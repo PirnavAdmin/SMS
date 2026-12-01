@@ -298,9 +298,9 @@ export const AttendanceView = () => {
   const todayStr = React.useMemo(() => getLocalDateString(new Date()), []);
   const currentMonthStr = React.useMemo(() => todayStr.slice(0, 7), [todayStr]);
 
-  const [dateMode, setDateMode] = useState<'Select' | 'Daily' | 'Monthly' | 'Custom Range'>('Select');
-  const [date, setDate] = useState<string>('');
-  const [month, setMonth] = useState<string>(getLocalDateString(new Date()).slice(0, 7));
+  const [dateMode, setDateMode] = useState<'Select' | 'Daily' | 'Monthly' | 'Custom Range'>('Monthly');
+  const [date, setDate] = useState<string>(todayStr);
+  const [month, setMonth] = useState<string>(currentMonthStr);
   const [startDate, setStartDate] = useState<string>(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
@@ -309,7 +309,18 @@ export const AttendanceView = () => {
 
   // Context Selection State
   const [selectedClass, setSelectedClass] = useState<string>('Select Class');
-  const [selectedSection, setSelectedSection] = useState<string>('Select Section');
+  const [selectedSection, setSelectedSection] = useState<string>('All Sections');
+
+  // Auto-select first available class when class options load
+  useEffect(() => {
+    if (selectedClass === 'Select Class' && classOptions.length > 1) {
+      const firstValidClass = classOptions.find(c => c !== 'Select Class');
+      if (firstValidClass) {
+        setSelectedClass(firstValidClass);
+        setSelectedSection('All Sections');
+      }
+    }
+  }, [classOptions, selectedClass]);
 
   // Check if current user has Class Teacher authority to take/modify student attendance for selected Class & Section
   const isAuthorizedClassTeacher = useMemo(() => {
@@ -612,11 +623,7 @@ export const AttendanceView = () => {
   const [isSaved, setIsSaved] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
-  const isAggregatedView =
-    selectedClass === 'All Classes' ||
-    selectedSection === 'All Sections' ||
-    selectedClass === 'Select Class' ||
-    selectedSection === 'Select Section';
+  const isAggregatedView = selectedClass === 'All Classes';
   
   const displayClassSummary = useMemo(() => {
     const isClassSelected = selectedClass && selectedClass !== 'Select Class';
@@ -632,11 +639,7 @@ export const AttendanceView = () => {
     dateMode !== 'Select' &&
     ((dateMode === 'Daily' && date !== '') || (dateMode === 'Monthly' && month !== '') || (dateMode === 'Custom Range' && startDate !== '' && endDate !== '')) &&
     selectedClass &&
-    selectedClass !== 'Select Class' &&
-    selectedClass !== 'All Classes' &&
-    selectedSection &&
-    selectedSection !== 'Select Section' &&
-    selectedSection !== 'All Sections'
+    selectedClass !== 'Select Class'
   );
 
   // View & edit mode: locked by default until user clicks Unlock Editing
@@ -1497,8 +1500,10 @@ export const AttendanceView = () => {
               onChange={e => {
                 const newClass = e.target.value;
                 setSelectedClass(newClass);
-                if (newClass === 'Select Class' || newClass === 'All Classes') {
+                if (newClass === 'Select Class') {
                   setSelectedSection('Select Section');
+                } else if (newClass === 'All Classes') {
+                  setSelectedSection('All Sections');
                 } else {
                   let availableSecs: string[] = [];
                   if (isTeacher && teacherClasses.length > 0) {
@@ -1517,10 +1522,12 @@ export const AttendanceView = () => {
                     availableSecs = Array.from(new Set([...academicSections, ...fromStudents])).filter(Boolean);
                   }
                   const cleanSecs = Array.from(new Set(availableSecs)).filter(Boolean);
-                  if (cleanSecs.length > 0 && selectedSection && selectedSection !== 'Select Section' && cleanSecs.includes(selectedSection)) {
-                    // keep current section if valid
+                  if (cleanSecs.length > 0 && selectedSection && selectedSection !== 'Select Section' && (cleanSecs.includes(selectedSection) || selectedSection === 'All Sections')) {
+                    // keep current section if valid or if user chose All Sections
+                  } else if (cleanSecs.length > 0) {
+                    setSelectedSection(cleanSecs[0]);
                   } else {
-                    setSelectedSection('Select Section');
+                    setSelectedSection('All Sections');
                   }
                 }
               }}
@@ -1589,7 +1596,7 @@ export const AttendanceView = () => {
               {isTeacher && teacherClasses.length === 0
                 ? 'You do not have any classes assigned to your profile yet. Please contact the administrator to assign classes.'
                 : (
-                  <>Please select a specific {dateMode === 'Select' && <><strong>Date Mode</strong>, </>}<strong>Class</strong> and <strong>Section</strong> from the filter bar above to view attendance records and summary metrics.</>
+                  <>Please select a {dateMode === 'Select' && <><strong>Date Mode</strong> and </>}<strong>Class</strong> from the filter bar above to view attendance records and summary metrics.</>
                 )}
             </p>
           </div>

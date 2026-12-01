@@ -327,6 +327,8 @@ public class StaffService : IStaffService
             PrimarySubject = dto.PrimarySubject,
             Specialization = dto.Specialization,
             MonthlySalary = dto.MonthlySalary,
+            SalaryStructureId = dto.SalaryStructureId,
+            SalaryStructureName = dto.SalaryStructureName,
             AccountHolderName = dto.AccountHolderName,
             AccountNumber = dto.AccountNumber,
             BankName = dto.BankName,
@@ -335,6 +337,32 @@ public class StaffService : IStaffService
             UpiId = dto.UpiId,
             IsActive = dto.IsActive ?? true
         };
+
+        SalaryStructure? assignedStructure = null;
+        if (dto.SalaryStructureId.HasValue && dto.SalaryStructureId.Value > 0)
+        {
+            assignedStructure = await _context.SalaryStructures
+                .Include(s => s.Items)
+                .FirstOrDefaultAsync(s => s.StructureId == dto.SalaryStructureId.Value);
+
+            if (assignedStructure != null)
+            {
+                staff.SalaryStructureId = assignedStructure.StructureId;
+                staff.SalaryStructureName = assignedStructure.StructureName;
+                staff.SalaryStructureEffectiveDate = DateTime.UtcNow.Date;
+
+                decimal structureDeductions = 0;
+                foreach (var item in assignedStructure.Items)
+                {
+                    if (item.ComponentType.Equals("Deduction", StringComparison.OrdinalIgnoreCase))
+                        structureDeductions += item.Amount;
+                }
+
+                staff.GrossSalary = assignedStructure.MonthlyGrossSalary;
+                staff.MonthlySalary = assignedStructure.MonthlyGrossSalary;
+                staff.NetSalary = Math.Max(0, assignedStructure.MonthlyGrossSalary - structureDeductions);
+            }
+        }
 
         // Initialize leave balances dynamically from configured leave types in database
         try
@@ -413,6 +441,24 @@ public class StaffService : IStaffService
 
         await _schoolRepository.AddStaffAsync(staff);
         await _schoolRepository.SaveChangesAsync();
+
+        if (assignedStructure != null)
+        {
+            var assignment = new EmployeeSalaryAssignment
+            {
+                StaffId = staff.StaffId,
+                StructureId = assignedStructure.StructureId,
+                Status = "Active",
+                EffectiveDate = DateTime.UtcNow.Date,
+                AssignedDate = DateTime.UtcNow.Date,
+                SalaryOverride = false,
+                UpdatedAt = DateTime.UtcNow
+            };
+            await _context.EmployeeSalaryAssignments.AddAsync(assignment);
+            assignedStructure.AssignedEmployeesCount++;
+            await _context.SaveChangesAsync();
+        }
+
         await SyncTeacherAssignmentsAsync(staff.StaffId, dto.AssignedClasses, dto.AssignedSubjects);
 
         // Sync staff into users table for authentication (credentials: id = id and password = id)
@@ -557,6 +603,63 @@ public class StaffService : IStaffService
         if (dto.PrimarySubject != null) staff.PrimarySubject = dto.PrimarySubject;
         if (dto.Specialization != null) staff.Specialization = dto.Specialization;
         staff.MonthlySalary = dto.MonthlySalary;
+
+        if (dto.SalaryStructureId.HasValue && dto.SalaryStructureId.Value > 0 && dto.SalaryStructureId != staff.SalaryStructureId)
+        {
+            var newStructure = await _context.SalaryStructures
+                .Include(s => s.Items)
+                .FirstOrDefaultAsync(s => s.StructureId == dto.SalaryStructureId.Value);
+
+            if (newStructure != null)
+            {
+                staff.SalaryStructureId = newStructure.StructureId;
+                staff.SalaryStructureName = newStructure.StructureName;
+                staff.SalaryStructureEffectiveDate = DateTime.UtcNow.Date;
+
+                decimal structureDeductions = 0;
+                foreach (var item in newStructure.Items)
+                {
+                    if (item.ComponentType.Equals("Deduction", StringComparison.OrdinalIgnoreCase))
+                        structureDeductions += item.Amount;
+                }
+
+                staff.GrossSalary = newStructure.MonthlyGrossSalary;
+                staff.MonthlySalary = newStructure.MonthlyGrossSalary;
+                staff.NetSalary = Math.Max(0, newStructure.MonthlyGrossSalary - structureDeductions);
+
+                var prevActive = await _context.EmployeeSalaryAssignments
+                    .Where(a => a.StaffId == staff.StaffId && a.Status == "Active")
+                    .ToListAsync();
+                foreach (var p in prevActive) p.Status = "Inactive";
+
+                var assignment = new EmployeeSalaryAssignment
+                {
+                    StaffId = staff.StaffId,
+                    StructureId = newStructure.StructureId,
+                    Status = "Active",
+                    EffectiveDate = DateTime.UtcNow.Date,
+                    AssignedDate = DateTime.UtcNow.Date,
+                    SalaryOverride = false,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                await _context.EmployeeSalaryAssignments.AddAsync(assignment);
+                newStructure.AssignedEmployeesCount++;
+            }
+        }
+        else if (dto.SalaryStructureId.HasValue && dto.SalaryStructureId.Value == 0 && staff.SalaryStructureId.HasValue)
+        {
+            var prevActive = await _context.EmployeeSalaryAssignments
+                .Where(a => a.StaffId == staff.StaffId && a.Status == "Active")
+                .ToListAsync();
+            foreach (var p in prevActive) p.Status = "Inactive";
+
+            staff.SalaryStructureId = null;
+            staff.SalaryStructureName = null;
+            staff.SalaryStructureEffectiveDate = null;
+            staff.GrossSalary = dto.MonthlySalary;
+            staff.MonthlySalary = dto.MonthlySalary;
+            staff.NetSalary = dto.MonthlySalary;
+        }
 
         if (dto.AccountHolderName != null) staff.AccountHolderName = dto.AccountHolderName;
         if (dto.AccountNumber != null) staff.AccountNumber = dto.AccountNumber;

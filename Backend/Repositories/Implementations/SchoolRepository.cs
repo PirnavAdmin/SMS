@@ -38,10 +38,26 @@ public class SchoolRepository : ISchoolRepository
             string cleanBranch = branch.Trim().ToLower();
             string cleanBranchBase = cleanBranch.Replace(" branch", "").Replace(" campus", "").Trim();
 
+            var matchingBranch = await _context.Branches.AsNoTracking().FirstOrDefaultAsync(b =>
+                b.BranchName.ToLower() == cleanBranch ||
+                b.BranchName.ToLower() == cleanBranchBase ||
+                b.BranchCode.ToLower() == cleanBranch ||
+                b.BranchCode.ToLower() == cleanBranchBase ||
+                b.BranchId.ToString() == cleanBranch);
+
+            string? mName = matchingBranch?.BranchName?.Trim().ToLower();
+            string? mCode = matchingBranch?.BranchCode?.Trim().ToLower();
+            string? mAddress = matchingBranch?.Address?.Trim().ToLower();
+            string? mAddressBase = mAddress?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+
             query = query.Where(s => string.IsNullOrEmpty(s.BranchName) || 
                                      s.BranchName.ToLower() == cleanBranch || 
                                      s.BranchName.ToLower() == cleanBranchBase ||
-                                     s.BranchName.ToLower().Contains(cleanBranchBase));
+                                     s.BranchName.ToLower().Contains(cleanBranchBase) ||
+                                     (mName != null && (s.BranchName.ToLower() == mName || s.BranchName.ToLower().Contains(mName))) ||
+                                     (mCode != null && s.BranchName.ToLower() == mCode) ||
+                                     (mAddress != null && s.BranchName.ToLower().Contains(mAddress)) ||
+                                     (mAddressBase != null && s.BranchName.ToLower().Contains(mAddressBase)));
         }
 
         if (!string.IsNullOrWhiteSpace(department) && !department.Equals("All Departments", System.StringComparison.OrdinalIgnoreCase))

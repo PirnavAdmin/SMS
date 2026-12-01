@@ -928,6 +928,8 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
     fetchSalaryStructures,
     fetchSalaryAssignments,
     fetchPayslips,
+    fetchStaff,
+    loadMonthlyStaffAttendance,
     schoolProfile
   } = useData();
 
@@ -1022,6 +1024,14 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
   };
   const [generationMonth, setGenerationMonth] = useState(monthOptions[new Date().getMonth()]);
   const [generationYear, setGenerationYear] = useState(String(currentYear));
+
+  useEffect(() => {
+    const monthNum = monthOptions.indexOf(generationMonth) + 1;
+    const yearNum = Number(generationYear) || new Date().getFullYear();
+    if (monthNum > 0 && yearNum > 0 && loadMonthlyStaffAttendance) {
+      loadMonthlyStaffAttendance(monthNum, yearNum).catch(() => {});
+    }
+  }, [generationMonth, generationYear, loadMonthlyStaffAttendance]);
   const [generationBranch, setGenerationBranch] = useState('All Branches');
   const [generationDepartment, setGenerationDepartment] = useState('All Departments');
   const [generationCategory, setGenerationCategory] = useState<'All' | CategoryValue>('All');
@@ -1658,16 +1668,51 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
   }, [employeeRows, generationBranch, generationCategory, generationDepartment, generationEmployee, generationMonth, generationYear, selectedGenerationIds]);
 
   const generationRows = useMemo(() => {
+    const monthIdx = monthOptions.indexOf(generationMonth);
+    const yearNum = Number(generationYear) || new Date().getFullYear();
+    const daysInMonth = (monthIdx >= 0 && yearNum > 0) ? new Date(yearNum, monthIdx + 1, 0).getDate() : 30;
+    let sundaysCount = 0;
+    if (monthIdx >= 0 && yearNum > 0) {
+      for (let d = 1; d <= daysInMonth; d++) {
+        if (new Date(yearNum, monthIdx, d).getDay() === 0) sundaysCount++;
+      }
+    }
+    const calendarWorkingDays = Math.max(1, daysInMonth - sundaysCount);
+    const monthStart = (monthIdx >= 0 && yearNum > 0) ? new Date(yearNum, monthIdx, 1) : null;
+    const monthEnd = (monthIdx >= 0 && yearNum > 0) ? new Date(yearNum, monthIdx, daysInMonth, 23, 59, 59) : null;
+
     return generationCandidates.map(row => {
-      const existing = payslips.find(item => item.employeeId === row.member.id && item.month === payrollMonthLabel) || null;
+      const existing = payslips.find(item =>
+        (String(item.employeeId) === String(row.member.id) || (row.member.empId && String(item.employeeId) === String(row.member.empId))) &&
+        item.month === payrollMonthLabel
+      ) || null;
       const breakdown = row.breakdown;
-      const leaveRecords = leaveApplications.filter(item => item.employeeId === row.member.id && item.status === 'Approved');
-      const attendanceRecords = attendance.filter(item => item.entityType === 'Staff' && item.entityId === row.member.id);
+
+      const leaveRecords = leaveApplications.filter(item => {
+        const matchesStaff = String(item.employeeId) === String(row.member.id) || (row.member.empId && String(item.employeeId) === String(row.member.empId));
+        if (!matchesStaff || item.status !== 'Approved') return false;
+        if (!monthStart || !monthEnd || (!item.startDate && !item.fromDate)) return true;
+        const start = new Date(item.startDate || item.fromDate);
+        const end = new Date(item.endDate || item.toDate || item.startDate || item.fromDate);
+        return start <= monthEnd && end >= monthStart;
+      });
+
+      const attendanceRecords = attendance.filter(item => {
+        const isStaff = item.entityType === 'Staff' || (item as any).type === 'Staff';
+        const matchesId = String(item.entityId) === String(row.member.id) || (row.member.empId && String(item.entityId) === String(row.member.empId));
+        if (!isStaff || !matchesId) return false;
+        if (item.date && monthStart && monthEnd) {
+          const recDate = new Date(item.date);
+          return recDate >= monthStart && recDate <= monthEnd;
+        }
+        return true;
+      });
+
       const presentDays = attendanceRecords.filter(item => item.status === 'Present').length;
       const halfDays = attendanceRecords.filter(item => item.status === 'HalfDay').length;
       const lateMarks = attendanceRecords.filter(item => item.status === 'Late').length;
       const approvedLeaveDays = leaveRecords.reduce((sum, item) => sum + Number(item.numberOfDays || 0), 0);
-      const workingDays = Math.max(1, Math.max(presentDays + halfDays, 22));
+      const workingDays = calendarWorkingDays;
       const lopDays = Math.max(0, workingDays - presentDays - approvedLeaveDays - halfDays * 0.5);
       const attendanceDeduction = Math.round((breakdown.grossSalary / workingDays) * lopDays);
       const rawDeduction = Number(globalDeduction) || 0;
@@ -1691,7 +1736,7 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
         netSalary
       };
     });
-  }, [attendance, generationCandidates, leaveApplications, payrollMonthLabel, payslips]);
+  }, [attendance, generationCandidates, generationMonth, generationYear, globalDeduction, globalTdsPct, leaveApplications, payrollMonthLabel, payslips]);
 
   const pendingGenerationRows = useMemo(() => generationRows.filter(row => !row.existing), [generationRows]);
 
@@ -1956,6 +2001,11 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
       }
       addToast('success', 'Salary structure created', `${payload.structureName} was created and directly assigned to employee.`);
     }
+
+    if (fetchStaff) await fetchStaff();
+    if (fetchSalaryAssignments) await fetchSalaryAssignments();
+    if (fetchSalaryStructures) await fetchSalaryStructures();
+
     closeStructureModal();
   };
 
@@ -1991,6 +2041,9 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
       overrideNetSalary: assignmentDraft.salaryOverride ? breakdown.netSalary : undefined,
       monthlyGross: breakdown.grossSalary
     });
+
+    if (fetchStaff) await fetchStaff();
+    if (fetchSalaryAssignments) await fetchSalaryAssignments();
 
     closeAssignmentModal();
   };

@@ -1664,6 +1664,24 @@ export const FeeCollectionView: React.FC<FeeCollectionViewProps> = ({
       Boolean(targetAdmissionRecord?.admissionFeePaid) ||
       Boolean(selectedStudent.admissionFeePaid);
 
+    // Auto-enroll applicant directly upon pre-enrollment fee clearance
+    if (targetAdmissionRecord && targetAdmissionRecord.status !== "Enrolled" && targetAdmissionRecord.status !== "Admitted") {
+      if (isDepositSatisfied && isAdmissionFeeSatisfied) {
+        try {
+          if (updateAdmissionStatus) {
+            await updateAdmissionStatus(String(targetAdmissionRecord.id), "Enrolled");
+          }
+          addToast(
+            "success",
+            "Student Auto-Enrolled",
+            `All pre-enrollment fees settled! ${targetAdmissionRecord.firstName || selectedStudent.firstName} has been automatically enrolled.`,
+          );
+        } catch (enrollErr) {
+          console.warn("Auto-enrollment error on fee payment:", enrollErr);
+        }
+      }
+    }
+
     addToast(
       "success",
       "Payment Processed",
@@ -3621,9 +3639,9 @@ export const FeeCollectionView: React.FC<FeeCollectionViewProps> = ({
               <thead>
                 <tr className="bg-slate-100/70 dark:bg-slate-800/60 text-slate-500 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200 dark:border-slate-800">
                   <th className="py-3 px-3 text-center align-middle">#</th>
-                  <th className="py-3 px-3 text-center align-middle">Class & Sec</th>
-                  <th className="py-3 px-3 text-center align-middle">Student Name</th>
                   <th className="py-3 px-3 text-center align-middle">Student ID</th>
+                  <th className="py-3 px-3 text-center align-middle">Student Name</th>
+                  <th className="py-3 px-3 text-center align-middle">Class & Sec</th>
                   <th className="py-3 px-3 text-center align-middle">Branch</th>
                   <th className="py-3 px-3 text-center align-middle">Action</th>
                 </tr>
@@ -3643,14 +3661,14 @@ export const FeeCollectionView: React.FC<FeeCollectionViewProps> = ({
                       <td className="py-3 px-3 text-slate-400 font-mono font-bold text-center align-middle">
                         {(studentPage - 1) * studentPageSize + idx + 1}
                       </td>
-                      <td className="py-3 px-3 font-bold text-slate-800 dark:text-slate-200 text-center align-middle">
-                        {st.className} - {st.section || 'A'}
+                      <td className="py-3 px-3 font-mono font-semibold text-slate-600 dark:text-slate-300 text-center align-middle">
+                        {getStudentDisplayId(st)}
                       </td>
                       <td className="py-3 px-3 font-bold text-slate-900 dark:text-white text-center align-middle whitespace-nowrap">
                         {st.firstName} {st.lastName}
                       </td>
-                      <td className="py-3 px-3 font-mono font-semibold text-slate-600 dark:text-slate-300 text-center align-middle">
-                        {getStudentDisplayId(st)}
+                      <td className="py-3 px-3 font-bold text-slate-800 dark:text-slate-200 text-center align-middle">
+                        {st.className} - {st.section || 'A'}
                       </td>
                       <td className="py-3 px-3 text-slate-500 text-center align-middle">
                         {st.branch || (selectedBranch && selectedBranch !== "All" && selectedBranch !== "All Branches" ? selectedBranch : "—")}

@@ -1526,12 +1526,13 @@ public class SchoolService : ISchoolService
 		foreach (var s in matching)
 		{
 			decimal total = s.TotalAmount;
-			if (total <= 0 && !string.IsNullOrWhiteSpace(s.ItemsJson))
+			List<FeeStructureItemDto>? parsedItems = null;
+			if (!string.IsNullOrWhiteSpace(s.ItemsJson))
 			{
 				try
 				{
-					var items = JsonSerializer.Deserialize<List<FeeStructureItemDto>>(s.ItemsJson);
-					if (items != null) total = items.Sum(i => i.Amount);
+					parsedItems = JsonSerializer.Deserialize<List<FeeStructureItemDto>>(s.ItemsJson);
+					if (total <= 0 && parsedItems != null) total = parsedItems.Sum(i => i.Amount);
 				}
 				catch { }
 			}
@@ -1545,6 +1546,39 @@ public class SchoolService : ISchoolService
 			{
 				requiredPreEnrollment += Math.Min(total, s.PreEnrollmentAmount);
 			}
+			else if (parsedItems != null && parsedItems.Count > 0)
+			{
+				var admItems = parsedItems.Where(i =>
+					(!string.IsNullOrEmpty(i.FeeHeadName) && (i.FeeHeadName.Contains("Admission", StringComparison.OrdinalIgnoreCase) || i.FeeHeadName.Contains("Registration", StringComparison.OrdinalIgnoreCase))) ||
+					(!string.IsNullOrEmpty(i.Category) && i.Category.Contains("Admission", StringComparison.OrdinalIgnoreCase))
+				).Sum(i => i.Amount);
+				if (admItems > 0)
+				{
+					requiredPreEnrollment += admItems;
+				}
+			}
+		}
+
+		if (requiredPreEnrollment <= 0m)
+		{
+			var admFeeHead = await _context.FeeHeads.AsNoTracking().FirstOrDefaultAsync(h =>
+				h.Status == "Active" &&
+				(h.Name.Contains("Admission", StringComparison.OrdinalIgnoreCase) || (h.Code != null && h.Code.Equals("ADM", StringComparison.OrdinalIgnoreCase)))
+			);
+			if (admFeeHead != null && admFeeHead.DefaultAmount > 0m)
+			{
+				requiredPreEnrollment += admFeeHead.DefaultAmount;
+			}
+		}
+
+		if (app.AdmissionFeeAmount.HasValue && app.AdmissionFeeAmount.Value > 0 && requiredPreEnrollment <= 0m)
+		{
+			requiredPreEnrollment += app.AdmissionFeeAmount.Value;
+		}
+
+		if (string.Equals(app.StudentType, "Residential", StringComparison.OrdinalIgnoreCase) && app.SecurityDepositAmount.HasValue && app.SecurityDepositAmount.Value > 0)
+		{
+			requiredPreEnrollment += app.SecurityDepositAmount.Value;
 		}
 
 		if (requiredPreEnrollment <= 0m)
@@ -1560,11 +1594,10 @@ public class SchoolService : ISchoolService
 			             (!string.IsNullOrEmpty(app.RegistrationNo) && p.StudentId == app.RegistrationNo)))
 			.ToListAsync();
 
-		var qualifyingHeads = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		var qualifyingHeads = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Admission", "Admission Fee", "Registration Fee", "Hostel Security Deposit", "Security Deposit" };
 		foreach (var s in matching)
 		{
 			var req = s.PaymentRequirement ?? "Pay After Enrollment";
-			if (req.Equals("Pay After Enrollment", StringComparison.OrdinalIgnoreCase)) continue;
 
 			if (!string.IsNullOrWhiteSpace(s.Name))
 				qualifyingHeads.Add(s.Name);

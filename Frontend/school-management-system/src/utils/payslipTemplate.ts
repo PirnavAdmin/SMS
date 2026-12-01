@@ -67,13 +67,20 @@ export function getDaysInMonthStr(monthLabel?: string, yearVal?: number): number
 export function resolvePayslipData(p: any, staffMember?: any, schoolProfile?: any): FormattedPayslipData {
   const staff = staffMember || {};
 
-  // Company Name & Address
-  const companyName = schoolProfile?.companyName ||
+  // Company Name & Address dynamically from Settings (schoolProfile)
+  const companyName = (
+    schoolProfile?.schoolName ||
     schoolProfile?.name ||
-    '';
+    schoolProfile?.companyName ||
+    'School Name'
+  ).trim();
   
-  const companyAddress = schoolProfile?.address ||
-    '';
+  const rawAddr = schoolProfile?.address || '';
+  const companyAddress = (
+    rawAddr ||
+    [schoolProfile?.city, schoolProfile?.state, schoolProfile?.pinCode || schoolProfile?.pincode].filter(Boolean).join(', ') ||
+    ''
+  ).trim();
 
   // Month & Year
   let rawMonth = String(p?.month || '').trim();
@@ -82,45 +89,50 @@ export function resolvePayslipData(p: any, staffMember?: any, schoolProfile?: an
   }
   const monthYearTitle = rawMonth ? `PAY SLIP FOR THE MONTH OF ${rawMonth.toUpperCase()}` : 'PAY SLIP';
 
-  // Employee Name
-  const employeeName = (
+  // Employee Name (Title Case preserving natural casing)
+  let employeeName = (
     p?.employeeName ||
     (staff?.firstName ? `${staff.firstName} ${staff.lastName || ''}`.trim() : '') ||
+    staff?.name ||
+    p?.staffName ||
     ''
-  ).toUpperCase();
+  ).trim();
+  if (employeeName && employeeName === employeeName.toUpperCase()) {
+    employeeName = employeeName.replace(/\w\S*/g, (txt) => txt.charAt(0).toUpperCase() + txt.substr(1).toLowerCase());
+  }
 
   // Employee Code
   const employeeCode = p?.empId || staff?.empId || staff?.employeeId || staff?.id || '';
 
   // Designation
-  const designation = p?.designation || staff?.designation || 'Associate Software Developer';
+  const designation = p?.designation || staff?.designation || '';
 
   // Department
-  const department = p?.department || staff?.department || 'IT';
+  const department = p?.department || staff?.department || '';
 
   // Date of Joining
-  const rawJoining = staff?.joiningDate || p?.dateOfJoining || p?.joiningDate || '2026-04-06';
-  const dateOfJoining = formatDateToDDMMYYYY(rawJoining);
+  const rawJoining = staff?.joiningDate || p?.dateOfJoining || p?.joiningDate || '';
+  const dateOfJoining = rawJoining ? formatDateToDDMMYYYY(rawJoining) : '-';
 
   // PAN Card
-  const panCard = p?.panCard || p?.panNumber || staff?.panNumber || (staff as any)?.pan || 'CAWPV7332J';
+  const panCard = p?.panCard || p?.panNumber || staff?.panNumber || (staff as any)?.pan || '-';
 
   // Work Location
-  const workLocation = p?.workLocation || p?.branch || staff?.branch || staff?.city || schoolProfile?.city || 'Hyderabad';
+  const workLocation = p?.workLocation || p?.branch || staff?.branch || staff?.city || schoolProfile?.city || schoolProfile?.branch || '-';
 
   // Gender
-  const gender = p?.gender || staff?.gender || 'Male';
+  const gender = p?.gender || staff?.gender || '-';
 
   // Bank Info
-  const bankAccountNumber = p?.bankAccount || staff?.bankDetails?.accountNumber || (staff as any)?.bankAccount || '925010031244304';
-  const bankName = p?.bankName || staff?.bankDetails?.bankName || (staff as any)?.bankName || 'Axis Bank';
+  const bankAccountNumber = p?.bankAccount || staff?.bankDetails?.accountNumber || (staff as any)?.bankAccount || (staff as any)?.accountNumber || '-';
+  const bankName = p?.bankName || staff?.bankDetails?.bankName || (staff as any)?.bankName || '-';
 
   // UAN & PF
-  const uanNumber = p?.uanNumber || staff?.uanNumber || (staff as any)?.uan || '102255293637';
-  const pfAccountNumber = p?.pfNumber || staff?.pfNumber || (staff as any)?.pfAccountNumber || '-';
+  const uanNumber = p?.uanNumber || staff?.uanNumber || (staff as any)?.uan || (staff as any)?.uanNumber || '-';
+  const pfAccountNumber = p?.pfNumber || p?.pfAccountNumber || staff?.pfNumber || (staff as any)?.pfAccountNumber || '-';
 
   // Days Calculation
-  const totalWorkingDays = p?.totalWorkingDays || getDaysInMonthStr(p?.month, p?.year);
+  const totalWorkingDays = Number(p?.totalWorkingDays) || getDaysInMonthStr(p?.month, p?.year);
   let lopDays = 0;
   if (p?.lopDays !== undefined) {
     lopDays = Number(p.lopDays);
@@ -138,21 +150,29 @@ export function resolvePayslipData(p: any, staffMember?: any, schoolProfile?: an
       .filter((e: any) => Number(e.amount) > 0)
       .map((e: any) => ({ name: e.name, amount: Number(e.amount) }));
   } else {
-    const rawGross = Number(p?.grossSalary) || 49249;
-    const basic = Number(p?.basicSalary) || (rawGross > 0 ? Math.round(rawGross * 0.625) : 30781);
-    const hra = Number(p?.hra) || Math.round(basic * 0.16) || 4925;
-    const conveyance = Number((p as any)?.conveyance) || 1548;
-    const medical = Number((p as any)?.medical) || 1210;
-    const accounted = basic + hra + conveyance + medical;
-    const special = Math.max(0, rawGross - accounted) || 10785;
+    const rawGross = Number(p?.grossSalary) || 0;
+    const basic = Number(p?.basicSalary) || (rawGross > 0 ? Math.round(rawGross * 0.5) : 0);
+    const hra = Number(p?.hra) || (basic > 0 ? Math.round(basic * 0.4) : 0);
+    const conveyance = Number((p as any)?.conveyance) || Number((p as any)?.travelAllowance) || 0;
+    const medical = Number((p as any)?.medical) || Number((p as any)?.medicalAllowance) || 0;
+    const special = Math.max(0, rawGross - (basic + hra + conveyance + medical));
 
     earningsList = [
       { name: 'Basic', amount: basic },
       { name: 'HRA', amount: hra },
-      { name: 'Conveyance Allowance', amount: conveyance },
-      { name: 'Medical', amount: medical },
-      { name: 'Special Allowance', amount: special },
     ];
+    if (conveyance > 0) earningsList.push({ name: 'Conveyance Allowance', amount: conveyance });
+    if (medical > 0) earningsList.push({ name: 'Medical', amount: medical });
+    if (special > 0) earningsList.push({ name: 'Special Allowance', amount: special });
+    if (earningsList.length === 0 || earningsList.every(e => e.amount === 0)) {
+      earningsList = [
+        { name: 'Basic', amount: rawGross },
+        { name: 'HRA', amount: 0 },
+        { name: 'Conveyance Allowance', amount: 0 },
+        { name: 'Medical', amount: 0 },
+        { name: 'Special Allowance', amount: 0 },
+      ];
+    }
   }
 
   // Deductions Resolution
@@ -162,8 +182,8 @@ export function resolvePayslipData(p: any, staffMember?: any, schoolProfile?: an
       .filter((d: any) => Number(d.amount) > 0)
       .map((d: any) => ({ name: d.name, amount: Number(d.amount) }));
   } else {
-    const pt = Number((p as any)?.professionalTax) || Number(p?.otherDeductions) || 200;
-    const pf = Number(p?.pfDeduction) || 1478;
+    const pt = Number((p as any)?.professionalTax) || Number(p?.otherDeductions) || 0;
+    const pf = Number(p?.pfDeduction) || Number((p as any)?.employeePf) || 0;
     const other = Number((p as any)?.other) || (Number(p?.lopDeduction) > 0 ? Number(p.lopDeduction) : 0);
 
     deductionsList = [
@@ -184,7 +204,7 @@ export function resolvePayslipData(p: any, staffMember?: any, schoolProfile?: an
 
   const logoUrl = schoolProfile?.logoUrl
     ? resolveMediaUrl(schoolProfile.logoUrl)
-    : '/pirnav-school-logo.png';
+    : (schoolProfile?.logo ? resolveMediaUrl(schoolProfile.logo) : '/pirnav-school-logo.png');
 
   return {
     companyName,
@@ -225,16 +245,16 @@ export function generatePayslipHtml(p: any, staffMember?: any, schoolProfile?: a
     const ded = d.deductions[i];
     return `
       <tr>
-        <td style="padding: 4px 10px; font-size: 12px; color: #111827; vertical-align: middle;">
+        <td style="padding: 2.5px 10px; font-size: 11px; color: #000000; vertical-align: middle;">
           ${earn ? earn.name : ''}
         </td>
-        <td style="padding: 4px 10px; font-size: 12px; text-align: right; color: #111827; border-right: 1px solid #9ca3af; font-variant-numeric: tabular-nums; vertical-align: middle;">
+        <td style="padding: 2.5px 12px; font-size: 11px; text-align: right; color: #000000; border-right: 1px solid #777777; font-variant-numeric: tabular-nums; vertical-align: middle;">
           ${earn ? formatNum(earn.amount) : ''}
         </td>
-        <td style="padding: 4px 10px; font-size: 12px; color: #111827; vertical-align: middle;">
+        <td style="padding: 2.5px 10px; font-size: 11px; color: #000000; vertical-align: middle;">
           ${ded ? ded.name : ''}
         </td>
-        <td style="padding: 4px 10px; font-size: 12px; text-align: right; color: #111827; font-variant-numeric: tabular-nums; vertical-align: middle;">
+        <td style="padding: 2.5px 12px; font-size: 11px; text-align: right; color: #000000; font-variant-numeric: tabular-nums; vertical-align: middle;">
           ${ded ? formatNum(ded.amount) : ''}
         </td>
       </tr>
@@ -262,7 +282,7 @@ export function generatePayslipHtml(p: any, staffMember?: any, schoolProfile?: a
             }
             .payslip-container {
               box-shadow: none !important;
-              border: 1px solid #71717a !important;
+              border: 1px solid #777777 !important;
               max-width: 100% !important;
               margin: 0 auto !important;
               page-break-after: avoid !important;
@@ -278,143 +298,141 @@ export function generatePayslipHtml(p: any, staffMember?: any, schoolProfile?: a
             padding: 0;
           }
           body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            font-family: Arial, Helvetica, sans-serif;
             background: #f1f5f9;
             padding: 24px;
-            color: #111827;
-            font-size: 12px;
+            color: #000000;
+            font-size: 11px;
             line-height: 1.35;
           }
           .payslip-container {
-            max-width: 860px;
+            max-width: 820px;
             margin: 0 auto;
             background: #ffffff;
-            border: 1px solid #71717a;
+            border: 1px solid #777777;
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
           }
           .header-table {
             width: 100%;
             border-collapse: collapse;
-            border-bottom: 1px solid #9ca3af;
+            border-bottom: 1px solid #777777;
           }
           .header-table td {
-            padding: 12px 14px 10px 14px;
+            padding: 8px 12px 6px 12px;
             vertical-align: middle;
           }
           .company-title {
-            color: #00838f;
-            font-size: 16px;
-            font-weight: 800;
+            color: #007b83;
+            font-size: 14.5px;
+            font-weight: bold;
             letter-spacing: 0.3px;
             text-transform: uppercase;
             text-align: center;
           }
           .company-address {
-            font-size: 12px;
-            color: #1f2937;
+            font-size: 11px;
+            color: #222222;
             text-align: center;
-            margin-top: 4px;
+            margin-top: 3px;
           }
           .payslip-title {
-            font-size: 13.5px;
-            font-weight: 800;
+            font-size: 12px;
+            font-weight: bold;
             color: #000000;
             text-align: center;
-            margin-top: 10px;
+            margin-top: 6px;
             letter-spacing: 0.5px;
             text-transform: uppercase;
           }
           .employee-name-row {
-            padding: 6px 12px;
-            font-size: 12.5px;
-            border-bottom: 1px solid #9ca3af;
+            padding: 4px 10px;
+            font-size: 11.5px;
+            border-bottom: 1px solid #777777;
             background: #ffffff;
           }
           .employee-name-row .lbl {
-            font-weight: 700;
-            color: #111827;
+            font-weight: bold;
+            color: #000000;
           }
           .employee-name-row .val {
-            font-weight: 700;
-            color: #111827;
-            text-transform: uppercase;
+            font-weight: normal;
+            color: #000000;
           }
           .info-table {
             width: 100%;
             border-collapse: collapse;
-            border-bottom: 1px solid #9ca3af;
+            border-bottom: 1px solid #777777;
           }
           .info-table td {
-            padding: 4px 10px;
-            font-size: 12px;
-            border-bottom: 1px solid #e5e7eb;
+            padding: 2px 10px;
+            font-size: 11px;
             vertical-align: middle;
-          }
-          .info-table tr:last-child td {
-            border-bottom: none;
+            color: #000000;
+            line-height: 1.4;
           }
           .info-table .lbl-col {
-            color: #1f2937;
-            width: 22%;
+            color: #000000;
+            width: 20%;
+            font-weight: normal;
           }
           .info-table .val-col {
-            color: #111827;
-            font-weight: 500;
-            width: 28%;
+            color: #000000;
+            font-weight: normal;
+            width: 30%;
           }
           .info-table .val-col.divider {
-            border-right: 1px solid #9ca3af;
+            border-right: 1px solid #777777;
           }
           .salary-table {
             width: 100%;
             border-collapse: collapse;
           }
           .salary-table th {
-            padding: 6px 10px;
-            font-size: 12px;
-            font-weight: 800;
-            letter-spacing: 0.4px;
-            text-transform: uppercase;
-            color: #111827;
-            border-bottom: 1px solid #9ca3af;
+            padding: 4px 10px;
+            font-size: 11px;
+            font-weight: bold;
+            color: #000000;
+            border-bottom: 1px solid #777777;
           }
           .salary-table th.center {
             text-align: center;
           }
           .salary-table th.right {
             text-align: right;
+            padding-right: 12px;
           }
           .salary-table th.divider {
-            border-right: 1px solid #9ca3af;
+            border-right: 1px solid #777777;
           }
           .tot-row td {
-            padding: 5px 10px;
-            font-size: 12px;
-            font-weight: 800;
-            border-top: 1px solid #9ca3af;
-            border-bottom: 1px solid #9ca3af;
-            color: #111827;
+            padding: 4px 10px;
+            font-size: 11px;
+            font-weight: bold;
+            border-top: 1px solid #777777;
+            border-bottom: 1px solid #777777;
+            color: #000000;
             background: #ffffff;
           }
           .net-row td {
-            padding: 5px 10px;
-            font-size: 12px;
-            font-weight: 800;
-            border-bottom: 1px solid #9ca3af;
-            color: #111827;
+            padding: 4px 10px;
+            font-size: 11px;
+            font-weight: bold;
+            border-bottom: 1px solid #777777;
+            color: #000000;
             background: #ffffff;
           }
           .words-row td {
-            padding: 5px 10px;
-            font-size: 12px;
-            color: #111827;
+            padding: 4px 10px;
+            font-size: 11px;
+            color: #000000;
             background: #ffffff;
           }
           .disclaimer {
             text-align: center;
-            font-size: 10.5px;
-            color: #374151;
-            margin-top: 7px;
+            font-size: 10px;
+            color: #333333;
+            margin-top: 5px;
+            font-family: Arial, Helvetica, sans-serif;
           }
         </style>
       </head>
@@ -426,9 +444,9 @@ export function generatePayslipHtml(p: any, staffMember?: any, schoolProfile?: a
               <td style="width: 180px; text-align: left;">
                 <img
                   src="${d.logoUrl}"
-                  alt="Company Logo"
+                  alt="${d.companyName}"
                   style="max-height: 48px; max-width: 160px; object-fit: contain; display: block;"
-                  onerror="this.onerror=null; this.parentNode.innerHTML='<div style=\\'font-weight:900; font-size:22px; color:#0d9488; letter-spacing:1px; line-height:1.1;\\'>PIRNAV<div style=\\'font-size:8.5px; color:#64748b; font-weight:600; letter-spacing:0.3px;\\'>Software Solutions Pvt. Ltd.</div></div>';"
+                  onerror="this.onerror=null; this.style.display='none';"
                 />
               </td>
               <td style="text-align: center;">
@@ -445,7 +463,7 @@ export function generatePayslipHtml(p: any, staffMember?: any, schoolProfile?: a
             <span class="lbl">Employee Name: </span><span class="val">${d.employeeName}</span>
           </div>
 
-          <!-- Employee Details 4 Columns Grid (Removed: PF A/C Number, Work location, Gender, Department) -->
+          <!-- Employee Details 4 Columns Grid (7 Rows matching reference payslip) -->
           <table class="info-table">
             <tbody>
               <tr>
@@ -461,20 +479,32 @@ export function generatePayslipHtml(p: any, staffMember?: any, schoolProfile?: a
                 <td class="val-col">${d.bankName}</td>
               </tr>
               <tr>
+                <td class="lbl-col">Department</td>
+                <td class="val-col divider">${d.department}</td>
+                <td class="lbl-col">UAN Number</td>
+                <td class="val-col">${d.uanNumber}</td>
+              </tr>
+              <tr>
                 <td class="lbl-col">Date of Joining</td>
                 <td class="val-col divider">${d.dateOfJoining}</td>
-                <td class="lbl-col">Total Working Days</td>
-                <td class="val-col">${d.totalWorkingDays}</td>
+                <td class="lbl-col">PF A/C Number</td>
+                <td class="val-col">${d.pfAccountNumber}</td>
               </tr>
               <tr>
                 <td class="lbl-col">PAN Card</td>
                 <td class="val-col divider">${d.panCard}</td>
+                <td class="lbl-col">Total Working Days</td>
+                <td class="val-col">${d.totalWorkingDays}</td>
+              </tr>
+              <tr>
+                <td class="lbl-col">Work location</td>
+                <td class="val-col divider">${d.workLocation}</td>
                 <td class="lbl-col">LOP Days</td>
                 <td class="val-col">${d.lopDays}</td>
               </tr>
               <tr>
-                <td class="lbl-col">UAN Number</td>
-                <td class="val-col divider">${d.uanNumber}</td>
+                <td class="lbl-col">Gender</td>
+                <td class="val-col divider">${d.gender}</td>
                 <td class="lbl-col">Paid Days</td>
                 <td class="val-col">${d.paidDays}</td>
               </tr>
@@ -485,35 +515,35 @@ export function generatePayslipHtml(p: any, staffMember?: any, schoolProfile?: a
           <table class="salary-table">
             <thead>
               <tr>
-                <th class="center" style="width: 32%;">EARNINGS</th>
-                <th class="center divider" style="width: 18%;">AMOUNT</th>
-                <th class="center" style="width: 32%;">DEDUCTIONS</th>
-                <th class="center" style="width: 18%;">AMOUNT</th>
+                <th style="width: 35%; text-align: left; padding: 4px 10px;">EARNINGS</th>
+                <th style="width: 15%; text-align: right; padding: 4px 12px; border-right: 1px solid #777777;">AMOUNT</th>
+                <th style="width: 35%; text-align: left; padding: 4px 10px;">DEDUCTIONS</th>
+                <th style="width: 15%; text-align: right; padding: 4px 12px;">AMOUNT</th>
               </tr>
             </thead>
             <tbody>
               ${tableRows}
               <tr class="tot-row">
-                <td style="font-weight: 800;">TOTAL EARNINGS</td>
-                <td style="text-align: right; font-weight: 800; border-right: 1px solid #9ca3af; font-variant-numeric: tabular-nums;">
+                <td style="font-weight: bold; padding: 4px 10px;">TOTAL EARNINGS</td>
+                <td style="text-align: right; font-weight: bold; border-right: 1px solid #777777; font-variant-numeric: tabular-nums; padding: 4px 12px;">
                   ${formatNum(d.totalEarnings)}
                 </td>
-                <td style="font-weight: 800;">TOTAL DEDUCTIONS</td>
-                <td style="text-align: right; font-weight: 800; font-variant-numeric: tabular-nums;">
+                <td style="font-weight: bold; padding: 4px 10px;">TOTAL DEDUCTIONS</td>
+                <td style="text-align: right; font-weight: bold; font-variant-numeric: tabular-nums; padding: 4px 12px;">
                   ${formatNum(d.totalDeductions)}
                 </td>
               </tr>
               <tr class="net-row">
-                <td style="font-weight: 800;">NET SALARY</td>
-                <td style="border-right: 1px solid #9ca3af;"></td>
+                <td style="font-weight: bold; padding: 4px 10px;">NET SALARY</td>
+                <td style="border-right: 1px solid #777777;"></td>
                 <td></td>
-                <td style="text-align: right; font-weight: 800; font-variant-numeric: tabular-nums;">
+                <td style="text-align: right; font-weight: bold; font-variant-numeric: tabular-nums; padding: 4px 12px;">
                   ${formatNum(d.netSalary)}
                 </td>
               </tr>
               <tr class="words-row">
-                <td style="font-weight: 800; vertical-align: top;">IN WORDS</td>
-                <td colspan="3" style="font-weight: 500;">
+                <td style="font-weight: bold; padding: 4px 10px; vertical-align: top;">IN WORDS</td>
+                <td colspan="3" style="font-weight: normal; padding: 4px 10px;">
                   ${d.inWords}
                 </td>
               </tr>
@@ -653,7 +683,7 @@ export function downloadPayslipPdf(p: any, staffMember?: any, schoolProfile?: an
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const fontSans = `'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif`;
+  const fontSans = `Arial, Helvetica, sans-serif`;
 
   // Background
   ctx.fillStyle = '#ffffff';
@@ -665,38 +695,29 @@ export function downloadPayslipPdf(p: any, staffMember?: any, schoolProfile?: an
   const contentH = height - marginY * 2;
 
   // Outer border
-  ctx.strokeStyle = '#71717a';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#777777';
+  ctx.lineWidth = 1.5;
   ctx.strokeRect(marginX, marginY, contentW, contentH);
 
   let curY = marginY;
 
   // Header Box
   const headerHeight = 160;
-  ctx.fillStyle = '#00838f';
-  ctx.font = `bold 28px ${fontSans}`;
+  ctx.fillStyle = '#007b83';
+  ctx.font = `bold 26px ${fontSans}`;
   ctx.textAlign = 'center';
   ctx.fillText(d.companyName.toUpperCase(), marginX + contentW / 2, curY + 45);
 
-  ctx.fillStyle = '#1f2937';
-  ctx.font = `normal 18px ${fontSans}`;
-  ctx.fillText(d.companyAddress, marginX + contentW / 2, curY + 80);
+  ctx.fillStyle = '#222222';
+  ctx.font = `normal 16px ${fontSans}`;
+  ctx.fillText(d.companyAddress, marginX + contentW / 2, curY + 78);
 
   ctx.fillStyle = '#000000';
-  ctx.font = `bold 22px ${fontSans}`;
-  ctx.fillText(d.monthYearTitle, marginX + contentW / 2, curY + 125);
-
-  // Logo text on left
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#0d9488';
-  ctx.font = `900 32px ${fontSans}`;
-  ctx.fillText('PIRNAV', marginX + 35, curY + 65);
-  ctx.fillStyle = '#64748b';
-  ctx.font = `600 12px ${fontSans}`;
-  ctx.fillText('Software Solutions Pvt. Ltd.', marginX + 35, curY + 88);
+  ctx.font = `bold 20px ${fontSans}`;
+  ctx.fillText(d.monthYearTitle, marginX + contentW / 2, curY + 122);
 
   curY += headerHeight;
-  ctx.strokeStyle = '#71717a';
+  ctx.strokeStyle = '#777777';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(marginX, curY);
@@ -705,12 +726,12 @@ export function downloadPayslipPdf(p: any, staffMember?: any, schoolProfile?: an
 
   // Employee Name Row
   const nameRowH = 45;
-  ctx.fillStyle = '#111827';
-  ctx.font = `bold 20px ${fontSans}`;
+  ctx.fillStyle = '#000000';
+  ctx.font = `bold 19px ${fontSans}`;
   ctx.textAlign = 'left';
   ctx.fillText('Employee Name: ', marginX + 25, curY + 30);
   const lblWidth = ctx.measureText('Employee Name: ').width;
-  ctx.font = `bold 20px ${fontSans}`;
+  ctx.font = `normal 19px ${fontSans}`;
   ctx.fillText(d.employeeName, marginX + 25 + lblWidth, curY + 30);
 
   curY += nameRowH;
@@ -719,56 +740,48 @@ export function downloadPayslipPdf(p: any, staffMember?: any, schoolProfile?: an
   ctx.lineTo(marginX + contentW, curY);
   ctx.stroke();
 
-  // Employee Details Grid (5 Rows)
+  // Employee Details Grid (7 Rows - Matching Reference)
   const detailRows = [
     { l1: 'Employee Code', v1: d.employeeCode, l2: 'Bank A/C Number', v2: d.bankAccountNumber },
     { l1: 'Designation', v1: d.designation, l2: 'Bank Name', v2: d.bankName },
-    { l1: 'Date of Joining', v1: d.dateOfJoining, l2: 'Total Working Days', v2: String(d.totalWorkingDays) },
-    { l1: 'PAN Card', v1: d.panCard, l2: 'LOP Days', v2: String(d.lopDays) },
-    { l1: 'UAN Number', v1: d.uanNumber, l2: 'Paid Days', v2: String(d.paidDays) },
+    { l1: 'Department', v1: d.department, l2: 'UAN Number', v2: d.uanNumber },
+    { l1: 'Date of Joining', v1: d.dateOfJoining, l2: 'PF A/C Number', v2: d.pfAccountNumber },
+    { l1: 'PAN Card', v1: d.panCard, l2: 'Total Working Days', v2: String(d.totalWorkingDays) },
+    { l1: 'Work location', v1: d.workLocation, l2: 'LOP Days', v2: String(d.lopDays) },
+    { l1: 'Gender', v1: d.gender, l2: 'Paid Days', v2: String(d.paidDays) },
   ];
 
-  const rowH = 38;
-  const col1W = contentW * 0.22;
-  const col2W = contentW * 0.28;
-  const col3W = contentW * 0.22;
-  const col4W = contentW * 0.28;
+  const rowH = 34;
+  const col1W = contentW * 0.20;
+  const col2W = contentW * 0.30;
+  const col3W = contentW * 0.20;
+  const col4W = contentW * 0.30;
   const midX = marginX + contentW * 0.5;
 
   detailRows.forEach((r, idx) => {
     const yRow = curY + idx * rowH;
 
-    // Horizontal bottom line
-    if (idx < detailRows.length - 1) {
-      ctx.strokeStyle = '#e5e7eb';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(marginX, yRow + rowH);
-      ctx.lineTo(marginX + contentW, yRow + rowH);
-      ctx.stroke();
-    }
-
-    // Texts
+    // Texts (No horizontal dividing lines, matches user reference)
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#374151';
-    ctx.font = `normal 17px ${fontSans}`;
-    ctx.fillText(r.l1, marginX + 20, yRow + 25);
+    ctx.fillStyle = '#000000';
+    ctx.font = `normal 16px ${fontSans}`;
+    ctx.fillText(r.l1, marginX + 20, yRow + 23);
 
-    ctx.fillStyle = '#111827';
-    ctx.font = `600 17px ${fontSans}`;
-    ctx.fillText(r.v1, marginX + col1W + 15, yRow + 25);
+    ctx.fillStyle = '#000000';
+    ctx.font = `normal 16px ${fontSans}`;
+    ctx.fillText(r.v1, marginX + col1W + 15, yRow + 23);
 
-    ctx.fillStyle = '#374151';
-    ctx.font = `normal 17px ${fontSans}`;
-    ctx.fillText(r.l2, midX + 20, yRow + 25);
+    ctx.fillStyle = '#000000';
+    ctx.font = `normal 16px ${fontSans}`;
+    ctx.fillText(r.l2, midX + 20, yRow + 23);
 
-    ctx.fillStyle = '#111827';
-    ctx.font = `600 17px ${fontSans}`;
-    ctx.fillText(r.v2, midX + col3W + 15, yRow + 25);
+    ctx.fillStyle = '#000000';
+    ctx.font = `normal 16px ${fontSans}`;
+    ctx.fillText(r.v2, midX + col3W + 15, yRow + 23);
   });
 
-  // Vertical divider between Left and Right info
-  ctx.strokeStyle = '#71717a';
+  // Vertical divider down 50% between Left and Right info
+  ctx.strokeStyle = '#777777';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(midX, curY);

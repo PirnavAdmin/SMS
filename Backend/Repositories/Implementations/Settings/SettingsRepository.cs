@@ -180,38 +180,12 @@ namespace SMS.Api.Repositories.Implementations.Settings
                     PropertyNameCaseInsensitive = true
                 });
 
-                if (campuses != null)
+                if (campuses != null && campuses.Count > 0)
                 {
                     var existingBranches = await _context.Branches.ToListAsync();
                     bool changed = false;
 
-                    if (campuses.Count == 0)
-                    {
-                        foreach (var eb in existingBranches)
-                        {
-                            if (eb.Status != "Inactive")
-                            {
-                                eb.Status = "Inactive";
-                                changed = true;
-                            }
-                        }
-                    }
-                    else
-                    {
-                        foreach (var eb in existingBranches)
-                        {
-                            bool stillExists = campuses.Any(c =>
-                                (c.BranchId > 0 && c.BranchId == eb.BranchId) ||
-                                string.Equals(eb.BranchName.Trim(), c.Name?.Trim(), StringComparison.OrdinalIgnoreCase) ||
-                                (!string.IsNullOrWhiteSpace(c.Code) && string.Equals(eb.BranchCode.Trim(), c.Code.Trim(), StringComparison.OrdinalIgnoreCase)));
-                            if (!stillExists && eb.Status != "Inactive")
-                            {
-                                eb.Status = "Inactive";
-                                changed = true;
-                            }
-                        }
-
-                        foreach (var c in campuses)
+                    foreach (var c in campuses)
                         {
                             if (string.IsNullOrWhiteSpace(c.Name)) continue;
 
@@ -250,7 +224,6 @@ namespace SMS.Api.Repositories.Implementations.Settings
                                 changed = true;
                             }
                         }
-                    }
 
                     if (changed)
                     {

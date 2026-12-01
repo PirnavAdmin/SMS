@@ -44,6 +44,8 @@ public class StaffCreateDto
     public string? Specialization { get; set; }
 
     public decimal MonthlySalary { get; set; }
+    public int? SalaryStructureId { get; set; }
+    public string? SalaryStructureName { get; set; }
 
     // Bank Account Information
     public string? AccountHolderName { get; set; }

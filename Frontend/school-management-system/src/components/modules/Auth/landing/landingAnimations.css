@@ -1,0 +1,71 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
+
+@keyframes pirnavFloatSlow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(8px, -14px, 0) rotate(3deg);
+  }
+}
+
+@keyframes pirnavFloatReverse {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(-8px, 12px, 0) rotate(-3deg);
+  }
+}
+
+@keyframes pirnavPulseGlow {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes pirnavDashFlow {
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+
+.pirnav-float-slow {
+  animation: pirnavFloatSlow 9s ease-in-out infinite;
+  will-change: transform;
+}
+
+.pirnav-float-med {
+  animation: pirnavFloatReverse 7s ease-in-out infinite;
+  will-change: transform;
+}
+
+.pirnav-float-fast {
+  animation: pirnavFloatSlow 5.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.pirnav-dot-pulse {
+  animation: pirnavPulseGlow 4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.pirnav-dash-flow {
+  stroke-dasharray: 6 6;
+  animation: pirnavDashFlow 4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pirnav-float-slow,
+  .pirnav-float-med,
+  .pirnav-float-fast,
+  .pirnav-dot-pulse,
+  .pirnav-dash-flow {
+    animation: none !important;
+  }
+}

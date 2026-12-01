@@ -303,6 +303,17 @@ public class FinanceMasterController : ControllerBase
         return Ok(new { success = true, data = result });
     }
 
+    [HttpGet("reports/payroll-summary")]
+    [Authorize(Roles = ReadRoles)]
+    public async Task<IActionResult> GetPayrollSummaryReport(
+        [FromQuery] string? month,
+        [FromQuery] int? year,
+        [FromQuery] string? branch)
+    {
+        var result = await _masterService.GetPayrollSummaryReportAsync(month, year, branch);
+        return Ok(new { success = true, data = result });
+    }
+
     // =========================================================================
     // 7. SCHOLARSHIPS MASTER & STUDENT AWARDS
     // =========================================================================

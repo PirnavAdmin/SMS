@@ -189,13 +189,14 @@ export const BasicStaffFormFields: React.FC<BasicStaffFormFieldsProps> = ({
   onSaveStep,
   canEditEmployment = true,
 }) => {
-  const { departments = [], designations = [], staff = [], academicClasses = [], subjects = [], branches = [], fetchDesignations, fetchDepartments, fetchBranches } = useData();
+  const { departments = [], designations = [], staff = [], academicClasses = [], subjects = [], branches = [], salaryStructures = [], fetchSalaryStructures, fetchDesignations, fetchDepartments, fetchBranches } = useData();
 
   React.useEffect(() => {
     fetchDesignations?.();
     fetchDepartments?.();
     fetchBranches?.();
-  }, [fetchDesignations, fetchDepartments, fetchBranches]);
+    fetchSalaryStructures?.();
+  }, [fetchDesignations, fetchDepartments, fetchBranches, fetchSalaryStructures]);
   const { selectedBranch } = useAuth();
   const { addToast } = useToast();
   const normalizedCategory = normalizeStaffType(value.employeeCategory);
@@ -1747,6 +1748,33 @@ export const BasicStaffFormFields: React.FC<BasicStaffFormFieldsProps> = ({
                   onChange={e => onChange('reportingManager', e.target.value)}
                   className={fieldClass}
                 />
+              </div>
+
+              {/* Salary Structure (Automatic Payroll Assignment) */}
+              <div>
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Salary Structure <span className="text-slate-400 font-normal">(Optional)</span>
+                </label>
+                <div className="relative mt-1.5">
+                  <select
+                    value={value.salaryStructureId ? String(value.salaryStructureId) : ''}
+                    onChange={e => {
+                      const selectedId = e.target.value;
+                      const matched = (salaryStructures || []).find((s: any) => String(s.id || s.structureId) === selectedId);
+                      onChange('salaryStructureId', selectedId);
+                      onChange('salaryStructureName', matched ? (matched.structureName || matched.name) : '');
+                    }}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3.5 py-2 text-xs outline-none transition focus:border-brand-500 text-slate-900 dark:text-white font-medium appearance-none cursor-pointer pr-10"
+                  >
+                    <option value="">No Structure (Assign Later in Payroll)</option>
+                    {(salaryStructures || []).map((s: any) => (
+                      <option key={s.id || s.structureId} value={String(s.id || s.structureId)}>
+                        {s.structureName || s.name} - ₹{Number(s.grossSalary || s.baseSalary || 0).toLocaleString('en-IN')}/mo
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
               </div>
 
             </div>
