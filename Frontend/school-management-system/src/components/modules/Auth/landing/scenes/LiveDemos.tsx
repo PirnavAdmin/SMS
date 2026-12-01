@@ -259,7 +259,7 @@ export const LiveDemos: React.FC = memo(() => {
   useRevealOnScroll(containerRef, '.showcase-window');
 
   return (
-    <div ref={containerRef} className="relative overflow-hidden mx-auto max-w-[1400px] px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+    <div ref={containerRef} className="relative overflow-hidden mx-auto max-w-[1440px] px-3 py-5 sm:px-5 sm:py-6 lg:px-6">
       <div className="relative z-10 mx-auto max-w-3xl text-center">
         <h2 className="text-3xl font-bold tracking-tight text-[#172334] sm:text-4xl">
           Built for every{' '}

@@ -22,7 +22,7 @@ export const KineticManifesto: React.FC = memo(() => {
   useRevealOnScroll(containerRef, '.feature-row');
 
   return (
-    <div ref={containerRef} className="relative mx-auto max-w-[1400px] space-y-10 px-4 py-5 sm:space-y-12 sm:px-6 sm:py-6 lg:px-8">
+    <div ref={containerRef} className="relative mx-auto max-w-[1440px] space-y-8 px-3 py-4 sm:space-y-10 sm:px-5 sm:py-5 lg:px-6">
       {/* 1. ATTENDANCE SECTION */}
       <div
         id="attendance-feature"

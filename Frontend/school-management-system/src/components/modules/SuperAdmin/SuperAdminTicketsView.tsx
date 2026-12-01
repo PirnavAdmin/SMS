@@ -1,10 +1,12 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { LifeBuoy, Search, X, AlertCircle, SearchX } from 'lucide-react';
 import { useToast } from '../../../context/ToastContext';
 import { validateSearchQuery } from '../../../utils/validation';
+import { fetchDemoRequestsApi, updateDemoRequestStatusApi, DemoRequestItem } from '../../../api/superadmin';
 
 interface Ticket {
   id: string;
+  rawId: number | string;
   ticketNo: string;
   schoolName: string;
   subject: string;
@@ -13,7 +15,31 @@ interface Ticket {
   status: 'Open' | 'In Progress' | 'Resolved' | 'Closed';
   createdAt: string;
   lastReply: string;
+  contactName?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  preferredSlot?: string;
 }
+
+const mapDemoToTicket = (d: DemoRequestItem): Ticket => {
+  const slot = `${d.preferredDate || 'Flexible Date'} (${d.preferredTimeSlot || 'Morning'})`;
+  return {
+    id: `demo-${d.id}`,
+    rawId: d.id,
+    ticketNo: d.referenceNo,
+    schoolName: d.schoolName,
+    subject: `Book a Demo: ${d.fullName} (${d.userRole})`,
+    category: 'Demo Request',
+    priority: 'High',
+    status: d.status || 'Open',
+    createdAt: d.createdAt ? new Date(d.createdAt).toLocaleDateString() : '-',
+    lastReply: d.notes || `Requested slot: ${slot}`,
+    contactName: d.fullName,
+    contactEmail: d.email,
+    contactPhone: d.phone,
+    preferredSlot: slot,
+  };
+};
 
 export const SuperAdminTicketsView: React.FC = () => {
   const { addToast } = useToast();
@@ -26,14 +52,28 @@ export const SuperAdminTicketsView: React.FC = () => {
 
   const [tickets, setTickets] = useState<Ticket[]>([]);
 
-  const saveTickets = (updated: Ticket[]) => {
-    setTickets(updated);
-  };
+  const loadTickets = useCallback(async () => {
+    try {
+      const demos = await fetchDemoRequestsApi();
+      setTickets(demos.map(mapDemoToTicket));
+    } catch {}
+  }, []);
 
-  const handleResolveTicket = (ticketId: string) => {
+  useEffect(() => {
+    loadTickets();
+    const onUpdated = () => loadTickets();
+    window.addEventListener('demo_requests_updated', onUpdated);
+    return () => window.removeEventListener('demo_requests_updated', onUpdated);
+  }, [loadTickets]);
+
+  const handleResolveTicket = async (ticketId: string) => {
+    const target = tickets.find(t => t.id === ticketId);
+    if (target) {
+      await updateDemoRequestStatusApi(target.rawId, 'Resolved');
+    }
     const updated = tickets.map(t => t.id === ticketId ? { ...t, status: 'Resolved' as const } : t);
-    saveTickets(updated);
-    addToast('success', 'Ticket Resolved', 'The support ticket has been marked as resolved.');
+    setTickets(updated);
+    addToast('success', 'Ticket Resolved', 'The request has been marked as resolved.');
     if (selectedTicket?.id === ticketId) {
       setSelectedTicket(prev => prev ? { ...prev, status: 'Resolved' } : null);
     }
@@ -307,7 +347,11 @@ export const SuperAdminTicketsView: React.FC = () => {
               <p><strong>Category:</strong> {selectedTicket.category}</p>
               <p><strong>Priority:</strong> {selectedTicket.priority}</p>
               <p><strong>Status:</strong> {selectedTicket.status}</p>
-              <p><strong>Last Response:</strong> {selectedTicket.lastReply}</p>
+              {selectedTicket.contactName && <p><strong>Contact:</strong> {selectedTicket.contactName}</p>}
+              {selectedTicket.contactEmail && <p><strong>Email:</strong> {selectedTicket.contactEmail}</p>}
+              {selectedTicket.contactPhone && <p><strong>Phone:</strong> {selectedTicket.contactPhone}</p>}
+              {selectedTicket.preferredSlot && <p><strong>Preferred Slot:</strong> {selectedTicket.preferredSlot}</p>}
+              <p><strong>Details / Notes:</strong> {selectedTicket.lastReply}</p>
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">

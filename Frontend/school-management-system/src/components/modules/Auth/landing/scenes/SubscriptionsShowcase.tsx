@@ -89,8 +89,8 @@ export const SubscriptionsShowcase: React.FC<SubscriptionsShowcaseProps> = memo(
   };
 
   return (
-    <div className="relative overflow-hidden px-4 py-5 sm:px-6 sm:py-6 lg:px-10">
-      <div className="mx-auto max-w-[1280px]">
+    <div className="relative overflow-hidden px-3 py-5 sm:px-5 sm:py-6 lg:px-6">
+      <div className="mx-auto max-w-[1440px]">
         {/* Section Header */}
         <div className="mx-auto max-w-3xl text-center">
           <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-full border border-[#d9e7f0] bg-[#e5f5fc] px-3.5 py-1 text-[11px] font-semibold text-[#087bae]">

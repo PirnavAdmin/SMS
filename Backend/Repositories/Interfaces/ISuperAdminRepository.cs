@@ -37,6 +37,7 @@ public interface ISuperAdminRepository
 
     // Notifications
     Task<List<SystemNotification>> GetNotificationsAsync(int? schoolId = null);
+    Task<SystemNotification?> GetNotificationByIdAsync(int notificationId);
     Task AddNotificationAsync(SystemNotification notification);
 
     // Platform Company Profile & Branding

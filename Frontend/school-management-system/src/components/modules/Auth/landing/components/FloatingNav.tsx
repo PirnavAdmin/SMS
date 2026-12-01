@@ -58,7 +58,7 @@ export const FloatingNav: React.FC<FloatingNavProps> = memo(({
             : 'bg-[#f4fbfa]/85 backdrop-blur-sm border-b border-[#dceaf2]/70'
         }`}
       >
-        <nav className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 py-2.5 sm:gap-4 sm:px-6 sm:py-3 lg:px-8">
+        <nav className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-3 py-2 sm:gap-4 sm:px-5 sm:py-2.5 lg:px-6">
           {/* Pirnav Logo */}
           <a
             href="#hero"

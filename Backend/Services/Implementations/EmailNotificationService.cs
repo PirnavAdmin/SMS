@@ -605,4 +605,85 @@ public class EmailNotificationService : IEmailNotificationService
             return false;
         }
     }
+
+    public async Task<bool> SendDemoRequestNotificationAsync(
+        DemoRequestResponseDto demo,
+        string? supportEmail = null,
+        string? companyName = null)
+    {
+        try
+        {
+            var smtpHost = _configuration["Smtp:Host"];
+            var smtpPort = int.TryParse(_configuration["Smtp:Port"], out var p) ? p : 587;
+            var senderEmail = _configuration["Smtp:Email"];
+            var senderPassword = _configuration["Smtp:Password"];
+
+            if (string.IsNullOrWhiteSpace(smtpHost) || string.IsNullOrWhiteSpace(senderEmail) || string.IsNullOrWhiteSpace(senderPassword))
+            {
+                _logger.LogWarning("[EMAIL] SMTP settings not fully configured. Demo request email skipped.");
+                return false;
+            }
+
+            var brand = string.IsNullOrWhiteSpace(companyName) ? "Pirnav SMS" : companyName.Trim();
+            var adminRecipient = !string.IsNullOrWhiteSpace(supportEmail) && supportEmail.Contains('@')
+                ? supportEmail.Trim()
+                : senderEmail;
+
+            using var client = new SmtpClient(smtpHost, smtpPort)
+            {
+                UseDefaultCredentials = false,
+                Credentials = new NetworkCredential(senderEmail, senderPassword),
+                EnableSsl = true
+            };
+
+            // 1. Send notification email to platform support/sales team
+            var adminMail = new MailMessage
+            {
+                From = new MailAddress(senderEmail, brand),
+                Subject = $"[{brand}] New Demo Request ({demo.ReferenceNo}) - {demo.SchoolName}",
+                IsBodyHtml = true,
+                Body = $@"
+<div style=""font-family:'Segoe UI',Arial,sans-serif;max-width:580px;margin:0 auto;padding:24px;background:#f8fafc;border-radius:12px;border:1px solid #e2e8f0;"">
+  <h2 style=""margin:0 0 8px;color:#0f172a;"">New Book a Demo Request</h2>
+  <p style=""margin:0 0 16px;color:#475569;font-size:13px;"">Reference: <strong>{WebUtility.HtmlEncode(demo.ReferenceNo)}</strong></p>
+  <table style=""width:100%;border-collapse:collapse;background:#ffffff;border-radius:8px;overflow:hidden;border:1px solid #e2e8f0;font-size:13px;"">
+    <tr><td style=""padding:10px 14px;color:#64748b;width:36%;"">School / Institution</td><td style=""padding:10px 14px;color:#0f172a;font-weight:600;"">{WebUtility.HtmlEncode(demo.SchoolName)}</td></tr>
+    <tr><td style=""padding:10px 14px;color:#64748b;"">Contact Name</td><td style=""padding:10px 14px;color:#0f172a;"">{WebUtility.HtmlEncode(demo.FullName)} ({WebUtility.HtmlEncode(demo.UserRole)})</td></tr>
+    <tr><td style=""padding:10px 14px;color:#64748b;"">Email</td><td style=""padding:10px 14px;color:#0284c7;"">{WebUtility.HtmlEncode(demo.Email)}</td></tr>
+    <tr><td style=""padding:10px 14px;color:#64748b;"">Phone</td><td style=""padding:10px 14px;color:#0f172a;"">{WebUtility.HtmlEncode(demo.Phone)}</td></tr>
+    <tr><td style=""padding:10px 14px;color:#64748b;"">Preferred Schedule</td><td style=""padding:10px 14px;color:#0f172a;"">{WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(demo.PreferredDate) ? "Flexible Date" : demo.PreferredDate)} ({WebUtility.HtmlEncode(demo.PreferredTimeSlot)})</td></tr>
+    <tr><td style=""padding:10px 14px;color:#64748b;"">Notes</td><td style=""padding:10px 14px;color:#0f172a;"">{WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(demo.Notes) ? "-" : demo.Notes)}</td></tr>
+  </table>
+</div>"
+            };
+            adminMail.To.Add(adminRecipient);
+            await client.SendMailAsync(adminMail);
+
+            // 2. Send confirmation copy to the requester
+            if (!string.IsNullOrWhiteSpace(demo.Email) && demo.Email.Contains('@'))
+            {
+                var confirmMail = new MailMessage
+                {
+                    From = new MailAddress(senderEmail, brand),
+                    Subject = $"Demo Request Received ({demo.ReferenceNo}) - {brand}",
+                    IsBodyHtml = true,
+                    Body = $@"
+<div style=""font-family:'Segoe UI',Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#f8fafc;border-radius:12px;border:1px solid #e2e8f0;"">
+  <h2 style=""margin:0 0 8px;color:#0f172a;"">Thank you, {WebUtility.HtmlEncode(demo.FullName)}!</h2>
+  <p style=""margin:0 0 14px;color:#475569;font-size:14px;line-height:1.5;"">We have received your live demo request for <strong>{WebUtility.HtmlEncode(demo.SchoolName)}</strong> under reference <strong>{WebUtility.HtmlEncode(demo.ReferenceNo)}</strong>. Our team will reach out to confirm your walkthrough shortly.</p>
+  <p style=""margin:0;color:#64748b;font-size:12px;"">Preferred Slot: {WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(demo.PreferredDate) ? "Flexible Date" : demo.PreferredDate)} ({WebUtility.HtmlEncode(demo.PreferredTimeSlot)})</p>
+</div>"
+                };
+                confirmMail.To.Add(demo.Email.Trim());
+                await client.SendMailAsync(confirmMail);
+            }
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "[EMAIL ERROR] Failed to send demo request email for {School}", demo.SchoolName);
+            return false;
+        }
+    }
 }

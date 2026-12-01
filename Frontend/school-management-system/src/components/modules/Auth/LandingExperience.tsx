@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import { gsap } from 'gsap';
-import { ArrowRight, Play, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CalendarCheck, ShieldCheck } from 'lucide-react';
 import { DEFAULT_THEME, applyThemeToDocument } from '../../../context/ThemeContext';
 import { fetchCompanyProfileApi } from '../../../api/superadmin';
 import { resolveMediaUrl } from '../../../utils/mediaUtils';
@@ -9,6 +9,7 @@ import { useReducedMotion } from './landing/hooks/useReducedMotion';
 import { useScrollProgressRef } from './landing/hooks/useScrollProgress';
 import { FloatingNav } from './landing/components/FloatingNav';
 import { MagneticButton } from './landing/components/MagneticButton';
+import { RequestModal } from './landing/components/RequestModal';
 import { AmbientField } from './landing/components/AmbientField';
 import { KineticManifesto } from './landing/scenes/KineticManifesto';
 import { ModuleExplorer } from './landing/scenes/ModuleExplorer';
@@ -55,6 +56,7 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
   const reducedMotion = useReducedMotion();
   const scrollProgressRef = useScrollProgressRef();
   const [hoveredEcoModule, setHoveredEcoModule] = useState<string | null>(null);
+  const [showRequestModal, setShowRequestModal] = useState(false);
   const heroHeadlineRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -175,13 +177,13 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
         tagline={profile.tagline}
       />
 
-      {/* SCENE 1 — Hero: Exact full-viewport fit */}
+      {/* SCENE 1 — Hero: Compact viewport fit */}
       <section
         id="hero"
-        className="relative flex min-h-screen items-center pt-24 pb-8 overflow-hidden sm:pt-20 sm:pb-6"
+        className="relative flex items-center pt-[72px] pb-3 overflow-hidden sm:pt-[76px] sm:pb-4"
         style={{ contain: 'layout style paint' }}
       >
-        <div className="relative z-10 mx-auto grid w-full max-w-[1400px] grid-cols-1 items-center gap-6 px-4 sm:px-6 lg:grid-cols-12 lg:gap-4 lg:px-8">
+        <div className="relative z-10 mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-4 px-3 sm:px-5 lg:grid-cols-12 lg:gap-4 lg:px-6">
           {/* LEFT: Headline & CTAs */}
           <div className="lg:col-span-6 text-left">
             <h1
@@ -199,12 +201,12 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
               </span>
             </h1>
 
-            <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#64748b] sm:mt-6 sm:text-lg">
+            <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#64748b] sm:mt-4 sm:text-lg">
               {profile.tagline ||
                 'Unify admissions, student management, attendance, academics, finance, and campus operations inside one intelligent, role-based school platform.'}
             </p>
 
-            <div className="mt-6 flex flex-wrap items-center gap-3 sm:mt-8 sm:gap-4">
+            <div className="mt-4 flex flex-wrap items-center gap-3 sm:mt-6 sm:gap-4">
               <MagneticButton
                 variant="primary"
                 size="lg"
@@ -216,14 +218,14 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
               <MagneticButton
                 variant="glass"
                 size="lg"
-                onClick={() => scrollTo('product-showcase')}
+                onClick={() => setShowRequestModal(true)}
               >
-                <Play className="h-4 w-4 text-[#087bae]" />
-                Watch Demo
+                <CalendarCheck className="h-4 w-4 text-[#087bae]" />
+                Book a Demo
               </MagneticButton>
             </div>
 
-            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2.5 border-t border-[#dceaf2] pt-5 text-xs font-semibold text-[#64748b] sm:mt-10 sm:gap-6 sm:pt-6">
+            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#dceaf2] pt-4 text-xs font-semibold text-[#64748b] sm:mt-6 sm:gap-6 sm:pt-4">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-[#087bae]" />
                 <span>Role-Based Portals</span>
@@ -240,7 +242,7 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
           </div>
 
           {/* RIGHT: Seamless 3D Particle Sphere + Floating 3D Educational Objects */}
-          <div className="relative h-[280px] sm:h-[420px] lg:col-span-6 lg:h-[560px]">
+          <div className="relative h-[250px] sm:h-[360px] lg:col-span-6 lg:h-[420px]">
             {!reducedMotion ? (
               <Suspense fallback={null}>
                 <ParticleSphere scrollProgressRef={scrollProgressRef} />
@@ -274,8 +276,8 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
       </section>
 
       {/* SCENE 5 — 3D Ecosystem Network */}
-      <section id="ecosystem" className="relative px-4 py-6 sm:px-6 lg:px-8">
-        <div className="mx-auto flex max-w-[1320px] flex-col items-center">
+      <section id="ecosystem" className="relative px-3 py-5 sm:px-5 lg:px-6">
+        <div className="mx-auto flex max-w-[1440px] flex-col items-center">
           <div className="relative z-10 max-w-3xl text-center">
             <h2 className="text-3xl font-bold tracking-tight text-[#172334] sm:text-4xl">
               The complete{' '}
@@ -334,6 +336,13 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
           websiteUrl={profile.websiteUrl}
         />
       </section>
+
+      <RequestModal
+        isOpen={showRequestModal}
+        onClose={() => setShowRequestModal(false)}
+        companyName={profile.companyName}
+        supportEmail={profile.supportEmail}
+      />
     </div>
   );
 };

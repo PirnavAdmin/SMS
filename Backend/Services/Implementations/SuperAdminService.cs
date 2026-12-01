@@ -27,17 +27,20 @@ public class SuperAdminService : ISuperAdminService
     private readonly IUserRepository _userRepository;
     private readonly IConfiguration _config;
     private readonly TenantStoreDbContext? _tenantStore;
+    private readonly IEmailNotificationService? _emailService;
 
     public SuperAdminService(
         ISuperAdminRepository saRepository,
         IUserRepository userRepository,
         IConfiguration config,
-        TenantStoreDbContext? tenantStore = null)
+        TenantStoreDbContext? tenantStore = null,
+        IEmailNotificationService? emailService = null)
     {
         _saRepository = saRepository;
         _userRepository = userRepository;
         _config = config;
         _tenantStore = tenantStore;
+        _emailService = emailService;
     }
 
     // --- Authentication & Super Admin Account Management ---
@@ -1135,5 +1138,127 @@ public class SuperAdminService : ISuperAdminService
         await _saRepository.UpdateCompanyProfileAsync(profile);
 
         return logoUrl;
+    }
+
+    // --- Public Demo Requests ---
+
+    public async Task<DemoRequestResponseDto> SubmitDemoRequestAsync(DemoRequestCreateDto dto)
+    {
+        var payload = new DemoRequestResponseDto
+        {
+            FullName = dto.FullName.Trim(),
+            SchoolName = dto.SchoolName.Trim(),
+            Email = dto.Email.Trim(),
+            Phone = dto.Phone.Trim(),
+            UserRole = string.IsNullOrWhiteSpace(dto.UserRole) ? "School Administrator" : dto.UserRole.Trim(),
+            PreferredDate = dto.PreferredDate?.Trim() ?? string.Empty,
+            PreferredTimeSlot = string.IsNullOrWhiteSpace(dto.PreferredTimeSlot) ? "Morning (9 AM - 12 PM)" : dto.PreferredTimeSlot.Trim(),
+            Notes = dto.Notes?.Trim() ?? string.Empty,
+            Status = "Open",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        var notification = new SystemNotification
+        {
+            Title = $"Demo Request: {payload.SchoolName}",
+            Message = JsonSerializer.Serialize(payload),
+            Type = "DemoRequest",
+            IsRead = false,
+            CreatedAt = payload.CreatedAt,
+            SchoolId = null
+        };
+
+        await _saRepository.AddNotificationAsync(notification);
+        await _saRepository.SaveChangesAsync();
+
+        payload.Id = notification.NotificationId;
+        payload.ReferenceNo = $"DEMO-{notification.NotificationId:D4}";
+        notification.Message = JsonSerializer.Serialize(payload);
+        await _saRepository.SaveChangesAsync();
+
+        try
+        {
+            await LogActivityAsync(
+                0,
+                payload.FullName,
+                "PublicVisitor",
+                "Book a Demo",
+                $"Demo requested for {payload.SchoolName} ({payload.Email}, {payload.Phone}) - Ref {payload.ReferenceNo}");
+        }
+        catch { }
+
+        if (_emailService != null)
+        {
+            try
+            {
+                var profile = await _saRepository.GetCompanyProfileAsync();
+                payload.EmailSent = await _emailService.SendDemoRequestNotificationAsync(
+                    payload,
+                    profile?.SupportEmail,
+                    profile?.CompanyName);
+            }
+            catch { }
+        }
+
+        return payload;
+    }
+
+    public async Task<List<DemoRequestResponseDto>> GetDemoRequestsAsync()
+    {
+        var notifications = await _saRepository.GetNotificationsAsync(null);
+        var list = new List<DemoRequestResponseDto>();
+
+        foreach (var n in notifications.Where(x => string.Equals(x.Type, "DemoRequest", StringComparison.OrdinalIgnoreCase)))
+        {
+            DemoRequestResponseDto? parsed = null;
+            try
+            {
+                parsed = JsonSerializer.Deserialize<DemoRequestResponseDto>(n.Message);
+            }
+            catch { }
+
+            if (parsed != null)
+            {
+                parsed.Id = n.NotificationId;
+                if (string.IsNullOrWhiteSpace(parsed.ReferenceNo))
+                    parsed.ReferenceNo = $"DEMO-{n.NotificationId:D4}";
+                if (n.IsRead && parsed.Status == "Open")
+                    parsed.Status = "Resolved";
+                parsed.CreatedAt = n.CreatedAt;
+                list.Add(parsed);
+            }
+        }
+
+        return list;
+    }
+
+    public async Task<DemoRequestResponseDto> UpdateDemoRequestStatusAsync(int id, string status)
+    {
+        var notification = await _saRepository.GetNotificationByIdAsync(id);
+        if (notification == null || !string.Equals(notification.Type, "DemoRequest", StringComparison.OrdinalIgnoreCase))
+            throw new AppException($"Demo request with ID {id} was not found.", HttpStatusCode.NotFound);
+
+        DemoRequestResponseDto? parsed = null;
+        try
+        {
+            parsed = JsonSerializer.Deserialize<DemoRequestResponseDto>(notification.Message);
+        }
+        catch { }
+
+        parsed ??= new DemoRequestResponseDto
+        {
+            Id = notification.NotificationId,
+            ReferenceNo = $"DEMO-{notification.NotificationId:D4}",
+            SchoolName = notification.Title.Replace("Demo Request:", "").Trim(),
+            CreatedAt = notification.CreatedAt
+        };
+
+        var cleanStatus = string.IsNullOrWhiteSpace(status) ? "Resolved" : status.Trim();
+        parsed.Status = cleanStatus;
+        notification.Message = JsonSerializer.Serialize(parsed);
+        notification.IsRead = string.Equals(cleanStatus, "Resolved", StringComparison.OrdinalIgnoreCase);
+
+        await _saRepository.SaveChangesAsync();
+        return parsed;
     }
 }

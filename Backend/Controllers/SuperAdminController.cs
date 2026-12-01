@@ -357,6 +357,37 @@ public class SuperAdminController : ControllerBase
     }
 
     // =========================================================
+    // 7. PUBLIC BOOK A DEMO & LEAD INQUIRIES
+    // =========================================================
+
+    [HttpPost("demo-requests")]
+    [HttpPost("~/api/public/demo-requests")]
+    [AllowAnonymous]
+    public async Task<ActionResult<DemoRequestResponseDto>> SubmitDemoRequest([FromBody] DemoRequestCreateDto dto)
+    {
+        if (!ModelState.IsValid) return BadRequest(ModelState);
+        var result = await _saService.SubmitDemoRequestAsync(dto);
+        return Ok(result);
+    }
+
+    [HttpGet("demo-requests")]
+    [Authorize(Roles = "SuperAdmin,Super Admin")]
+    public async Task<ActionResult<List<DemoRequestResponseDto>>> GetDemoRequests()
+    {
+        var items = await _saService.GetDemoRequestsAsync();
+        return Ok(items);
+    }
+
+    [HttpPatch("demo-requests/{id:int}/status")]
+    [Authorize(Roles = "SuperAdmin,Super Admin")]
+    public async Task<ActionResult<DemoRequestResponseDto>> UpdateDemoRequestStatus(int id, [FromBody] DemoRequestStatusUpdateDto dto)
+    {
+        if (!ModelState.IsValid) return BadRequest(ModelState);
+        var updated = await _saService.UpdateDemoRequestStatusAsync(id, dto.Status);
+        return Ok(updated);
+    }
+
+    // =========================================================
     // HELPER METHODS
     // =========================================================
 

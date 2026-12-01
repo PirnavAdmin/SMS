@@ -221,7 +221,7 @@ const FloatingItem: React.FC<{
   );
 };
 
-/* ---- 3D Educational Objects (Book, Grad Cap, Pencil, Paper Plane, Ruler, Atom) ---- */
+/* ---- 3D Educational Objects (Book, Grad Cap, Pencil, Paper Plane, Ruler) ---- */
 const FloatingEduObjects: React.FC<{ radius: number }> = ({ radius }) => {
   const paperPlaneGeo = useMemo(() => {
     const geo = new THREE.BufferGeometry();
@@ -369,31 +369,6 @@ const FloatingEduObjects: React.FC<{ radius: number }> = ({ radius }) => {
               roughness={0.25}
               metalness={0.3}
             />
-          </mesh>
-        </group>
-      </FloatingItem>
-
-      {/* 6. 3D Educational Atom / Knowledge Icon (Upper-Center-Back) */}
-      <FloatingItem
-        basePos={[0.05, radius * 1.18, -0.3]}
-        floatSpeed={0.9}
-        floatAmp={0.14}
-        rotSpeed={[0.25, 0.4, 0.1]}
-        phase={3.4}
-        parallax={0.22}
-      >
-        <group scale={0.75}>
-          <mesh>
-            <sphereGeometry args={[0.09, 14, 14]} />
-            <meshStandardMaterial color="#18bcef" emissive="#087bae" emissiveIntensity={0.5} />
-          </mesh>
-          <mesh rotation={[0.6, 0.3, 0]}>
-            <torusGeometry args={[0.26, 0.012, 8, 32]} />
-            <meshStandardMaterial color="#087bae" emissive="#087bae" emissiveIntensity={0.4} />
-          </mesh>
-          <mesh rotation={[-0.6, -0.3, 1.0]}>
-            <torusGeometry args={[0.26, 0.012, 8, 32]} />
-            <meshStandardMaterial color="#18bcef" emissive="#18bcef" emissiveIntensity={0.4} />
           </mesh>
         </group>
       </FloatingItem>

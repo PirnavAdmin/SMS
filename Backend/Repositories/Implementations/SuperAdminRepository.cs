@@ -363,6 +363,13 @@ public class SuperAdminRepository : ISuperAdminRepository
             .ToListAsync();
     }
 
+    public async Task<SystemNotification?> GetNotificationByIdAsync(int notificationId)
+    {
+        return await _context.SystemNotifications
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(n => n.NotificationId == notificationId);
+    }
+
     public async Task AddNotificationAsync(SystemNotification notification)
     {
         await _context.SystemNotifications.AddAsync(notification);

@@ -675,3 +675,141 @@ export const uploadCompanyLogoFileApi = async (
   const dataUrl = await createOptimizedLogoDataUrl(file, 800);
   return { success: true, logoUrl: dataUrl };
 };
+
+// =========================================================
+// PUBLIC BOOK A DEMO REQUESTS API
+// =========================================================
+
+export interface DemoRequestPayload {
+  fullName: string;
+  schoolName: string;
+  email: string;
+  phone: string;
+  userRole: string;
+  preferredDate?: string;
+  preferredTimeSlot?: string;
+  notes?: string;
+}
+
+export interface DemoRequestItem extends DemoRequestPayload {
+  id: number | string;
+  referenceNo: string;
+  status: 'Open' | 'In Progress' | 'Resolved' | 'Closed';
+  emailSent?: boolean;
+  syncedToServer?: boolean;
+  createdAt: string;
+}
+
+const DEMO_REQUESTS_CACHE_KEY = 'pirnav_demo_requests_cache';
+
+const readCachedDemoRequests = (): DemoRequestItem[] => {
+  try {
+    const raw = localStorage.getItem(DEMO_REQUESTS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeCachedDemoRequests = (items: DemoRequestItem[]) => {
+  try {
+    localStorage.setItem(DEMO_REQUESTS_CACHE_KEY, JSON.stringify(items));
+  } catch {}
+};
+
+export const submitDemoRequestApi = async (
+  payload: DemoRequestPayload
+): Promise<DemoRequestItem> => {
+  try {
+    const res = await apiClient<DemoRequestItem>('/api/superadmin/demo-requests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const item: DemoRequestItem = {
+      ...payload,
+      ...res,
+      id: res?.id ?? `local-${Date.now()}`,
+      referenceNo: res?.referenceNo || `DEMO-${Date.now().toString().slice(-4)}`,
+      status: (res?.status as DemoRequestItem['status']) || 'Open',
+      syncedToServer: true,
+      createdAt: res?.createdAt || new Date().toISOString(),
+    };
+    try {
+      window.dispatchEvent(new CustomEvent('demo_requests_updated', { detail: item }));
+    } catch {}
+    return item;
+  } catch (err: any) {
+    const msg = String(err?.message || '').toLowerCase();
+    const isRouteMissingOrOffline =
+      msg.includes('404') ||
+      msg.includes('not found') ||
+      msg.includes('network') ||
+      msg.includes('failed to fetch') ||
+      msg.includes('502') ||
+      msg.includes('503') ||
+      msg.includes('504') ||
+      msg.includes('530');
+
+    if (!isRouteMissingOrOffline) {
+      throw err;
+    }
+
+    const fallbackItem: DemoRequestItem = {
+      ...payload,
+      id: `local-${Date.now()}`,
+      referenceNo: `DEMO-${Date.now().toString().slice(-4)}`,
+      status: 'Open',
+      emailSent: false,
+      syncedToServer: false,
+      createdAt: new Date().toISOString(),
+    };
+    const existing = readCachedDemoRequests();
+    writeCachedDemoRequests([fallbackItem, ...existing]);
+    try {
+      window.dispatchEvent(new CustomEvent('demo_requests_updated', { detail: fallbackItem }));
+    } catch {}
+    return fallbackItem;
+  }
+};
+
+export const fetchDemoRequestsApi = async (): Promise<DemoRequestItem[]> => {
+  const cached = readCachedDemoRequests();
+  try {
+    const apiItems = await apiClient<DemoRequestItem[]>('/api/superadmin/demo-requests', {
+      method: 'GET',
+    });
+    if (Array.isArray(apiItems)) {
+      const apiRefs = new Set(apiItems.map((i) => i.referenceNo));
+      const pendingLocal = cached.filter((c) => !c.syncedToServer && !apiRefs.has(c.referenceNo));
+      return [...pendingLocal, ...apiItems];
+    }
+  } catch {
+    // Fallback gracefully if remote backend hasn't deployed demo-requests endpoint yet
+  }
+  return cached;
+};
+
+export const updateDemoRequestStatusApi = async (
+  id: number | string,
+  status: DemoRequestItem['status']
+): Promise<DemoRequestItem | null> => {
+  const cached = readCachedDemoRequests();
+  const updatedCached = cached.map((item) =>
+    String(item.id) === String(id) ? { ...item, status } : item
+  );
+  writeCachedDemoRequests(updatedCached);
+
+  if (typeof id === 'number' || /^\d+$/.test(String(id))) {
+    try {
+      return await apiClient<DemoRequestItem>(`/api/superadmin/demo-requests/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+    } catch {
+      return null;
+    }
+  }
+  return updatedCached.find((item) => String(item.id) === String(id)) || null;
+};

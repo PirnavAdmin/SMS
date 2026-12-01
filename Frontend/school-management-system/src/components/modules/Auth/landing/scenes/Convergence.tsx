@@ -70,7 +70,7 @@ export const Convergence: React.FC<ConvergenceProps> = memo(({
     <>
       <div
         ref={containerRef}
-        className="relative overflow-hidden flex items-center justify-center px-4 py-6 sm:px-6 lg:px-8"
+        className="relative overflow-hidden flex items-center justify-center px-3 py-5 sm:px-5 lg:px-6"
       >
         {/* Subtle PeopleHRSync-aligned convergence card */}
         <div
@@ -143,7 +143,7 @@ export const Convergence: React.FC<ConvergenceProps> = memo(({
 
       {/* PeopleHRSync-aligned Footer with Dynamic Company Details */}
       <footer id="contact" className="relative z-10 border-t border-[#dceaf2] bg-white">
-        <div className="mx-auto max-w-[1400px] px-4 py-10 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1440px] px-3 py-7 sm:px-5 lg:px-6">
           <div className="grid grid-cols-2 gap-8 md:grid-cols-12">
             {/* Company Branding & Contact Details */}
             <div className="col-span-2 space-y-4 md:col-span-6 lg:col-span-5">

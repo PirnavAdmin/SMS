@@ -25,7 +25,7 @@ export const ModuleExplorer: React.FC<ModuleExplorerProps> = memo(() => {
   useRevealOnScroll(gridRef, '.module-hex', [activeCategory]);
 
   return (
-    <div ref={containerRef} className="relative overflow-hidden px-4 py-5 sm:px-8 sm:py-6 lg:px-14">
+    <div ref={containerRef} className="relative overflow-hidden mx-auto max-w-[1440px] px-3 py-5 sm:px-5 sm:py-6 lg:px-6">
       {/* Section header */}
       <div className="module-header pirnav-reveal relative z-10 mx-auto max-w-3xl text-center">
         <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#d9e7f0] bg-[#e5f5fc] px-4 py-1.5 text-xs font-semibold text-[#087bae]">

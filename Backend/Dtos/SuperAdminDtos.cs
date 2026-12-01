@@ -301,3 +301,59 @@ public class PlatformCompanyProfileDto
     public string PrimaryColor { get; set; } = "#0284c7";
     public DateTime? UpdatedAt { get; set; }
 }
+
+public class DemoRequestCreateDto
+{
+    [Required(ErrorMessage = "Full Name is required")]
+    [MaxLength(120)]
+    public string FullName { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "School / Institution Name is required")]
+    [MaxLength(200)]
+    public string SchoolName { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Email Address is required")]
+    [EmailAddress(ErrorMessage = "Please provide a valid email address")]
+    [MaxLength(150)]
+    public string Email { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Phone Number is required")]
+    [MaxLength(30)]
+    public string Phone { get; set; } = string.Empty;
+
+    [MaxLength(100)]
+    public string UserRole { get; set; } = "School Administrator";
+
+    [MaxLength(40)]
+    public string? PreferredDate { get; set; }
+
+    [MaxLength(80)]
+    public string? PreferredTimeSlot { get; set; }
+
+    [MaxLength(1000)]
+    public string? Notes { get; set; }
+}
+
+public class DemoRequestResponseDto
+{
+    public int Id { get; set; }
+    public string ReferenceNo { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string SchoolName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string Phone { get; set; } = string.Empty;
+    public string UserRole { get; set; } = "School Administrator";
+    public string PreferredDate { get; set; } = string.Empty;
+    public string PreferredTimeSlot { get; set; } = string.Empty;
+    public string Notes { get; set; } = string.Empty;
+    public string Status { get; set; } = "Open";
+    public bool EmailSent { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public class DemoRequestStatusUpdateDto
+{
+    [Required]
+    [MaxLength(40)]
+    public string Status { get; set; } = "Open";
+}

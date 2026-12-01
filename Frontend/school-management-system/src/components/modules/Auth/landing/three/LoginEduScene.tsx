@@ -2,26 +2,26 @@ import React, { useRef, useMemo, useEffect, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
-import { BookOpen, Atom, Trophy, Send, Lightbulb, Globe, Award } from 'lucide-react';
+import { BookOpen, Pencil, Users, GraduationCap, Backpack, School, Award } from 'lucide-react';
 
 /* ------------------------------------------------------------------ */
 /*  Studio-Lit 3D Educational Scene for PIRNAV Login Page              */
 /*  - Hemisphere + multi-point studio lighting (crisp whites & blues)  */
 /*  - RoundedBox beveled geometry for books & mortarboard              */
-/*  - Non-occluding halo orbit for BookOpen, Atom, Trophy, Send        */
+/*  - Non-occluding halo orbit for School icons (Books, Pencil, etc.)  */
 /*  - Continuous 360° cap rotation + swinging gold tassel              */
 /* ------------------------------------------------------------------ */
 
 const PARTICLE_COUNT = 90;
 
 const ORBIT_ICONS = [
-  { id: 'book', Icon: BookOpen, color: '#087bae', angle: (0 / 7) * Math.PI * 2 },
-  { id: 'atom', Icon: Atom, color: '#0ea5e9', angle: (1 / 7) * Math.PI * 2 },
-  { id: 'trophy', Icon: Trophy, color: '#f59e0b', angle: (2 / 7) * Math.PI * 2 },
-  { id: 'plane', Icon: Send, color: '#0284c7', angle: (3 / 7) * Math.PI * 2 },
-  { id: 'idea', Icon: Lightbulb, color: '#18bcef', angle: (4 / 7) * Math.PI * 2 },
-  { id: 'globe', Icon: Globe, color: '#0369a1', angle: (5 / 7) * Math.PI * 2 },
-  { id: 'award', Icon: Award, color: '#0ea5e9', angle: (6 / 7) * Math.PI * 2 },
+  { id: 'books', Icon: BookOpen, color: '#087bae', angle: (0 / 7) * Math.PI * 2 },
+  { id: 'pencil', Icon: Pencil, color: '#f59e0b', angle: (1 / 7) * Math.PI * 2 },
+  { id: 'students', Icon: Users, color: '#0284c7', angle: (2 / 7) * Math.PI * 2 },
+  { id: 'graduation', Icon: GraduationCap, color: '#0d3b66', angle: (3 / 7) * Math.PI * 2 },
+  { id: 'backpack', Icon: Backpack, color: '#0ea5e9', angle: (4 / 7) * Math.PI * 2 },
+  { id: 'school', Icon: School, color: '#0369a1', angle: (5 / 7) * Math.PI * 2 },
+  { id: 'award', Icon: Award, color: '#10b981', angle: (6 / 7) * Math.PI * 2 },
 ];
 
 const EduParticles: React.FC = () => {

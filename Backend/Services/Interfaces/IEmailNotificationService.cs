@@ -44,4 +44,9 @@ public interface IEmailNotificationService
         string? department = null,
         string? portalUrl = null,
         string? schoolName = null);
+
+    Task<bool> SendDemoRequestNotificationAsync(
+        DemoRequestResponseDto demo,
+        string? supportEmail = null,
+        string? companyName = null);
 }

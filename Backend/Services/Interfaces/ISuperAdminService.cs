@@ -48,4 +48,9 @@ public interface ISuperAdminService
     Task<PlatformCompanyProfileDto> GetCompanyProfileAsync();
     Task<PlatformCompanyProfileDto> UpdateCompanyProfileAsync(PlatformCompanyProfileDto dto, int? requestedByUserId = null);
     Task<string> UploadCompanyLogoFileAsync(Microsoft.AspNetCore.Http.IFormFile file);
+
+    // Public Demo Requests
+    Task<DemoRequestResponseDto> SubmitDemoRequestAsync(DemoRequestCreateDto dto);
+    Task<List<DemoRequestResponseDto>> GetDemoRequestsAsync();
+    Task<DemoRequestResponseDto> UpdateDemoRequestStatusAsync(int id, string status);
 }
