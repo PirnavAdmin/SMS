@@ -254,17 +254,17 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({ onLoginCli
       </section>
 
       {/* SCENE 2 — Attendance, Finance & Transport Feature Sections */}
-      <section className="relative" style={{ contain: 'layout style paint' }}>
+      <section id="features" className="relative scroll-mt-16" style={{ contain: 'layout style paint' }}>
         <KineticManifesto />
       </section>
 
       {/* SCENE 3 — Interactive Module Explorer */}
-      <section id="modules" className="relative" style={{ contain: 'layout style paint' }}>
+      <section id="modules" className="relative scroll-mt-16" style={{ contain: 'layout style paint' }}>
         <ModuleExplorer />
       </section>
 
       {/* SCENE 4 — Real Pirnav Product Workspace */}
-      <section id="product-showcase" className="relative" style={{ contain: 'layout style paint' }}>
+      <section id="product-showcase" className="relative scroll-mt-16" style={{ contain: 'layout style paint' }}>
         <LiveDemos />
       </section>
 
@@ -306,7 +306,7 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({ onLoginCli
       </section>
 
       {/* SCENE 5.5 — Institutional Subscription Packages */}
-      <section id="subscriptions" className="relative" style={{ contain: 'layout style paint' }}>
+      <section id="subscriptions" className="relative scroll-mt-16" style={{ contain: 'layout style paint' }}>
         <SubscriptionsShowcase onSelectPlan={() => onLoginClick()} />
       </section>
 

@@ -354,7 +354,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onLoginClick }) => {
     },
     {
       category: 'management',
-      title: 'Attendance & Biometrics',
+      title: 'Attendance',
       icon: UserCheck,
       color: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
       description: 'Instant student and staff check-ins, automated absentee SMS alerts, and monthly attendance logs.',

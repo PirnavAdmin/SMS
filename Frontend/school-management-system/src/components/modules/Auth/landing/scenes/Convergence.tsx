@@ -1,8 +1,9 @@
-import React, { useRef, useEffect, memo } from 'react';
+import React, { useRef, useEffect, useState, memo } from 'react';
+import { createPortal } from 'react-dom';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { MagneticButton } from '../components/MagneticButton';
-import { LogIn, MapPin, Phone, Mail, Globe, ShieldCheck } from 'lucide-react';
+import { ArrowRight, MapPin, Phone, Mail, Globe, ShieldCheck, X } from 'lucide-react';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import pirnavLogo from '../../../../../assets/pirnav-school-logo.png';
 
@@ -39,6 +40,25 @@ export const Convergence: React.FC<ConvergenceProps> = memo(({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
+  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+
+  useEffect(() => {
+    if (!showPrivacyModal) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowPrivacyModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showPrivacyModal]);
 
   useEffect(() => {
     if (reduced || !containerRef.current) return;
@@ -73,7 +93,7 @@ export const Convergence: React.FC<ConvergenceProps> = memo(({
     <>
       <div
         ref={containerRef}
-        className="relative overflow-hidden flex items-center justify-center px-4 py-8 sm:px-6 lg:px-8"
+        className="relative overflow-hidden flex items-center justify-center px-4 py-6 sm:px-6 lg:px-8"
       >
         {/* Subtle PeopleHRSync-aligned convergence card */}
         <div
@@ -99,10 +119,15 @@ export const Convergence: React.FC<ConvergenceProps> = memo(({
           </p>
 
           {/* Single Primary Portal Login CTA */}
-          <div className="mt-6 flex justify-center sm:mt-7">
-            <MagneticButton variant="primary" size="lg" onClick={() => onLoginClick()}>
-              <LogIn className="h-4 w-4" />
-              Login
+          <div className="mt-5 flex justify-center sm:mt-6">
+            <MagneticButton
+              variant="primary"
+              size="lg"
+              className="px-7 py-2.5 sm:px-8 sm:py-3"
+              onClick={() => onLoginClick()}
+            >
+              <span>Login to Portal</span>
+              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
             </MagneticButton>
           </div>
 
@@ -253,24 +278,120 @@ export const Convergence: React.FC<ConvergenceProps> = memo(({
                     </button>
                   </li>
                 ))}
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => onLoginClick()}
-                    className="font-semibold text-[#087bae] hover:underline cursor-pointer"
-                  >
-                    Portal Login
-                  </button>
-                </li>
               </ul>
             </div>
           </div>
 
-          <div className="mt-8 border-t border-[#eef4f8] pt-6 text-center text-xs text-[#94a3b8] sm:text-left">
-            © {new Date().getFullYear()} {companyName || 'Pirnav SMS'}. All rights reserved.
+          <div className="mt-8 border-t border-[#eef4f8] pt-6 flex flex-col items-center justify-between gap-3 text-xs text-[#94a3b8] sm:flex-row">
+            <p className="text-center sm:text-left">
+              © {new Date().getFullYear()} {companyName || 'Pirnav SMS'}. All rights reserved.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-5 text-xs">
+              <button
+                type="button"
+                onClick={() => setShowPrivacyModal(true)}
+                className="font-medium text-[#64748b] transition-colors hover:text-[#087bae] cursor-pointer"
+              >
+                Privacy Policy
+              </button>
+              <span className="text-[#94a3b8]">Terms of Service</span>
+              <span className="text-[#94a3b8]">Cookie Policy</span>
+            </div>
           </div>
         </div>
       </footer>
+
+      {showPrivacyModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            data-lenis-prevent
+            className="fixed inset-0 z-[80] flex items-center justify-center bg-[#0f172a]/50 p-4 backdrop-blur-sm overscroll-contain"
+            onClick={() => setShowPrivacyModal(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="privacy-policy-title"
+              data-lenis-prevent
+              className="relative flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#dceaf2] bg-white shadow-[0_24px_60px_rgba(15,23,42,0.18)]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex shrink-0 items-center justify-between border-b border-[#eef4f8] px-5 py-4 sm:px-6">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e5f5fc] text-[#087bae]">
+                    <ShieldCheck className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 id="privacy-policy-title" className="text-base font-bold text-[#172334] sm:text-lg">
+                      Privacy Policy
+                    </h3>
+                    <p className="text-xs text-[#64748b]">
+                      {companyName || 'Pirnav SMS'} • Institutional Data Protection
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPrivacyModal(false)}
+                  aria-label="Close Privacy Policy"
+                  className="rounded-lg p-1.5 text-[#64748b] transition-colors hover:bg-[#f0f9fd] hover:text-[#172334] cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div
+                data-lenis-prevent
+                className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-5 text-xs leading-relaxed text-[#475569] sm:px-6 sm:text-sm"
+              >
+                <p>
+                  {companyName || 'Pirnav SMS'} respects the privacy of students, parents, faculty, and school administrators. This Privacy Policy explains how institutional information is collected, processed, and safeguarded within the platform.
+                </p>
+
+                <div>
+                  <h4 className="mb-1 text-sm font-bold text-[#172334]">1. Information We Collect</h4>
+                  <p>
+                    We store only institutionally authorized records required for school operations, including student and guardian profiles, admissions data, attendance registers, academic evaluations, fee ledgers, transport routes, hostel allocations, and staff HR details.
+                  </p>
+                </div>
+
+                <div>
+                  <h4 className="mb-1 text-sm font-bold text-[#172334]">2. How Information Is Used</h4>
+                  <p>
+                    Collected data is used strictly to deliver school management workflows such as daily attendance notifications, exam report generation, fee receipt processing, campus safety communication, and academic administration. We never sell or share student or institutional data with third-party advertisers.
+                  </p>
+                </div>
+
+                <div>
+                  <h4 className="mb-1 text-sm font-bold text-[#172334]">3. Data Security & Role-Based Access</h4>
+                  <p>
+                    Access to all portals is governed by strict role-based permissions, encrypted HTTPS transmission, authenticated session tokens, and multi-branch isolation so users only view records relevant to their assigned role.
+                  </p>
+                </div>
+
+                <div>
+                  <h4 className="mb-1 text-sm font-bold text-[#172334]">4. Data Ownership & Contact</h4>
+                  <p>
+                    Each participating school retains full ownership and control over its institutional records. For privacy inquiries or record correction requests, please contact your school administration
+                    {supportEmail ? ` or write to ${supportEmail}` : ''}.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 justify-end border-t border-[#eef4f8] bg-[#f8fbfd] px-5 py-3 sm:px-6">
+                <button
+                  type="button"
+                  onClick={() => setShowPrivacyModal(false)}
+                  className="rounded-xl bg-[#087bae] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#076996] cursor-pointer sm:text-sm"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </>
   );
 });

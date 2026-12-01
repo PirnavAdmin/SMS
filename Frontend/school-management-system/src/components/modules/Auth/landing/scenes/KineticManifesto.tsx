@@ -53,7 +53,7 @@ export const KineticManifesto: React.FC = memo(() => {
   }, [reduced]);
 
   return (
-    <div ref={containerRef} className="relative mx-auto max-w-[1400px] space-y-10 px-4 py-6 sm:space-y-12 sm:px-6 sm:py-8 lg:px-8">
+    <div ref={containerRef} className="relative mx-auto max-w-[1400px] space-y-10 px-4 py-5 sm:space-y-12 sm:px-6 sm:py-6 lg:px-8">
       {/* 1. ATTENDANCE SECTION */}
       <div
         id="attendance-feature"
@@ -62,7 +62,7 @@ export const KineticManifesto: React.FC = memo(() => {
         <div className="lg:col-span-6">
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#d9e7f0] bg-[#e5f5fc] px-3.5 py-1 text-xs font-semibold text-[#087bae]">
             <CalendarCheck className="h-3.5 w-3.5" />
-            Attendance & Biometrics
+            Attendance
           </div>
           <h2 className="text-2xl font-bold tracking-tight text-[#172334] sm:text-3xl md:text-4xl">
             Every attendance mark.{' '}

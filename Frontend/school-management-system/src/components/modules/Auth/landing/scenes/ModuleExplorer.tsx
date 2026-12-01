@@ -76,26 +76,22 @@ export const ModuleExplorer: React.FC<ModuleExplorerProps> = memo(() => {
   }, [reduced, activeCategory]);
 
   return (
-    <div ref={containerRef} className="relative overflow-hidden px-4 py-8 sm:px-8 lg:px-14">
+    <div ref={containerRef} className="relative overflow-hidden px-4 py-5 sm:px-8 sm:py-6 lg:px-14">
       {/* Section header */}
       <div className="module-header relative z-10 mx-auto max-w-3xl text-center">
-        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#d9e7f0] bg-[#e5f5fc] px-4 py-1.5 text-xs font-semibold text-[#087bae]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#087bae]" />
-          Complete Platform
-        </div>
         <h2 className="text-3xl font-bold tracking-tight text-[#172334] sm:text-4xl">
           Every module.{' '}
           <span className="bg-gradient-to-r from-[#087bae] to-[#18bcef] bg-clip-text text-transparent">
             Connected.
           </span>
         </h2>
-        <p className="mt-3 text-base text-[#64748b] sm:text-lg">
+        <p className="mt-2 text-base text-[#64748b] sm:text-lg">
           12 integrated modules powering every aspect of school operations
         </p>
       </div>
 
       {/* Category filter tabs */}
-      <div className="relative z-10 mt-6 flex flex-wrap items-center justify-center gap-2 sm:mt-8">
+      <div className="relative z-10 mt-5 flex flex-wrap items-center justify-center gap-2 sm:mt-6">
         <button
           type="button"
           className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer sm:px-5 sm:py-2 sm:text-sm ${
@@ -130,7 +126,7 @@ export const ModuleExplorer: React.FC<ModuleExplorerProps> = memo(() => {
       {/* Module grid: adapts columns to filtered count so tabs never leave trailing gaps */}
       <div
         ref={gridRef}
-        className={`relative z-10 mx-auto mt-8 grid grid-cols-1 items-stretch gap-4 ${
+        className={`relative z-10 mx-auto mt-6 grid grid-cols-1 items-stretch gap-4 ${
           filtered.length === 1
             ? 'max-w-sm'
             : filtered.length === 2

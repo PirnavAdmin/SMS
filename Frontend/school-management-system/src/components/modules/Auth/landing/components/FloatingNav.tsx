@@ -11,13 +11,12 @@ interface FloatingNavProps {
 }
 
 const LINKS = [
-  { label: 'Attendance', id: 'attendance-feature' },
-  { label: 'Finance', id: 'finance-feature' },
-  { label: 'Transport', id: 'transport-feature' },
+  { label: 'Home', id: 'hero' },
+  { label: 'Features', id: 'features' },
   { label: 'Modules', id: 'modules' },
-  { label: 'Product', id: 'product-showcase' },
-  { label: 'Ecosystem', id: 'ecosystem' },
+  { label: 'Workspace', id: 'product-showcase' },
   { label: 'Subscriptions', id: 'subscriptions' },
+  { label: 'Contact', id: 'contact' },
 ];
 
 export const FloatingNav: React.FC<FloatingNavProps> = memo(({ onLoginClick, logoUrl, companyName, tagline }) => {

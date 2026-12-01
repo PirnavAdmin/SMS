@@ -20,8 +20,8 @@ export const MagneticButton: React.FC<MagneticButtonProps> = ({
 
   const base =
     size === 'lg'
-      ? 'px-7 py-3.5 text-sm sm:text-base font-semibold'
-      : 'px-5 py-2.5 text-sm font-semibold';
+      ? 'px-6 py-2.5 sm:px-7 sm:py-3 text-sm font-semibold'
+      : 'px-5 py-2 text-xs sm:text-sm font-semibold';
 
   const variantClass =
     variant === 'primary'
@@ -31,7 +31,7 @@ export const MagneticButton: React.FC<MagneticButtonProps> = ({
   return (
     <button
       type="button"
-      className={`relative inline-flex items-center justify-center gap-2 rounded-full transition-all duration-300 ease-out ${base} ${variantClass} ${className}`}
+      className={`group relative inline-flex cursor-pointer items-center justify-center gap-2 rounded-full transition-all duration-300 ease-out ${base} ${variantClass} ${className}`}
       style={
         variant === 'primary'
           ? { background: 'linear-gradient(135deg, #087bae 0%, #18bcef 100%)' }
