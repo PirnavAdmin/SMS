@@ -1,6 +1,4 @@
-import React, { useState, useRef, useEffect, memo } from 'react';
-import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import React, { useState, useRef, memo } from 'react';
 import {
   GraduationCap,
   Users,
@@ -13,9 +11,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { GlassCard } from '../components/GlassCard';
-import { useReducedMotion } from '../hooks/useReducedMotion';
-
-gsap.registerPlugin(ScrollTrigger);
+import { useRevealOnScroll } from '../hooks/useRevealOnScroll';
 
 type ShowcaseModuleId =
   | 'admissions'
@@ -256,34 +252,11 @@ const ModuleWindowBody: React.FC<{ id: ShowcaseModuleId }> = ({ id }) => {
 export const LiveDemos: React.FC = memo(() => {
   const [activeId, setActiveId] = useState<ShowcaseModuleId>('admissions');
   const containerRef = useRef<HTMLDivElement>(null);
-  const reduced = useReducedMotion();
 
   const activeModule = SHOWCASE_MODULES.find((m) => m.id === activeId) ?? SHOWCASE_MODULES[0];
   const ActiveIcon = activeModule.icon;
 
-  useEffect(() => {
-    if (reduced || !containerRef.current) return;
-
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        '.showcase-window',
-        { y: 36, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.75,
-          ease: 'power3.out',
-          scrollTrigger: {
-            trigger: '.showcase-window',
-            start: 'top 82%',
-            toggleActions: 'play none none reverse',
-          },
-        },
-      );
-    }, containerRef);
-
-    return () => ctx.revert();
-  }, [reduced]);
+  useRevealOnScroll(containerRef, '.showcase-window');
 
   return (
     <div ref={containerRef} className="relative overflow-hidden mx-auto max-w-[1400px] px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
@@ -308,10 +281,10 @@ export const LiveDemos: React.FC = memo(() => {
               key={mod.id}
               type="button"
               onClick={() => setActiveId(mod.id)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all duration-300 cursor-pointer sm:gap-2 sm:px-4 sm:py-2 sm:text-sm ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-[transform,background-color,border-color,box-shadow,color] duration-200 ease-out active:scale-[0.97] cursor-pointer sm:gap-2 sm:px-4 sm:py-2 sm:text-sm ${
                 isActive
                   ? 'border-[#087bae] bg-[#087bae] text-white shadow-[0_4px_12px_rgba(8,123,174,0.22)]'
-                  : 'border-[#dceaf2] bg-white text-[#64748b] hover:border-[#087bae]/40 hover:text-[#172334]'
+                  : 'border-[#dceaf2] bg-white text-[#64748b] hover:-translate-y-0.5 hover:border-[#087bae]/40 hover:text-[#172334]'
               }`}
             >
               <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" style={{ color: isActive ? '#ffffff' : mod.accent }} />
@@ -321,7 +294,7 @@ export const LiveDemos: React.FC = memo(() => {
         })}
       </div>
 
-      <div className="showcase-window relative z-10 mx-auto mt-5 max-w-5xl sm:mt-6">
+      <div className="showcase-window pirnav-reveal relative z-10 mx-auto mt-5 max-w-5xl sm:mt-6">
         <GlassCard tilt glow={activeModule.accent} className="overflow-hidden border-[#dceaf2] bg-white">
           <div className="flex items-center justify-between gap-2 border-b border-[#dceaf2] bg-[#f2f8fc] px-3.5 py-2.5 sm:px-5 sm:py-3.5">
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">

@@ -95,6 +95,10 @@ const formatEmailToName = (email?: string): string => {
   return parts.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
 };
 
+const preloadLoginAssets = () => {
+  void import("./components/modules/Auth/landing/three/LoginEduScene").catch(() => {});
+};
+
 const MainLayout: React.FC = () => {
   const { isAuthenticated, user, setUser, role, setRole } = useAuth();
   const { staff, driverMasters, students, admissions } = useData();
@@ -138,6 +142,10 @@ const MainLayout: React.FC = () => {
     }
   });
   const [selectedPortalRole, setSelectedPortalRole] = useState<string | undefined>(undefined);
+  const [isAuthTransitioning, setIsAuthTransitioning] = useState<boolean>(false);
+  const [authFadeOut, setAuthFadeOut] = useState<boolean>(false);
+  const [, setRouteSyncTick] = useState<number>(0);
+  const authTransitionLockRef = useRef<boolean>(false);
 
   useEffect(() => {
     const handleModuleNav = (e: any) => {
@@ -148,16 +156,29 @@ const MainLayout: React.FC = () => {
     const handleSessionExpired = () => {
       try {
         sessionStorage.setItem("show_login_view", "true");
-        window.location.hash = "#login";
+        if (window.location.hash !== "#login") {
+          window.history.replaceState(
+            window.history.state,
+            "",
+            `${window.location.pathname}${window.location.search}#login`,
+          );
+        }
       } catch {}
       setShowLogin(true);
       setActiveModuleState("dashboard");
     };
 
-    const handleHashChange = () => {
+    const syncAuthViewFromUrl = () => {
       const isLoginHash = window.location.hash === "#login";
-      setShowLogin(isLoginHash);
-      if (!isLoginHash) {
+      const params = new URLSearchParams(window.location.search);
+      const portalRequested =
+        params.get("portal") === "customer" ||
+        (Boolean(params.get("tenant")) && isLoginHash);
+      authTransitionLockRef.current = false;
+      setIsAuthTransitioning(false);
+      setShowLogin(isLoginHash || portalRequested);
+      setRouteSyncTick((n) => n + 1);
+      if (!isLoginHash && !portalRequested) {
         try {
           sessionStorage.removeItem("show_login_view");
           localStorage.removeItem("session_timeout_occurred");
@@ -169,13 +190,15 @@ const MainLayout: React.FC = () => {
     window.addEventListener('navigate_module', handleModuleNav as EventListener);
     window.addEventListener('session_expired', handleSessionExpired);
     window.addEventListener('auth_unauthorized', handleSessionExpired);
-    window.addEventListener('hashchange', handleHashChange);
+    window.addEventListener('hashchange', syncAuthViewFromUrl);
+    window.addEventListener('popstate', syncAuthViewFromUrl);
 
     return () => {
       window.removeEventListener('navigate_module', handleModuleNav as EventListener);
       window.removeEventListener('session_expired', handleSessionExpired);
       window.removeEventListener('auth_unauthorized', handleSessionExpired);
-      window.removeEventListener('hashchange', handleHashChange);
+      window.removeEventListener('hashchange', syncAuthViewFromUrl);
+      window.removeEventListener('popstate', syncAuthViewFromUrl);
     };
   }, []);
 
@@ -352,45 +375,126 @@ const MainLayout: React.FC = () => {
     document.body.scrollTop = 0;
   }, [selectedClassId]);
 
+  const navigateToLogin = useCallback((role?: string) => {
+    if (authTransitionLockRef.current) return;
+    authTransitionLockRef.current = true;
+    setIsAuthTransitioning(true);
+    setSelectedPortalRole(role);
+    preloadLoginAssets();
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (!prefersReduced) {
+      setAuthFadeOut(true);
+    }
+
+    try {
+      sessionStorage.setItem("show_login_view", "true");
+      if (window.location.hash !== "#login") {
+        window.history.pushState(
+          { view: "login", role },
+          "",
+          `${window.location.pathname}${window.location.search}#login`,
+        );
+      }
+    } catch {}
+
+    window.setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      setShowLogin(true);
+      setAuthFadeOut(false);
+      setIsAuthTransitioning(false);
+      window.setTimeout(() => {
+        authTransitionLockRef.current = false;
+      }, prefersReduced ? 20 : 280);
+    }, prefersReduced ? 0 : 220);
+  }, []);
+
+  const navigateBackToLanding = useCallback(() => {
+    if (authTransitionLockRef.current) return;
+    authTransitionLockRef.current = true;
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (!prefersReduced) {
+      setAuthFadeOut(true);
+    }
+
+    try {
+      sessionStorage.removeItem("show_login_view");
+      localStorage.removeItem("session_timeout_occurred");
+      localStorage.removeItem("show_login_view");
+      const currentUrl = new URL(window.location.href);
+      const hadPortalParam =
+        currentUrl.searchParams.has("portal") || currentUrl.searchParams.has("tenant");
+      currentUrl.searchParams.delete("portal");
+      currentUrl.searchParams.delete("tenant");
+      currentUrl.hash = "";
+
+      if (!hadPortalParam && window.history.state?.view === "login") {
+        window.setTimeout(() => {
+          window.history.back();
+          setAuthFadeOut(false);
+          window.setTimeout(() => {
+            authTransitionLockRef.current = false;
+          }, 260);
+        }, prefersReduced ? 0 : 180);
+        return;
+      }
+
+      window.history.pushState(
+        { view: "landing" },
+        "",
+        currentUrl.pathname + currentUrl.search,
+      );
+    } catch {}
+
+    window.setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      setShowLogin(false);
+      setAuthFadeOut(false);
+      setRouteSyncTick((n) => n + 1);
+      window.setTimeout(() => {
+        authTransitionLockRef.current = false;
+      }, 260);
+    }, prefersReduced ? 0 : 180);
+  }, []);
+
   const isCustomerPortalRequested = typeof window !== 'undefined' && Boolean(
     new URLSearchParams(window.location.search).get('portal') === 'customer' ||
     (new URLSearchParams(window.location.search).get('tenant') && window.location.hash === '#login')
   );
 
   if (!isAuthenticated || isCustomerPortalRequested) {
-    if (showLogin || isCustomerPortalRequested) {
-      return (
-        <LoginView
-          onBack={() => {
-            try {
-              sessionStorage.removeItem("show_login_view");
-              localStorage.removeItem("session_timeout_occurred");
-              localStorage.removeItem("show_login_view");
-              const currentUrl = new URL(window.location.href);
-              currentUrl.searchParams.delete('portal');
-              currentUrl.searchParams.delete('tenant');
-              currentUrl.hash = '';
-              window.history.replaceState(null, '', currentUrl.pathname + currentUrl.search);
-            } catch {}
-            setShowLogin(false);
-          }}
-          initialRole={selectedPortalRole}
-        />
-      );
-    }
+    const activeAuthView = showLogin || isCustomerPortalRequested;
+
     return (
-      <LandingExperience
-        onLoginClick={(role) => {
-          setSelectedPortalRole(role);
-          try {
-            sessionStorage.setItem("show_login_view", "true");
-            if (window.location.hash !== "#login") {
-              window.location.hash = "#login";
-            }
-          } catch {}
-          setShowLogin(true);
-        }}
-      />
+      <div className="relative min-h-screen w-full overflow-x-hidden bg-gradient-to-br from-[#eef7fe] via-[#e2f2fd] to-[#f5f9fc]">
+        <div
+          key={activeAuthView ? "login-view" : "landing-view"}
+          className={`min-h-screen w-full transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            authFadeOut ? "opacity-0 scale-[0.988]" : "opacity-100 scale-100"
+          }`}
+          style={{ willChange: "opacity, transform" }}
+        >
+          {activeAuthView ? (
+            <LoginView
+              onBack={navigateBackToLanding}
+              initialRole={selectedPortalRole}
+            />
+          ) : (
+            <LandingExperience
+              onLoginClick={navigateToLogin}
+              onPreloadLogin={preloadLoginAssets}
+              isNavigatingToLogin={isAuthTransitioning}
+            />
+          )}
+        </div>
+      </div>
     );
   }
 

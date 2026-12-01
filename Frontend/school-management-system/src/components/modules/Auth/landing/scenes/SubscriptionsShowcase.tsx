@@ -15,9 +15,15 @@ import { PackagePlan, fetchPackagesApi } from '../../../../../api/superadmin';
 
 interface SubscriptionsShowcaseProps {
   onSelectPlan: () => void;
+  onPreloadLogin?: () => void;
+  isNavigatingToLogin?: boolean;
 }
 
-export const SubscriptionsShowcase: React.FC<SubscriptionsShowcaseProps> = memo(({ onSelectPlan }) => {
+export const SubscriptionsShowcase: React.FC<SubscriptionsShowcaseProps> = memo(({
+  onSelectPlan,
+  onPreloadLogin,
+  isNavigatingToLogin = false,
+}) => {
   const [packages, setPackages] = useState<PackagePlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [billingCycle, setBillingCycle] = useState<'Monthly' | 'Yearly'>('Monthly');
@@ -281,11 +287,13 @@ export const SubscriptionsShowcase: React.FC<SubscriptionsShowcaseProps> = memo(
                     <div className="mt-auto border-t border-[#eef4f8] pt-3">
                       <button
                         type="button"
+                        disabled={isNavigatingToLogin}
+                        onMouseEnter={() => onPreloadLogin?.()}
                         onClick={onSelectPlan}
-                        className={`inline-flex w-full items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                        className={`inline-flex min-h-[38px] w-full items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-[transform,background-color,border-color,box-shadow,filter,opacity] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-80 cursor-pointer ${
                           pkg.isPopular
-                            ? 'text-white shadow-[0_4px_12px_rgba(8,123,174,0.26)] hover:brightness-105'
-                            : 'border border-[#d9e7f0] bg-[#e5f5fc] text-[#087bae] hover:bg-[#d7effa]'
+                            ? 'text-white shadow-[0_4px_12px_rgba(8,123,174,0.26)] hover:shadow-[0_8px_18px_rgba(8,123,174,0.34)] hover:brightness-105'
+                            : 'border border-[#d9e7f0] bg-[#e5f5fc] text-[#087bae] hover:border-[#b7dcf0] hover:bg-[#d7effa]'
                         }`}
                         style={
                           pkg.isPopular
@@ -294,7 +302,11 @@ export const SubscriptionsShowcase: React.FC<SubscriptionsShowcaseProps> = memo(
                         }
                       >
                         <span>Choose {pkg.name}</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
+                        {isNavigatingToLogin ? (
+                          <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current/35 border-t-current" />
+                        ) : (
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        )}
                       </button>
                     </div>
                   </div>

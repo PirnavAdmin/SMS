@@ -5,6 +5,8 @@ import pirnavLogo from '../../../../../assets/pirnav-school-logo.png';
 
 interface FloatingNavProps {
   onLoginClick: (role?: string) => void;
+  onPreloadLogin?: () => void;
+  isNavigatingToLogin?: boolean;
   logoUrl?: string;
   companyName?: string;
   tagline?: string;
@@ -19,7 +21,14 @@ const LINKS = [
   { label: 'Contact', id: 'contact' },
 ];
 
-export const FloatingNav: React.FC<FloatingNavProps> = memo(({ onLoginClick, logoUrl, companyName, tagline }) => {
+export const FloatingNav: React.FC<FloatingNavProps> = memo(({
+  onLoginClick,
+  onPreloadLogin,
+  isNavigatingToLogin = false,
+  logoUrl,
+  companyName,
+  tagline,
+}) => {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -94,12 +103,19 @@ export const FloatingNav: React.FC<FloatingNavProps> = memo(({ onLoginClick, log
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(8,123,174,0.22)] transition-all hover:brightness-105 cursor-pointer sm:px-5 sm:text-sm"
+              disabled={isNavigatingToLogin}
+              className="hidden sm:inline-flex min-w-[96px] items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(8,123,174,0.22)] transition-[transform,box-shadow,filter,opacity] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(8,123,174,0.3)] hover:brightness-105 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-80 cursor-pointer sm:px-5 sm:text-sm"
               style={{ background: 'linear-gradient(135deg, #087bae 0%, #18bcef 100%)' }}
+              onMouseEnter={() => onPreloadLogin?.()}
+              onFocus={() => onPreloadLogin?.()}
               onClick={() => onLoginClick()}
             >
-              <LogIn className="h-3.5 w-3.5" />
-              Login
+              {isNavigatingToLogin ? (
+                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/35 border-t-white" />
+              ) : (
+                <LogIn className="h-3.5 w-3.5" />
+              )}
+              <span>Login</span>
             </button>
 
             {/* Mobile / Tablet Menu Toggle */}
@@ -130,15 +146,21 @@ export const FloatingNav: React.FC<FloatingNavProps> = memo(({ onLoginClick, log
           <div className="mt-3 flex w-full max-w-xs flex-col gap-3">
             <button
               type="button"
-              className="flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-base font-semibold text-white shadow-[0_4px_12px_rgba(8,123,174,0.22)] transition-all hover:brightness-105 cursor-pointer"
+              disabled={isNavigatingToLogin}
+              className="flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-base font-semibold text-white shadow-[0_4px_12px_rgba(8,123,174,0.22)] transition-[transform,box-shadow,filter,opacity] duration-200 ease-out hover:brightness-105 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-80 cursor-pointer"
               style={{ background: 'linear-gradient(135deg, #087bae 0%, #18bcef 100%)' }}
+              onMouseEnter={() => onPreloadLogin?.()}
               onClick={() => {
                 setOpen(false);
                 onLoginClick();
               }}
             >
-              <LogIn className="h-4 w-4" />
-              Login
+              {isNavigatingToLogin ? (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/35 border-t-white" />
+              ) : (
+                <LogIn className="h-4 w-4" />
+              )}
+              <span>Login</span>
             </button>
           </div>
         </div>

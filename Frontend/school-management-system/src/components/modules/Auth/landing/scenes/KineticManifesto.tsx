@@ -1,6 +1,4 @@
-import React, { useRef, useEffect, memo } from 'react';
-import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import React, { useRef, memo } from 'react';
 import {
   CalendarCheck,
   CheckCircle2,
@@ -13,9 +11,7 @@ import {
   Navigation,
   ShieldCheck,
 } from 'lucide-react';
-import { useReducedMotion } from '../hooks/useReducedMotion';
-
-gsap.registerPlugin(ScrollTrigger);
+import { useRevealOnScroll } from '../hooks/useRevealOnScroll';
 
 /**
  * Dedicated Attendance, Finance & Transport two-column feature sections
@@ -23,41 +19,14 @@ gsap.registerPlugin(ScrollTrigger);
  */
 export const KineticManifesto: React.FC = memo(() => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const reduced = useReducedMotion();
-
-  useEffect(() => {
-    if (reduced || !containerRef.current) return;
-
-    const ctx = gsap.context(() => {
-      const blocks = containerRef.current!.querySelectorAll('.feature-row');
-      blocks.forEach((row) => {
-        gsap.fromTo(
-          row,
-          { y: 32, opacity: 0 },
-          {
-            y: 0,
-            opacity: 1,
-            duration: 0.7,
-            ease: 'power3.out',
-            scrollTrigger: {
-              trigger: row,
-              start: 'top 82%',
-              toggleActions: 'play none none reverse',
-            },
-          },
-        );
-      });
-    }, containerRef);
-
-    return () => ctx.revert();
-  }, [reduced]);
+  useRevealOnScroll(containerRef, '.feature-row');
 
   return (
     <div ref={containerRef} className="relative mx-auto max-w-[1400px] space-y-10 px-4 py-5 sm:space-y-12 sm:px-6 sm:py-6 lg:px-8">
       {/* 1. ATTENDANCE SECTION */}
       <div
         id="attendance-feature"
-        className="feature-row grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10"
+        className="feature-row pirnav-reveal grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10"
       >
         <div className="lg:col-span-6">
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#d9e7f0] bg-[#e5f5fc] px-3.5 py-1 text-xs font-semibold text-[#087bae]">
@@ -130,7 +99,7 @@ export const KineticManifesto: React.FC = memo(() => {
       {/* 2. FINANCE SECTION */}
       <div
         id="finance-feature"
-        className="feature-row grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10"
+        className="feature-row pirnav-reveal grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10"
       >
         <div className="order-2 lg:order-1 lg:col-span-6">
           <div className="relative rounded-[20px] border border-[#dceaf2] bg-white p-4 shadow-[0_4px_16px_rgba(15,23,42,0.06)] sm:p-6">
@@ -209,7 +178,7 @@ export const KineticManifesto: React.FC = memo(() => {
       {/* 3. TRANSPORT SECTION */}
       <div
         id="transport-feature"
-        className="feature-row grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10"
+        className="feature-row pirnav-reveal grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10"
       >
         <div className="lg:col-span-6">
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#d9e7f0] bg-[#e5f5fc] px-3.5 py-1 text-xs font-semibold text-[#087bae]">

@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ArrowRight, Play, ShieldCheck } from 'lucide-react';
 import { DEFAULT_THEME, applyThemeToDocument } from '../../../context/ThemeContext';
 import { fetchCompanyProfileApi } from '../../../api/superadmin';
@@ -17,8 +16,6 @@ import { LiveDemos } from './landing/scenes/LiveDemos';
 import { SubscriptionsShowcase } from './landing/scenes/SubscriptionsShowcase';
 import { Convergence } from './landing/scenes/Convergence';
 import './landing/landingAnimations.css';
-
-gsap.registerPlugin(ScrollTrigger);
 
 const ParticleSphere = lazy(() =>
   import('./landing/three/ParticleSphere').then((m) => ({ default: m.ParticleSphere })),
@@ -39,6 +36,8 @@ interface PlatformProfile {
 
 interface LandingExperienceProps {
   onLoginClick: (role?: string) => void;
+  onPreloadLogin?: () => void;
+  isNavigatingToLogin?: boolean;
 }
 
 // PeopleHRSync Ocean-Blue -> Cyan gradient palette
@@ -48,7 +47,11 @@ const GRADIENT_PALETTE = [
   '#17bfee', '#18bcef', '#18bcef', '#18bcef', '#18bcef',
 ];
 
-export const LandingExperience: React.FC<LandingExperienceProps> = ({ onLoginClick }) => {
+export const LandingExperience: React.FC<LandingExperienceProps> = ({
+  onLoginClick,
+  onPreloadLogin,
+  isNavigatingToLogin = false,
+}) => {
   const reducedMotion = useReducedMotion();
   const scrollProgressRef = useScrollProgressRef();
   const [hoveredEcoModule, setHoveredEcoModule] = useState<string | null>(null);
@@ -165,6 +168,8 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({ onLoginCli
 
       <FloatingNav
         onLoginClick={onLoginClick}
+        onPreloadLogin={onPreloadLogin}
+        isNavigatingToLogin={isNavigatingToLogin}
         logoUrl={resolvedLogo}
         companyName={profile.companyName}
         tagline={profile.tagline}
@@ -307,13 +312,19 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({ onLoginCli
 
       {/* SCENE 5.5 — Institutional Subscription Packages */}
       <section id="subscriptions" className="relative scroll-mt-16" style={{ contain: 'layout style paint' }}>
-        <SubscriptionsShowcase onSelectPlan={() => onLoginClick()} />
+        <SubscriptionsShowcase
+          onSelectPlan={() => onLoginClick()}
+          onPreloadLogin={onPreloadLogin}
+          isNavigatingToLogin={isNavigatingToLogin}
+        />
       </section>
 
       {/* SCENE 6 — Final Convergence & Footer */}
       <section id="convergence" className="relative" style={{ contain: 'layout style paint' }}>
         <Convergence
           onLoginClick={onLoginClick}
+          onPreloadLogin={onPreloadLogin}
+          isNavigatingToLogin={isNavigatingToLogin}
           logoUrl={resolvedLogo}
           companyName={profile.companyName}
           tagline={profile.tagline}

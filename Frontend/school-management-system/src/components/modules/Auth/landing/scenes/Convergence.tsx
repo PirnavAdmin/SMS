@@ -1,16 +1,14 @@
 import React, { useRef, useEffect, useState, memo } from 'react';
 import { createPortal } from 'react-dom';
-import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { MagneticButton } from '../components/MagneticButton';
 import { ArrowRight, MapPin, Phone, Mail, Globe, ShieldCheck, X } from 'lucide-react';
-import { useReducedMotion } from '../hooks/useReducedMotion';
+import { useRevealOnScroll } from '../hooks/useRevealOnScroll';
 import pirnavLogo from '../../../../../assets/pirnav-school-logo.png';
-
-gsap.registerPlugin(ScrollTrigger);
 
 interface ConvergenceProps {
   onLoginClick: (role?: string) => void;
+  onPreloadLogin?: () => void;
+  isNavigatingToLogin?: boolean;
   logoUrl?: string;
   companyName?: string;
   tagline?: string;
@@ -30,6 +28,8 @@ const PORTAL_ROLES = [
 
 export const Convergence: React.FC<ConvergenceProps> = memo(({
   onLoginClick,
+  onPreloadLogin,
+  isNavigatingToLogin = false,
   logoUrl,
   companyName,
   tagline,
@@ -39,7 +39,6 @@ export const Convergence: React.FC<ConvergenceProps> = memo(({
   websiteUrl,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const reduced = useReducedMotion();
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
 
   useEffect(() => {
@@ -60,29 +59,7 @@ export const Convergence: React.FC<ConvergenceProps> = memo(({
     };
   }, [showPrivacyModal]);
 
-  useEffect(() => {
-    if (reduced || !containerRef.current) return;
-
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        '.conv-card',
-        { y: 36, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.75,
-          ease: 'power3.out',
-          scrollTrigger: {
-            trigger: containerRef.current,
-            start: 'top 75%',
-            toggleActions: 'play none none reverse',
-          },
-        },
-      );
-    }, containerRef);
-
-    return () => ctx.revert();
-  }, [reduced]);
+  useRevealOnScroll(containerRef, '.conv-card');
 
   const scrollTo = (id: string) => {
     const el = document.getElementById(id);
@@ -97,7 +74,7 @@ export const Convergence: React.FC<ConvergenceProps> = memo(({
       >
         {/* Subtle PeopleHRSync-aligned convergence card */}
         <div
-          className="conv-card relative z-10 w-full max-w-5xl rounded-[24px] border border-[#dceaf2] bg-white px-5 py-8 text-center shadow-[0_10px_32px_rgba(15,23,42,0.07)] sm:px-12 sm:py-12"
+          className="conv-card pirnav-reveal relative z-10 w-full max-w-5xl rounded-[24px] border border-[#dceaf2] bg-white px-5 py-8 text-center shadow-[0_10px_32px_rgba(15,23,42,0.07)] sm:px-12 sm:py-12"
           style={{
             backgroundImage:
               'radial-gradient(circle at 12% 15%, rgba(24,188,239,0.09) 0%, transparent 40%), radial-gradient(circle at 88% 85%, rgba(8,123,174,0.08) 0%, transparent 45%)',
@@ -123,11 +100,17 @@ export const Convergence: React.FC<ConvergenceProps> = memo(({
             <MagneticButton
               variant="primary"
               size="lg"
-              className="px-7 py-2.5 sm:px-8 sm:py-3"
+              loading={isNavigatingToLogin}
+              onMouseEnter={() => onPreloadLogin?.()}
               onClick={() => onLoginClick()}
+              className="min-w-[175px] px-7 py-2.5 sm:px-8 sm:py-3"
             >
               <span>Login to Portal</span>
-              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+              {isNavigatingToLogin ? (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/35 border-t-white" />
+              ) : (
+                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+              )}
             </MagneticButton>
           </div>
 
@@ -141,7 +124,9 @@ export const Convergence: React.FC<ConvergenceProps> = memo(({
                 <button
                   key={role.id}
                   type="button"
-                  className="group flex items-center gap-2 rounded-full border border-[#d9e7f0] bg-[#f5f9fc] px-3.5 py-1.5 text-xs font-semibold text-[#172334] transition-all duration-200 hover:border-[#087bae] hover:bg-[#e5f5fc] hover:text-[#087bae] cursor-pointer sm:px-4 sm:py-2 sm:text-sm"
+                  disabled={isNavigatingToLogin}
+                  className="group flex items-center gap-2 rounded-full border border-[#d9e7f0] bg-[#f5f9fc] px-3.5 py-1.5 text-xs font-semibold text-[#172334] transition-[transform,background-color,border-color,color,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:border-[#087bae] hover:bg-[#e5f5fc] hover:text-[#087bae] hover:shadow-[0_4px_12px_rgba(8,123,174,0.12)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-75 cursor-pointer sm:px-4 sm:py-2 sm:text-sm"
+                  onMouseEnter={() => onPreloadLogin?.()}
                   onClick={() => onLoginClick(role.id)}
                 >
                   <span

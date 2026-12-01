@@ -1,12 +1,9 @@
 import React, { useState, useRef, useEffect, memo } from 'react';
 import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { MODULES, type ModuleInfo, MODULE_CATEGORIES } from '../data/modules';
 import { GlassCard } from '../components/GlassCard';
 import { X } from 'lucide-react';
-import { useReducedMotion } from '../hooks/useReducedMotion';
-
-gsap.registerPlugin(ScrollTrigger);
+import { useRevealOnScroll } from '../hooks/useRevealOnScroll';
 
 interface ModuleExplorerProps {
   onModuleClick?: (mod: ModuleInfo) => void;
@@ -17,7 +14,6 @@ export const ModuleExplorer: React.FC<ModuleExplorerProps> = memo(() => {
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const containerRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
-  const reduced = useReducedMotion();
 
   const baseModules = MODULES.slice(0, 12);
   const filtered =
@@ -25,60 +21,17 @@ export const ModuleExplorer: React.FC<ModuleExplorerProps> = memo(() => {
       ? baseModules
       : baseModules.filter((m) => m.category === activeCategory);
 
-  useEffect(() => {
-    if (reduced || !containerRef.current) return;
-
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        '.module-header',
-        { y: 28, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.65,
-          ease: 'power3.out',
-          scrollTrigger: {
-            trigger: containerRef.current,
-            start: 'top 80%',
-            toggleActions: 'play none none reverse',
-          },
-        },
-      );
-    }, containerRef);
-
-    return () => ctx.revert();
-  }, [reduced]);
-
-  useEffect(() => {
-    if (reduced || !gridRef.current) return;
-
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        '.module-hex',
-        { y: 24, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.45,
-          stagger: 0.035,
-          ease: 'power3.out',
-          clearProps: 'transform',
-          scrollTrigger: {
-            trigger: gridRef.current,
-            start: 'top 85%',
-            toggleActions: 'play none none reverse',
-          },
-        },
-      );
-    }, gridRef);
-
-    return () => ctx.revert();
-  }, [reduced, activeCategory]);
+  useRevealOnScroll(containerRef, '.module-header');
+  useRevealOnScroll(gridRef, '.module-hex', [activeCategory]);
 
   return (
     <div ref={containerRef} className="relative overflow-hidden px-4 py-5 sm:px-8 sm:py-6 lg:px-14">
       {/* Section header */}
-      <div className="module-header relative z-10 mx-auto max-w-3xl text-center">
+      <div className="module-header pirnav-reveal relative z-10 mx-auto max-w-3xl text-center">
+        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#d9e7f0] bg-[#e5f5fc] px-4 py-1.5 text-xs font-semibold text-[#087bae]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#087bae]" />
+          Complete Platform
+        </div>
         <h2 className="text-3xl font-bold tracking-tight text-[#172334] sm:text-4xl">
           Every module.{' '}
           <span className="bg-gradient-to-r from-[#087bae] to-[#18bcef] bg-clip-text text-transparent">
@@ -94,10 +47,10 @@ export const ModuleExplorer: React.FC<ModuleExplorerProps> = memo(() => {
       <div className="relative z-10 mt-5 flex flex-wrap items-center justify-center gap-2 sm:mt-6">
         <button
           type="button"
-          className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer sm:px-5 sm:py-2 sm:text-sm ${
+          className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-[transform,background-color,border-color,box-shadow,color] duration-200 ease-out active:scale-[0.97] cursor-pointer sm:px-5 sm:py-2 sm:text-sm ${
             activeCategory === 'all'
               ? 'bg-[#087bae] text-white shadow-[0_4px_12px_rgba(8,123,174,0.22)]'
-              : 'border border-[#dceaf2] bg-white text-[#64748b] hover:border-[#087bae]/40 hover:text-[#172334]'
+              : 'border border-[#dceaf2] bg-white text-[#64748b] hover:-translate-y-0.5 hover:border-[#087bae]/40 hover:text-[#172334]'
           }`}
           onClick={() => setActiveCategory('all')}
         >
@@ -107,10 +60,10 @@ export const ModuleExplorer: React.FC<ModuleExplorerProps> = memo(() => {
           <button
             key={cat.id}
             type="button"
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer sm:px-5 sm:py-2 sm:text-sm ${
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-[transform,background-color,border-color,box-shadow,color] duration-200 ease-out active:scale-[0.97] cursor-pointer sm:px-5 sm:py-2 sm:text-sm ${
               activeCategory === cat.id
                 ? 'bg-[#087bae] text-white shadow-[0_4px_12px_rgba(8,123,174,0.22)]'
-                : 'border border-[#dceaf2] bg-white text-[#64748b] hover:border-[#087bae]/40 hover:text-[#172334]'
+                : 'border border-[#dceaf2] bg-white text-[#64748b] hover:-translate-y-0.5 hover:border-[#087bae]/40 hover:text-[#172334]'
             }`}
             onClick={() => setActiveCategory(cat.id)}
           >
@@ -136,10 +89,14 @@ export const ModuleExplorer: React.FC<ModuleExplorerProps> = memo(() => {
                 : 'max-w-6xl md:grid-cols-2 lg:grid-cols-4'
         }`}
       >
-        {filtered.map((mod) => {
+        {filtered.map((mod, idx) => {
           const Icon = mod.icon;
           return (
-            <div key={mod.id} className="module-hex h-full">
+            <div
+              key={mod.id}
+              className="module-hex pirnav-reveal h-full"
+              style={{ transitionDelay: `${Math.min(idx * 25, 220)}ms` }}
+            >
               <GlassCard
                 tilt
                 glow={mod.color}

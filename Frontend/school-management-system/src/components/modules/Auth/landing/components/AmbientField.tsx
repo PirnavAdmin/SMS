@@ -37,7 +37,7 @@ export const AmbientField: React.FC = memo(() => {
         }}
       />
 
-      {/* Flowing edge-to-edge curves */}
+      {/* Flowing edge-to-edge curves (static GPU-composited backdrop for smooth scroll) */}
       <svg
         className="absolute inset-0 h-full w-full opacity-[0.22]"
         viewBox="0 0 1440 900"
@@ -48,13 +48,13 @@ export const AmbientField: React.FC = memo(() => {
           d="M -80 180 C 320 60, 620 340, 1020 190 C 1240 110, 1380 220, 1520 160"
           stroke="url(#phsCurve1)"
           strokeWidth="1.4"
-          className="pirnav-dash-flow"
+          strokeDasharray="6 6"
         />
         <path
           d="M -60 660 C 280 760, 680 480, 1080 650 C 1280 735, 1400 600, 1520 640"
           stroke="url(#phsCurve2)"
           strokeWidth="1.4"
-          className="pirnav-dash-flow"
+          strokeDasharray="6 6"
         />
         <defs>
           <linearGradient id="phsCurve1" x1="0%" y1="0%" x2="100%" y2="0%">
