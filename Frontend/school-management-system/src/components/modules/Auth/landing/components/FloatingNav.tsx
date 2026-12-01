@@ -1,5 +1,5 @@
 import React, { useState, useEffect, memo } from 'react';
-import { Menu, X, ArrowRight, LogIn } from 'lucide-react';
+import { Menu, X, LogIn } from 'lucide-react';
 import { subscribeScrollProgress } from '../hooks/useScrollProgress';
 import pirnavLogo from '../../../../../assets/pirnav-school-logo.png';
 
@@ -7,6 +7,7 @@ interface FloatingNavProps {
   onLoginClick: (role?: string) => void;
   logoUrl?: string;
   companyName?: string;
+  tagline?: string;
 }
 
 const LINKS = [
@@ -16,9 +17,10 @@ const LINKS = [
   { label: 'Modules', id: 'modules' },
   { label: 'Product', id: 'product-showcase' },
   { label: 'Ecosystem', id: 'ecosystem' },
+  { label: 'Subscriptions', id: 'subscriptions' },
 ];
 
-export const FloatingNav: React.FC<FloatingNavProps> = memo(({ onLoginClick, logoUrl, companyName }) => {
+export const FloatingNav: React.FC<FloatingNavProps> = memo(({ onLoginClick, logoUrl, companyName, tagline }) => {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -48,7 +50,7 @@ export const FloatingNav: React.FC<FloatingNavProps> = memo(({ onLoginClick, log
             : 'bg-[#f4fbfa]/85 backdrop-blur-sm border-b border-[#dceaf2]/70'
         }`}
       >
-        <nav className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+        <nav className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 py-2.5 sm:gap-4 sm:px-6 sm:py-3 lg:px-8">
           {/* Pirnav Logo */}
           <a
             href="#hero"
@@ -56,21 +58,21 @@ export const FloatingNav: React.FC<FloatingNavProps> = memo(({ onLoginClick, log
               e.preventDefault();
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="flex shrink-0 items-center gap-3 group"
+            className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3 lg:flex-initial group"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white p-1 shadow-[0_1px_2px_rgba(15,23,42,0.06)] border border-[#dceaf2] transition-transform duration-300 group-hover:scale-105">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-[0_1px_2px_rgba(15,23,42,0.06)] border border-[#dceaf2] transition-transform duration-300 group-hover:scale-105 sm:h-10 sm:w-10">
               <img
                 src={displayLogo}
                 alt={companyName || 'Pirnav Schools'}
                 className="h-full w-full object-contain"
               />
             </div>
-            <div className="flex flex-col">
-              <span className="text-sm font-bold tracking-tight text-[#172334] sm:text-base">
+            <div className="flex min-w-0 flex-col">
+              <span className="truncate text-sm font-bold tracking-tight text-[#172334] sm:text-base">
                 {companyName || 'Pirnav SMS'}
               </span>
-              <span className="hidden text-[10px] font-semibold uppercase tracking-wider text-[#087bae] sm:block">
-                School Management
+              <span className="truncate text-[10px] font-semibold uppercase tracking-wider text-[#087bae]">
+                {tagline || 'School Management'}
               </span>
             </div>
           </a>
@@ -81,7 +83,7 @@ export const FloatingNav: React.FC<FloatingNavProps> = memo(({ onLoginClick, log
               <button
                 key={l.id}
                 type="button"
-                className="text-sm font-medium text-[#64748b] transition-colors hover:text-[#087bae]"
+                className="text-sm font-medium text-[#64748b] transition-colors hover:text-[#087bae] cursor-pointer"
                 onClick={() => scrollToSection(l.id)}
               >
                 {l.label}
@@ -89,55 +91,48 @@ export const FloatingNav: React.FC<FloatingNavProps> = memo(({ onLoginClick, log
             ))}
           </div>
 
-          {/* Desktop Buttons — Exact PeopleHRSync style */}
-          <div className="hidden shrink-0 items-center gap-3 md:flex">
+          {/* Action Buttons */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#d9e7f0] bg-[#e5f5fc] px-5 py-2 text-sm font-semibold text-[#087bae] transition-colors hover:bg-[#d7effa]"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(8,123,174,0.22)] transition-all hover:brightness-105 cursor-pointer sm:px-5 sm:text-sm"
+              style={{ background: 'linear-gradient(135deg, #087bae 0%, #18bcef 100%)' }}
               onClick={() => onLoginClick()}
             >
               <LogIn className="h-3.5 w-3.5" />
               Login
             </button>
+
+            {/* Mobile / Tablet Menu Toggle */}
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(8,123,174,0.22)] transition-all hover:brightness-105"
-              style={{ background: 'linear-gradient(135deg, #087bae 0%, #18bcef 100%)' }}
-              onClick={() => onLoginClick()}
+              className="inline-flex items-center justify-center rounded-lg border border-[#d9e7f0] bg-white p-2 text-[#172334] lg:hidden cursor-pointer"
+              onClick={() => setOpen(!open)}
+              aria-label="Toggle navigation menu"
             >
-              Get Started
-              <ArrowRight className="h-3.5 w-3.5" />
+              {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
           </div>
-
-          {/* Mobile Menu Toggle */}
-          <button
-            type="button"
-            className="inline-flex items-center justify-center rounded-lg border border-[#d9e7f0] bg-white p-2 text-[#172334] md:hidden"
-            onClick={() => setOpen(!open)}
-            aria-label="Toggle navigation menu"
-          >
-            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
         </nav>
       </header>
 
       {open && (
-        <div className="fixed inset-0 z-[55] flex flex-col items-center justify-center gap-5 bg-[#f5f9fc]/98 px-6 backdrop-blur-md md:hidden">
+        <div className="fixed inset-0 z-[55] flex flex-col items-center justify-center gap-4 overflow-y-auto bg-[#f5f9fc]/98 px-6 pt-20 pb-8 backdrop-blur-md lg:hidden">
           {LINKS.map((l) => (
             <button
               key={l.id}
               type="button"
-              className="text-lg font-semibold text-[#172334] transition-colors hover:text-[#087bae]"
+              className="text-base font-semibold text-[#172334] transition-colors hover:text-[#087bae] cursor-pointer sm:text-lg"
               onClick={() => scrollToSection(l.id)}
             >
               {l.label}
             </button>
           ))}
-          <div className="mt-4 flex w-full max-w-xs flex-col gap-3">
+          <div className="mt-3 flex w-full max-w-xs flex-col gap-3">
             <button
               type="button"
-              className="flex w-full items-center justify-center gap-2 rounded-full border border-[#d9e7f0] bg-[#e5f5fc] px-6 py-3 text-base font-semibold text-[#087bae]"
+              className="flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-base font-semibold text-white shadow-[0_4px_12px_rgba(8,123,174,0.22)] transition-all hover:brightness-105 cursor-pointer"
+              style={{ background: 'linear-gradient(135deg, #087bae 0%, #18bcef 100%)' }}
               onClick={() => {
                 setOpen(false);
                 onLoginClick();
@@ -145,18 +140,6 @@ export const FloatingNav: React.FC<FloatingNavProps> = memo(({ onLoginClick, log
             >
               <LogIn className="h-4 w-4" />
               Login
-            </button>
-            <button
-              type="button"
-              className="flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-base font-semibold text-white shadow-[0_4px_12px_rgba(8,123,174,0.22)]"
-              style={{ background: 'linear-gradient(135deg, #087bae 0%, #18bcef 100%)' }}
-              onClick={() => {
-                setOpen(false);
-                onLoginClick();
-              }}
-            >
-              Get Started
-              <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         </div>

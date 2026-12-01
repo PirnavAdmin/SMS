@@ -183,7 +183,7 @@ const EcosystemScene: React.FC<{
 }> = ({ scrollProgressRef, hoveredModule, onHoverModule }) => {
   const groupRef = useRef<THREE.Group>(null);
   const { viewport } = useThree();
-  const radius = Math.min(viewport.width, viewport.height) * 0.25 || 2.8;
+  const radius = Math.min(viewport.width, viewport.height) * 0.32 || 2.4;
 
   const positions = useMemo(
     () => computeNodePositions(MODULES.length, radius),

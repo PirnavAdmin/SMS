@@ -53,11 +53,11 @@ export const KineticManifesto: React.FC = memo(() => {
   }, [reduced]);
 
   return (
-    <div ref={containerRef} className="relative mx-auto max-w-[1400px] space-y-10 px-4 py-8 sm:px-6 lg:px-8">
+    <div ref={containerRef} className="relative mx-auto max-w-[1400px] space-y-10 px-4 py-6 sm:space-y-12 sm:px-6 sm:py-8 lg:px-8">
       {/* 1. ATTENDANCE SECTION */}
       <div
         id="attendance-feature"
-        className="feature-row grid grid-cols-1 items-center gap-10 lg:grid-cols-12"
+        className="feature-row grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10"
       >
         <div className="lg:col-span-6">
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#d9e7f0] bg-[#e5f5fc] px-3.5 py-1 text-xs font-semibold text-[#087bae]">
@@ -89,10 +89,10 @@ export const KineticManifesto: React.FC = memo(() => {
         </div>
 
         <div className="lg:col-span-6">
-          <div className="relative rounded-[20px] border border-[#dceaf2] bg-white p-6 shadow-[0_4px_16px_rgba(15,23,42,0.06)]">
-            <div className="flex items-center justify-between border-b border-[#dceaf2] pb-4">
+          <div className="relative rounded-[20px] border border-[#dceaf2] bg-white p-4 shadow-[0_4px_16px_rgba(15,23,42,0.06)] sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#dceaf2] pb-4">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e5f5fc] text-[#087bae]">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e5f5fc] text-[#087bae]">
                   <CalendarCheck className="h-5 w-5" />
                 </div>
                 <div>
@@ -105,13 +105,13 @@ export const KineticManifesto: React.FC = memo(() => {
               </span>
             </div>
 
-            <div className="mt-5 grid grid-cols-3 gap-3">
+            <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
               {[
                 { label: 'Present', badge: 'bg-[#ecfdf5] text-[#059669] border-[#a7f3d0]' },
                 { label: 'Absent', badge: 'bg-[#fef2f2] text-[#dc2626] border-[#fecaca]' },
                 { label: 'Late', badge: 'bg-[#fffbeb] text-[#b45309] border-[#fde68a]' },
               ].map((st) => (
-                <div key={st.label} className={`rounded-xl border p-3 text-center text-xs font-semibold ${st.badge}`}>
+                <div key={st.label} className={`rounded-xl border px-2 py-2.5 text-center text-xs font-semibold sm:p-3 ${st.badge}`}>
                   {st.label}
                 </div>
               ))}
@@ -130,13 +130,13 @@ export const KineticManifesto: React.FC = memo(() => {
       {/* 2. FINANCE SECTION */}
       <div
         id="finance-feature"
-        className="feature-row grid grid-cols-1 items-center gap-10 lg:grid-cols-12"
+        className="feature-row grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10"
       >
         <div className="order-2 lg:order-1 lg:col-span-6">
-          <div className="relative rounded-[20px] border border-[#dceaf2] bg-white p-6 shadow-[0_4px_16px_rgba(15,23,42,0.06)]">
-            <div className="flex items-center justify-between border-b border-[#dceaf2] pb-4">
+          <div className="relative rounded-[20px] border border-[#dceaf2] bg-white p-4 shadow-[0_4px_16px_rgba(15,23,42,0.06)] sm:p-6">
+            <div className="flex items-center justify-between gap-2 border-b border-[#dceaf2] pb-4">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e5f5fc] text-[#087bae]">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e5f5fc] text-[#087bae]">
                   <IndianRupee className="h-5 w-5" />
                 </div>
                 <div>
@@ -144,10 +144,10 @@ export const KineticManifesto: React.FC = memo(() => {
                   <div className="text-xs text-[#64748b]">Receipts, concessions & refunds</div>
                 </div>
               </div>
-              <Receipt className="h-5 w-5 text-[#18bcef]" />
+              <Receipt className="h-5 w-5 shrink-0 text-[#18bcef]" />
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-3">
+            <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
               {[
                 { title: 'Installment Plans', sub: 'Term & monthly schedules', icon: CreditCard },
                 { title: 'Instant PDF Receipts', sub: 'Automated numbering & print', icon: Receipt },
@@ -209,7 +209,7 @@ export const KineticManifesto: React.FC = memo(() => {
       {/* 3. TRANSPORT SECTION */}
       <div
         id="transport-feature"
-        className="feature-row grid grid-cols-1 items-center gap-10 lg:grid-cols-12"
+        className="feature-row grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10"
       >
         <div className="lg:col-span-6">
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#d9e7f0] bg-[#e5f5fc] px-3.5 py-1 text-xs font-semibold text-[#087bae]">
@@ -241,10 +241,10 @@ export const KineticManifesto: React.FC = memo(() => {
         </div>
 
         <div className="lg:col-span-6">
-          <div className="relative rounded-[20px] border border-[#dceaf2] bg-white p-6 shadow-[0_4px_16px_rgba(15,23,42,0.06)]">
-            <div className="flex items-center justify-between border-b border-[#dceaf2] pb-4">
+          <div className="relative rounded-[20px] border border-[#dceaf2] bg-white p-4 shadow-[0_4px_16px_rgba(15,23,42,0.06)] sm:p-6">
+            <div className="flex items-center justify-between gap-2 border-b border-[#dceaf2] pb-4">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e5f5fc] text-[#087bae]">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e5f5fc] text-[#087bae]">
                   <Bus className="h-5 w-5" />
                 </div>
                 <div>
@@ -252,13 +252,13 @@ export const KineticManifesto: React.FC = memo(() => {
                   <div className="text-xs text-[#64748b]">Vehicles, stops & driver coordination</div>
                 </div>
               </div>
-              <Navigation className="h-4 w-4 text-[#087bae]" />
+              <Navigation className="h-4 w-4 shrink-0 text-[#087bae]" />
             </div>
 
-            <div className="mt-5 flex items-center justify-between gap-2 rounded-xl border border-[#dceaf2] bg-[#f5f9fc] px-4 py-4">
+            <div className="mt-5 flex items-center justify-between gap-1 rounded-xl border border-[#dceaf2] bg-[#f5f9fc] px-2.5 py-3 sm:gap-2 sm:px-4 sm:py-4">
               {['Depot', 'Stop 01', 'Stop 02', 'Campus'].map((stop, idx) => (
                 <React.Fragment key={stop}>
-                  <div className="flex flex-col items-center gap-1.5">
+                  <div className="flex shrink-0 flex-col items-center gap-1">
                     <div
                       className={`flex h-7 w-7 items-center justify-center rounded-full ${
                         idx === 3 ? 'bg-[#087bae] text-white' : 'bg-[#e5f5fc] text-[#087bae]'
@@ -266,7 +266,7 @@ export const KineticManifesto: React.FC = memo(() => {
                     >
                       <MapPin className="h-3.5 w-3.5" />
                     </div>
-                    <span className="text-[11px] font-semibold text-[#172334]">{stop}</span>
+                    <span className="text-[10px] font-semibold text-[#172334] sm:text-[11px]">{stop}</span>
                   </div>
                   {idx < 3 && (
                     <div className="h-0.5 flex-1 rounded-full bg-gradient-to-r from-[#087bae] to-[#18bcef]" />

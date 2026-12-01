@@ -95,10 +95,10 @@ export const ModuleExplorer: React.FC<ModuleExplorerProps> = memo(() => {
       </div>
 
       {/* Category filter tabs */}
-      <div className="relative z-10 mt-8 flex flex-wrap items-center justify-center gap-2">
+      <div className="relative z-10 mt-6 flex flex-wrap items-center justify-center gap-2 sm:mt-8">
         <button
           type="button"
-          className={`rounded-full px-5 py-2 text-sm font-semibold transition-all ${
+          className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer sm:px-5 sm:py-2 sm:text-sm ${
             activeCategory === 'all'
               ? 'bg-[#087bae] text-white shadow-[0_4px_12px_rgba(8,123,174,0.22)]'
               : 'border border-[#dceaf2] bg-white text-[#64748b] hover:border-[#087bae]/40 hover:text-[#172334]'
@@ -111,7 +111,7 @@ export const ModuleExplorer: React.FC<ModuleExplorerProps> = memo(() => {
           <button
             key={cat.id}
             type="button"
-            className={`rounded-full px-5 py-2 text-sm font-semibold transition-all ${
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer sm:px-5 sm:py-2 sm:text-sm ${
               activeCategory === cat.id
                 ? 'bg-[#087bae] text-white shadow-[0_4px_12px_rgba(8,123,174,0.22)]'
                 : 'border border-[#dceaf2] bg-white text-[#64748b] hover:border-[#087bae]/40 hover:text-[#172334]'
@@ -127,10 +127,18 @@ export const ModuleExplorer: React.FC<ModuleExplorerProps> = memo(() => {
         ))}
       </div>
 
-      {/* Module grid: 4 cols desktop (4x3), 2 cols tablet, 1 col mobile, equal row heights */}
+      {/* Module grid: adapts columns to filtered count so tabs never leave trailing gaps */}
       <div
         ref={gridRef}
-        className="relative z-10 mx-auto mt-8 grid max-w-6xl grid-cols-1 items-stretch gap-4 md:grid-cols-2 lg:grid-cols-4"
+        className={`relative z-10 mx-auto mt-8 grid grid-cols-1 items-stretch gap-4 ${
+          filtered.length === 1
+            ? 'max-w-sm'
+            : filtered.length === 2
+              ? 'max-w-3xl md:grid-cols-2'
+              : filtered.length === 3
+                ? 'max-w-5xl md:grid-cols-2 lg:grid-cols-3'
+                : 'max-w-6xl md:grid-cols-2 lg:grid-cols-4'
+        }`}
       >
         {filtered.map((mod) => {
           const Icon = mod.icon;
@@ -227,31 +235,31 @@ const ModuleDetailPanel: React.FC<{ mod: ModuleInfo; onClose: () => void }> = ({
     >
       <div
         ref={panelRef}
-        className="relative max-h-[82vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#dceaf2] bg-white p-8 shadow-[0_20px_50px_rgba(15,23,42,0.16)]"
+        className="relative max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#dceaf2] bg-white p-5 shadow-[0_20px_50px_rgba(15,23,42,0.16)] sm:p-8"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           type="button"
-          className="absolute right-4 top-4 rounded-full p-2 text-[#64748b] transition-colors hover:bg-[#f0f9fd] hover:text-[#172334]"
+          className="absolute right-3 top-3 rounded-full p-2 text-[#64748b] transition-colors hover:bg-[#f0f9fd] hover:text-[#172334] cursor-pointer sm:right-4 sm:top-4"
           onClick={onClose}
           aria-label="Close module details"
         >
           <X className="h-5 w-5" />
         </button>
 
-        <div className="flex items-start gap-5">
+        <div className="flex flex-col items-start gap-3.5 pr-8 sm:flex-row sm:gap-5">
           <div
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl sm:h-14 sm:w-14"
             style={{
               background: mod.gradient,
               boxShadow: '0 8px 20px -6px rgba(8, 123, 174, 0.35)',
             }}
           >
-            <Icon className="h-7 w-7 text-white" />
+            <Icon className="h-6 w-6 text-white sm:h-7 sm:w-7" />
           </div>
           <div>
-            <h3 className="text-2xl font-bold text-[#172334]">{mod.name}</h3>
-            <p className="mt-1 text-sm text-[#64748b]">{mod.description}</p>
+            <h3 className="text-xl font-bold text-[#172334] sm:text-2xl">{mod.name}</h3>
+            <p className="mt-1 text-xs text-[#64748b] sm:text-sm">{mod.description}</p>
           </div>
         </div>
 

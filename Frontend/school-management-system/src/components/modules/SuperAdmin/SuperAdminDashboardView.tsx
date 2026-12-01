@@ -1,8 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Building2, Users, CreditCard, IndianRupee, ArrowUpRight, TrendingUp,
-  Clock, ShieldCheck, Plus, Sparkles, RefreshCw, CheckCircle2,
-  AlertCircle, Send, Globe, Layers, ArrowRight, Calendar, AlertTriangle
+  Building2,
+  Users,
+  IndianRupee,
+  ArrowUpRight,
+  CheckCircle2,
+  RefreshCw,
+  CreditCard,
+  TrendingUp,
+  Bell,
 } from 'lucide-react';
 import {
   SuperAdminDashboardSummary,
@@ -10,7 +16,7 @@ import {
   fetchSchoolsApi,
   fetchPackagesApi,
   PackagePlan,
-  SchoolItem
+  SchoolItem,
 } from '../../../api/superadmin';
 import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
@@ -20,6 +26,28 @@ interface SuperAdminDashboardViewProps {
   onNavigate: (module: string) => void;
 }
 
+const resolveSchoolPlan = (
+  school: SchoolItem,
+  packages: PackagePlan[],
+): { pkg?: PackagePlan; rate: number } => {
+  const sp = (school.planName || '').toLowerCase().trim();
+  if (!sp) return { rate: 0 };
+  const matched = packages.find((p) => {
+    const pn = p.name.toLowerCase().trim();
+    return pn === sp || sp.includes(pn) || pn.includes(sp);
+  });
+  if (!matched) return { rate: 0 };
+  const isYearly = (school.planType || '').toLowerCase() === 'yearly';
+  const rate = isYearly
+    ? matched.yearlyPrice > 0
+      ? Math.round(matched.yearlyPrice / 12)
+      : matched.monthlyPrice || 0
+    : matched.monthlyPrice > 0
+      ? matched.monthlyPrice
+      : Math.round((matched.yearlyPrice || 0) / 12);
+  return { pkg: matched, rate };
+};
+
 export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = ({ onNavigate }) => {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -28,14 +56,16 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
   const [schools, setSchools] = useState<SchoolItem[]>([]);
   const [packages, setPackages] = useState<PackagePlan[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const loadData = async () => {
-    setLoading(true);
+  const loadData = async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     try {
       const [dashData, schoolsData, pkgsData] = await Promise.all([
         fetchSuperAdminDashboardApi().catch(() => null),
         fetchSchoolsApi().catch(() => []),
-        fetchPackagesApi().catch(() => [])
+        fetchPackagesApi().catch(() => []),
       ]);
       if (dashData) setSummary(dashData);
       if (schoolsData) setSchools(schoolsData);
@@ -44,6 +74,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
       console.error('Failed to load superadmin dashboard data', err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -51,91 +82,81 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
     loadData();
   }, []);
 
-  // 1. Dynamic Primary Metric Counts directly from Backend/DB
+  // 1. Primary Metrics
   const totalSchools = summary?.totalSchools ?? schools.length;
-  const activeSchools = summary?.activeSchools ?? schools.filter(s => s.status?.toLowerCase() === 'active').length;
-  const inactiveSchools = summary?.inactiveSchools ?? (totalSchools - activeSchools);
-  const totalSubscribers = summary?.totalUsers ?? schools.reduce((acc, s) => acc + (s.totalUsersCount || 0), 0);
+  const activeSchools =
+    summary?.activeSchools ?? schools.filter((s) => s.status?.toLowerCase() === 'active').length;
+  const totalSubscribers =
+    summary?.totalUsers ?? schools.reduce((acc, s) => acc + (s.totalUsersCount || 0), 0);
 
-  // Dynamic count of schools registered today
   const newSchoolsToday = useMemo(() => {
     const today = new Date().toDateString();
-    return schools.filter(s => s.createdAt && new Date(s.createdAt).toDateString() === today).length;
+    return schools.filter((s) => s.createdAt && new Date(s.createdAt).toDateString() === today).length;
   }, [schools]);
 
-  // Dynamic Plan pricing rates from configured packages
-  const planRates: Record<string, number> = useMemo(() => {
-    const rates: Record<string, number> = {};
-    packages.forEach(p => {
-      rates[p.name.toLowerCase().trim()] = p.monthlyPrice;
-    });
-    return rates;
-  }, [packages]);
-
-  // Calculate live Total Monthly Revenue from active schools
+  // Live Monthly Recurring Revenue (MRR) from active schools
   const totalRevenue = useMemo(() => {
     return schools.reduce((sum, s) => {
       if (s.status?.toLowerCase() !== 'active') return sum;
-      const key = (s.planName || '').toLowerCase().trim();
-      const rate = planRates[key] || 0;
-      return sum + rate;
+      return sum + resolveSchoolPlan(s, packages).rate;
     }, 0);
-  }, [schools, planRates]);
+  }, [schools, packages]);
 
-  // 2. Dynamic Weekly Registrations Chart (Monday to Sunday)
+  // 2. Weekly Registrations (Monday to Sunday)
   const weeklyData = useMemo(() => {
-    const counts = [0, 0, 0, 0, 0, 0, 0]; // 0=Sun, 1=Mon, ..., 6=Sat
-
-    schools.forEach(s => {
+    const counts = [0, 0, 0, 0, 0, 0, 0];
+    schools.forEach((s) => {
       if (s.createdAt) {
         const d = new Date(s.createdAt).getDay();
         counts[d]++;
       }
     });
-
     const maxCount = Math.max(...counts, 1);
 
-    // Order as Monday through Sunday
-    return [
-      { day: 'M', fullDay: 'Mon', count: counts[1], height: counts[1] > 0 ? Math.max(15, Math.round((counts[1] / maxCount) * 100)) : 6 },
-      { day: 'T', fullDay: 'Tue', count: counts[2], height: counts[2] > 0 ? Math.max(15, Math.round((counts[2] / maxCount) * 100)) : 6 },
-      { day: 'W', fullDay: 'Wed', count: counts[3], height: counts[3] > 0 ? Math.max(15, Math.round((counts[3] / maxCount) * 100)) : 6 },
-      { day: 'T', fullDay: 'Thu', count: counts[4], height: counts[4] > 0 ? Math.max(15, Math.round((counts[4] / maxCount) * 100)) : 6 },
-      { day: 'F', fullDay: 'Fri', count: counts[5], height: counts[5] > 0 ? Math.max(15, Math.round((counts[5] / maxCount) * 100)) : 6 },
-      { day: 'S', fullDay: 'Sat', count: counts[6], height: counts[6] > 0 ? Math.max(15, Math.round((counts[6] / maxCount) * 100)) : 6 },
-      { day: 'S', fullDay: 'Sun', count: counts[0], height: counts[0] > 0 ? Math.max(15, Math.round((counts[0] / maxCount) * 100)) : 6 },
+    const ordered = [
+      { day: 'Mon', short: 'M', count: counts[1] },
+      { day: 'Tue', short: 'T', count: counts[2] },
+      { day: 'Wed', short: 'W', count: counts[3] },
+      { day: 'Thu', short: 'T', count: counts[4] },
+      { day: 'Fri', short: 'F', count: counts[5] },
+      { day: 'Sat', short: 'S', count: counts[6] },
+      { day: 'Sun', short: 'S', count: counts[0] },
     ];
+
+    return ordered.map((item) => ({
+      ...item,
+      height: item.count > 0 ? Math.max(18, Math.round((item.count / maxCount) * 100)) : 0,
+    }));
   }, [schools]);
 
-  // Count registered this month
   const schoolsThisMonth = useMemo(() => {
     const now = new Date();
     const curYear = now.getFullYear();
     const curMonth = now.getMonth();
-    return schools.filter(s => {
+    return schools.filter((s) => {
       if (!s.createdAt) return false;
       const d = new Date(s.createdAt);
       return d.getFullYear() === curYear && d.getMonth() === curMonth;
     }).length;
   }, [schools]);
 
-  // 3. Dynamic Monthly Revenue / Registration Growth Chart
-  const monthlyRevenueData = useMemo(() => {
+  // 3. Monthly Onboarding / Growth Chart
+  const monthlyGrowthData = useMemo(() => {
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const monthlyCounts: Record<string, number> = {};
-    months.forEach(m => { monthlyCounts[m] = 0; });
+    months.forEach((m) => {
+      monthlyCounts[m] = 0;
+    });
 
-    // Aggregate from summary.growthAnalytics if available
     if (summary?.growthAnalytics && summary.growthAnalytics.length > 0) {
-      summary.growthAnalytics.forEach(g => {
+      summary.growthAnalytics.forEach((g) => {
         const key = g.month.slice(0, 3);
         if (monthlyCounts[key] !== undefined) {
           monthlyCounts[key] += g.count;
         }
       });
     } else {
-      // Aggregate from schools createdAt
-      schools.forEach(s => {
+      schools.forEach((s) => {
         if (s.createdAt) {
           const m = new Date(s.createdAt).toLocaleString('default', { month: 'short' });
           if (monthlyCounts[m] !== undefined) {
@@ -147,38 +168,34 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
 
     const maxVal = Math.max(...Object.values(monthlyCounts), 1);
 
-    return months.map(m => {
+    return months.map((m) => {
       const count = monthlyCounts[m] || 0;
-      const height = count > 0 ? Math.max(15, Math.round((count / maxVal) * 100)) : 6;
+      const height = count > 0 ? Math.max(18, Math.round((count / maxVal) * 100)) : 0;
       return { m, count, height };
     });
   }, [summary, schools]);
 
-  // 4. Dynamic Top Plans Donut Breakdown based on actual schools & packages
+  // 4. Top Plans Donut Breakdown
   const planDistribution = useMemo(() => {
     if (packages.length === 0) {
       return { items: [], total: 0 };
     }
 
     const counts: Record<string, number> = {};
-    packages.forEach(p => {
+    packages.forEach((p) => {
       counts[p.name] = 0;
     });
 
     let matched = 0;
-    schools.forEach(s => {
-      const sp = (s.planName || '').toLowerCase().trim();
-      const foundPkg = packages.find(p => {
-        const pn = p.name.toLowerCase().trim();
-        return pn === sp || sp.includes(pn) || pn.includes(sp);
-      });
-      if (foundPkg) {
-        counts[foundPkg.name] = (counts[foundPkg.name] || 0) + 1;
+    schools.forEach((s) => {
+      const { pkg } = resolveSchoolPlan(s, packages);
+      if (pkg) {
+        counts[pkg.name] = (counts[pkg.name] || 0) + 1;
         matched++;
       }
     });
 
-    const palette = ['#f97316', '#eab308', '#3b82f6', '#10b981', '#8b5cf6', '#ec4899'];
+    const palette = ['#087bae', '#18bcef', '#f59e0b', '#10b981', '#8b5cf6', '#ec4899'];
     let runningAngle = 0;
 
     const items = packages.map((p, idx) => {
@@ -190,50 +207,49 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
         count,
         pct,
         color: palette[idx % palette.length],
-        startAngle: runningAngle
+        startAngle: runningAngle,
       };
       runningAngle += angle;
       return item;
     });
 
-    return {
-      items,
-      total: matched
-    };
+    return { items, total: matched };
   }, [schools, packages]);
 
-  // 5. Dynamic Recent Transactions generated from registered schools
+  // 5. Recent Transactions
   const dynamicTransactions = useMemo(() => {
-    return schools.slice(0, 5).map(s => {
-      const key = (s.planName || '').toLowerCase().trim();
-      const rate = planRates[key] || 0;
+    return schools.slice(0, 5).map((s) => {
+      const { rate } = resolveSchoolPlan(s, packages);
       const formattedDate = s.createdAt
-        ? new Date(s.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+        ? new Date(s.createdAt).toLocaleDateString('en-GB', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          })
         : 'Recent';
 
       return {
         id: `TX-${s.schoolId.toString().padStart(5, '0')}`,
         schoolName: s.schoolName,
-        schoolCode: s.schoolCode,
         planName: s.planName ? `${s.planName} (${s.planType || 'Monthly'})` : 'Unassigned',
         amount: rate,
         date: formattedDate,
-        status: s.status === 'Active' ? 'Paid' : 'Pending'
+        status: s.status === 'Active' ? 'Paid' : 'Pending',
       };
     });
-  }, [schools, planRates]);
+  }, [schools, packages]);
 
-  // 6. Dynamic Expiring / Inactive Schools
+  // 6. Renewal / Expiry Alerts
   const dynamicRenewalAlerts = useMemo(() => {
     return schools
-      .filter(s => s.status?.toLowerCase() === 'inactive' || s.planType === 'Monthly')
+      .filter((s) => s.status?.toLowerCase() === 'inactive' || s.planType === 'Monthly')
       .slice(0, 5)
-      .map(s => ({
+      .map((s) => ({
         id: `SCH-${s.schoolId}`,
         name: s.schoolName,
         plan: s.planName ? `${s.planName} (${s.planType || 'Monthly'})` : 'Unassigned',
         status: s.status,
-        date: s.createdAt ? new Date(s.createdAt).toLocaleDateString() : 'N/A'
+        date: s.createdAt ? new Date(s.createdAt).toLocaleDateString() : 'N/A',
       }));
   }, [schools]);
 
@@ -245,310 +261,377 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
     return <DashboardShimmer />;
   }
 
-  return (
-    <div className="space-y-4 animate-in fade-in duration-300 pb-6">
-      
-      {/* Top Banner: Welcome Back {Admin Name} - Optimized width & balanced layout */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-700 p-4 sm:p-5 text-white shadow-md max-w-4xl">
-        {/* Decorative background shape */}
-        <div className="absolute -right-10 -bottom-10 w-48 h-48 rounded-full bg-white/10 blur-xl pointer-events-none" />
-        <div className="absolute right-28 top-2 w-16 h-16 rounded-full bg-sky-400/20 blur-lg pointer-events-none" />
+  const activeRate = totalSchools > 0 ? Math.round((activeSchools / totalSchools) * 100) : 100;
 
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  return (
+    <div className="space-y-3.5 animate-in fade-in duration-300 pb-8">
+      {/* Full-Width Top Welcome Banner */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#087bae] via-[#0284c7] to-[#18bcef] p-3.5 sm:p-4 text-white shadow-md shadow-sky-900/10">
+        <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-white/15 blur-2xl" />
+        <div className="pointer-events-none absolute right-36 -bottom-14 h-32 w-32 rounded-full bg-cyan-300/20 blur-2xl" />
+
+        <div className="relative z-10 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="space-y-1">
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">
+            <h1 className="text-lg font-extrabold tracking-tight sm:text-xl">
               Welcome Back, {user?.name || 'Administrator'}
             </h1>
-            <p className="text-sky-100 text-xs sm:text-sm font-medium">
-              {newSchoolsToday} New Schools Subscribed Today &bull; {totalSchools} Total Institutions Active
+            <p className="text-xs font-medium text-sky-50/90">
+              {newSchoolsToday} New Schools Subscribed Today &bull; {activeSchools} of {totalSchools} Institutions Active
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
-              onClick={() => onNavigate('superadmin-schools')}
-              className="px-4 py-2 rounded-xl btn-glass-secondary text-xs sm:text-sm font-bold text-slate-900 dark:text-white shadow-xs transition-all cursor-pointer active:scale-95"
+              type="button"
+              onClick={() => loadData(true)}
+              disabled={refreshing}
+              title="Refresh Dashboard"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm transition-all hover:bg-white/20 cursor-pointer disabled:opacity-60"
             >
-              Schools
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
             </button>
             <button
-              onClick={() => onNavigate('superadmin-subscriptions')}
-              className="px-4 py-2 rounded-xl btn-glass-primary text-xs sm:text-sm font-bold text-white shadow-xs transition-all cursor-pointer active:scale-95"
+              type="button"
+              onClick={() => onNavigate('superadmin-schools')}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-[#087bae] shadow-sm transition-all hover:bg-sky-50 active:scale-95 cursor-pointer"
             >
-              Subscriptions
+              <Building2 className="h-3.5 w-3.5" />
+              <span>Schools</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('superadmin-subscriptions')}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/30 bg-slate-900/25 px-3.5 py-1.5 text-xs font-bold text-white backdrop-blur-sm transition-all hover:bg-slate-900/35 active:scale-95 cursor-pointer"
+            >
+              <CreditCard className="h-3.5 w-3.5" />
+              <span>Subscriptions</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* 4 KPI Metric Cards with real dynamic data */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        
+      {/* 4 KPI Metric Cards */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {/* Card 1: Total Schools */}
-        <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm relative overflow-hidden group hover:border-sky-500/40 transition-all">
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-950/60">
-                <ArrowUpRight className="w-3 h-3" /> Live
+        <div className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3 sm:p-3.5 shadow-sm transition-all hover:border-sky-400/50 hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-start justify-between gap-2.5">
+            <div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+                <ArrowUpRight className="h-3 w-3" /> Live Tenants
               </span>
-              <h2 className="text-2xl font-black text-slate-900 dark:text-white pt-1">
+              <h2 className="mt-1.5 text-xl font-black tracking-tight text-slate-900 dark:text-white sm:text-2xl">
                 {totalSchools}
               </h2>
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Total Schools</p>
+              <p className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                Total Schools
+              </p>
             </div>
-            <div className="flex items-end gap-1 h-6 w-14 pt-1">
-              {[30, 45, 60, 40, 75, 90, 85, 100].map((h, i) => (
-                <div key={i} className="flex-1 bg-sky-400/30 rounded-t" style={{ height: `${h}%` }} />
-              ))}
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-[#087bae] transition-transform group-hover:scale-105 dark:bg-sky-950/50 dark:text-sky-400">
+              <Building2 className="h-4 w-4" />
             </div>
           </div>
         </div>
 
         {/* Card 2: Active Schools */}
-        <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm relative overflow-hidden group hover:border-sky-500/40 transition-all">
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-950/60">
-                {totalSchools > 0 ? `${Math.round((activeSchools / totalSchools) * 100)}%` : '100%'}
+        <div className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3 sm:p-3.5 shadow-sm transition-all hover:border-emerald-400/50 hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-start justify-between gap-2.5">
+            <div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                {activeRate}% Active
               </span>
-              <h2 className="text-2xl font-black text-slate-900 dark:text-white pt-1">
+              <h2 className="mt-1.5 text-xl font-black tracking-tight text-slate-900 dark:text-white sm:text-2xl">
                 {activeSchools}
               </h2>
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Active Schools</p>
+              <p className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                Active Schools
+              </p>
             </div>
-            <div className="flex items-end gap-1 h-6 w-14 pt-1">
-              {[50, 70, 65, 80, 85, 90, 95, 100].map((h, i) => (
-                <div key={i} className="flex-1 bg-emerald-500/30 rounded-t" style={{ height: `${h}%` }} />
-              ))}
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 transition-transform group-hover:scale-105 dark:bg-emerald-950/50 dark:text-emerald-400">
+              <CheckCircle2 className="h-4 w-4" />
             </div>
           </div>
         </div>
 
         {/* Card 3: Total Subscribers */}
-        <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm relative overflow-hidden group hover:border-sky-500/40 transition-all">
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-blue-700 bg-blue-50 dark:text-blue-300 dark:bg-blue-950/60">
-                <Users className="w-3 h-3" /> Students + Staff
+        <div className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3 sm:p-3.5 shadow-sm transition-all hover:border-indigo-400/50 hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-start justify-between gap-2.5">
+            <div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                Students + Staff
               </span>
-              <h2 className="text-2xl font-black text-slate-900 dark:text-white pt-1">
-                {totalSubscribers.toLocaleString()}
+              <h2 className="mt-1.5 text-xl font-black tracking-tight text-slate-900 dark:text-white sm:text-2xl">
+                {totalSubscribers.toLocaleString('en-IN')}
               </h2>
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Total Subscribers</p>
+              <p className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                Total Subscribers
+              </p>
             </div>
-            <div className="flex items-end gap-1 h-6 w-14 pt-1">
-              {[25, 40, 55, 70, 60, 80, 90, 95].map((h, i) => (
-                <div key={i} className="flex-1 bg-sky-500/30 rounded-t" style={{ height: `${h}%` }} />
-              ))}
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 transition-transform group-hover:scale-105 dark:bg-indigo-950/50 dark:text-indigo-400">
+              <Users className="h-4 w-4" />
             </div>
           </div>
         </div>
 
-        {/* Card 4: Total Earnings */}
-        <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm relative overflow-hidden group hover:border-sky-500/40 transition-all">
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-amber-700 bg-amber-50 dark:text-amber-300 dark:bg-amber-950/60">
-                <IndianRupee className="w-3 h-3" /> Live MRR
+        {/* Card 4: Monthly Recurring Revenue */}
+        <div className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3 sm:p-3.5 shadow-sm transition-all hover:border-amber-400/50 hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-start justify-between gap-2.5">
+            <div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                Live MRR
               </span>
-              <h2 className="text-2xl font-black text-slate-900 dark:text-white pt-1">
-                ₹{totalRevenue.toLocaleString()}
+              <h2 className="mt-1.5 text-xl font-black tracking-tight text-slate-900 dark:text-white sm:text-2xl">
+                ₹{totalRevenue.toLocaleString('en-IN')}
               </h2>
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Total Earnings</p>
+              <p className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                Monthly Revenue
+              </p>
             </div>
-            <div className="flex items-end gap-1 h-6 w-14 pt-1">
-              {[35, 50, 45, 65, 80, 85, 95, 100].map((h, i) => (
-                <div key={i} className="flex-1 bg-amber-500/30 rounded-t" style={{ height: `${h}%` }} />
-              ))}
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 transition-transform group-hover:scale-105 dark:bg-amber-950/50 dark:text-amber-400">
+              <IndianRupee className="h-4 w-4" />
             </div>
           </div>
         </div>
-
       </div>
 
-      {/* Middle Row Charts with real data */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        
-        {/* Chart 1: Schools Weekly Registration Chart */}
-        <div className="lg:col-span-4 p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-bold text-sm text-slate-900 dark:text-white">Schools</h3>
-            <span className="text-xs text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 px-2 py-1 rounded-lg">
+      {/* Middle Row Charts */}
+      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-3">
+        {/* Chart 1: Weekly School Registrations */}
+        <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-2 flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Schools</h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Weekly onboarding activity</p>
+            </div>
+            <span className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
               This Week
             </span>
           </div>
 
-          {/* Bar Chart calculated from actual school creation timestamps */}
-          <div className="flex items-end justify-between gap-2 h-44 px-2 pt-4">
+          <div className="flex h-36 items-end justify-between gap-2 px-1 pt-2">
             {weeklyData.map((bar, i) => (
-              <div key={i} className="flex-1 flex flex-col items-center gap-2 h-full justify-end group">
-                <span className="text-[10px] font-bold text-slate-400 group-hover:text-sky-600 transition-colors">
+              <div
+                key={i}
+                className="group flex h-full flex-1 flex-col items-center justify-end gap-1.5"
+                title={`${bar.fullDay}: ${bar.count} schools`}
+              >
+                <span
+                  className={`text-[10px] font-bold transition-colors ${
+                    bar.count > 0 ? 'text-[#087bae]' : 'text-slate-300 dark:text-slate-600'
+                  }`}
+                >
                   {bar.count}
                 </span>
-                <div
-                  className="w-full max-w-[28px] bg-slate-800 dark:bg-slate-700 group-hover:bg-sky-600 rounded-md transition-all duration-300"
-                  style={{ height: `${bar.height}%` }}
-                />
-                <span className="text-[11px] font-bold text-slate-400">{bar.day}</span>
+                <div className="flex h-full w-full items-end justify-center">
+                  {bar.count > 0 ? (
+                    <div
+                      className="w-full max-w-[26px] rounded-t-lg bg-gradient-to-t from-[#087bae] to-[#18bcef] shadow-sm transition-all duration-300 group-hover:brightness-110"
+                      style={{ height: `${bar.height}%` }}
+                    />
+                  ) : (
+                    <div className="h-1.5 w-full max-w-[26px] rounded-full bg-slate-100 dark:bg-slate-800" />
+                  )}
+                </div>
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {bar.short}
+                </span>
               </div>
             ))}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5">
-            <span className="px-2 py-0.5 rounded text-[11px] font-bold text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-950/60">
+          <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+            <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
               +{schoolsThisMonth}
             </span>
-            <span className="text-xs text-slate-500">Schools registered this month</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              Schools registered this month
+            </span>
           </div>
         </div>
 
-        {/* Chart 2: Revenue Monthly Bar Chart */}
-        <div className="lg:col-span-5 p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2">
+        {/* Chart 2: Monthly Revenue & Onboarding Growth */}
+        <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-1.5 flex items-start justify-between gap-2">
             <div>
-              <h3 className="font-bold text-sm text-slate-900 dark:text-white">Revenue</h3>
-              <p className="text-xs text-emerald-600 font-semibold mt-0.5">
-                {schools.length > 0 ? `${schools.length} Active Billing Tenancies` : 'No Active Billing Tenancies'}
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Revenue & Growth</h3>
+              <p className="mt-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                {activeSchools > 0
+                  ? `${activeSchools} Active Billing ${activeSchools === 1 ? 'Tenancy' : 'Tenancies'}`
+                  : 'No Active Billing Tenancies'}
               </p>
             </div>
-            <span className="text-xs text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 px-2.5 py-1 rounded-lg">
+            <span className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
               {new Date().getFullYear()}
             </span>
           </div>
 
-          <div className="text-lg font-black text-slate-900 dark:text-white mb-2">
-            ₹{totalRevenue.toLocaleString()}
+          <div className="mb-1.5 flex items-baseline gap-1.5">
+            <span className="text-lg font-black text-slate-900 dark:text-white">
+              ₹{totalRevenue.toLocaleString('en-IN')}
+            </span>
+            <span className="text-[11px] font-medium text-slate-400">/ month MRR</span>
           </div>
 
-          {/* Monthly Bars Jan to Dec */}
-          <div className="flex items-end justify-between gap-1.5 h-36 pt-2">
-            {monthlyRevenueData.map((bar, i) => (
-              <div key={i} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group">
-                <div
-                  className="w-full bg-sky-500 group-hover:bg-sky-600 rounded-t-sm transition-all"
-                  style={{ height: `${bar.height}%` }}
-                  title={`${bar.m}: ${bar.count} Schools`}
-                />
-                <span className="text-[10px] text-slate-400 font-medium">{bar.m}</span>
+          <div className="flex h-28 items-end justify-between gap-1.5 pt-1">
+            {monthlyGrowthData.map((bar, i) => (
+              <div
+                key={i}
+                className="group flex h-full flex-1 flex-col items-center justify-end gap-1"
+                title={`${bar.m}: ${bar.count} ${bar.count === 1 ? 'School' : 'Schools'}`}
+              >
+                <div className="flex h-full w-full items-end justify-center">
+                  {bar.count > 0 ? (
+                    <div
+                      className="w-full max-w-[20px] rounded-t-md bg-gradient-to-t from-[#087bae] to-[#18bcef] transition-all duration-300 group-hover:brightness-110"
+                      style={{ height: `${bar.height}%` }}
+                    />
+                  ) : (
+                    <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800" />
+                  )}
+                </div>
+                <span className="text-[10px] font-medium text-slate-400">{bar.m}</span>
               </div>
             ))}
           </div>
 
-          <div className="mt-3 flex items-center justify-end gap-2 text-xs text-slate-500">
-            <span className="w-2.5 h-2.5 bg-sky-500 rounded-sm" />
-            <span>Monthly Distribution</span>
+          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <TrendingUp className="h-3.5 w-3.5 text-[#087bae]" />
+              <span>Monthly Tenant Onboarding</span>
+            </span>
+            <span className="font-semibold text-slate-700 dark:text-slate-300">
+              {totalSchools} Total
+            </span>
           </div>
         </div>
 
         {/* Chart 3: Top Plans Donut Chart */}
-        <div className="lg:col-span-3 p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="font-bold text-sm text-slate-900 dark:text-white">Top Plans</h3>
-            <span className="text-xs text-slate-500 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-lg">
-              This Month
+        <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-1.5 flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Top Plans</h3>
+            <span className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              Active Mix
             </span>
           </div>
 
-          {/* Real Donut Chart */}
-          <div className="flex items-center justify-center py-2">
-            <div className="relative w-36 h-36">
-              <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
-                {planDistribution.total === 0 ? (
-                  <circle
-                    cx="50"
-                    cy="50"
-                    r="38"
-                    fill="transparent"
-                    stroke="#e2e8f0"
-                    strokeWidth="14"
-                  />
-                ) : (
-                  planDistribution.items.map(item => (
-                    <circle
-                      key={item.name}
-                      cx="50"
-                      cy="50"
-                      r="38"
-                      fill="transparent"
-                      stroke={item.color}
-                      strokeWidth="14"
-                      strokeDasharray="238.76"
-                      strokeDashoffset={238.76 * (1 - item.pct / 100)}
-                      style={{ transform: `rotate(${item.startAngle}deg)`, transformOrigin: '50% 50%' }}
-                      className="transition-all duration-700"
-                    />
-                  ))
-                )}
+          <div className="flex items-center justify-center py-1">
+            <div className="relative h-28 w-28">
+              <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="38"
+                  fill="transparent"
+                  stroke="#f1f5f9"
+                  strokeWidth="13"
+                  className="dark:stroke-slate-800"
+                />
+                {planDistribution.total > 0 &&
+                  planDistribution.items.map(
+                    (item) =>
+                      item.pct > 0 && (
+                        <circle
+                          key={item.name}
+                          cx="50"
+                          cy="50"
+                          r="38"
+                          fill="transparent"
+                          stroke={item.color}
+                          strokeWidth="13"
+                          strokeDasharray="238.76"
+                          strokeDashoffset={238.76 * (1 - item.pct / 100)}
+                          style={{
+                            transform: `rotate(${item.startAngle}deg)`,
+                            transformOrigin: '50% 50%',
+                          }}
+                          className="transition-all duration-700"
+                        />
+                      ),
+                  )}
               </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <span className="text-xs font-bold text-slate-400">Total</span>
-                <span className="text-lg font-black text-slate-800 dark:text-white">{planDistribution.total}</span>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-[11px] font-semibold text-slate-400">Assigned</span>
+                <span className="text-xl font-black text-slate-900 dark:text-white">
+                  {planDistribution.total}
+                </span>
               </div>
             </div>
           </div>
 
-          {/* Real Legend */}
-          <div className="space-y-1.5 text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="space-y-2 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
             {planDistribution.items.length === 0 ? (
-              <div className="py-2 text-center text-slate-400 text-xs">
+              <div className="py-2 text-center text-xs text-slate-400">
                 <span>No packages configured yet.</span>
                 <button
+                  type="button"
                   onClick={() => onNavigate('superadmin-subscriptions')}
-                  className="block mx-auto mt-1 text-sky-600 hover:underline font-semibold"
+                  className="mx-auto mt-1 block font-semibold text-sky-600 hover:underline cursor-pointer"
                 >
                   Configure Subscriptions
                 </button>
               </div>
             ) : (
-              planDistribution.items.map(item => (
-                <div key={item.name} className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 truncate max-w-[150px]">
-                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                    <span className="text-slate-600 dark:text-slate-400 truncate">{item.name} ({item.count})</span>
+              planDistribution.items.map((item) => (
+                <div key={item.name} className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    <span className="truncate text-slate-600 dark:text-slate-400">
+                      {item.name} ({item.count})
+                    </span>
                   </div>
-                  <span className="font-bold text-slate-900 dark:text-white">{item.pct}%</span>
+                  <span className="shrink-0 font-bold text-slate-900 dark:text-white">
+                    {item.pct}%
+                  </span>
                 </div>
               ))
             )}
           </div>
         </div>
-
       </div>
 
-      {/* Bottom 3 Grids: Real Data */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
+      {/* Bottom 3 Cards */}
+      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-3">
         {/* Box 1: Recent Transactions */}
-        <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-2">
-            <h3 className="font-bold text-sm text-slate-900 dark:text-white">Recent Transactions</h3>
+        <div className="flex flex-col rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-2.5 dark:border-slate-800">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Recent Transactions</h3>
             <button
+              type="button"
               onClick={() => onNavigate('superadmin-transactions')}
-              className="text-xs font-semibold text-sky-600 hover:text-sky-700 cursor-pointer"
+              className="text-xs font-semibold text-[#087bae] hover:underline cursor-pointer"
             >
               View All
             </button>
           </div>
 
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="flex-1 divide-y divide-slate-100 dark:divide-slate-800">
             {dynamicTransactions.length === 0 ? (
-              <div className="py-8 text-center text-slate-400 text-xs">
+              <div className="py-6 text-center text-xs text-slate-400">
                 No subscription billing records yet.
               </div>
             ) : (
-              dynamicTransactions.map(tx => (
-                <div key={tx.id} className="py-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-600 flex items-center justify-center font-bold text-xs">
-                      {tx.schoolName.charAt(0)}
+              dynamicTransactions.map((tx) => (
+                <div key={tx.id} className="flex items-center justify-between gap-2.5 py-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-xs font-bold text-[#087bae] dark:bg-sky-950/50 dark:text-sky-400">
+                      {tx.schoolName.charAt(0).toUpperCase()}
                     </div>
-                    <div>
-                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate max-w-[140px]">{tx.schoolName}</p>
-                      <p className="text-[10px] text-slate-400">{tx.id} &bull; {tx.date}</p>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                        {tx.schoolName}
+                      </p>
+                      <p className="truncate text-[10.5px] text-slate-400">
+                        {tx.id} &bull; {tx.date}
+                      </p>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <span className="text-xs font-black text-emerald-600">+₹{tx.amount.toLocaleString()}</span>
+                  <div className="shrink-0 text-right">
+                    <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">
+                      +₹{tx.amount.toLocaleString('en-IN')}
+                    </span>
                     <p className="text-[10px] text-slate-400">{tx.planName}</p>
                   </div>
                 </div>
@@ -558,36 +641,43 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
         </div>
 
         {/* Box 2: Recently Registered Schools */}
-        <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-2">
-            <h3 className="font-bold text-sm text-slate-900 dark:text-white">Recently Registered</h3>
+        <div className="flex flex-col rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-2.5 dark:border-slate-800">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Recently Registered</h3>
             <button
+              type="button"
               onClick={() => onNavigate('superadmin-schools')}
-              className="text-xs font-semibold text-sky-600 hover:text-sky-700 cursor-pointer"
+              className="text-xs font-semibold text-[#087bae] hover:underline cursor-pointer"
             >
               View All
             </button>
           </div>
 
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="flex-1 divide-y divide-slate-100 dark:divide-slate-800">
             {schools.length === 0 ? (
-              <div className="py-8 text-center text-slate-400 text-xs">
+              <div className="py-6 text-center text-xs text-slate-400">
                 No schools registered yet.
               </div>
             ) : (
-              schools.slice(0, 5).map(sc => (
-                <div key={sc.schoolId} className="py-2.5 flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate max-w-[180px]">{sc.schoolName}</p>
-                    <p className="text-[10px] text-slate-400">
-                      {sc.planName ? `${sc.planName} (${sc.planType || 'Monthly'})` : 'No Plan Assigned'}
+              schools.slice(0, 5).map((sc) => (
+                <div key={sc.schoolId} className="flex items-center justify-between gap-2.5 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                      {sc.schoolName}
+                    </p>
+                    <p className="truncate text-[10.5px] text-slate-400">
+                      {sc.planName
+                        ? `${sc.planName} (${sc.planType || 'Monthly'})`
+                        : 'No Plan Assigned'}
                     </p>
                   </div>
-                  <div className="text-right">
-                    <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  <div className="shrink-0 text-right">
+                    <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                       {sc.totalUsersCount || 0} Users
                     </span>
-                    <p className="text-[10px] text-slate-400 font-mono">{sc.schoolCode}.sms.portal</p>
+                    <p className="mt-0.5 font-mono text-[10px] text-slate-400">
+                      {sc.schoolCode}.sms.portal
+                    </p>
                   </div>
                 </div>
               ))
@@ -595,42 +685,46 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
           </div>
         </div>
 
-        {/* Box 3: Recent Plan Expired */}
-        <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-2">
-            <h3 className="font-bold text-sm text-slate-900 dark:text-white">Recent Plan Expired</h3>
-            <span className="text-xs text-rose-500 font-semibold border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-lg">
-              Status
+        {/* Box 3: Subscription Renewal Alerts */}
+        <div className="flex flex-col rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-2.5 dark:border-slate-800">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Renewal Alerts</h3>
+            <span className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300">
+              {dynamicRenewalAlerts.length} Due
             </span>
           </div>
 
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="flex-1 divide-y divide-slate-100 dark:divide-slate-800">
             {dynamicRenewalAlerts.length === 0 ? (
-              <div className="py-8 text-center text-slate-400 text-xs">
+              <div className="py-6 text-center text-xs text-slate-400">
                 All school subscription plans are in good standing.
               </div>
             ) : (
-              dynamicRenewalAlerts.map(exp => (
-                <div key={exp.id} className="py-2.5 flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate max-w-[130px]">{exp.name}</p>
-                    <p className="text-[10px] text-slate-400">{exp.id} &bull; {exp.date}</p>
-                    <p className="text-[10px] text-sky-600 font-medium">{exp.plan}</p>
+              dynamicRenewalAlerts.map((exp) => (
+                <div key={exp.id} className="flex items-center justify-between gap-2 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                      {exp.name}
+                    </p>
+                    <p className="text-[10.5px] text-slate-400">
+                      {exp.id} &bull; {exp.date}
+                    </p>
+                    <p className="truncate text-[10.5px] font-medium text-[#087bae]">{exp.plan}</p>
                   </div>
                   <button
+                    type="button"
                     onClick={() => handleSendReminder(exp.name)}
-                    className="px-2.5 py-1 text-[11px] font-bold text-sky-600 hover:text-white hover:bg-sky-600 border border-sky-500/30 rounded-lg transition-colors cursor-pointer"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-500/30 bg-sky-50/70 px-2.5 py-1.5 text-[11px] font-bold text-[#087bae] transition-colors hover:bg-[#087bae] hover:text-white cursor-pointer dark:bg-sky-950/40 dark:text-sky-300"
                   >
-                    Send Reminder
+                    <Bell className="h-3 w-3" />
+                    <span>Remind</span>
                   </button>
                 </div>
               ))
             )}
           </div>
         </div>
-
       </div>
-
     </div>
   );
 };

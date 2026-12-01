@@ -3,13 +3,14 @@ import { subscribeScrollProgress } from '../hooks/useScrollProgress';
 
 const SCENES = [
   { label: 'Hero', id: 'hero', at: 0 },
-  { label: 'Attendance', id: 'attendance-feature', at: 0.16 },
-  { label: 'Finance', id: 'finance-feature', at: 0.28 },
-  { label: 'Transport', id: 'transport-feature', at: 0.4 },
-  { label: 'Modules', id: 'modules', at: 0.56 },
-  { label: 'Product', id: 'product-showcase', at: 0.72 },
-  { label: 'Ecosystem', id: 'ecosystem', at: 0.86 },
-  { label: 'Start', id: 'convergence', at: 0.96 },
+  { label: 'Attendance', id: 'attendance-feature', at: 0.14 },
+  { label: 'Finance', id: 'finance-feature', at: 0.26 },
+  { label: 'Transport', id: 'transport-feature', at: 0.38 },
+  { label: 'Modules', id: 'modules', at: 0.52 },
+  { label: 'Product', id: 'product-showcase', at: 0.66 },
+  { label: 'Ecosystem', id: 'ecosystem', at: 0.78 },
+  { label: 'Subscriptions', id: 'subscriptions', at: 0.89 },
+  { label: 'Start', id: 'convergence', at: 0.97 },
 ];
 
 export const ScrollProgress: React.FC = memo(() => {

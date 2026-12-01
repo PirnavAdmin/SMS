@@ -9,13 +9,12 @@ import { useSmoothScroll } from './landing/hooks/useSmoothScroll';
 import { useReducedMotion } from './landing/hooks/useReducedMotion';
 import { useScrollProgressRef } from './landing/hooks/useScrollProgress';
 import { FloatingNav } from './landing/components/FloatingNav';
-import { CustomCursor } from './landing/components/CustomCursor';
-import { ScrollProgress } from './landing/components/ScrollProgress';
 import { MagneticButton } from './landing/components/MagneticButton';
 import { AmbientField } from './landing/components/AmbientField';
 import { KineticManifesto } from './landing/scenes/KineticManifesto';
 import { ModuleExplorer } from './landing/scenes/ModuleExplorer';
 import { LiveDemos } from './landing/scenes/LiveDemos';
+import { SubscriptionsShowcase } from './landing/scenes/SubscriptionsShowcase';
 import { Convergence } from './landing/scenes/Convergence';
 import './landing/landingAnimations.css';
 
@@ -32,6 +31,10 @@ interface PlatformProfile {
   companyName: string;
   tagline: string;
   logoUrl: string;
+  address: string;
+  supportEmail: string;
+  supportPhone: string;
+  websiteUrl: string;
 }
 
 interface LandingExperienceProps {
@@ -62,6 +65,10 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({ onLoginCli
     companyName: '',
     tagline: '',
     logoUrl: '',
+    address: '',
+    supportEmail: '',
+    supportPhone: '',
+    websiteUrl: '',
   });
 
   useEffect(() => {
@@ -74,6 +81,10 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({ onLoginCli
               companyName: data.companyName || '',
               tagline: data.tagline || '',
               logoUrl: data.logoUrl || '',
+              address: data.address || '',
+              supportEmail: data.supportEmail || '',
+              supportPhone: data.supportPhone || '',
+              websiteUrl: data.websiteUrl || '',
             });
           }
         })
@@ -150,22 +161,19 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({ onLoginCli
       className="relative min-h-screen bg-[#f5f9fc] text-[#172334] selection:bg-[#087bae]/20 overflow-x-hidden"
       style={{ fontFamily: "'Poppins', 'Plus Jakarta Sans', system-ui, sans-serif" }}
     >
-      {!reducedMotion && <CustomCursor />}
-
       <AmbientField />
 
       <FloatingNav
         onLoginClick={onLoginClick}
         logoUrl={resolvedLogo}
         companyName={profile.companyName}
+        tagline={profile.tagline}
       />
-
-      {!reducedMotion && <ScrollProgress />}
 
       {/* SCENE 1 — Hero: Exact full-viewport fit */}
       <section
         id="hero"
-        className="relative flex min-h-screen items-center pt-16 pb-6 overflow-hidden"
+        className="relative flex min-h-screen items-center pt-24 pb-8 overflow-hidden sm:pt-20 sm:pb-6"
         style={{ contain: 'layout style paint' }}
       >
         <div className="relative z-10 mx-auto grid w-full max-w-[1400px] grid-cols-1 items-center gap-6 px-4 sm:px-6 lg:grid-cols-12 lg:gap-4 lg:px-8">
@@ -173,25 +181,25 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({ onLoginCli
           <div className="lg:col-span-6 text-left">
             <h1
               ref={heroHeadlineRef}
-              className="font-bold tracking-tight leading-[1.1]"
+              className="font-bold tracking-tight leading-[1.12]"
             >
-              <span className="block text-[#172334] text-3xl sm:text-5xl xl:text-[3.35rem]">
+              <span className="block text-[#172334] text-[1.75rem] sm:text-5xl xl:text-[3.35rem]">
                 {renderAnimatedText('ONE SCHOOL.')}
               </span>
-              <span className="block mt-1 text-[#172334] text-3xl sm:text-5xl xl:text-[3.35rem]">
+              <span className="block mt-1 text-[#172334] text-[1.75rem] sm:text-5xl xl:text-[3.35rem]">
                 {renderAnimatedText('ONE PLATFORM.')}
               </span>
-              <span className="block mt-2 text-2xl sm:text-[2.3rem] xl:text-[2.7rem]">
+              <span className="block mt-2 text-[1.45rem] sm:text-[2.3rem] xl:text-[2.7rem]">
                 {renderAnimatedText('COMPLETE CONTROL.', true)}
               </span>
             </h1>
 
-            <p className="mt-6 max-w-xl text-base leading-relaxed text-[#64748b] sm:text-lg">
+            <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#64748b] sm:mt-6 sm:text-lg">
               {profile.tagline ||
                 'Unify admissions, student management, attendance, academics, finance, and campus operations inside one intelligent, role-based school platform.'}
             </p>
 
-            <div className="mt-8 flex flex-wrap items-center gap-4">
+            <div className="mt-6 flex flex-wrap items-center gap-3 sm:mt-8 sm:gap-4">
               <MagneticButton
                 variant="primary"
                 size="lg"
@@ -210,7 +218,7 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({ onLoginCli
               </MagneticButton>
             </div>
 
-            <div className="mt-10 flex flex-wrap items-center gap-6 border-t border-[#dceaf2] pt-6 text-xs font-semibold text-[#64748b]">
+            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2.5 border-t border-[#dceaf2] pt-5 text-xs font-semibold text-[#64748b] sm:mt-10 sm:gap-6 sm:pt-6">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-[#087bae]" />
                 <span>Role-Based Portals</span>
@@ -227,7 +235,7 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({ onLoginCli
           </div>
 
           {/* RIGHT: Seamless 3D Particle Sphere + Floating 3D Educational Objects */}
-          <div className="relative h-[380px] sm:h-[460px] lg:col-span-6 lg:h-[560px]">
+          <div className="relative h-[280px] sm:h-[420px] lg:col-span-6 lg:h-[560px]">
             {!reducedMotion ? (
               <Suspense fallback={null}>
                 <ParticleSphere scrollProgressRef={scrollProgressRef} />
@@ -261,38 +269,45 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({ onLoginCli
       </section>
 
       {/* SCENE 5 — 3D Ecosystem Network */}
-      <section id="ecosystem" className="relative h-[80vh]">
-        <div className="sticky top-0 flex h-[80vh] flex-col items-center justify-center overflow-hidden">
-          <div className="relative z-10 mb-6 max-w-3xl px-6 text-center">
+      <section id="ecosystem" className="relative px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-[1320px] flex-col items-center">
+          <div className="relative z-10 max-w-3xl text-center">
             <h2 className="text-3xl font-bold tracking-tight text-[#172334] sm:text-4xl">
               The complete{' '}
               <span className="bg-gradient-to-r from-[#087bae] to-[#18bcef] bg-clip-text text-transparent">
                 ecosystem.
               </span>
             </h2>
-            <p className="mt-3 text-base text-[#64748b] sm:text-lg">
+            <p className="mt-2 text-base text-[#64748b] sm:text-lg">
               Every module interconnected. Hover any node to inspect how data flows across your campus.
             </p>
           </div>
 
-          {!reducedMotion ? (
-            <Suspense fallback={null}>
-              <EcosystemNetwork
-                scrollProgressRef={scrollProgressRef}
-                hoveredModule={hoveredEcoModule}
-                onHoverModule={setHoveredEcoModule}
+          <div className="relative mt-2 h-[260px] w-full max-w-4xl sm:h-[360px]">
+            {!reducedMotion ? (
+              <Suspense fallback={null}>
+                <EcosystemNetwork
+                  scrollProgressRef={scrollProgressRef}
+                  hoveredModule={hoveredEcoModule}
+                  onHoverModule={setHoveredEcoModule}
+                />
+              </Suspense>
+            ) : (
+              <div
+                className="h-full w-full"
+                style={{
+                  background:
+                    'radial-gradient(circle at 50% 50%, rgba(24,188,239,0.12) 0%, transparent 60%)',
+                }}
               />
-            </Suspense>
-          ) : (
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'radial-gradient(circle at 50% 50%, rgba(24,188,239,0.12) 0%, transparent 60%)',
-              }}
-            />
-          )}
+            )}
+          </div>
         </div>
+      </section>
+
+      {/* SCENE 5.5 — Institutional Subscription Packages */}
+      <section id="subscriptions" className="relative" style={{ contain: 'layout style paint' }}>
+        <SubscriptionsShowcase onSelectPlan={() => onLoginClick()} />
       </section>
 
       {/* SCENE 6 — Final Convergence & Footer */}
@@ -301,6 +316,11 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({ onLoginCli
           onLoginClick={onLoginClick}
           logoUrl={resolvedLogo}
           companyName={profile.companyName}
+          tagline={profile.tagline}
+          address={profile.address}
+          supportEmail={profile.supportEmail}
+          supportPhone={profile.supportPhone}
+          websiteUrl={profile.websiteUrl}
         />
       </section>
     </div>
