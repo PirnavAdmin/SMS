@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from "react";
 import { installGlobalInputValidation } from "./utils/validation";
 import { hasModuleAccess } from "./utils/rbac";
-import { TenantProvider, useTenant } from "./context/TenantContext";
+import { TenantProvider } from "./context/TenantContext";
 import { ThemeProvider, useTheme } from "./context/ThemeContext";
 import { ToastProvider } from "./context/ToastContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
@@ -10,82 +10,92 @@ import { ExaminationProvider } from "./context/ExaminationContext";
 import { HRProvider } from "./context/HRContext";
 import { DataProvider, useData } from "./context/DataContext";
 
-import { Sidebar } from "./components/layout/Sidebar";
-import { Header } from "./components/layout/Header";
-import { GlobalSearchModal } from "./components/common/GlobalSearchModal";
-import { FloatingQuickActionDock } from "./components/common/FloatingQuickActionDock";
-import { ThemeCustomizer } from "./components/ThemeCustomizer";
 import { createPortal } from "react-dom";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
-import { LandingView } from "./components/modules/Auth/LandingView";
 import { LandingExperience } from "./components/modules/Auth/LandingExperience";
 import { LoginView } from "./components/modules/Auth/LoginView";
-import { ProfileCompletionView } from "./components/modules/Auth/ProfileCompletionView";
-import { ChangePasswordModal } from "./components/modules/Auth/ChangePasswordModal";
 
-import { DashboardView } from "./components/modules/Dashboard/DashboardView";
-import { StudentList } from "./components/modules/Students/StudentList";
-import { StudentPromotionView } from "./components/modules/Students/Student Promotion/StudentPromotionView";
-import { CertificatesView } from "./components/modules/Certificates/CertificatesView";
-import { AlumniView } from "./components/modules/Students/AlumniView";
-import { StaffList } from "./components/modules/Staff/StaffList";
-import { StaffRequestsView } from "./components/modules/Staff/StaffRequestsView";
-import { TeacherProfileView } from "./components/modules/Staff/TeacherProfileView";
-import { StaffRegistrationPage } from "./components/modules/Staff/StaffRegistrationPage";
-import { LeaveManagementView } from "./components/modules/Staff/LeaveManagementView";
-import { StaffAttendanceView } from "./components/modules/Staff/StaffAttendanceView";
-import { PayrollModuleView } from "./components/modules/Staff/PayrollModuleViewSimple";
-import { TeacherPayslipsView } from "./components/modules/Staff/TeacherPayslipsView";
-import { DriverProfileView } from "./components/modules/Staff/DriverProfileView";
-import { DriverAttendanceView } from "./components/modules/Staff/DriverAttendanceView";
-import { DriverLeaveView } from "./components/modules/Staff/DriverLeaveView";
-import { DriverPayslipsView } from "./components/modules/Staff/DriverPayslipsView";
-import { AdmissionsView } from "./components/modules/Admissions/AdmissionsView";
-import { AcademicDashboardView } from "./components/modules/Academics/AcademicDashboardView";
-import { ClassManagementWorkspace } from "./components/modules/Academics/ClassManagementWorkspace";
-import { SubjectsView } from "./components/modules/Academics/SubjectsView";
-import { AttendanceView } from "./components/modules/Attendance/AttendanceView";
-import { TimetableView } from "./components/modules/Timetable/TimetableView";
-import { ExaminationView } from "./components/modules/Examination/ExaminationView";
-import { MarksEntryView } from "./components/modules/Examination/MarksEntryView";
-import { ClassTeacherMarksEntryView } from "./components/modules/Examination/ClassTeacherMarksEntryView";
-import { GlobalReportCardsView } from "./components/modules/Examination/GlobalReportCardsView";
-import { HomeworkView } from "./components/modules/Homework/HomeworkView";
-import { ParentHomeworkView } from "./components/modules/Academics/ParentHomeworkView";
-import { ParentTimetableView } from "./components/modules/Academics/ParentTimetableView";
-import { ParentExaminationView } from "./components/modules/Academics/ParentExaminationView";
-import { ParentTeacherInfoView } from "./components/modules/Academics/ParentTeacherInfoView";
-import { ParentBusInfoView } from "./components/modules/Transport/ParentBusInfoView";
-import { ParentAttendanceView } from "./components/modules/Attendance/ParentAttendanceView";
-import { ParentFinanceView } from "./components/modules/Dashboard/ParentFinanceView";
-import { ParentHostelView } from "./components/modules/Dashboard/ParentHostelView";
-import { FinanceContainerView } from "./components/modules/Finance/FinanceContainerView";
-import { UniformContainerView } from "./components/modules/Uniform/UniformContainerView";
-import { LibraryView } from "./components/modules/Library/LibraryView";
-import { LibrarianAttendanceView } from "./components/modules/Library/LibrarianAttendanceView";
-import { LibraryTimetableView } from "./components/modules/Library/LibraryTimetableView";
-import { TransportView } from "./components/modules/Transport/TransportView";
-import { TransportContainerView } from "./components/modules/Transport/TransportContainerView";
-import { DriverTransportPortalView } from "./components/modules/Transport/DriverTransportPortalView";
-import { HostelView } from "./components/modules/Hostel/HostelView";
-import { HostelContainerView } from "./components/modules/Hostel/HostelContainerView";
-import { InventoryView } from "./components/modules/Inventory/InventoryView";
-import { CommunicationView } from "./components/modules/School Administration/Communication Hub/CommunicationView";
-import { EventsView } from "./components/modules/School Administration/Events & Holidays/EventsView";
-import { ReportsView } from "./components/modules/School Administration/School Reports/ReportsView";
-import { UserManagementView } from "./components/modules/UserManagement/UserManagementView";
-import { SettingsView } from "./components/modules/Settings/SettingsView";
-import { TrainingContainerView } from "./components/modules/School Administration/Faculty Development & Training/TrainingContainerView";
-import { StaffLettersManagementView } from "./components/modules/Staff/Letters/StaffLettersManagementView";
-import { SuperAdminDashboardView } from "./components/modules/SuperAdmin/SuperAdminDashboardView";
-import { SuperAdminSchoolsView } from "./components/modules/SuperAdmin/SuperAdminSchoolsView";
-import { SuperAdminPackagesView } from "./components/modules/SuperAdmin/SuperAdminPackagesView";
-import { SuperAdminDomainsView } from "./components/modules/SuperAdmin/SuperAdminDomainsView";
-import { SuperAdminTransactionsView } from "./components/modules/SuperAdmin/SuperAdminTransactionsView";
-import { SuperAdminMetricsView } from "./components/modules/SuperAdmin/SuperAdminMetricsView";
-import { SuperAdminTicketsView } from "./components/modules/SuperAdmin/SuperAdminTicketsView";
-import { SuperAdminAuditView } from "./components/modules/SuperAdmin/SuperAdminAuditView";
-import { SuperAdminProfileView } from "./components/modules/SuperAdmin/SuperAdminProfileView";
+const lazyNamed = <T extends Record<string, any>, K extends keyof T>(
+  loader: () => Promise<T>,
+  exportName: K,
+) =>
+  lazy(() =>
+    loader().then((mod) => ({
+      default: mod[exportName] as React.ComponentType<any>,
+    })),
+  );
+
+const Sidebar = lazyNamed(() => import("./components/layout/Sidebar"), "Sidebar");
+const Header = lazyNamed(() => import("./components/layout/Header"), "Header");
+const GlobalSearchModal = lazyNamed(() => import("./components/common/GlobalSearchModal"), "GlobalSearchModal");
+const FloatingQuickActionDock = lazyNamed(() => import("./components/common/FloatingQuickActionDock"), "FloatingQuickActionDock");
+const ThemeCustomizer = lazyNamed(() => import("./components/ThemeCustomizer"), "ThemeCustomizer");
+const ProfileCompletionView = lazyNamed(() => import("./components/modules/Auth/ProfileCompletionView"), "ProfileCompletionView");
+const ChangePasswordModal = lazyNamed(() => import("./components/modules/Auth/ChangePasswordModal"), "ChangePasswordModal");
+
+const DashboardView = lazyNamed(() => import("./components/modules/Dashboard/DashboardView"), "DashboardView");
+const StudentList = lazyNamed(() => import("./components/modules/Students/StudentList"), "StudentList");
+const StudentPromotionView = lazyNamed(() => import("./components/modules/Students/Student Promotion/StudentPromotionView"), "StudentPromotionView");
+const CertificatesView = lazyNamed(() => import("./components/modules/Certificates/CertificatesView"), "CertificatesView");
+const AlumniView = lazyNamed(() => import("./components/modules/Students/AlumniView"), "AlumniView");
+const StaffList = lazyNamed(() => import("./components/modules/Staff/StaffList"), "StaffList");
+const StaffRequestsView = lazyNamed(() => import("./components/modules/Staff/StaffRequestsView"), "StaffRequestsView");
+const TeacherProfileView = lazyNamed(() => import("./components/modules/Staff/TeacherProfileView"), "TeacherProfileView");
+const StaffRegistrationPage = lazyNamed(() => import("./components/modules/Staff/StaffRegistrationPage"), "StaffRegistrationPage");
+const LeaveManagementView = lazyNamed(() => import("./components/modules/Staff/LeaveManagementView"), "LeaveManagementView");
+const StaffAttendanceView = lazyNamed(() => import("./components/modules/Staff/StaffAttendanceView"), "StaffAttendanceView");
+const PayrollModuleView = lazyNamed(() => import("./components/modules/Staff/PayrollModuleViewSimple"), "PayrollModuleView");
+const TeacherPayslipsView = lazyNamed(() => import("./components/modules/Staff/TeacherPayslipsView"), "TeacherPayslipsView");
+const DriverProfileView = lazyNamed(() => import("./components/modules/Staff/DriverProfileView"), "DriverProfileView");
+const DriverAttendanceView = lazyNamed(() => import("./components/modules/Staff/DriverAttendanceView"), "DriverAttendanceView");
+const DriverLeaveView = lazyNamed(() => import("./components/modules/Staff/DriverLeaveView"), "DriverLeaveView");
+const DriverPayslipsView = lazyNamed(() => import("./components/modules/Staff/DriverPayslipsView"), "DriverPayslipsView");
+const AdmissionsView = lazyNamed(() => import("./components/modules/Admissions/AdmissionsView"), "AdmissionsView");
+const AcademicDashboardView = lazyNamed(() => import("./components/modules/Academics/AcademicDashboardView"), "AcademicDashboardView");
+const ClassManagementWorkspace = lazyNamed(() => import("./components/modules/Academics/ClassManagementWorkspace"), "ClassManagementWorkspace");
+const SubjectsView = lazyNamed(() => import("./components/modules/Academics/SubjectsView"), "SubjectsView");
+const AttendanceView = lazyNamed(() => import("./components/modules/Attendance/AttendanceView"), "AttendanceView");
+const TimetableView = lazyNamed(() => import("./components/modules/Timetable/TimetableView"), "TimetableView");
+const ExaminationView = lazyNamed(() => import("./components/modules/Examination/ExaminationView"), "ExaminationView");
+const MarksEntryView = lazyNamed(() => import("./components/modules/Examination/MarksEntryView"), "MarksEntryView");
+const ClassTeacherMarksEntryView = lazyNamed(() => import("./components/modules/Examination/ClassTeacherMarksEntryView"), "ClassTeacherMarksEntryView");
+const GlobalReportCardsView = lazyNamed(() => import("./components/modules/Examination/GlobalReportCardsView"), "GlobalReportCardsView");
+const HomeworkView = lazyNamed(() => import("./components/modules/Homework/HomeworkView"), "HomeworkView");
+const ParentHomeworkView = lazyNamed(() => import("./components/modules/Academics/ParentHomeworkView"), "ParentHomeworkView");
+const ParentTimetableView = lazyNamed(() => import("./components/modules/Academics/ParentTimetableView"), "ParentTimetableView");
+const ParentExaminationView = lazyNamed(() => import("./components/modules/Academics/ParentExaminationView"), "ParentExaminationView");
+const ParentTeacherInfoView = lazyNamed(() => import("./components/modules/Academics/ParentTeacherInfoView"), "ParentTeacherInfoView");
+const ParentBusInfoView = lazyNamed(() => import("./components/modules/Transport/ParentBusInfoView"), "ParentBusInfoView");
+const ParentAttendanceView = lazyNamed(() => import("./components/modules/Attendance/ParentAttendanceView"), "ParentAttendanceView");
+const ParentFinanceView = lazyNamed(() => import("./components/modules/Dashboard/ParentFinanceView"), "ParentFinanceView");
+const ParentHostelView = lazyNamed(() => import("./components/modules/Dashboard/ParentHostelView"), "ParentHostelView");
+const FinanceContainerView = lazyNamed(() => import("./components/modules/Finance/FinanceContainerView"), "FinanceContainerView");
+const UniformContainerView = lazyNamed(() => import("./components/modules/Uniform/UniformContainerView"), "UniformContainerView");
+const LibraryView = lazyNamed(() => import("./components/modules/Library/LibraryView"), "LibraryView");
+const LibrarianAttendanceView = lazyNamed(() => import("./components/modules/Library/LibrarianAttendanceView"), "LibrarianAttendanceView");
+const LibraryTimetableView = lazyNamed(() => import("./components/modules/Library/LibraryTimetableView"), "LibraryTimetableView");
+const TransportView = lazyNamed(() => import("./components/modules/Transport/TransportView"), "TransportView");
+const TransportContainerView = lazyNamed(() => import("./components/modules/Transport/TransportContainerView"), "TransportContainerView");
+const DriverTransportPortalView = lazyNamed(() => import("./components/modules/Transport/DriverTransportPortalView"), "DriverTransportPortalView");
+const HostelView = lazyNamed(() => import("./components/modules/Hostel/HostelView"), "HostelView");
+const HostelContainerView = lazyNamed(() => import("./components/modules/Hostel/HostelContainerView"), "HostelContainerView");
+const InventoryView = lazyNamed(() => import("./components/modules/Inventory/InventoryView"), "InventoryView");
+const CommunicationView = lazyNamed(() => import("./components/modules/School Administration/Communication Hub/CommunicationView"), "CommunicationView");
+const EventsView = lazyNamed(() => import("./components/modules/School Administration/Events & Holidays/EventsView"), "EventsView");
+const ReportsView = lazyNamed(() => import("./components/modules/School Administration/School Reports/ReportsView"), "ReportsView");
+const UserManagementView = lazyNamed(() => import("./components/modules/UserManagement/UserManagementView"), "UserManagementView");
+const SettingsView = lazyNamed(() => import("./components/modules/Settings/SettingsView"), "SettingsView");
+const TrainingContainerView = lazyNamed(() => import("./components/modules/School Administration/Faculty Development & Training/TrainingContainerView"), "TrainingContainerView");
+const StaffLettersManagementView = lazyNamed(() => import("./components/modules/Staff/Letters/StaffLettersManagementView"), "StaffLettersManagementView");
+const SuperAdminDashboardView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminDashboardView"), "SuperAdminDashboardView");
+const SuperAdminSchoolsView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminSchoolsView"), "SuperAdminSchoolsView");
+const SuperAdminPackagesView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminPackagesView"), "SuperAdminPackagesView");
+const SuperAdminDomainsView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminDomainsView"), "SuperAdminDomainsView");
+const SuperAdminTransactionsView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminTransactionsView"), "SuperAdminTransactionsView");
+const SuperAdminMetricsView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminMetricsView"), "SuperAdminMetricsView");
+const SuperAdminTicketsView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminTicketsView"), "SuperAdminTicketsView");
+const SuperAdminAuditView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminAuditView"), "SuperAdminAuditView");
+const SuperAdminProfileView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminProfileView"), "SuperAdminProfileView");
 // import { AiAssistantView } from "./components/modules/AiAssistant/AiAssistantView"; /* Temporarily commented out */
 
 const formatEmailToName = (email?: string): string => {
@@ -1002,27 +1012,29 @@ const MainLayout: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-brand-50 dark:bg-brand-950 text-slate-900 dark:text-slate-100 font-sans overflow-x-hidden">
-      <Sidebar
-        activeModule={activeModule}
-        setActiveModule={setActiveModule}
-        collapsed={collapsed}
-        setCollapsed={setCollapsed}
-        mobileOpen={mobileOpen}
-        setMobileOpen={setMobileOpen}
-      />
+      <Suspense fallback={null}>
+        <Sidebar
+          activeModule={activeModule}
+          setActiveModule={setActiveModule}
+          collapsed={collapsed}
+          setCollapsed={setCollapsed}
+          mobileOpen={mobileOpen}
+          setMobileOpen={setMobileOpen}
+        />
 
-      <Header
-        collapsed={collapsed}
-        setCollapsed={setCollapsed}
-        mobileOpen={mobileOpen}
-        setMobileOpen={setMobileOpen}
-        onOpenSearch={() => setSearchOpen(true)}
-        onOpenChangePass={() => setChangePassOpen(true)}
-        onNavigate={(mod) => {
-          setActiveModule(mod);
-          setMobileOpen(false);
-        }}
-      />
+        <Header
+          collapsed={collapsed}
+          setCollapsed={setCollapsed}
+          mobileOpen={mobileOpen}
+          setMobileOpen={setMobileOpen}
+          onOpenSearch={() => setSearchOpen(true)}
+          onOpenChangePass={() => setChangePassOpen(true)}
+          onNavigate={(mod) => {
+            setActiveModule(mod);
+            setMobileOpen(false);
+          }}
+        />
+      </Suspense>
 
       <main
         className={`pt-[106px] sm:pt-20 pb-4 sm:pb-6 px-3 sm:px-6 transition-all duration-300 print:ml-0 print:m-0 print:p-0 print:w-full ml-0 ${
@@ -1030,25 +1042,35 @@ const MainLayout: React.FC = () => {
         }`}
       >
         <ErrorBoundary key={activeModule}>
-          {renderModuleContent()}
+          <Suspense
+            fallback={
+              <div className="flex min-h-[280px] items-center justify-center">
+                <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#d9e7f0] border-t-[#087bae]" />
+              </div>
+            }
+          >
+            {renderModuleContent()}
+          </Suspense>
         </ErrorBoundary>
       </main>
 
-      <GlobalSearchModal
-        isOpen={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        onNavigate={(mod) => setActiveModule(mod)}
-      />
+      <Suspense fallback={null}>
+        <GlobalSearchModal
+          isOpen={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          onNavigate={(mod) => setActiveModule(mod)}
+        />
 
-      <ChangePasswordModal
-        isOpen={changePassOpen}
-        onClose={() => setChangePassOpen(false)}
-      />
+        <ChangePasswordModal
+          isOpen={changePassOpen}
+          onClose={() => setChangePassOpen(false)}
+        />
 
-      <FloatingQuickActionDock
-        onOpenSearch={() => setSearchOpen(true)}
-        onOpenTheme={() => setThemeStudioOpen(true)}
-      />
+        <FloatingQuickActionDock
+          onOpenSearch={() => setSearchOpen(true)}
+          onOpenTheme={() => setThemeStudioOpen(true)}
+        />
+      </Suspense>
 
       {themeStudioOpen && typeof document !== "undefined" && createPortal(
         <div
@@ -1059,7 +1081,9 @@ const MainLayout: React.FC = () => {
             className="glass-surface rounded-2xl sm:rounded-3xl max-w-xl w-full shadow-2xl border border-white/60 dark:border-white/10 relative my-auto overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <ThemeCustomizer onClose={() => setThemeStudioOpen(false)} />
+            <Suspense fallback={null}>
+              <ThemeCustomizer onClose={() => setThemeStudioOpen(false)} />
+            </Suspense>
           </div>
         </div>,
         document.body

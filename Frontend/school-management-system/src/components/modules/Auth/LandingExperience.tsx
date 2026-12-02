@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
-import { gsap } from 'gsap';
 import { ArrowRight, CalendarCheck, ShieldCheck } from 'lucide-react';
 import { DEFAULT_THEME, applyThemeToDocument } from '../../../context/ThemeContext';
 import { fetchCompanyProfileApi } from '../../../api/superadmin';
@@ -9,15 +8,27 @@ import { useReducedMotion } from './landing/hooks/useReducedMotion';
 import { useScrollProgressRef } from './landing/hooks/useScrollProgress';
 import { FloatingNav } from './landing/components/FloatingNav';
 import { MagneticButton } from './landing/components/MagneticButton';
-import { RequestModal } from './landing/components/RequestModal';
 import { AmbientField } from './landing/components/AmbientField';
-import { KineticManifesto } from './landing/scenes/KineticManifesto';
-import { ModuleExplorer } from './landing/scenes/ModuleExplorer';
-import { LiveDemos } from './landing/scenes/LiveDemos';
-import { SubscriptionsShowcase } from './landing/scenes/SubscriptionsShowcase';
-import { Convergence } from './landing/scenes/Convergence';
 import './landing/landingAnimations.css';
 
+const RequestModal = lazy(() =>
+  import('./landing/components/RequestModal').then((m) => ({ default: m.RequestModal })),
+);
+const KineticManifesto = lazy(() =>
+  import('./landing/scenes/KineticManifesto').then((m) => ({ default: m.KineticManifesto })),
+);
+const ModuleExplorer = lazy(() =>
+  import('./landing/scenes/ModuleExplorer').then((m) => ({ default: m.ModuleExplorer })),
+);
+const LiveDemos = lazy(() =>
+  import('./landing/scenes/LiveDemos').then((m) => ({ default: m.LiveDemos })),
+);
+const SubscriptionsShowcase = lazy(() =>
+  import('./landing/scenes/SubscriptionsShowcase').then((m) => ({ default: m.SubscriptionsShowcase })),
+);
+const Convergence = lazy(() =>
+  import('./landing/scenes/Convergence').then((m) => ({ default: m.Convergence })),
+);
 const ParticleSphere = lazy(() =>
   import('./landing/three/ParticleSphere').then((m) => ({ default: m.ParticleSphere })),
 );
@@ -41,13 +52,6 @@ interface LandingExperienceProps {
   isNavigatingToLogin?: boolean;
 }
 
-// PeopleHRSync Ocean-Blue -> Cyan gradient palette
-const GRADIENT_PALETTE = [
-  '#087bae', '#0981b4', '#0a88ba', '#0b8ec0', '#0c95c6', '#0d9bcc',
-  '#0ea2d2', '#10a8d8', '#11afde', '#13b5e4', '#14bbe9', '#16beec',
-  '#17bfee', '#18bcef', '#18bcef', '#18bcef', '#18bcef',
-];
-
 export const LandingExperience: React.FC<LandingExperienceProps> = ({
   onLoginClick,
   onPreloadLogin,
@@ -57,7 +61,13 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
   const scrollProgressRef = useScrollProgressRef();
   const [hoveredEcoModule, setHoveredEcoModule] = useState<string | null>(null);
   const [showRequestModal, setShowRequestModal] = useState(false);
-  const heroHeadlineRef = useRef<HTMLHeadingElement>(null);
+  const [heroSceneReady, setHeroSceneReady] = useState(false);
+  const [belowFoldReady, setBelowFoldReady] = useState(false);
+  const [ecosystemNearViewport, setEcosystemNearViewport] = useState(false);
+  const [pageHidden, setPageHidden] = useState(() =>
+    typeof document !== 'undefined' ? document.hidden : false,
+  );
+  const ecosystemRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     applyThemeToDocument(DEFAULT_THEME.primary, DEFAULT_THEME.secondary);
@@ -107,26 +117,55 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
   }, []);
 
   useEffect(() => {
-    if (reducedMotion || !heroHeadlineRef.current) return;
-    const chars = heroHeadlineRef.current.querySelectorAll('.hero-char');
-    if (!chars.length) return;
+    let foldTimer: number | undefined;
+    if (reducedMotion) {
+      setHeroSceneReady(true);
+      setBelowFoldReady(true);
+      return;
+    }
 
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        chars,
-        { y: 18, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.4,
-          stagger: 0.011,
-          ease: 'power3.out',
-        },
-      );
-    }, heroHeadlineRef);
+    let rafId = 0;
+    let timerId: number | undefined;
+    rafId = requestAnimationFrame(() => {
+      timerId = window.setTimeout(() => {
+        setHeroSceneReady(true);
+      }, 35);
+      foldTimer = window.setTimeout(() => {
+        setBelowFoldReady(true);
+      }, 120);
+    });
 
-    return () => ctx.revert();
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (timerId !== undefined) clearTimeout(timerId);
+      if (foldTimer !== undefined) clearTimeout(foldTimer);
+    };
   }, [reducedMotion]);
+
+  useEffect(() => {
+    const el = ecosystemRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setEcosystemNearViewport(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setEcosystemNearViewport(true);
+          obs.disconnect();
+        }
+      },
+      { rootMargin: '450px' },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const onVis = () => setPageHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   const resolvedLogo = profile.logoUrl ? resolveMediaUrl(profile.logoUrl) : '';
 
@@ -135,35 +174,11 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const renderAnimatedText = (text: string, useGradient = false) => {
-    let charIndex = 0;
-    return text.split(' ').map((word, wIdx, words) => (
-      <span key={`${text}-w-${wIdx}`} className="inline-block whitespace-nowrap">
-        {word.split('').map((ch) => {
-          const color = useGradient
-            ? GRADIENT_PALETTE[Math.min(charIndex, GRADIENT_PALETTE.length - 1)]
-            : undefined;
-          charIndex++;
-          return (
-            <span
-              key={`${text}-c-${charIndex}`}
-              className="hero-char inline-block"
-              style={color ? { color } : undefined}
-            >
-              {ch}
-            </span>
-          );
-        })}
-        {wIdx < words.length - 1 && (
-          <span className="inline-block w-[0.26em]">{'\u00A0'}</span>
-        )}
-      </span>
-    ));
-  };
-
   return (
     <div
-      className="relative min-h-screen bg-[#f5f9fc] text-[#172334] selection:bg-[#087bae]/20 overflow-x-hidden"
+      className={`relative min-h-screen bg-[#f5f9fc] text-[#172334] selection:bg-[#087bae]/20 overflow-x-hidden ${
+        pageHidden ? 'pirnav-anim-paused' : ''
+      }`}
       style={{ fontFamily: "'Poppins', 'Plus Jakarta Sans', system-ui, sans-serif" }}
     >
       <AmbientField />
@@ -186,18 +201,24 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
         <div className="relative z-10 mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-4 px-3 sm:px-5 lg:grid-cols-12 lg:gap-4 lg:px-6">
           {/* LEFT: Headline & CTAs */}
           <div className="lg:col-span-6 text-left">
-            <h1
-              ref={heroHeadlineRef}
-              className="font-bold tracking-tight leading-[1.12]"
-            >
-              <span className="block text-[#172334] text-[1.75rem] sm:text-5xl xl:text-[3.35rem]">
-                {renderAnimatedText('ONE SCHOOL.')}
+            <h1 className="font-bold tracking-tight leading-[1.12]">
+              <span
+                className="pirnav-hero-line block text-[#172334] text-[1.75rem] sm:text-5xl xl:text-[3.35rem]"
+                style={!reducedMotion ? { animationDelay: '0ms' } : undefined}
+              >
+                ONE SCHOOL.
               </span>
-              <span className="block mt-1 text-[#172334] text-[1.75rem] sm:text-5xl xl:text-[3.35rem]">
-                {renderAnimatedText('ONE PLATFORM.')}
+              <span
+                className="pirnav-hero-line block mt-1 text-[#172334] text-[1.75rem] sm:text-5xl xl:text-[3.35rem]"
+                style={!reducedMotion ? { animationDelay: '75ms' } : undefined}
+              >
+                ONE PLATFORM.
               </span>
-              <span className="block mt-2 text-[1.45rem] sm:text-[2.3rem] xl:text-[2.7rem]">
-                {renderAnimatedText('COMPLETE CONTROL.', true)}
+              <span
+                className="pirnav-hero-line block mt-2 bg-gradient-to-r from-[#087bae] to-[#18bcef] bg-clip-text text-transparent text-[1.45rem] sm:text-[2.3rem] xl:text-[2.7rem]"
+                style={!reducedMotion ? { animationDelay: '150ms' } : undefined}
+              >
+                COMPLETE CONTROL.
               </span>
             </h1>
 
@@ -244,9 +265,19 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
           {/* RIGHT: Seamless 3D Particle Sphere + Floating 3D Educational Objects */}
           <div className="relative h-[250px] sm:h-[360px] lg:col-span-6 lg:h-[420px]">
             {!reducedMotion ? (
-              <Suspense fallback={null}>
-                <ParticleSphere scrollProgressRef={scrollProgressRef} />
-              </Suspense>
+              heroSceneReady ? (
+                <Suspense fallback={null}>
+                  <ParticleSphere scrollProgressRef={scrollProgressRef} />
+                </Suspense>
+              ) : (
+                <div
+                  className="h-full w-full pointer-events-none"
+                  style={{
+                    background:
+                      'radial-gradient(circle at 50% 50%, rgba(24,188,239,0.12) 0%, rgba(8,123,174,0.04) 45%, transparent 72%)',
+                  }}
+                />
+              )
             ) : (
               <div
                 className="h-full w-full"
@@ -261,22 +292,46 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
       </section>
 
       {/* SCENE 2 — Attendance, Finance & Transport Feature Sections */}
-      <section id="features" className="relative scroll-mt-16" style={{ contain: 'layout style paint' }}>
-        <KineticManifesto />
+      <section
+        id="features"
+        className="relative scroll-mt-16"
+        style={{ contain: 'layout style paint', minHeight: belowFoldReady ? undefined : '620px' }}
+      >
+        {belowFoldReady && (
+          <Suspense fallback={<div className="min-h-[620px]" />}>
+            <KineticManifesto />
+          </Suspense>
+        )}
       </section>
 
       {/* SCENE 3 — Interactive Module Explorer */}
-      <section id="modules" className="relative scroll-mt-16" style={{ contain: 'layout style paint' }}>
-        <ModuleExplorer />
+      <section
+        id="modules"
+        className="relative scroll-mt-16"
+        style={{ contain: 'layout style paint', minHeight: belowFoldReady ? undefined : '620px' }}
+      >
+        {belowFoldReady && (
+          <Suspense fallback={<div className="min-h-[620px]" />}>
+            <ModuleExplorer />
+          </Suspense>
+        )}
       </section>
 
       {/* SCENE 4 — Real Pirnav Product Workspace */}
-      <section id="product-showcase" className="relative scroll-mt-16" style={{ contain: 'layout style paint' }}>
-        <LiveDemos />
+      <section
+        id="product-showcase"
+        className="relative scroll-mt-16"
+        style={{ contain: 'layout style paint', minHeight: belowFoldReady ? undefined : '620px' }}
+      >
+        {belowFoldReady && (
+          <Suspense fallback={<div className="min-h-[620px]" />}>
+            <LiveDemos />
+          </Suspense>
+        )}
       </section>
 
       {/* SCENE 5 — 3D Ecosystem Network */}
-      <section id="ecosystem" className="relative px-3 py-5 sm:px-5 lg:px-6">
+      <section ref={ecosystemRef} id="ecosystem" className="relative px-3 py-5 sm:px-5 lg:px-6">
         <div className="mx-auto flex max-w-[1440px] flex-col items-center">
           <div className="relative z-10 max-w-3xl text-center">
             <h2 className="text-3xl font-bold tracking-tight text-[#172334] sm:text-4xl">
@@ -292,13 +347,23 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
 
           <div className="relative mt-2 h-[260px] w-full max-w-4xl sm:h-[360px]">
             {!reducedMotion ? (
-              <Suspense fallback={null}>
-                <EcosystemNetwork
-                  scrollProgressRef={scrollProgressRef}
-                  hoveredModule={hoveredEcoModule}
-                  onHoverModule={setHoveredEcoModule}
+              ecosystemNearViewport ? (
+                <Suspense fallback={null}>
+                  <EcosystemNetwork
+                    scrollProgressRef={scrollProgressRef}
+                    hoveredModule={hoveredEcoModule}
+                    onHoverModule={setHoveredEcoModule}
+                  />
+                </Suspense>
+              ) : (
+                <div
+                  className="h-full w-full pointer-events-none"
+                  style={{
+                    background:
+                      'radial-gradient(circle at 50% 50%, rgba(24,188,239,0.12) 0%, transparent 60%)',
+                  }}
                 />
-              </Suspense>
+              )
             ) : (
               <div
                 className="h-full w-full"
@@ -314,35 +379,47 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
 
       {/* SCENE 5.5 — Institutional Subscription Packages */}
       <section id="subscriptions" className="relative scroll-mt-16" style={{ contain: 'layout style paint' }}>
-        <SubscriptionsShowcase
-          onSelectPlan={() => onLoginClick()}
-          onPreloadLogin={onPreloadLogin}
-          isNavigatingToLogin={isNavigatingToLogin}
-        />
+        {belowFoldReady && (
+          <Suspense fallback={null}>
+            <SubscriptionsShowcase
+              onSelectPlan={() => onLoginClick()}
+              onPreloadLogin={onPreloadLogin}
+              isNavigatingToLogin={isNavigatingToLogin}
+            />
+          </Suspense>
+        )}
       </section>
 
       {/* SCENE 6 — Final Convergence & Footer */}
       <section id="convergence" className="relative" style={{ contain: 'layout style paint' }}>
-        <Convergence
-          onLoginClick={onLoginClick}
-          onPreloadLogin={onPreloadLogin}
-          isNavigatingToLogin={isNavigatingToLogin}
-          logoUrl={resolvedLogo}
-          companyName={profile.companyName}
-          tagline={profile.tagline}
-          address={profile.address}
-          supportEmail={profile.supportEmail}
-          supportPhone={profile.supportPhone}
-          websiteUrl={profile.websiteUrl}
-        />
+        {belowFoldReady && (
+          <Suspense fallback={null}>
+            <Convergence
+              onLoginClick={onLoginClick}
+              onPreloadLogin={onPreloadLogin}
+              isNavigatingToLogin={isNavigatingToLogin}
+              logoUrl={resolvedLogo}
+              companyName={profile.companyName}
+              tagline={profile.tagline}
+              address={profile.address}
+              supportEmail={profile.supportEmail}
+              supportPhone={profile.supportPhone}
+              websiteUrl={profile.websiteUrl}
+            />
+          </Suspense>
+        )}
       </section>
 
-      <RequestModal
-        isOpen={showRequestModal}
-        onClose={() => setShowRequestModal(false)}
-        companyName={profile.companyName}
-        supportEmail={profile.supportEmail}
-      />
+      {showRequestModal && (
+        <Suspense fallback={null}>
+          <RequestModal
+            isOpen={showRequestModal}
+            onClose={() => setShowRequestModal(false)}
+            companyName={profile.companyName}
+            supportEmail={profile.supportEmail}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

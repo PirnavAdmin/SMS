@@ -1,18 +1,23 @@
-import React, { useRef, useMemo, useEffect, useState } from 'react';
+import React, { useRef, useMemo, useEffect, useState, memo } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import { BookOpen, Pencil, Users, GraduationCap, Backpack, School, Award } from 'lucide-react';
 
 /* ------------------------------------------------------------------ */
-/*  Studio-Lit 3D Educational Scene for PIRNAV Login Page              */
-/*  - Hemisphere + multi-point studio lighting (crisp whites & blues)  */
-/*  - RoundedBox beveled geometry for books & mortarboard              */
-/*  - Non-occluding halo orbit for School icons (Books, Pencil, etc.)  */
-/*  - Continuous 360° cap rotation + swinging gold tassel              */
+/*  Optimized 3D Educational Scene for PIRNAV Login Page               */
+/*  - Coordinated 4-stage progressive initialization                   */
+/*  - Single monotonic time accumulator (no rotation jumps on resume)  */
+/*  - Shared geometries & fast MeshPhongMaterials + adaptive particles */
+/*  - Zero backdrop-blur compositors on moving orbital DOM badges      */
 /* ------------------------------------------------------------------ */
 
-const PARTICLE_COUNT = 90;
+const IS_LOW_TIER =
+  typeof navigator !== 'undefined' &&
+  ((navigator.hardwareConcurrency || 4) <= 4 ||
+    ((navigator as { deviceMemory?: number }).deviceMemory || 8) <= 4);
+
+const PARTICLE_COUNT = IS_LOW_TIER ? 45 : 70;
+const SPRINKLE_COUNT = IS_LOW_TIER ? 55 : 80;
 
 const ORBIT_ICONS = [
   { id: 'books', Icon: BookOpen, color: '#087bae', angle: (0 / 7) * Math.PI * 2 },
@@ -24,11 +29,126 @@ const ORBIT_ICONS = [
   { id: 'award', Icon: Award, color: '#10b981', angle: (6 / 7) * Math.PI * 2 },
 ];
 
-const EduParticles: React.FC = () => {
-  const geoRef = useRef<THREE.BufferGeometry>(null);
-  const pointsRef = useRef<THREE.Points>(null);
+const ORBIT_RADIUS_X = 2.04;
+const ORBIT_RADIUS_Z = 2.04;
+const FINAL_ROOT_Y = -0.28;
+const START_ROOT_Y = 0.08;
+const ENTER_DURATION_SEC = 0.8;
 
-  const positions = useMemo(() => {
+function createRoundedBoxGeo(width: number, height: number, depth: number, radius = 0.03) {
+  const w = width - radius * 2;
+  const d = depth - radius * 2;
+  const h = height - radius * 2;
+  const shape = new THREE.Shape();
+  shape.absarc(-w / 2, -d / 2, radius, Math.PI, Math.PI * 1.5, false);
+  shape.absarc(w / 2, -d / 2, radius, Math.PI * 1.5, Math.PI * 2, false);
+  shape.absarc(w / 2, d / 2, radius, 0, Math.PI * 0.5, false);
+  shape.absarc(-w / 2, d / 2, radius, Math.PI * 0.5, Math.PI, false);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.01, h),
+    bevelEnabled: true,
+    bevelSegments: 2,
+    steps: 1,
+    bevelSize: radius,
+    bevelThickness: radius,
+    curveSegments: 4,
+  });
+  geo.center();
+  geo.rotateX(Math.PI / 2);
+  return geo;
+}
+
+// Prebuilt static geometries & materials reused across renders (zero recreation, fast shader compile)
+const CAP_BOARD_GEO = createRoundedBoxGeo(1.45, 0.085, 1.45, 0.03);
+const CAP_CROWN_GEO = new THREE.CylinderGeometry(0.45, 0.53, 0.46, 20);
+const CAP_BUTTON_GEO = new THREE.CylinderGeometry(0.075, 0.075, 0.04, 14);
+const TASSEL_CORD_GEO = new THREE.CylinderGeometry(0.018, 0.018, 0.48, 8);
+const TASSEL_TIP_GEO = new THREE.ConeGeometry(0.078, 0.22, 10);
+const BOTTOM_COVER_GEO = createRoundedBoxGeo(1.54, 0.2, 1.08, 0.03);
+const BOTTOM_PAGES_GEO = new THREE.BoxGeometry(1.44, 0.14, 1.0);
+const TOP_COVER_GEO = createRoundedBoxGeo(1.34, 0.18, 0.94, 0.03);
+const TOP_PAGES_GEO = new THREE.BoxGeometry(1.24, 0.12, 0.86);
+const RIBBON_GEO = new THREE.BoxGeometry(0.06, 0.15, 0.02);
+const CUP_BODY_GEO = new THREE.CylinderGeometry(0.23, 0.19, 0.54, 18);
+const CUP_RIM_GEO = new THREE.CylinderGeometry(0.235, 0.235, 0.03, 18);
+const PENCIL_BODY_GEO = new THREE.CylinderGeometry(0.032, 0.032, 0.45, 8);
+const PENCIL_TIP_GEO = new THREE.ConeGeometry(0.032, 0.1, 8);
+const ORB1_GEO = new THREE.SphereGeometry(0.14, 14, 14);
+const ORB2_GEO = new THREE.SphereGeometry(0.11, 14, 14);
+const SHADOW_PLANE_GEO = new THREE.PlaneGeometry(4.4, 2.3);
+
+const ORBIT_CURVE = (() => {
+  const pts: THREE.Vector3[] = [];
+  const segs = 64;
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    pts.push(new THREE.Vector3(Math.cos(a) * ORBIT_RADIUS_X, 0, Math.sin(a) * ORBIT_RADIUS_Z));
+  }
+  return new THREE.CatmullRomCurve3(pts, true);
+})();
+const ORBIT_TUBE_GEO = new THREE.TubeGeometry(ORBIT_CURVE, 76, 0.011, 5, true);
+const ORBIT_GLOW_GEO = new THREE.TubeGeometry(ORBIT_CURVE, 76, 0.028, 5, true);
+
+// Fast shared MeshPhongMaterials (single lightweight GLSL shader family, no heavy PBR stalls)
+const CAP_BOARD_MAT = new THREE.MeshPhongMaterial({ color: '#0d3b66', emissive: '#0a2e5c', emissiveIntensity: 0.25, specular: '#60a5fa', shininess: 48 });
+const CAP_CROWN_MAT = new THREE.MeshPhongMaterial({ color: '#104982', emissive: '#0d3b66', emissiveIntensity: 0.2, specular: '#38bdf8', shininess: 40 });
+const CAP_BUTTON_MAT = new THREE.MeshPhongMaterial({ color: '#38bdf8', emissive: '#18bcef', emissiveIntensity: 0.55, shininess: 70 });
+const TASSEL_CORD_MAT = new THREE.MeshPhongMaterial({ color: '#f59e0b', emissive: '#f59e0b', emissiveIntensity: 0.35, shininess: 45 });
+const TASSEL_TIP_MAT = new THREE.MeshPhongMaterial({ color: '#fbbf24', emissive: '#f59e0b', emissiveIntensity: 0.4, shininess: 60 });
+const ORBIT_GLOW_MAT = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.32, depthWrite: false });
+const BOTTOM_COVER_MAT = new THREE.MeshPhongMaterial({ color: '#0284c7', emissive: '#087bae', emissiveIntensity: 0.18, shininess: 38 });
+const TOP_COVER_MAT = new THREE.MeshPhongMaterial({ color: '#0ea5e9', emissive: '#18bcef', emissiveIntensity: 0.2, shininess: 42 });
+const PAGES_MAT = new THREE.MeshPhongMaterial({ color: '#ffffff', emissive: '#f8fafc', emissiveIntensity: 0.28, shininess: 18 });
+const RIBBON_MAT = new THREE.MeshPhongMaterial({ color: '#fbbf24', emissive: '#f59e0b', emissiveIntensity: 0.3, shininess: 45 });
+const CUP_BODY_MAT = new THREE.MeshPhongMaterial({ color: '#bae6fd', emissive: '#7dd3fc', emissiveIntensity: 0.2, shininess: 45 });
+const CUP_RIM_MAT = new THREE.MeshPhongMaterial({ color: '#e0f2fe', shininess: 55 });
+const PENCIL_TIP_MAT = new THREE.MeshPhongMaterial({ color: '#fde68a', shininess: 20 });
+const ORB1_MAT = new THREE.MeshPhongMaterial({ color: '#0284c7', emissive: '#18bcef', emissiveIntensity: 0.35, specular: '#bae6fd', shininess: 75 });
+const ORB2_MAT = new THREE.MeshPhongMaterial({ color: '#38bdf8', emissive: '#18bcef', emissiveIntensity: 0.4, specular: '#e0f2fe', shininess: 75 });
+
+const PENCIL_SPECS = [
+  { pos: [-0.07, 0.35, 0.04] as [number, number, number], rot: [0.1, 0, 0.16] as [number, number, number], mat: new THREE.MeshPhongMaterial({ color: '#0284c7', shininess: 30 }) },
+  { pos: [0.06, 0.38, -0.03] as [number, number, number], rot: [-0.08, 0, -0.14] as [number, number, number], mat: new THREE.MeshPhongMaterial({ color: '#f59e0b', shininess: 30 }) },
+  { pos: [0.0, 0.34, 0.07] as [number, number, number], rot: [0.14, 0, -0.04] as [number, number, number], mat: new THREE.MeshPhongMaterial({ color: '#38bdf8', shininess: 30 }) },
+];
+
+const smoothstep01 = (x: number) => {
+  const c = Math.min(1, Math.max(0, x));
+  return c * c * (3 - 2 * c);
+};
+
+interface SceneContentProps {
+  iconDomRefs: React.MutableRefObject<(HTMLDivElement | null)[]>;
+  isFinePointer: boolean;
+  prefersReducedMotion: boolean;
+}
+
+const SceneContent: React.FC<SceneContentProps> = memo(({
+  iconDomRefs,
+  isFinePointer,
+  prefersReducedMotion,
+}) => {
+  const rootRef = useRef<THREE.Group>(null);
+  const capGroupRef = useRef<THREE.Group>(null);
+  const tasselRef = useRef<THREE.Group>(null);
+  const orbitRef = useRef<THREE.Group>(null);
+  const booksRef = useRef<THREE.Group>(null);
+  const orb1Ref = useRef<THREE.Mesh>(null);
+  const orb2Ref = useRef<THREE.Mesh>(null);
+  const particlesRef = useRef<THREE.Points>(null);
+  const particlesMatRef = useRef<THREE.PointsMaterial>(null);
+  const sprinklesMatRef = useRef<THREE.ShaderMaterial>(null);
+  const iconRefs = useRef<(THREE.Group | null)[]>([]);
+  const prevBadgeStateRef = useRef<{ z: number; op: string }[]>([]);
+
+  // Monotonic scene clock accumulated only while visible/active (prevents jumps on resume)
+  const sceneTimeRef = useRef(0);
+  const tempSprinkleVec = useMemo(() => new THREE.Vector3(), []);
+  const tempIconWorldVec = useMemo(() => new THREE.Vector3(), []);
+
+  const particlePositions = useMemo(() => {
     const arr = new Float32Array(PARTICLE_COUNT * 3);
     for (let i = 0; i < PARTICLE_COUNT; i++) {
       arr[i * 3] = (Math.random() - 0.5) * 8.0;
@@ -38,62 +158,7 @@ const EduParticles: React.FC = () => {
     return arr;
   }, []);
 
-  useEffect(() => () => geoRef.current?.dispose(), []);
-
-  useFrame(({ clock }) => {
-    if (!pointsRef.current) return;
-    pointsRef.current.rotation.y = clock.getElapsedTime() * 0.025;
-  });
-
-  return (
-    <points ref={pointsRef}>
-      <bufferGeometry ref={geoRef}>
-        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
-      </bufferGeometry>
-      <pointsMaterial color="#38bdf8" size={0.055} transparent opacity={0.5} sizeAttenuation />
-    </points>
-  );
-};
-
-const FINAL_ROOT_Y = -0.28;
-const START_ROOT_Y = 0.1;
-const ENTER_DURATION_SEC = 0.85;
-
-const SceneContent: React.FC<{
-  iconDomRefs: React.MutableRefObject<(HTMLDivElement | null)[]>;
-}> = ({ iconDomRefs }) => {
-  const rootRef = useRef<THREE.Group>(null);
-  const enterStartRef = useRef<number | null>(null);
-  const [prefersReducedMotion] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-  const capGroupRef = useRef<THREE.Group>(null);
-  const tasselRef = useRef<THREE.Group>(null);
-  const orbitRef = useRef<THREE.Group>(null);
-  const booksRef = useRef<THREE.Group>(null);
-  const orb1Ref = useRef<THREE.Mesh>(null);
-  const orb2Ref = useRef<THREE.Mesh>(null);
-  const iconRefs = useRef<(THREE.Group | null)[]>([]);
-  const tempIconWorldVec = useMemo(() => new THREE.Vector3(), []);
-
-  const orbitRadiusX = 2.04;
-  const orbitRadiusZ = 2.04;
-  const tempSprinkleVec = useMemo(() => new THREE.Vector3(), []);
-
-  const orbitCurve = useMemo(() => {
-    const pts: THREE.Vector3[] = [];
-    const segs = 128;
-    for (let i = 0; i < segs; i++) {
-      const a = (i / segs) * Math.PI * 2;
-      pts.push(new THREE.Vector3(Math.cos(a) * orbitRadiusX, 0, Math.sin(a) * orbitRadiusZ));
-    }
-    return new THREE.CatmullRomCurve3(pts, true);
-  }, []);
-
-  const orbitTubeGeo = useMemo(() => new THREE.TubeGeometry(orbitCurve, 160, 0.011, 8, true), [orbitCurve]);
-  const orbitGlowGeo = useMemo(() => new THREE.TubeGeometry(orbitCurve, 160, 0.028, 8, true), [orbitCurve]);
-
-  const flashUniforms = useMemo(() => ({ uTime: { value: 0 } }), []);
+  const flashUniforms = useMemo(() => ({ uTime: { value: 0 }, uOpacity: { value: 0 } }), []);
 
   const flashShaderMat = useMemo(
     () =>
@@ -111,13 +176,13 @@ const SceneContent: React.FC<{
         `,
         fragmentShader: `
           uniform float uTime;
+          uniform float uOpacity;
           varying vec2 vUv;
           void main() {
-            // Traveling bright white flash pulses along the white ring
             float wave1 = pow(0.5 + 0.5 * sin(vUv.x * 12.56637 - uTime * 3.4), 7.0);
             float wave2 = pow(0.5 + 0.5 * sin(vUv.x * 6.28318 - uTime * 2.1 + 1.8), 5.0);
             float pulse = clamp(wave1 + wave2 * 0.75, 0.0, 1.0);
-            float alpha = 0.65 + 0.35 * pulse;
+            float alpha = (0.65 + 0.35 * pulse) * uOpacity;
             gl_FragColor = vec4(1.0, 1.0, 1.0, alpha);
           }
         `,
@@ -125,9 +190,6 @@ const SceneContent: React.FC<{
     [flashUniforms]
   );
 
-  // Falling white flash sprinkles emitted from the rotating white orbit
-  const SPRINKLE_COUNT = 110;
-  const sprinkleGeoRef = useRef<THREE.BufferGeometry>(null);
   const sprinkleData = useMemo(() => {
     const positions = new Float32Array(SPRINKLE_COUNT * 3);
     const alphas = new Float32Array(SPRINKLE_COUNT);
@@ -144,9 +206,12 @@ const SceneContent: React.FC<{
     return { positions, alphas, sizes, meta };
   }, []);
 
+  const sprinkleUniforms = useMemo(() => ({ uMasterOpacity: { value: 0 } }), []);
+
   const sprinkleShaderMat = useMemo(
     () =>
       new THREE.ShaderMaterial({
+        uniforms: sprinkleUniforms,
         transparent: true,
         depthWrite: false,
         blending: THREE.NormalBlending,
@@ -162,94 +227,119 @@ const SceneContent: React.FC<{
           }
         `,
         fragmentShader: `
+          uniform float uMasterOpacity;
           varying float vAlpha;
           void main() {
             float d = length(gl_PointCoord - vec2(0.5));
             if (d > 0.5) discard;
-            // Crisp bright white star/sparkle core with soft glow halo
             float core = smoothstep(0.5, 0.05, d);
-            float alpha = pow(core, 1.5) * vAlpha;
+            float alpha = pow(core, 1.5) * vAlpha * uMasterOpacity;
             gl_FragColor = vec4(1.0, 1.0, 1.0, alpha);
           }
         `,
       }),
-    []
+    [sprinkleUniforms]
   );
 
   const shadowTexture = useMemo(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 256;
+    canvas.width = 128;
+    canvas.height = 128;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 120);
+      const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
       grad.addColorStop(0, 'rgba(8, 100, 150, 0.22)');
       grad.addColorStop(0.45, 'rgba(14, 130, 185, 0.11)');
       grad.addColorStop(1, 'rgba(14, 130, 185, 0)');
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillRect(0, 0, 128, 128);
     }
-    const tex = new THREE.CanvasTexture(canvas);
-    return tex;
+    return new THREE.CanvasTexture(canvas);
   }, []);
 
+  const particleGeoRef = useRef<THREE.BufferGeometry>(null);
+  const sprinkleGeoRef = useRef<THREE.BufferGeometry>(null);
+
   useEffect(() => () => {
-    orbitTubeGeo.dispose();
-    orbitGlowGeo.dispose();
     flashShaderMat.dispose();
     sprinkleShaderMat.dispose();
+    particleGeoRef.current?.dispose();
     sprinkleGeoRef.current?.dispose();
     shadowTexture.dispose();
-  }, [orbitTubeGeo, orbitGlowGeo, flashShaderMat, sprinkleShaderMat, shadowTexture]);
+  }, [flashShaderMat, sprinkleShaderMat, shadowTexture]);
 
-  useFrame(({ clock, pointer, camera, size }, delta) => {
-    const t = clock.getElapsedTime();
-    const damp = 1 - Math.exp(-5 * Math.min(delta, 0.05));
+  useFrame(({ pointer, camera, size }, delta) => {
+    const dt = Math.min(delta, 0.05);
+    sceneTimeRef.current += dt;
+    const t = sceneTimeRef.current;
 
-    // Gentle cursor parallax + smooth downward entrance settle on root scene
+    // Progressive Stage 3 -> Stage 4 ramps within a single coordinated loop:
+    // 0.00s - 0.80s: cap & books glide down into place
+    // 0.10s - 0.55s: orbital ring & icon badges fade in synchronously
+    // 0.35s - 0.85s: ambient particles, falling sprinkles & cursor parallax fade in
+    const settleProgress = Math.min(1, t / ENTER_DURATION_SEC);
+    const settleEase = 1 - Math.pow(1 - settleProgress, 3);
+    const orbitVisibility = prefersReducedMotion ? 1 : smoothstep01((t - 0.1) / 0.42);
+    const stage4Visibility = prefersReducedMotion ? 1 : smoothstep01((t - 0.35) / 0.48);
+
+    const damp = 1 - Math.exp(-5 * dt);
+
     if (rootRef.current) {
-      if (enterStartRef.current === null) enterStartRef.current = t;
-      const progress = Math.min(1, Math.max(0, (t - enterStartRef.current) / ENTER_DURATION_SEC));
-      const eased = 1 - Math.pow(1 - progress, 3);
       rootRef.current.position.y = prefersReducedMotion
         ? FINAL_ROOT_Y
-        : START_ROOT_Y + (FINAL_ROOT_Y - START_ROOT_Y) * eased;
+        : START_ROOT_Y + (FINAL_ROOT_Y - START_ROOT_Y) * settleEase;
 
-      const targetRotY = pointer.x * 0.16;
-      const targetRotX = -pointer.y * 0.09;
-      rootRef.current.rotation.y += (targetRotY - rootRef.current.rotation.y) * damp;
-      rootRef.current.rotation.x += (targetRotX - rootRef.current.rotation.x) * damp;
+      if (isFinePointer && !prefersReducedMotion) {
+        const targetRotY = pointer.x * 0.16 * stage4Visibility;
+        const targetRotX = -pointer.y * 0.09 * stage4Visibility;
+        rootRef.current.rotation.y += (targetRotY - rootRef.current.rotation.y) * damp;
+        rootRef.current.rotation.x += (targetRotX - rootRef.current.rotation.x) * damp;
+      }
     }
 
-    // 1. Graduation Cap: 360° rotation (~13.5s), gentle tilt & float closely above books
+    // 1. Graduation Cap: monotonic smooth 360° rotation (~13.5s) + gentle float
     if (capGroupRef.current) {
-      capGroupRef.current.rotation.y = (t * (Math.PI * 2)) / 13.5;
-      capGroupRef.current.rotation.x = Math.sin(t * 0.9) * 0.07 + 0.16;
-      capGroupRef.current.rotation.z = Math.cos(t * 0.7) * 0.04;
-      capGroupRef.current.position.y = 0.42 + Math.sin(t * 1.2) * 0.065;
+      if (!prefersReducedMotion) {
+        capGroupRef.current.rotation.y = (t * (Math.PI * 2)) / 13.5;
+        capGroupRef.current.rotation.x = Math.sin(t * 0.9) * 0.07 + 0.16;
+        capGroupRef.current.rotation.z = Math.cos(t * 0.7) * 0.04;
+        capGroupRef.current.position.y = 0.42 + Math.sin(t * 1.2) * 0.065;
+      } else {
+        capGroupRef.current.rotation.set(0.16, 0.35, 0);
+        capGroupRef.current.position.y = 0.42;
+      }
     }
 
-    // 2. Tassel: independent pendulum swing
-    if (tasselRef.current) {
+    // 2. Tassel: independent pendulum swing synchronized with cap
+    if (tasselRef.current && !prefersReducedMotion) {
       tasselRef.current.rotation.z = Math.sin(t * 2.1) * 0.18 - 0.16;
       tasselRef.current.rotation.x = Math.cos(t * 1.6) * 0.08;
     }
 
-    // 3. Connected Orbit Halo (Horizontal + Diagonal/Cross 3D Orbit) + Flash Shader + Falling Sprinkles
+    // 3. Connected Orbit Halo + Projected DOM Icon Badges
     flashUniforms.uTime.value = t;
-    const orbitRotY = t * 0.28;
-    const orbitRotX = 0.56 + Math.sin(t * 0.35) * 0.2;
-    const orbitRotZ = -0.32 + Math.cos(t * 0.28) * 0.16;
-    const orbitPosY = 0.52 + Math.sin(t * 1.2) * 0.03;
+    flashUniforms.uOpacity.value = orbitVisibility;
+
+    const orbitRotY = prefersReducedMotion ? 0 : t * 0.28;
+    const orbitRotX = prefersReducedMotion ? 0.56 : 0.56 + Math.sin(t * 0.35) * 0.2;
+    const orbitRotZ = prefersReducedMotion ? -0.32 : -0.32 + Math.cos(t * 0.28) * 0.16;
+    const orbitPosY = prefersReducedMotion ? 0.52 : 0.52 + Math.sin(t * 1.2) * 0.03;
 
     if (orbitRef.current) {
       orbitRef.current.rotation.set(orbitRotX, orbitRotY, orbitRotZ);
       orbitRef.current.position.y = orbitPosY;
-      rootRef.current?.updateMatrixWorld(true);
+      orbitRef.current.updateWorldMatrix(true, true);
 
-      iconRefs.current.forEach((iconEl, idx) => {
-        const domEl = iconDomRefs.current[idx];
-        if (!iconEl || !domEl) return;
+      const opacityStr = orbitVisibility >= 0.999 ? '1' : orbitVisibility.toFixed(2);
+      const icons = iconRefs.current;
+      const doms = iconDomRefs.current;
+      const cache = prevBadgeStateRef.current;
+
+      for (let idx = 0; idx < icons.length; idx++) {
+        const iconEl = icons[idx];
+        const domEl = doms[idx];
+        if (!iconEl || !domEl) continue;
+
         iconEl.getWorldPosition(tempIconWorldVec);
         const dist = camera.position.distanceTo(tempIconWorldVec);
         tempIconWorldVec.project(camera);
@@ -257,18 +347,40 @@ const SceneContent: React.FC<{
         const px = (tempIconWorldVec.x * 0.5 + 0.5) * size.width;
         const py = (-tempIconWorldVec.y * 0.5 + 0.5) * size.height;
         const scale = Math.max(0.82, Math.min(1.6, 6.4 / Math.max(dist, 2.2)));
-        const rotDeg = Math.sin(t * 1.4 + idx * 1.3) * 2.3;
+        const rotDeg = prefersReducedMotion ? 0 : Math.sin(t * 1.4 + idx * 1.3) * 2.3;
         const zOrder = Math.round((12 - dist) * 10);
 
-        domEl.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)}) rotate(${rotDeg.toFixed(2)}deg)`;
-        domEl.style.zIndex = String(zOrder);
-        domEl.style.opacity = '1';
-      });
+        domEl.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) translate(-50%,-50%) scale(${scale.toFixed(3)}) rotate(${rotDeg.toFixed(2)}deg)`;
+
+        const prev = cache[idx];
+        if (!prev) {
+          cache[idx] = { z: zOrder, op: opacityStr };
+          domEl.style.zIndex = String(zOrder);
+          domEl.style.opacity = opacityStr;
+        } else {
+          if (prev.z !== zOrder) {
+            prev.z = zOrder;
+            domEl.style.zIndex = String(zOrder);
+          }
+          if (prev.op !== opacityStr) {
+            prev.op = opacityStr;
+            domEl.style.opacity = opacityStr;
+          }
+        }
+      }
     }
 
-    // Update falling white sprinkles spawned from the rotating cross/horizontal white orbit
-    if (sprinkleGeoRef.current && orbitRef.current) {
-      const dt = Math.min(delta, 0.05);
+    // 4. Stage 4 Decorative Particles, Sprinkles & Subtle Floats
+    if (particlesRef.current && !prefersReducedMotion) {
+      particlesRef.current.rotation.y = t * 0.025;
+    }
+    if (particlesMatRef.current) {
+      particlesMatRef.current.opacity = 0.5 * stage4Visibility;
+    }
+
+    sprinkleUniforms.uMasterOpacity.value = prefersReducedMotion ? 0 : stage4Visibility;
+
+    if (sprinkleGeoRef.current && orbitRef.current && !prefersReducedMotion && stage4Visibility > 0.02) {
       const posAttr = sprinkleGeoRef.current.getAttribute('position') as THREE.BufferAttribute;
       const alphaAttr = sprinkleGeoRef.current.getAttribute('aAlpha') as THREE.BufferAttribute;
       const sizeAttr = sprinkleGeoRef.current.getAttribute('aSize') as THREE.BufferAttribute;
@@ -281,20 +393,19 @@ const SceneContent: React.FC<{
           m.angle = Math.random() * Math.PI * 2;
         }
 
-        // Exact point on the tilted rotating circular orbit
         tempSprinkleVec
-          .set(Math.cos(m.angle) * orbitRadiusX, 0, Math.sin(m.angle) * orbitRadiusZ)
+          .set(Math.cos(m.angle) * ORBIT_RADIUS_X, 0, Math.sin(m.angle) * ORBIT_RADIUS_Z)
           .applyEuler(orbitRef.current.rotation)
           .add(orbitRef.current.position);
         const age = m.life;
 
-        const px = tempSprinkleVec.x + m.driftX * age;
-        const py = tempSprinkleVec.y - age * age * m.fallSpeed * 1.55 - age * 0.2;
-        const pz = tempSprinkleVec.z + m.driftZ * age;
+        posAttr.setXYZ(
+          i,
+          tempSprinkleVec.x + m.driftX * age,
+          tempSprinkleVec.y - age * age * m.fallSpeed * 1.55 - age * 0.2,
+          tempSprinkleVec.z + m.driftZ * age,
+        );
 
-        posAttr.setXYZ(i, px, py, pz);
-
-        // Pure white fade-out as sprinkle falls down
         const fade = Math.sin(age * Math.PI);
         alphaAttr.setX(i, fade * 0.95);
         sizeAttr.setX(i, m.baseSize * (0.65 + 0.35 * fade));
@@ -305,109 +416,76 @@ const SceneContent: React.FC<{
       sizeAttr.needsUpdate = true;
     }
 
-    // 4. Stacked Books: subtle floating beneath the cap
-    if (booksRef.current) {
+    if (booksRef.current && !prefersReducedMotion) {
       booksRef.current.position.y = -0.44 + Math.sin(t * 0.9 + 1.0) * 0.02;
     }
-
-    // 5. Glossy floating blue spheres
-    if (orb1Ref.current) {
+    if (orb1Ref.current && !prefersReducedMotion) {
       orb1Ref.current.position.y = -0.75 + Math.sin(t * 1.1) * 0.09;
     }
-    if (orb2Ref.current) {
+    if (orb2Ref.current && !prefersReducedMotion) {
       orb2Ref.current.position.y = 1.25 + Math.cos(t * 0.95) * 0.08;
     }
   });
 
+  const initialRootPos = useMemo<[number, number, number]>(
+    () => [-0.22, prefersReducedMotion ? FINAL_ROOT_Y : START_ROOT_Y, 0],
+    [prefersReducedMotion],
+  );
+
   return (
     <>
-      {/* Bright Studio Hemisphere + Multi-Directional Lighting */}
-      <hemisphereLight args={['#ffffff', '#bae6fd', 1.35]} />
+      <hemisphereLight args={['#ffffff', '#bae6fd', 1.55]} />
       <directionalLight position={[5, 8, 6]} intensity={1.35} color="#ffffff" />
-      <directionalLight position={[-5, 3, 4]} intensity={0.75} color="#e0f2fe" />
-      <pointLight position={[0, 1.5, 3.5]} intensity={0.75} color="#38bdf8" />
 
-      <EduParticles />
+      <points ref={particlesRef}>
+        <bufferGeometry ref={particleGeoRef}>
+          <bufferAttribute attach="attributes-position" args={[particlePositions, 3]} />
+        </bufferGeometry>
+        <pointsMaterial
+          ref={particlesMatRef}
+          color="#38bdf8"
+          size={0.055}
+          transparent
+          opacity={0}
+          sizeAttenuation
+        />
+      </points>
 
-      <group
-        ref={rootRef}
-        position={[-0.22, prefersReducedMotion ? FINAL_ROOT_Y : START_ROOT_Y, 0]}
-      >
-        {/* ============================================================ */}
-        {/*  1. MAIN 3D GRADUATION CAP + TASSEL (Dark Royal Blue)        */}
-        {/* ============================================================ */}
+      <group ref={rootRef} position={initialRootPos}>
+        {/* 1. 3D GRADUATION CAP + TASSEL */}
         <group ref={capGroupRef} position={[0, 0.42, 0]} scale={1.12}>
-          {/* Beveled Mortarboard */}
-          <RoundedBox
-            args={[1.45, 0.085, 1.45]}
-            radius={0.03}
-            smoothness={4}
+          <mesh
+            geometry={CAP_BOARD_GEO}
+            material={CAP_BOARD_MAT}
             position={[0, 0.24, 0]}
             rotation={[0, Math.PI / 4, 0]}
-          >
-            <meshStandardMaterial
-              color="#0d3b66"
-              emissive="#0a2e5c"
-              emissiveIntensity={0.22}
-              roughness={0.22}
-              metalness={0.32}
-            />
-          </RoundedBox>
-          {/* Cap Crown */}
-          <mesh position={[0, -0.02, 0]}>
-            <cylinderGeometry args={[0.45, 0.53, 0.46, 32]} />
-            <meshStandardMaterial
-              color="#104982"
-              emissive="#0d3b66"
-              emissiveIntensity={0.18}
-              roughness={0.26}
-              metalness={0.22}
-            />
-          </mesh>
-          {/* Center Button */}
-          <mesh position={[0, 0.295, 0]}>
-            <cylinderGeometry args={[0.075, 0.075, 0.04, 20]} />
-            <meshStandardMaterial color="#38bdf8" emissive="#18bcef" emissiveIntensity={0.45} />
-          </mesh>
+          />
+          <mesh geometry={CAP_CROWN_GEO} material={CAP_CROWN_MAT} position={[0, -0.02, 0]} />
+          <mesh geometry={CAP_BUTTON_GEO} material={CAP_BUTTON_MAT} position={[0, 0.295, 0]} />
 
-          {/* Independently Swinging Gold Tassel */}
           <group position={[0.56, 0.22, 0.22]} ref={tasselRef}>
-            <mesh position={[0, -0.24, 0]}>
-              <cylinderGeometry args={[0.018, 0.018, 0.48, 8]} />
-              <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={0.3} />
-            </mesh>
-            <mesh position={[0, -0.52, 0]}>
-              <coneGeometry args={[0.078, 0.22, 16]} />
-              <meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={0.35} roughness={0.25} />
-            </mesh>
+            <mesh geometry={TASSEL_CORD_GEO} material={TASSEL_CORD_MAT} position={[0, -0.24, 0]} />
+            <mesh geometry={TASSEL_TIP_GEO} material={TASSEL_TIP_MAT} position={[0, -0.52, 0]} />
           </group>
         </group>
 
-        {/* ============================================================ */}
-        {/*  2. WHITE FLASH ORBITAL RING + FALLING SPRINKLES             */}
-        {/* ============================================================ */}
+        {/* 2. WHITE FLASH ORBITAL RING */}
         <group ref={orbitRef} position={[0, 0.52, -0.22]} rotation={[0.56, 0, -0.32]}>
-          <mesh geometry={orbitTubeGeo} material={flashShaderMat} />
-          <mesh geometry={orbitGlowGeo}>
-            <meshBasicMaterial color="#ffffff" transparent opacity={0.35} depthWrite={false} />
-          </mesh>
+          <mesh geometry={ORBIT_TUBE_GEO} material={flashShaderMat} />
+          <mesh geometry={ORBIT_GLOW_GEO} material={ORBIT_GLOW_MAT} />
 
-          {ORBIT_ICONS.map(({ id, angle }, idx) => {
-            const x = Math.cos(angle) * orbitRadiusX;
-            const z = Math.sin(angle) * orbitRadiusZ;
-            return (
-              <group
-                key={id}
-                position={[x, 0, z]}
-                ref={(el) => {
-                  iconRefs.current[idx] = el;
-                }}
-              />
-            );
-          })}
+          {ORBIT_ICONS.map(({ id, angle }, idx) => (
+            <group
+              key={id}
+              position={[Math.cos(angle) * ORBIT_RADIUS_X, 0, Math.sin(angle) * ORBIT_RADIUS_Z]}
+              ref={(el) => {
+                iconRefs.current[idx] = el;
+              }}
+            />
+          ))}
         </group>
 
-        {/* Falling White Flash Sprinkles emitted from the rotating orbit */}
+        {/* Falling White Flash Sprinkles */}
         <points material={sprinkleShaderMat}>
           <bufferGeometry ref={sprinkleGeoRef}>
             <bufferAttribute attach="attributes-position" args={[sprinkleData.positions, 3]} />
@@ -416,94 +494,56 @@ const SceneContent: React.FC<{
           </bufferGeometry>
         </points>
 
-        {/* ============================================================ */}
-        {/*  3. SOFT AMBIENT DROP SHADOW, STACKED BOOKS & PASTEL CUP     */}
-        {/* ============================================================ */}
-        {/* Soft Ambient Drop Shadow (No Pedestal) */}
-        <mesh position={[-0.22, -0.74, 0.08]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[4.4, 2.3]} />
+        {/* 3. SOFT AMBIENT DROP SHADOW, STACKED BOOKS & PENCIL CUP */}
+        <mesh geometry={SHADOW_PLANE_GEO} position={[-0.22, -0.74, 0.08]} rotation={[-Math.PI / 2, 0, 0]}>
           <meshBasicMaterial map={shadowTexture} transparent depthWrite={false} />
         </mesh>
 
-        {/* Angled Stacked Books (showing both royal-blue covers & crisp white pages) */}
         <group ref={booksRef} position={[0.16, -0.44, 0.08]} rotation={[0.04, -0.42, 0]}>
-          {/* Bottom Book */}
           <group position={[0, -0.17, 0]}>
-            <RoundedBox args={[1.54, 0.2, 1.08]} radius={0.03} smoothness={3}>
-              <meshStandardMaterial color="#0284c7" emissive="#087bae" emissiveIntensity={0.15} roughness={0.28} />
-            </RoundedBox>
-            {/* White Pages visible on front/right */}
-            <mesh position={[0.06, 0, 0.05]}>
-              <boxGeometry args={[1.44, 0.14, 1.0]} />
-              <meshStandardMaterial color="#ffffff" emissive="#f8fafc" emissiveIntensity={0.25} roughness={0.4} />
-            </mesh>
-            {/* Gold Bookmark Ribbon */}
-            <mesh position={[0.25, -0.02, 0.56]}>
-              <boxGeometry args={[0.06, 0.15, 0.02]} />
-              <meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={0.25} />
-            </mesh>
+            <mesh geometry={BOTTOM_COVER_GEO} material={BOTTOM_COVER_MAT} />
+            <mesh geometry={BOTTOM_PAGES_GEO} material={PAGES_MAT} position={[0.06, 0, 0.05]} />
+            <mesh geometry={RIBBON_GEO} material={RIBBON_MAT} position={[0.25, -0.02, 0.56]} />
           </group>
 
-          {/* Top Book */}
           <group position={[-0.04, 0.05, -0.02]} rotation={[0, 0.14, 0]}>
-            <RoundedBox args={[1.34, 0.18, 0.94]} radius={0.03} smoothness={3}>
-              <meshStandardMaterial color="#0ea5e9" emissive="#18bcef" emissiveIntensity={0.18} roughness={0.26} />
-            </RoundedBox>
-            <mesh position={[0.06, 0, 0.05]}>
-              <boxGeometry args={[1.24, 0.12, 0.86]} />
-              <meshStandardMaterial color="#ffffff" emissive="#f8fafc" emissiveIntensity={0.25} roughness={0.4} />
-            </mesh>
+            <mesh geometry={TOP_COVER_GEO} material={TOP_COVER_MAT} />
+            <mesh geometry={TOP_PAGES_GEO} material={PAGES_MAT} position={[0.06, 0, 0.05]} />
           </group>
         </group>
 
-        {/* Pastel Blue Pencil Cup on the LEFT */}
         <group position={[-1.22, -0.42, 0.22]}>
-          <mesh>
-            <cylinderGeometry args={[0.23, 0.19, 0.54, 32]} />
-            <meshStandardMaterial color="#bae6fd" emissive="#7dd3fc" emissiveIntensity={0.18} roughness={0.24} />
-          </mesh>
-          <mesh position={[0, 0.265, 0]}>
-            <cylinderGeometry args={[0.235, 0.235, 0.03, 32]} />
-            <meshStandardMaterial color="#e0f2fe" roughness={0.2} />
-          </mesh>
-          {[
-            { pos: [-0.07, 0.35, 0.04] as [number, number, number], rot: [0.1, 0, 0.16] as [number, number, number], col: '#0284c7' },
-            { pos: [0.06, 0.38, -0.03] as [number, number, number], rot: [-0.08, 0, -0.14] as [number, number, number], col: '#f59e0b' },
-            { pos: [0.0, 0.34, 0.07] as [number, number, number], rot: [0.14, 0, -0.04] as [number, number, number], col: '#38bdf8' },
-          ].map((p, i) => (
+          <mesh geometry={CUP_BODY_GEO} material={CUP_BODY_MAT} />
+          <mesh geometry={CUP_RIM_GEO} material={CUP_RIM_MAT} position={[0, 0.265, 0]} />
+          {PENCIL_SPECS.map((p, i) => (
             <group key={i} position={p.pos} rotation={p.rot}>
-              <mesh>
-                <cylinderGeometry args={[0.032, 0.032, 0.45, 8]} />
-                <meshStandardMaterial color={p.col} roughness={0.35} />
-              </mesh>
-              <mesh position={[0, 0.27, 0]}>
-                <coneGeometry args={[0.032, 0.1, 8]} />
-                <meshStandardMaterial color="#fde68a" />
-              </mesh>
+              <mesh geometry={PENCIL_BODY_GEO} material={p.mat} />
+              <mesh geometry={PENCIL_TIP_GEO} material={PENCIL_TIP_MAT} position={[0, 0.27, 0]} />
             </group>
           ))}
         </group>
 
-        {/* Glossy 3D Blue Floating Spheres (matching reference) */}
-        <mesh ref={orb1Ref} position={[-2.25, -0.75, 0.4]}>
-          <sphereGeometry args={[0.14, 24, 24]} />
-          <meshStandardMaterial color="#0284c7" emissive="#18bcef" emissiveIntensity={0.3} roughness={0.15} metalness={0.3} />
-        </mesh>
-        <mesh ref={orb2Ref} position={[2.1, 1.25, -0.4]}>
-          <sphereGeometry args={[0.11, 24, 24]} />
-          <meshStandardMaterial color="#38bdf8" emissive="#18bcef" emissiveIntensity={0.35} roughness={0.15} metalness={0.3} />
-        </mesh>
+        <mesh ref={orb1Ref} geometry={ORB1_GEO} material={ORB1_MAT} position={[-2.25, -0.75, 0.4]} />
+        <mesh ref={orb2Ref} geometry={ORB2_GEO} material={ORB2_MAT} position={[2.1, 1.25, -0.4]} />
       </group>
     </>
   );
-};
+});
 
-export const LoginEduScene: React.FC = () => {
+export const LoginEduScene: React.FC = memo(() => {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const iconDomRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [inView, setInView] = useState(true);
   const [tabVisible, setTabVisible] = useState(
     () => (typeof document === 'undefined' ? true : !document.hidden),
+  );
+  const [canvasReady, setCanvasReady] = useState(false);
+
+  const [isFinePointer] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches,
+  );
+  const [prefersReducedMotion] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
 
   useEffect(() => {
@@ -526,32 +566,52 @@ export const LoginEduScene: React.FC = () => {
   }, []);
 
   const active = inView && tabVisible;
+  const maxDpr = IS_LOW_TIER ? 1.25 : 1.5;
 
   return (
-    <div ref={wrapperRef} className="relative h-[250px] sm:h-[280px] lg:h-[300px] w-full">
+    <div ref={wrapperRef} className="relative h-[250px] sm:h-[280px] lg:h-[300px] w-full" style={{ contain: 'layout style paint' }}>
       <div
-        className="pointer-events-none absolute bottom-1 left-1/2 h-10 w-64 -translate-x-1/2 rounded-full blur-xl"
-        style={{ background: 'radial-gradient(circle, rgba(24,188,239,0.22) 0%, transparent 70%)' }}
+        className={`pointer-events-none absolute bottom-1 left-1/2 h-10 w-64 -translate-x-1/2 rounded-full transition-opacity duration-500 ${
+          canvasReady ? 'opacity-100' : 'opacity-0'
+        }`}
+        style={{ background: 'radial-gradient(ellipse at center, rgba(24,188,239,0.22) 0%, rgba(24,188,239,0.08) 45%, transparent 72%)' }}
       />
-      <Canvas
-        frameloop={active ? 'always' : 'demand'}
-        camera={{ position: [0, 0.06, 5.5], fov: 44 }}
-        dpr={[1, 1.75]}
-        gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
-        style={{ background: 'transparent' }}
+      <div
+        className={`h-full w-full transition-opacity duration-300 ease-out ${
+          canvasReady ? 'opacity-100' : 'opacity-0'
+        }`}
       >
-        <SceneContent iconDomRefs={iconDomRefs} />
-      </Canvas>
-      {/* Projected 2D overlay badges synced 1:1 with the 3D orbit (zero nested ReactDOM roots) */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        <Canvas
+          frameloop={active ? 'always' : 'demand'}
+          camera={{ position: [0, 0.06, 5.5], fov: 44 }}
+          dpr={[1, maxDpr]}
+          gl={{ antialias: true, alpha: true, stencil: false, powerPreference: 'high-performance' }}
+          onCreated={() => {
+            requestAnimationFrame(() => setCanvasReady(true));
+          }}
+          style={{ background: 'transparent' }}
+        >
+          <SceneContent
+            iconDomRefs={iconDomRefs}
+            isFinePointer={isFinePointer}
+            prefersReducedMotion={prefersReducedMotion}
+          />
+        </Canvas>
+      </div>
+      {/* Projected 2D overlay badges synced 1:1 with the 3D orbit (no backdrop-blur GPU churn) */}
+      <div
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+        style={{ contain: 'layout style paint' }}
+        aria-hidden="true"
+      >
         {ORBIT_ICONS.map(({ id, Icon, color }, idx) => (
           <div
             key={id}
             ref={(el) => {
               iconDomRefs.current[idx] = el;
             }}
-            className="absolute left-0 top-0 flex h-11 w-11 items-center justify-center rounded-2xl border border-white/85 bg-white/60 backdrop-blur-md shadow-[0_8px_24px_rgba(8,123,174,0.14),0_0_0_1px_rgba(255,255,255,0.6)_inset]"
-            style={{ color, opacity: 0, willChange: 'transform' }}
+            className="absolute left-0 top-0 flex h-11 w-11 items-center justify-center rounded-2xl border border-white/95 bg-white/88 shadow-[0_6px_18px_rgba(8,123,174,0.13),0_0_0_1px_rgba(255,255,255,0.7)_inset]"
+            style={{ color, opacity: 0, willChange: 'transform, opacity' }}
           >
             <Icon className="h-5 w-5" />
           </div>
@@ -559,4 +619,4 @@ export const LoginEduScene: React.FC = () => {
       </div>
     </div>
   );
-};
+});

@@ -74,12 +74,79 @@
   transform: translate3d(0, 0, 0);
 }
 
+@keyframes pirnavHeroEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.pirnav-hero-line {
+  animation: pirnavHeroEnter 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes loginFloatSlow {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(8px, -14px, 0) rotate(4deg); }
+}
+
+@keyframes loginFloatMed {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(-10px, 12px, 0) rotate(-4deg); }
+}
+
+@keyframes loginFloatFast {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(6px, -10px, 0) rotate(3deg); }
+}
+
+@keyframes loginCardEnter {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes loginSparkleTwinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.8) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.18) rotate(18deg); }
+}
+
+.login-float-slow { animation: loginFloatSlow 9s ease-in-out infinite; will-change: transform; }
+.login-float-med { animation: loginFloatMed 7s ease-in-out infinite; will-change: transform; }
+.login-float-fast { animation: loginFloatFast 5.5s ease-in-out infinite; will-change: transform; }
+.login-sparkle { animation: loginSparkleTwinkle 3.8s ease-in-out infinite; will-change: transform, opacity; }
+.login-sparkle-delay { animation: loginSparkleTwinkle 4.6s ease-in-out 1.4s infinite; will-change: transform, opacity; }
+.login-card-enter { animation: loginCardEnter 0.38s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+.pirnav-anim-paused .login-float-slow,
+.pirnav-anim-paused .login-float-med,
+.pirnav-anim-paused .login-float-fast,
+.pirnav-anim-paused .login-sparkle,
+.pirnav-anim-paused .login-sparkle-delay,
+.pirnav-anim-paused .pirnav-float-slow,
+.pirnav-anim-paused .pirnav-float-med,
+.pirnav-anim-paused .pirnav-float-fast,
+.pirnav-anim-paused .pirnav-dot-pulse {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pirnav-float-slow,
   .pirnav-float-med,
   .pirnav-float-fast,
   .pirnav-dot-pulse,
-  .pirnav-dash-flow {
+  .pirnav-dash-flow,
+  .pirnav-hero-line,
+  .login-float-slow,
+  .login-float-med,
+  .login-float-fast,
+  .login-sparkle,
+  .login-sparkle-delay,
+  .login-card-enter {
     animation: none !important;
   }
 

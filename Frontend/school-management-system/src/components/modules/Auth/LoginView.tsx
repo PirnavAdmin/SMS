@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy, memo } from 'react';
 import {
   Lock,
   Mail,
@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import loginCampusBg from '../../../assets/login-campus-bg.jpg';
+import './landing/landingAnimations.css';
 
 const LoginEduScene = lazy(() =>
   import('./landing/three/LoginEduScene').then((m) => ({ default: m.LoginEduScene })),
@@ -26,6 +27,192 @@ import { getSuperAdminSetupStatusApi, setupInitialSuperAdminApi, fetchCompanyPro
 import { useTenant } from '../../../context/TenantContext';
 import { applySchoolBranding } from '../../../utils/brandingUtils';
 import { resolveMediaUrl } from '../../../utils/mediaUtils';
+
+const LOGIN_SPARKLES = [
+  { cls: 'left-[16%] top-[28%] h-5 w-5 login-sparkle', color: '#ffffff' },
+  { cls: 'left-[37%] top-[22%] h-4 w-4 login-sparkle-delay', color: '#38bdf8' },
+  { cls: 'left-[11%] bottom-[28%] h-4 w-4 login-sparkle-delay', color: '#ffffff' },
+  { cls: 'left-[45%] bottom-[18%] h-5 w-5 login-sparkle', color: '#7dd3fc' },
+  { cls: 'right-[16%] top-[24%] h-5 w-5 login-sparkle', color: '#ffffff' },
+  { cls: 'right-[8%] bottom-[32%] h-4 w-4 login-sparkle-delay', color: '#38bdf8' },
+];
+
+/**
+ * Memoized decorative sky-blue backdrop initialized in Stage 2 after first paint,
+ * isolated from form input re-renders and optimized without heavy blur filters.
+ */
+const LoginBackdrop: React.FC<{ ready: boolean; parallaxEnabled: boolean }> = memo(({
+  ready,
+  parallaxEnabled,
+}) => {
+  const bgParallaxRef = useRef<HTMLDivElement>(null);
+  const [tabPaused, setTabPaused] = useState(
+    () => typeof document !== 'undefined' && document.hidden,
+  );
+
+  useEffect(() => {
+    const onVisibility = () => setTabPaused(document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  useEffect(() => {
+    if (!parallaxEnabled || typeof window === 'undefined') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!window.matchMedia('(pointer: fine)').matches) return;
+
+    let targetX = 0;
+    let targetY = 0;
+    let currentX = 0;
+    let currentY = 0;
+    let rafId = 0;
+
+    const tick = () => {
+      rafId = 0;
+      if (document.hidden) return;
+      const dx = targetX - currentX;
+      const dy = targetY - currentY;
+      currentX += dx * 0.12;
+      currentY += dy * 0.12;
+      if (bgParallaxRef.current) {
+        bgParallaxRef.current.style.transform = `translate3d(${(currentX * 12).toFixed(2)}px, ${(currentY * 12).toFixed(2)}px, 0)`;
+      }
+      if (Math.abs(dx) > 0.005 || Math.abs(dy) > 0.005) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (document.hidden) return;
+      targetX = (e.clientX / window.innerWidth - 0.5) * 2;
+      targetY = (e.clientY / window.innerHeight - 0.5) * 2;
+      if (!rafId) rafId = requestAnimationFrame(tick);
+    };
+
+    const onVisibility = () => {
+      if (document.hidden && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: true });
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [parallaxEnabled]);
+
+  return (
+    <div
+      ref={bgParallaxRef}
+      className={`pointer-events-none fixed -inset-8 z-0 overflow-hidden transition-opacity duration-500 ease-out ${
+        ready ? 'opacity-100' : 'opacity-0'
+      } ${tabPaused ? 'pirnav-anim-paused' : ''}`}
+      style={{ willChange: 'transform, opacity' }}
+      aria-hidden="true"
+    >
+      {/* Seamless Soft Modern School Campus Illustration (async decode, zero expensive CSS maskImage) */}
+      <img
+        src={loginCampusBg}
+        alt=""
+        decoding="async"
+        className="absolute inset-0 h-full w-full object-cover opacity-[0.38]"
+        style={{
+          objectPosition: '50% 62%',
+          transform: 'translate3d(0, -6%, 0) scale(1.06)',
+        }}
+      />
+
+      {/* Soft sky-blue edge vignette & radial ambient glows (replaces CSS blur-2xl/3xl layers) */}
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse 92% 86% at 50% 52%, transparent 42%, rgba(226,242,253,0.72) 78%, rgba(238,247,254,0.96) 100%), radial-gradient(ellipse 65% 60% at 22% 45%, rgba(125,211,252,0.24) 0%, rgba(186,230,253,0.10) 45%, transparent 75%), radial-gradient(ellipse 55% 65% at 78% 52%, rgba(56,189,248,0.16) 0%, rgba(224,242,254,0.12) 50%, transparent 78%)',
+        }}
+      />
+
+      {/* Lightweight GPU radial glow orbs (no filter: blur) */}
+      <div
+        className="login-float-slow absolute left-[6%] top-[14%] h-44 w-44 rounded-full"
+        style={{ background: 'radial-gradient(circle, rgba(255,255,255,0.45) 0%, transparent 70%)' }}
+      />
+      <div
+        className="login-float-med absolute left-[28%] bottom-[10%] h-56 w-56 rounded-full"
+        style={{ background: 'radial-gradient(circle, rgba(186,230,253,0.36) 0%, transparent 70%)' }}
+      />
+      <div
+        className="login-float-slow absolute right-[12%] top-[12%] h-52 w-52 rounded-full"
+        style={{ background: 'radial-gradient(circle, rgba(224,242,254,0.52) 0%, transparent 70%)' }}
+      />
+      <div
+        className="login-float-med absolute right-[6%] bottom-[14%] h-48 w-48 rounded-full"
+        style={{ background: 'radial-gradient(circle, rgba(125,211,252,0.28) 0%, transparent 70%)' }}
+      />
+
+      {/* Soft themed flowing light ribbons */}
+      <svg
+        className="absolute inset-0 h-full w-full opacity-55"
+        viewBox="0 0 1440 900"
+        preserveAspectRatio="none"
+        fill="none"
+      >
+        <path
+          d="M -120 260 C 260 120, 620 420, 1020 220 C 1260 100, 1420 240, 1560 170"
+          stroke="url(#softThemeWaveA)"
+          strokeWidth="2"
+        />
+        <path
+          d="M -100 690 C 320 790, 660 510, 1080 680 C 1300 765, 1430 620, 1560 660"
+          stroke="url(#softThemeWaveB)"
+          strokeWidth="1.8"
+        />
+        <defs>
+          <linearGradient id="softThemeWaveA" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
+            <stop offset="50%" stopColor="#ffffff" stopOpacity="0.8" />
+            <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="softThemeWaveB" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0" />
+            <stop offset="50%" stopColor="#ffffff" stopOpacity="0.7" />
+            <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+      </svg>
+
+      {/* Lightweight translucent bubbles (no backdrop-blur compositing) */}
+      <div className="login-float-slow absolute left-[8%] top-[20%] h-14 w-14 rounded-full border border-white/75 bg-white/35 shadow-[inset_0_4px_12px_rgba(255,255,255,0.85)]" />
+      <div className="login-float-med absolute left-[14%] top-[62%] h-9 w-9 rounded-full border border-white/70 bg-white/30 shadow-[inset_0_3px_10px_rgba(255,255,255,0.8)]" />
+      <div className="login-float-fast absolute left-[42%] top-[14%] h-7 w-7 rounded-full border border-white/75 bg-white/38 shadow-[inset_0_2px_8px_rgba(255,255,255,0.9)]" />
+      <div className="login-float-med absolute right-[11%] bottom-[20%] h-16 w-16 rounded-full border border-white/75 bg-white/32 shadow-[inset_0_4px_14px_rgba(255,255,255,0.85)]" />
+      <div className="login-float-slow absolute right-[24%] top-[11%] h-10 w-10 rounded-full border border-white/70 bg-white/30 shadow-[inset_0_3px_10px_rgba(255,255,255,0.85)]" />
+      <div className="login-float-fast absolute right-[6%] top-[44%] h-6 w-6 rounded-full border border-white/75 bg-white/38 shadow-[inset_0_2px_6px_rgba(255,255,255,0.9)]" />
+
+      {/* Accent dots */}
+      <div className="login-float-fast absolute left-[19%] bottom-[17%] h-3 w-3 rounded-full bg-[#38bdf8]/60" />
+      <div className="login-float-med absolute right-[19%] top-[17%] h-2.5 w-2.5 rounded-full bg-[#0ea5e9]/50" />
+
+      {/* Faint geometric hexagons */}
+      <svg className="login-float-slow absolute right-[36%] top-[16%] h-16 w-16 opacity-25" viewBox="0 0 100 100" fill="none">
+        <polygon points="50,5 90,27.5 90,72.5 50,95 10,72.5 10,27.5" stroke="#087bae" strokeWidth="2.5" />
+      </svg>
+      <svg className="login-float-med absolute right-[7%] bottom-[16%] h-20 w-20 opacity-20" viewBox="0 0 100 100" fill="none">
+        <polygon points="50,5 90,27.5 90,72.5 50,95 10,72.5 10,27.5" stroke="#38bdf8" strokeWidth="2.5" />
+      </svg>
+
+      {/* Twinkling 4-point sparkles */}
+      {LOGIN_SPARKLES.map((sp, i) => (
+        <svg key={i} viewBox="0 0 24 24" fill="none" className={`absolute ${sp.cls}`}>
+          <path d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z" fill={sp.color} />
+        </svg>
+      ))}
+    </div>
+  );
+});
 
 interface LoginViewProps {
   onBack?: () => void;
@@ -678,56 +865,33 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
     }
   };
 
-  const bgParallaxRef = useRef<HTMLDivElement>(null);
+  // 4-Stage Progressive Initialization:
+  // Stage 1 (0ms): Interactive login UI
+  // Stage 2 (next rAF): Lightweight sky background + ambient layers
+  // Stage 3 (~75ms): 3D Graduation Cap & Educational Scene (with Stage 4 particles/parallax inside)
+  const [prefersReduced] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
+  const [bgReady, setBgReady] = useState(prefersReduced);
+  const [sceneReady, setSceneReady] = useState(prefersReduced);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    if (!window.matchMedia('(pointer: fine)').matches) return;
-
-    let targetX = 0;
-    let targetY = 0;
-    let currentX = 0;
-    let currentY = 0;
+    if (prefersReduced) return;
     let rafId = 0;
+    let timerId = 0;
 
-    const tick = () => {
-      rafId = 0;
-      if (document.hidden) return;
-      const dx = targetX - currentX;
-      const dy = targetY - currentY;
-      currentX += dx * 0.12;
-      currentY += dy * 0.12;
-      if (bgParallaxRef.current) {
-        bgParallaxRef.current.style.transform = `translate3d(${(currentX * 14).toFixed(2)}px, ${(currentY * 14).toFixed(2)}px, 0)`;
-      }
-      if (Math.abs(dx) > 0.005 || Math.abs(dy) > 0.005) {
-        rafId = requestAnimationFrame(tick);
-      }
-    };
+    rafId = requestAnimationFrame(() => {
+      setBgReady(true);
+      timerId = window.setTimeout(() => {
+        setSceneReady(true);
+      }, 65);
+    });
 
-    const onMove = (e: PointerEvent) => {
-      if (document.hidden) return;
-      targetX = (e.clientX / window.innerWidth - 0.5) * 2;
-      targetY = (e.clientY / window.innerHeight - 0.5) * 2;
-      if (!rafId) rafId = requestAnimationFrame(tick);
-    };
-
-    const onVisibility = () => {
-      if (document.hidden && rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
-    };
-
-    window.addEventListener('pointermove', onMove, { passive: true });
-    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      window.removeEventListener('pointermove', onMove);
-      document.removeEventListener('visibilitychange', onVisibility);
       if (rafId) cancelAnimationFrame(rafId);
+      if (timerId) window.clearTimeout(timerId);
     };
-  }, []);
+  }, [prefersReduced]);
 
   const identifierError = getIdentifierError();
   const passwordError = getPasswordError();
@@ -738,150 +902,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
       className="relative min-h-screen w-full flex flex-col justify-center overflow-hidden bg-gradient-to-br from-[#eef7fe] via-[#e2f2fd] to-[#f4faff] text-[#172334] selection:bg-[#087bae]/20"
       style={{ fontFamily: "'Poppins', 'Plus Jakarta Sans', system-ui, sans-serif" }}
     >
-      <style>{`
-        @keyframes loginFloatSlow {
-          0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-          50% { transform: translate3d(8px, -14px, 0) rotate(4deg); }
-        }
-        @keyframes loginFloatMed {
-          0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-          50% { transform: translate3d(-10px, 12px, 0) rotate(-4deg); }
-        }
-        @keyframes loginFloatFast {
-          0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-          50% { transform: translate3d(6px, -10px, 0) rotate(3deg); }
-        }
-        @keyframes loginCardEnter {
-          from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
-          to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-        }
-        @keyframes loginSparkleTwinkle {
-          0%, 100% { opacity: 0.35; transform: scale(0.8) rotate(0deg); }
-          50% { opacity: 1; transform: scale(1.18) rotate(18deg); }
-        }
-        .login-float-slow { animation: loginFloatSlow 9s ease-in-out infinite; will-change: transform; }
-        .login-float-med { animation: loginFloatMed 7s ease-in-out infinite; will-change: transform; }
-        .login-float-fast { animation: loginFloatFast 5.5s ease-in-out infinite; will-change: transform; }
-        .login-sparkle { animation: loginSparkleTwinkle 3.8s ease-in-out infinite; will-change: transform, opacity; }
-        .login-sparkle-delay { animation: loginSparkleTwinkle 4.6s ease-in-out 1.4s infinite; will-change: transform, opacity; }
-        .login-card-enter { animation: loginCardEnter 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }
-        @media (prefers-reduced-motion: reduce) {
-          .login-float-slow, .login-float-med, .login-float-fast,
-          .login-sparkle, .login-sparkle-delay, .login-card-enter {
-            animation: none !important;
-          }
-        }
-      `}</style>
-
-      {/* Seamless Soft Sky-Blue Gradient Background with Subtle Ambient Bokeh Glow (Zero Harsh Lines) */}
-      <div
-        ref={bgParallaxRef}
-        className="pointer-events-none fixed -inset-8 z-0 overflow-hidden"
-        style={{ willChange: 'transform' }}
-        aria-hidden="true"
-      >
-        {/* Seamless Soft Modern School Campus Illustration (centered) */}
-        <img
-          src={loginCampusBg}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover opacity-[0.46] mix-blend-multiply"
-          style={{
-            objectPosition: '50% 62%',
-            transform: 'translateY(-6%) scale(1.06)',
-            maskImage: 'radial-gradient(ellipse 90% 85% at 50% 52%, rgba(0,0,0,1) 42%, rgba(0,0,0,0.45) 75%, rgba(0,0,0,0) 100%)',
-            WebkitMaskImage: 'radial-gradient(ellipse 90% 85% at 50% 52%, rgba(0,0,0,1) 42%, rgba(0,0,0,0.45) 75%, rgba(0,0,0,0) 100%)',
-          }}
-        />
-
-        {/* Seamless ambient sky-blue & soft white radial glows */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(ellipse 65% 60% at 22% 45%, rgba(125,211,252,0.28) 0%, rgba(186,230,253,0.12) 45%, transparent 75%), radial-gradient(ellipse 55% 65% at 78% 52%, rgba(56,189,248,0.18) 0%, rgba(224,242,254,0.14) 50%, transparent 78%), radial-gradient(circle at 50% 10%, rgba(255,255,255,0.65) 0%, transparent 55%)',
-          }}
-        />
-
-        {/* Subtle ambient bokeh glow orbs */}
-        <div className="login-float-slow absolute left-[6%] top-[14%] h-40 w-40 rounded-full bg-white/40 blur-2xl" />
-        <div className="login-float-med absolute left-[28%] bottom-[10%] h-52 w-52 rounded-full bg-[#bae6fd]/35 blur-3xl" />
-        <div className="login-float-slow absolute right-[12%] top-[12%] h-48 w-48 rounded-full bg-[#e0f2fe]/55 blur-3xl" />
-        <div className="login-float-med absolute right-[6%] bottom-[14%] h-44 w-44 rounded-full bg-[#7dd3fc]/25 blur-3xl" />
-
-        {/* Soft themed flowing light ribbons */}
-        <svg
-          className="absolute inset-0 h-full w-full opacity-55"
-          viewBox="0 0 1440 900"
-          preserveAspectRatio="none"
-          fill="none"
-        >
-          <path
-            d="M -120 260 C 260 120, 620 420, 1020 220 C 1260 100, 1420 240, 1560 170"
-            stroke="url(#softThemeWaveA)"
-            strokeWidth="2"
-          />
-          <path
-            d="M -100 690 C 320 790, 660 510, 1080 680 C 1300 765, 1430 620, 1560 660"
-            stroke="url(#softThemeWaveB)"
-            strokeWidth="1.8"
-          />
-          <defs>
-            <linearGradient id="softThemeWaveA" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
-              <stop offset="50%" stopColor="#ffffff" stopOpacity="0.8" />
-              <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0" />
-            </linearGradient>
-            <linearGradient id="softThemeWaveB" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0" />
-              <stop offset="50%" stopColor="#ffffff" stopOpacity="0.7" />
-              <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-        </svg>
-
-        {/* Floating translucent bubbles */}
-        <div className="login-float-slow absolute left-[8%] top-[20%] h-14 w-14 rounded-full border border-white/65 bg-white/30 shadow-[inset_0_4px_12px_rgba(255,255,255,0.85),0_8px_24px_rgba(56,189,248,0.12)] backdrop-blur-sm" />
-        <div className="login-float-med absolute left-[14%] top-[62%] h-9 w-9 rounded-full border border-white/60 bg-white/25 shadow-[inset_0_3px_10px_rgba(255,255,255,0.8)] backdrop-blur-sm" />
-        <div className="login-float-fast absolute left-[42%] top-[14%] h-7 w-7 rounded-full border border-white/70 bg-white/35 shadow-[inset_0_2px_8px_rgba(255,255,255,0.9)]" />
-        <div className="login-float-med absolute right-[11%] bottom-[20%] h-16 w-16 rounded-full border border-white/65 bg-white/28 shadow-[inset_0_4px_14px_rgba(255,255,255,0.85),0_8px_28px_rgba(56,189,248,0.14)] backdrop-blur-sm" />
-        <div className="login-float-slow absolute right-[24%] top-[11%] h-10 w-10 rounded-full border border-white/60 bg-white/25 shadow-[inset_0_3px_10px_rgba(255,255,255,0.85)]" />
-        <div className="login-float-fast absolute right-[6%] top-[44%] h-6 w-6 rounded-full border border-white/70 bg-white/35 shadow-[inset_0_2px_6px_rgba(255,255,255,0.9)]" />
-
-        {/* Glowing accent dots */}
-        <div className="login-float-fast absolute left-[19%] bottom-[17%] h-3 w-3 rounded-full bg-[#38bdf8]/55 shadow-[0_0_16px_rgba(56,189,248,0.65)]" />
-        <div className="login-float-med absolute right-[19%] top-[17%] h-2.5 w-2.5 rounded-full bg-[#0ea5e9]/45 shadow-[0_0_14px_rgba(14,165,233,0.55)]" />
-
-        {/* Faint geometric hexagons */}
-        <svg className="login-float-slow absolute right-[36%] top-[16%] h-16 w-16 opacity-25" viewBox="0 0 100 100" fill="none">
-          <polygon points="50,5 90,27.5 90,72.5 50,95 10,72.5 10,27.5" stroke="#087bae" strokeWidth="2.5" />
-        </svg>
-        <svg className="login-float-med absolute right-[7%] bottom-[16%] h-20 w-20 opacity-20" viewBox="0 0 100 100" fill="none">
-          <polygon points="50,5 90,27.5 90,72.5 50,95 10,72.5 10,27.5" stroke="#38bdf8" strokeWidth="2.5" />
-        </svg>
-
-        {/* Twinkling 4-point sparkles */}
-        {[
-          { cls: 'left-[16%] top-[28%] h-5 w-5 login-sparkle', color: '#ffffff' },
-          { cls: 'left-[37%] top-[22%] h-4 w-4 login-sparkle-delay', color: '#38bdf8' },
-          { cls: 'left-[11%] bottom-[28%] h-4 w-4 login-sparkle-delay', color: '#ffffff' },
-          { cls: 'left-[45%] bottom-[18%] h-5 w-5 login-sparkle', color: '#7dd3fc' },
-          { cls: 'right-[16%] top-[24%] h-5 w-5 login-sparkle', color: '#ffffff' },
-          { cls: 'right-[8%] bottom-[32%] h-4 w-4 login-sparkle-delay', color: '#38bdf8' },
-        ].map((sp, i) => (
-          <svg
-            key={i}
-            viewBox="0 0 24 24"
-            fill="none"
-            className={`absolute ${sp.cls}`}
-            style={{ filter: 'drop-shadow(0 0 8px rgba(255,255,255,0.9))' }}
-          >
-            <path
-              d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
-              fill={sp.color}
-            />
-          </svg>
-        ))}
-      </div>
+      <LoginBackdrop ready={bgReady} parallaxEnabled={sceneReady} />
 
       {/* Minimal Back Control (only when navigated from landing) */}
       {onBack && (
@@ -889,7 +910,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#d9e7f0] bg-white/90 px-3.5 py-2 text-xs font-semibold text-[#087bae] shadow-sm backdrop-blur-md transition-[transform,background-color,border-color,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:border-[#b7dcf0] hover:bg-[#e5f5fc] hover:shadow-md active:scale-[0.97] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#d9e7f0] bg-white/95 px-3.5 py-2 text-xs font-semibold text-[#087bae] shadow-sm transition-[transform,background-color,border-color,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:border-[#b7dcf0] hover:bg-[#e5f5fc] hover:shadow-md active:scale-[0.97] cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back</span>
@@ -901,9 +922,13 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
       <main className="relative z-20 mx-auto grid w-full max-w-7xl grid-cols-1 items-center gap-6 px-4 pt-20 pb-8 lg:grid-cols-12 lg:gap-10 lg:py-8">
         {/* LEFT: Coordinated 3D Educational Illustration + SaaS Hero Headline & Subtext */}
         <div className="order-2 lg:order-1 lg:col-span-6 flex flex-col items-center justify-center text-center lg:pt-8 lg:-translate-x-14 xl:-translate-x-20">
-          <Suspense fallback={<div className="h-[250px] sm:h-[280px] lg:h-[300px] w-full" />}>
-            <LoginEduScene />
-          </Suspense>
+          {sceneReady ? (
+            <Suspense fallback={<div className="h-[250px] sm:h-[280px] lg:h-[300px] w-full" />}>
+              <LoginEduScene />
+            </Suspense>
+          ) : (
+            <div className="h-[250px] sm:h-[280px] lg:h-[300px] w-full" />
+          )}
           <div className="max-w-md px-4 space-y-2">
             <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0f2942]">
               Empowering Smart Campus Management
