@@ -5,6 +5,7 @@ import { useData } from '../../../context/DataContext';
 import { useAuth } from '../../../context/AuthContext';
 import { getParentFeeDetails, payParentFee } from '../../../api/parent/parentApi';
 import { useParentWards, ParentStudentSelector } from '../../common/ParentStudentSelector';
+import { LoadingSpinner } from '../../common/LoadingSpinner';
 
 interface ParentFinanceViewProps {
   activeTab: string;
@@ -240,7 +241,9 @@ export const ParentFinanceView: React.FC<ParentFinanceViewProps> = ({ activeTab,
             <h3 className="text-base font-bold text-slate-900 dark:text-white mb-4">Fee Breakdown</h3>
             
             {loadingFees ? (
-              <div className="py-12 text-center text-slate-400">Loading fee records...</div>
+              <div className="py-12 flex items-center justify-center">
+                <LoadingSpinner text="Loading..." />
+              </div>
             ) : feeItems.length === 0 ? (
               <div className="py-12 text-center text-slate-400">
                 <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-2 opacity-80" />

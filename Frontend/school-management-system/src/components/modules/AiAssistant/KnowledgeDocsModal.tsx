@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, RefreshCw, Trash2, Upload, X } from 'lucide-react';
+import { LoadingSpinner } from '../../common/LoadingSpinner';
 import {
   deleteAiDocumentApi,
   fetchAiDocumentsApi,
@@ -150,7 +151,9 @@ export const KnowledgeDocsModal: React.FC<{
           )}
 
           {loading ? (
-            <div className="py-8 text-center text-xs text-slate-500">Loading knowledge index...</div>
+            <div className="py-8 flex items-center justify-center">
+              <LoadingSpinner size="sm" text="Loading..." />
+            </div>
           ) : docs.length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-500">No indexed documents visible for your role.</div>
           ) : (

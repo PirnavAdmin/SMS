@@ -50,6 +50,7 @@ import { useToast } from "../../../context/ToastContext";
 import { useTenant } from "../../../context/TenantContext";
 import { applySchoolBranding } from "../../../utils/brandingUtils";
 import { ConfirmModal } from "../../common/ConfirmModal";
+import { LoadingSpinner } from "../../common/LoadingSpinner";
 import { Pagination } from "../../common/Pagination";
 import { ValidatedSearchInput } from "../../common/ValidatedSearchInput";
 import {
@@ -4180,8 +4181,7 @@ export const SettingsView: React.FC = () => {
                     <tr>
                       <td colSpan={6} className="py-10 text-center text-slate-400">
                         <div className="flex flex-col items-center justify-center gap-2">
-                          <RefreshCw className="w-5 h-5 animate-spin text-brand-500" />
-                          <span>Loading server snapshots...</span>
+                          <LoadingSpinner size="sm" text="Loading..." />
                         </div>
                       </td>
                     </tr>
@@ -4324,8 +4324,7 @@ export const SettingsView: React.FC = () => {
                     <tr>
                       <td colSpan={5} className="py-12 text-center text-slate-400">
                         <div className="flex flex-col items-center justify-center gap-2">
-                          <RefreshCw className="w-6 h-6 animate-spin text-brand-500" />
-                          <span className="text-xs font-semibold">Loading institutional audit trail...</span>
+                          <LoadingSpinner size="md" text="Loading..." />
                         </div>
                       </td>
                     </tr>
