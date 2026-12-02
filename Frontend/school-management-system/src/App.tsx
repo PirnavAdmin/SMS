@@ -21,7 +21,7 @@ const lazyNamed = <T extends Record<string, any>, K extends keyof T>(
 ) =>
   lazy(() =>
     loader().then((mod) => ({
-      default: mod[exportName] as React.ComponentType<any>,
+      default: mod[exportName] as (T[K] extends React.ComponentType<any> ? T[K] : React.ComponentType<any>),
     })),
   );
 
