@@ -1619,7 +1619,7 @@ export const StaffPayrollView: React.FC<StaffPayrollViewProps> = ({ initialTab, 
 
     if (structuresLoading) {
       return (
-        <div className="flex flex-col items-center justify-center p-8">
+        <div className="flex flex-col items-center justify-center min-h-[320px] p-8">
           <LoadingSpinner text="Loading..." />
         </div>
       );

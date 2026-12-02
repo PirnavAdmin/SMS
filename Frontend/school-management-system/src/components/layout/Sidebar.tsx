@@ -557,6 +557,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     activeModule.startsWith("academic-") ||
     activeModule === "academics" ||
     activeModule === "subjects" ||
+    activeModule === "curriculum" ||
     activeModule === "timetable";
 
   const [financeExpanded, setFinanceExpanded] = useState(isFinanceActive);
@@ -872,6 +873,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             icon: Presentation,
           },
           { id: "subjects", label: "Subject Management", icon: BookOpen },
+          { id: "curriculum", label: "Curriculum & Syllabus", icon: ClipboardList },
           { id: "timetable", label: "Time Table", icon: Clock },
         ];
 
@@ -977,6 +979,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           items: [
             { id: "academics", label: "Class Management", icon: Presentation },
             { id: "subjects", label: "Subject Management", icon: BookOpen },
+            { id: "curriculum", label: "Curriculum & Syllabus", icon: ClipboardList },
             {
               id: "timetable",
               label:
@@ -1893,7 +1896,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
               {visibleItems.map((item) => {
                 if (
-                  (item.id === "subjects" || item.id === "timetable") &&
+                  (item.id === "subjects" || item.id === "timetable" || item.id === "curriculum") &&
                   (safeRole === "admin" ||
                     safeRole === "super admin" ||
                     safeRole === "principal")
@@ -2008,6 +2011,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 ].includes(activeModule)) ||
                               (sub.id === "subjects" &&
                                 ["subjects", "academic-subjects"].includes(activeModule)) ||
+                              (sub.id === "curriculum" &&
+                                ["curriculum", "academic-curriculum"].includes(activeModule)) ||
                               (sub.id === "timetable" &&
                                 ["timetable", "academic-timetable"].includes(activeModule));
                             return (
@@ -2240,6 +2245,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   (item.id === "examination" && ["examination", "exam-results", "marks-entry"].includes(activeModule)) ||
                   (item.id === "report-cards" && ["report-cards", "examination-report-cards"].includes(activeModule)) ||
                   (item.id === "homework" && activeModule === "homework") ||
+                  (item.id === "curriculum" && ["curriculum", "academic-curriculum"].includes(activeModule)) ||
                   (item.id === "inventory" && activeModule === "inventory") ||
                   (item.id === "communication" && ["communication", "chat", "meetings"].includes(activeModule)) ||
                   (item.id === "events" && activeModule === "events") ||

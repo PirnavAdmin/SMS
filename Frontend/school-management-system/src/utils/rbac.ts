@@ -25,6 +25,7 @@ export const SCHOOL_MODULES = [
   "student-management",
   "academics",
   "subjects",
+  "curriculum",
   "attendance",
   "timetable",
   "examination",
@@ -65,6 +66,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "admissions",
     "academics",
     "subjects",
+    "curriculum",
     "timetable",
     "examination",
     "marks-entry",
@@ -81,6 +83,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     // "ai-assistant", /* Temporarily disabled */
     "students",
     "attendance",
+    "curriculum",
     "timetable",
     "examination",
     "marks-entry",
@@ -133,6 +136,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "dashboard",
     // "ai-assistant", /* Temporarily disabled */
     "attendance",
+    "curriculum",
     "timetable",
     "report-cards",
     "homework",
@@ -148,6 +152,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "dashboard",
     // "ai-assistant", /* Temporarily disabled */
     "attendance",
+    "curriculum",
     "timetable",
     "report-cards",
     "homework",
@@ -220,6 +225,7 @@ export const hasModuleAccess = (
 
   if (moduleId === "transfer-certificates") moduleId = "certificates";
   if (moduleId === "library-timetable") moduleId = "library";
+  if (moduleId === "academic-curriculum") moduleId = "curriculum";
   if (moduleId === "teacher-profile" || moduleId === "teacher-my-profile" || moduleId === "staff-my-payslips" || moduleId === "teacher-payslips") moduleId = "staff";
   if (moduleId === "roles") moduleId = "users";
   if (moduleId === "chat" || moduleId === "meetings") moduleId = "communication";

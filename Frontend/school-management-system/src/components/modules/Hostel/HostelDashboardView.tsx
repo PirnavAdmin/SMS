@@ -469,7 +469,7 @@ export const HostelDashboardView: React.FC<HostelDashboardViewProps> = ({
       </div>
 
       {loading ? (
-        <div className="py-12 text-center">
+        <div className="min-h-[calc(100dvh-200px)] flex items-center justify-center">
           <LoadingSpinner text="Loading..." />
         </div>
       ) : (

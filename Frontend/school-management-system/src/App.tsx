@@ -12,6 +12,8 @@ import { DataProvider, useData } from "./context/DataContext";
 
 import { createPortal } from "react-dom";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
+import { LoadingSpinner } from "./components/common/LoadingSpinner";
+import { DashboardShimmer } from "./components/common/DashboardShimmer";
 import { LandingExperience } from "./components/modules/Auth/LandingExperience";
 import { LoginView } from "./components/modules/Auth/LoginView";
 
@@ -54,6 +56,7 @@ const AdmissionsView = lazyNamed(() => import("./components/modules/Admissions/A
 const AcademicDashboardView = lazyNamed(() => import("./components/modules/Academics/AcademicDashboardView"), "AcademicDashboardView");
 const ClassManagementWorkspace = lazyNamed(() => import("./components/modules/Academics/ClassManagementWorkspace"), "ClassManagementWorkspace");
 const SubjectsView = lazyNamed(() => import("./components/modules/Academics/SubjectsView"), "SubjectsView");
+const CurriculumSyllabusView = lazyNamed(() => import("./components/modules/Academics/CurriculumSyllabusView"), "CurriculumSyllabusView");
 const AttendanceView = lazyNamed(() => import("./components/modules/Attendance/AttendanceView"), "AttendanceView");
 const TimetableView = lazyNamed(() => import("./components/modules/Timetable/TimetableView"), "TimetableView");
 const ExaminationView = lazyNamed(() => import("./components/modules/Examination/ExaminationView"), "ExaminationView");
@@ -808,6 +811,13 @@ const MainLayout: React.FC = () => {
         ) : (
           <SubjectsView />
         );
+      case "curriculum":
+      case "academic-curriculum":
+        return !hasModuleAccess(role || userRole, "curriculum") ? (
+          <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
+        ) : (
+          <CurriculumSyllabusView />
+        );
       case "attendance":
         return userRole === "parent" || userRole === "student" ? (
           <ParentAttendanceView />
@@ -1012,7 +1022,7 @@ const MainLayout: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-brand-50 dark:bg-brand-950 text-slate-900 dark:text-slate-100 font-sans overflow-x-hidden">
-      <Suspense fallback={null}>
+      <Suspense fallback={<LoadingSpinner fullScreen text="Loading..." />}>
         <Sidebar
           activeModule={activeModule}
           setActiveModule={setActiveModule}
@@ -1034,60 +1044,68 @@ const MainLayout: React.FC = () => {
             setMobileOpen(false);
           }}
         />
-      </Suspense>
 
-      <main
-        className={`pt-[106px] sm:pt-20 pb-4 sm:pb-6 px-3 sm:px-6 transition-all duration-300 print:ml-0 print:m-0 print:p-0 print:w-full ml-0 ${
-          collapsed ? "lg:ml-20" : "lg:ml-56"
-        }`}
-      >
-        <ErrorBoundary key={activeModule}>
-          <Suspense
-            fallback={
-              <div className="flex min-h-[280px] items-center justify-center">
-                <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#d9e7f0] border-t-[#087bae]" />
-              </div>
-            }
-          >
-            {renderModuleContent()}
-          </Suspense>
-        </ErrorBoundary>
-      </main>
-
-      <Suspense fallback={null}>
-        <GlobalSearchModal
-          isOpen={searchOpen}
-          onClose={() => setSearchOpen(false)}
-          onNavigate={(mod) => setActiveModule(mod)}
-        />
-
-        <ChangePasswordModal
-          isOpen={changePassOpen}
-          onClose={() => setChangePassOpen(false)}
-        />
-
-        <FloatingQuickActionDock
-          onOpenSearch={() => setSearchOpen(true)}
-          onOpenTheme={() => setThemeStudioOpen(true)}
-        />
-      </Suspense>
-
-      {themeStudioOpen && typeof document !== "undefined" && createPortal(
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-950/50 backdrop-blur-md animate-in fade-in"
-          onClick={() => setThemeStudioOpen(false)}
+        <main
+          className={`pt-[106px] sm:pt-20 pb-4 sm:pb-6 px-3 sm:px-6 transition-all duration-300 print:ml-0 print:m-0 print:p-0 print:w-full ml-0 ${
+            collapsed ? "lg:ml-20" : "lg:ml-56"
+          }`}
         >
-          <div
-            className="glass-surface rounded-2xl sm:rounded-3xl max-w-xl w-full shadow-2xl border border-white/60 dark:border-white/10 relative my-auto overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Suspense fallback={null}>
-              <ThemeCustomizer onClose={() => setThemeStudioOpen(false)} />
+          <ErrorBoundary key={activeModule}>
+            <Suspense
+              fallback={
+                activeModule === "dashboard" || activeModule === "superadmin-dashboard" ? (
+                  <DashboardShimmer />
+                ) : (
+                  <LoadingSpinner fullPage text="Loading..." />
+                )
+              }
+            >
+              {renderModuleContent()}
             </Suspense>
-          </div>
-        </div>,
-        document.body
-      )}
+          </ErrorBoundary>
+        </main>
+
+        <Suspense fallback={null}>
+          <GlobalSearchModal
+            isOpen={searchOpen}
+            onClose={() => setSearchOpen(false)}
+            onNavigate={(mod) => setActiveModule(mod)}
+          />
+
+          <ChangePasswordModal
+            isOpen={changePassOpen}
+            onClose={() => setChangePassOpen(false)}
+          />
+
+          <FloatingQuickActionDock
+            onOpenSearch={() => setSearchOpen(true)}
+            onOpenTheme={() => setThemeStudioOpen(true)}
+          />
+        </Suspense>
+
+        {themeStudioOpen && typeof document !== "undefined" && createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-950/50 backdrop-blur-md animate-in fade-in"
+            onClick={() => setThemeStudioOpen(false)}
+          >
+            <div
+              className="glass-surface rounded-2xl sm:rounded-3xl max-w-xl w-full shadow-2xl border border-white/60 dark:border-white/10 relative my-auto overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Suspense
+                fallback={
+                  <div className="p-12 flex items-center justify-center">
+                    <LoadingSpinner text="Loading..." />
+                  </div>
+                }
+              >
+                <ThemeCustomizer onClose={() => setThemeStudioOpen(false)} />
+              </Suspense>
+            </div>
+          </div>,
+          document.body
+        )}
+      </Suspense>
     </div>
   );
 };

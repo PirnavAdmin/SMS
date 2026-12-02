@@ -782,9 +782,8 @@ export const TeacherSubstitutionWorkspace: React.FC<{
                 </div>
 
                 {loadingLeisure ? (
-                  <div className="py-8 text-center text-xs text-slate-400 font-medium">
-                    <RefreshCw className="w-6 h-6 text-sky-600 animate-spin mx-auto mb-2" />
-                    Finding faculty at leisure...
+                  <div className="py-8 flex items-center justify-center">
+                    <LoadingSpinner size="md" text="Loading..." />
                   </div>
                 ) : filteredLeisureTeachers.length === 0 ? (
                   <div className="py-8 text-center text-xs text-slate-400 font-medium bg-slate-50 dark:bg-slate-800/50 rounded-2xl p-4">
