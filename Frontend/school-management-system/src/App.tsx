@@ -54,6 +54,7 @@ const AdmissionsView = lazyNamed(() => import("./components/modules/Admissions/A
 const AcademicDashboardView = lazyNamed(() => import("./components/modules/Academics/AcademicDashboardView"), "AcademicDashboardView");
 const ClassManagementWorkspace = lazyNamed(() => import("./components/modules/Academics/ClassManagementWorkspace"), "ClassManagementWorkspace");
 const SubjectsView = lazyNamed(() => import("./components/modules/Academics/SubjectsView"), "SubjectsView");
+const CurriculumSyllabusView = lazyNamed(() => import("./components/modules/Academics/CurriculumSyllabusView"), "CurriculumSyllabusView");
 const AttendanceView = lazyNamed(() => import("./components/modules/Attendance/AttendanceView"), "AttendanceView");
 const TimetableView = lazyNamed(() => import("./components/modules/Timetable/TimetableView"), "TimetableView");
 const ExaminationView = lazyNamed(() => import("./components/modules/Examination/ExaminationView"), "ExaminationView");
@@ -807,6 +808,13 @@ const MainLayout: React.FC = () => {
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <SubjectsView />
+        );
+      case "curriculum":
+      case "academic-curriculum":
+        return !hasModuleAccess(role || userRole, "curriculum") ? (
+          <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
+        ) : (
+          <CurriculumSyllabusView />
         );
       case "attendance":
         return userRole === "parent" || userRole === "student" ? (
