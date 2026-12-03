@@ -13,6 +13,7 @@ import { useToast } from '../../../../context/ToastContext';
 import { useData } from '../../../../context/DataContext';
 import { DateInput } from '../../../common/DateInput';
 import { TimeInput } from '../../../common/TimeInput';
+import { LoadingSpinner } from '../../../common/LoadingSpinner';
 import { 
   fetchChatContactsApi, 
   fetchChatMessagesApi, 
@@ -1194,9 +1195,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
         {/* Contacts Scrollable List */}
         <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60 p-2 space-y-1">
           {loadingContacts ? (
-            <div className="p-8 text-center text-slate-400 flex flex-col items-center justify-center gap-2">
-              <Loader2 className="w-5 h-5 animate-spin text-sky-500" />
-              <span className="text-xs font-semibold">Loading live contacts from database...</span>
+            <div className="p-8 min-h-[200px] text-center text-slate-400 flex flex-col items-center justify-center gap-2">
+              <LoadingSpinner size="sm" text="Loading..." />
             </div>
           ) : filteredContacts.length === 0 ? (
             <div className="p-8 text-center text-slate-400 space-y-1.5">
@@ -1537,9 +1537,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
               )}
 
               {loadingMessages ? (
-                <div className="p-8 text-center text-slate-400 flex flex-col items-center justify-center gap-2">
-                  <Loader2 className="w-5 h-5 animate-spin text-sky-500" />
-                  <span className="text-xs font-semibold">Loading conversation history...</span>
+                <div className="p-8 min-h-[240px] text-center text-slate-400 flex flex-col items-center justify-center gap-2">
+                  <LoadingSpinner size="sm" text="Loading..." />
                 </div>
               ) : messages.length === 0 ? (
                 <div className="p-12 text-center text-slate-400 space-y-2">

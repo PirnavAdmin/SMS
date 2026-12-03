@@ -5,6 +5,7 @@ export interface LoadingSpinnerProps {
   text?: string | boolean;
   className?: string;
   fullPage?: boolean;
+  fullScreen?: boolean;
 }
 
 export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
@@ -12,6 +13,7 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
   text = "Loading...",
   className = "",
   fullPage = false,
+  fullScreen = false,
 }) => {
   const sizeMap = {
     xs: { dim: "w-4 h-4", border: "border-2", font: "text-[11px]" },
@@ -67,9 +69,17 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
     </div>
   );
 
+  if (fullScreen) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center p-6 animate-in fade-in duration-200">
+        {content}
+      </div>
+    );
+  }
+
   if (fullPage) {
     return (
-      <div className="min-h-[200px] w-full flex items-center justify-center p-6 animate-in fade-in duration-200">
+      <div className="min-h-[calc(100dvh-122px)] sm:min-h-[calc(100dvh-104px)] w-full flex items-center justify-center p-6 animate-in fade-in duration-200">
         {content}
       </div>
     );

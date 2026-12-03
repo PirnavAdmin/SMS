@@ -23,6 +23,7 @@ import { useToast } from "../../../context/ToastContext";
 import { Badge } from "../../common/Badge";
 import { ExportButton } from "../../common/ExportButton";
 import { ConfirmModal } from "../../common/ConfirmModal";
+import { LoadingSpinner } from "../../common/LoadingSpinner";
 import { ValidatedSearchInput } from "../../common/ValidatedSearchInput";
 import {
   fetchAllDriverDocumentsApi,
@@ -1365,11 +1366,8 @@ export const DriverMasterView: React.FC = () => {
               </div>
 
               {isLoadingDocs ? (
-                <div className="p-8 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
-                  <div className="w-6 h-6 border-2 border-sky-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                    Loading documents from database...
-                  </p>
+                <div className="p-8 flex items-center justify-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
+                  <LoadingSpinner size="sm" text="Loading..." />
                 </div>
               ) : driverDocs.filter(
                 (d) =>

@@ -9,6 +9,7 @@ import { useScrollProgressRef } from './landing/hooks/useScrollProgress';
 import { FloatingNav } from './landing/components/FloatingNav';
 import { MagneticButton } from './landing/components/MagneticButton';
 import { AmbientField } from './landing/components/AmbientField';
+import { LoadingSpinner } from '../../common/LoadingSpinner';
 import './landing/landingAnimations.css';
 
 const RequestModal = lazy(() =>
@@ -298,7 +299,7 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
         style={{ contain: 'layout style paint', minHeight: belowFoldReady ? undefined : '620px' }}
       >
         {belowFoldReady && (
-          <Suspense fallback={<div className="min-h-[620px]" />}>
+          <Suspense fallback={<div className="min-h-[620px] flex items-center justify-center"><LoadingSpinner text="Loading..." /></div>}>
             <KineticManifesto />
           </Suspense>
         )}
@@ -311,7 +312,7 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
         style={{ contain: 'layout style paint', minHeight: belowFoldReady ? undefined : '620px' }}
       >
         {belowFoldReady && (
-          <Suspense fallback={<div className="min-h-[620px]" />}>
+          <Suspense fallback={<div className="min-h-[620px] flex items-center justify-center"><LoadingSpinner text="Loading..." /></div>}>
             <ModuleExplorer />
           </Suspense>
         )}
@@ -324,7 +325,7 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
         style={{ contain: 'layout style paint', minHeight: belowFoldReady ? undefined : '620px' }}
       >
         {belowFoldReady && (
-          <Suspense fallback={<div className="min-h-[620px]" />}>
+          <Suspense fallback={<div className="min-h-[620px] flex items-center justify-center"><LoadingSpinner text="Loading..." /></div>}>
             <LiveDemos />
           </Suspense>
         )}
@@ -411,7 +412,13 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
       </section>
 
       {showRequestModal && (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 backdrop-blur-xs">
+              <LoadingSpinner fullScreen text="Loading..." />
+            </div>
+          }
+        >
           <RequestModal
             isOpen={showRequestModal}
             onClose={() => setShowRequestModal(false)}

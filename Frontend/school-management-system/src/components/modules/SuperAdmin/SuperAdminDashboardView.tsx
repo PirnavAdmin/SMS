@@ -413,7 +413,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
               <div
                 key={i}
                 className="group flex h-full flex-1 flex-col items-center justify-end gap-1.5"
-                title={`${bar.fullDay}: ${bar.count} schools`}
+                title={`${bar.day}: ${bar.count} schools`}
               >
                 <span
                   className={`text-[10px] font-bold transition-colors ${
