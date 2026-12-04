@@ -5919,7 +5919,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         description: m.description || m.agenda || '',
         academicYear: m.academicYear || '',
         branch: m.branch || '',
-        meetingAudience: (m.meetingAudience || m.audience || 'Individual') as any,
+        meetingAudience: ((m.meetingAudience || m.audience || '').toLowerCase().includes('group')
+          ? 'Group'
+          : (m.meetingAudience || m.audience || '').toLowerCase().includes('individual')
+          ? 'Individual'
+          : (m.meetingAudience || m.audience || 'Individual')) as any,
         participantType: (m.participantType || 'Parent') as any,
         participants: Array.isArray(m.participants) && m.participants.length > 0 ? m.participants : (m.participantName ? [{
           id: String(m.participantId || m.wardAdmissionNo || 'P1'),

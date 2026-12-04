@@ -37,7 +37,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 }) => {
   const { user, role, selectedBranch, selectedAcademicYear } = useAuth();
   const { addToast } = useToast();
-  const { academicClasses, students, staff } = useData();
+  const { academicClasses, students, staff, refreshMeetings } = useData();
 
   // Live Contacts & Messages state loaded from Backend
   const [contacts, setContacts] = useState<ChatContact[]>([]);
@@ -334,9 +334,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
           setCurrentUserProfile(res.currentUser);
         }
 
-        const targetId = preserveSelectedId || selectedContactId || preselectedContactId;
+        let pendingContactId: string | undefined;
+        try {
+          pendingContactId = sessionStorage.getItem('sms_pending_chat_contact_id') || undefined;
+        } catch {}
+
+        const targetId = pendingContactId || preserveSelectedId || selectedContactId || preselectedContactId;
         if (targetId && res.data.some(c => c.id === targetId)) {
           setSelectedContactId(targetId);
+          if (pendingContactId) {
+            try { sessionStorage.removeItem('sms_pending_chat_contact_id'); } catch {}
+          }
         } else if (res.data.length > 0 && !selectedContactId) {
           setSelectedContactId(res.data[0].id);
         }
@@ -351,6 +359,18 @@ export const ChatView: React.FC<ChatViewProps> = ({
   useEffect(() => {
     loadContacts(preselectedContactId);
   }, [preselectedContactId]);
+
+  useEffect(() => {
+    const handleOpenChatContact = (e: Event) => {
+      const targetId = (e as CustomEvent<string>)?.detail;
+      if (targetId) {
+        setSelectedContactId(targetId);
+        try { sessionStorage.removeItem('sms_pending_chat_contact_id'); } catch {}
+      }
+    };
+    window.addEventListener('open_chat_contact', handleOpenChatContact);
+    return () => window.removeEventListener('open_chat_contact', handleOpenChatContact);
+  }, []);
 
   // 2. Resolve Active Contact & Live Presence Status
   const activeContact = useMemo(() => {
@@ -423,6 +443,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           }
           return c;
         }));
+        window.dispatchEvent(new Event('chat_unread_updated'));
       }
     } catch (err: any) {
       console.warn("Failed to load messages from backend:", err);
@@ -1013,11 +1034,33 @@ export const ChatView: React.FC<ChatViewProps> = ({
       ? `https://meet.jit.si/SMS-Meet-${Date.now().toString(36)}`
       : undefined;
 
+    const isNonTeachingParticipant =
+      activeContact.role === 'teacher' &&
+      (activeContact.staffCategory?.toLowerCase().includes('non-teaching') || false);
+    const resolvedParticipantType =
+      activeContact.role === 'admin'
+        ? 'Admin'
+        : isNonTeachingParticipant
+        ? 'Non-Teaching Staff'
+        : activeContact.role === 'teacher'
+        ? 'Teaching Staff'
+        : activeContact.role === 'student'
+        ? 'Student'
+        : 'Parent';
+    const resolvedOrganizerRole =
+      safeRole === 'student'
+        ? 'Student'
+        : safeRole === 'parent'
+        ? 'Parent'
+        : safeRole.includes('admin') || safeRole.includes('principal')
+        ? 'Admin'
+        : 'Teacher';
+
     try {
       // 1. Post to Backend Meetings API
       await scheduleMeetingApi({
         meetingAudience: 'Individual Meeting',
-        participantType: activeContact.role === 'teacher' ? 'Teaching Staff' : activeContact.role === 'student' ? 'Student' : 'Parent',
+        participantType: resolvedParticipantType,
         participantName: activeContact.name,
         participantPhone: activeContact.phone || '',
         wardStudentName: activeContact.role === 'student' ? activeContact.name : undefined,
@@ -1033,26 +1076,29 @@ export const ChatView: React.FC<ChatViewProps> = ({
         endTime: meetingEndTime,
         meetingStatus: 'SCHEDULED',
         organizerName: currentUserName,
-        organizerRole: safeRole === 'student' ? 'Student' : safeRole === 'parent' ? 'Parent' : 'Teacher'
+        organizerRole: resolvedOrganizerRole
       });
 
       // 2. Dispatch Invitation Message in Direct Chat stream
       const msgText = videoUrl 
         ? `I have scheduled an online meeting with you: "${meetingTitle.trim()}" on ${meetingDate} from ${meetingStartTime} to ${meetingEndTime}.`
-        : `I have scheduled an in-person meeting with you: "${meetingTitle.trim()}" on ${meetingDate} at ${meetingRoomVenue}.`;
+        : `I have scheduled an in-person meeting with you: "${meetingTitle.trim()}" on ${meetingDate} at ${meetingRoomVenue} (${meetingStartTime} - ${meetingEndTime}).`;
 
       await sendChatMessageApi({
         receiverId: activeContact.id,
         receiverName: activeContact.name,
         receiverRole: activeContact.role,
-        messageText: msgText
+        messageText: msgText,
+        callType: videoUrl ? 'meeting' : undefined,
+        callMeetingUrl: videoUrl
       });
 
-      // Refresh messages
+      // Refresh messages and meetings list
       loadMessages(activeContact.id, true);
+      refreshMeetings?.();
 
       setIsMeetingModalOpen(false);
-      addToast('success', 'Meeting Scheduled', `Meeting invitation saved to database and sent to ${activeContact.name}.`);
+      addToast('success', 'Meeting Scheduled', `Meeting invitation sent to ${activeContact.name} in Direct Chat and added to Meetings & Schedules.`);
     } catch (err: any) {
       addToast('error', 'Failed to Schedule Meeting', err?.message || 'Could not save meeting.');
     }
@@ -1118,6 +1164,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
+              data-skip-global-validation="true"
               placeholder="Search"
               value={contactSearch}
               onChange={e => setContactSearch(e.target.value)}
@@ -1211,6 +1258,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           ) : (
             filteredContacts.map((contact) => {
               const isSelected = contact.id === selectedContactId;
+              const isAdminContact = contact.role === 'admin';
               const isTeacherContact = contact.role === 'teacher';
               const isStudentContact = contact.role === 'student';
               const isNonTeachingContact = isTeacherContact && (contact.staffCategory?.toLowerCase().includes('non-teaching') || false);
@@ -1229,7 +1277,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     {/* Avatar */}
                     <div className="relative shrink-0">
                       <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-xs font-extrabold text-white shadow-xs ${
-                        isNonTeachingContact
+                        isAdminContact
+                          ? 'bg-gradient-to-tr from-indigo-600 to-blue-700'
+                          : isNonTeachingContact
                           ? 'bg-gradient-to-tr from-purple-500 to-pink-600'
                           : isTeacherContact 
                           ? 'bg-gradient-to-tr from-sky-500 to-indigo-600'
@@ -1279,7 +1329,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className={`px-1.5 py-0.2 rounded-md text-[9px] font-black uppercase tracking-wider ${
-                          isNonTeachingContact
+                          isAdminContact
+                            ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80'
+                            : isNonTeachingContact
                             ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200/80'
                             : isTeacherContact
                             ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/80'
@@ -1287,7 +1339,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                             ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80'
                             : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/80'
                         }`}>
-                          {isNonTeachingContact ? 'Non-Teaching' : isTeacherContact ? 'Teaching' : isStudentContact ? 'Classmate' : 'Parent'}
+                          {isAdminContact ? 'Admin' : isNonTeachingContact ? 'Non-Teaching' : isTeacherContact ? 'Teaching' : isStudentContact ? 'Classmate' : 'Parent'}
                         </span>
 
                         {(contact.designation || contact.subject || contact.department) && (
@@ -1348,7 +1400,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
               <div className="flex items-center gap-3 min-w-0">
                 <div className="relative shrink-0">
                   <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-xs font-black text-white shadow-xs ${
-                    activeContact.role === 'teacher' && activeContact.staffCategory?.toLowerCase().includes('non-teaching')
+                    activeContact.role === 'admin'
+                      ? 'bg-gradient-to-tr from-indigo-600 to-blue-700'
+                      : activeContact.role === 'teacher' && activeContact.staffCategory?.toLowerCase().includes('non-teaching')
                       ? 'bg-gradient-to-tr from-purple-500 to-pink-600'
                       : activeContact.role === 'teacher'
                       ? 'bg-gradient-to-tr from-sky-600 to-indigo-600'
@@ -1369,7 +1423,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       {activeContact.name}
                     </h3>
                     <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border ${
-                      activeContact.role === 'teacher' && activeContact.staffCategory?.toLowerCase().includes('non-teaching')
+                      activeContact.role === 'admin'
+                        ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
+                        : activeContact.role === 'teacher' && activeContact.staffCategory?.toLowerCase().includes('non-teaching')
                         ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800'
                         : activeContact.role === 'teacher'
                         ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800'
@@ -1377,7 +1433,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
                         : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
                     }`}>
-                      {activeContact.role === 'teacher' && activeContact.staffCategory?.toLowerCase().includes('non-teaching')
+                      {activeContact.role === 'admin'
+                        ? 'Admin'
+                        : activeContact.role === 'teacher' && activeContact.staffCategory?.toLowerCase().includes('non-teaching')
                         ? 'Non-Teaching Staff'
                         : activeContact.role === 'teacher'
                         ? 'Teaching Staff'
@@ -1386,31 +1444,31 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         : 'Parent'}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium flex flex-wrap items-center gap-x-1.5">
                     {(() => {
                       const details: string[] = [];
-                      if (activeContact.designation) {
-                        details.push(`Designation: ${activeContact.designation}`);
-                      } else if (activeContact.subject) {
-                        details.push(`Subject: ${activeContact.subject}`);
-                      }
-                      if (activeContact.department) {
-                        details.push(`Dept: ${activeContact.department}`);
-                      }
-                      if (activeContact.className) {
-                        const rawClass = activeContact.className.trim();
-                        const cleanClass = rawClass.toLowerCase().startsWith('class')
-                          ? rawClass
-                          : `Class ${rawClass}`;
-                        const sec = activeContact.section ? `-${activeContact.section}` : '';
-                        details.push(`${cleanClass}${sec}`);
-                      }
-                      if (activeContact.role === 'student') {
-                        details.push(`Student ID: ${getDisplayStudentId(activeContact) || activeContact.id}`);
-                      } else if (activeContact.role === 'teacher') {
-                        details.push(`Staff ID: ${getDisplayStaffId(activeContact) || activeContact.id}`);
-                      } else if (activeContact.admissionNo) {
-                        details.push(`Adm: ${activeContact.admissionNo}`);
+                      if (activeContact.role === 'teacher' || activeContact.role === 'admin') {
+                        const empId = getDisplayStaffId(activeContact) || activeContact.employeeId || activeContact.id;
+                        if (empId) {
+                          details.push(`Employee ID: ${empId}`);
+                        }
+                        if (activeContact.department) {
+                          details.push(`Department: ${activeContact.department}`);
+                        }
+                      } else {
+                        if (activeContact.className) {
+                          const rawClass = activeContact.className.trim();
+                          const cleanClass = rawClass.toLowerCase().startsWith('class')
+                            ? rawClass
+                            : `Class ${rawClass}`;
+                          const sec = activeContact.section ? `-${activeContact.section}` : '';
+                          details.push(`${cleanClass}${sec}`);
+                        }
+                        if (activeContact.role === 'student') {
+                          details.push(`Student ID: ${getDisplayStudentId(activeContact) || activeContact.id}`);
+                        } else if (activeContact.admissionNo) {
+                          details.push(`Adm: ${activeContact.admissionNo}`);
+                        }
                       }
                       return details.join(' • ');
                     })()}
@@ -1775,15 +1833,21 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                 <div className="flex items-center gap-1.5">
                                   {msg.callType === 'audio' ? (
                                     <Phone className="w-4 h-4 text-emerald-500 shrink-0" />
+                                  ) : msg.callType === 'meeting' ? (
+                                    <Calendar className="w-4 h-4 text-sky-500 shrink-0" />
                                   ) : (
                                     <Video className="w-4 h-4 text-sky-500 shrink-0" />
                                   )}
                                   <span className="text-xs font-bold truncate">
-                                    {msg.callType === 'audio' ? 'Instant Voice Call' : 'Instant Live Video Room'}
+                                    {msg.callType === 'audio'
+                                      ? 'Instant Voice Call'
+                                      : msg.callType === 'meeting'
+                                      ? 'Scheduled Online Meeting'
+                                      : 'Instant Live Video Room'}
                                   </span>
                                 </div>
                                 <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                  Live Sync
+                                  {msg.callType === 'meeting' ? 'Invite' : 'Live Sync'}
                                 </span>
                               </div>
 
@@ -1801,6 +1865,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                   <>
                                     <Phone className="w-3.5 h-3.5" />
                                     <span>Join Voice Call</span>
+                                  </>
+                                ) : msg.callType === 'meeting' ? (
+                                  <>
+                                    <Video className="w-3.5 h-3.5" />
+                                    <span>Join Meeting</span>
                                   </>
                                 ) : (
                                   <>
@@ -1903,7 +1972,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 </div>
               )}
 
-              <form onSubmit={handleSendMessage} className="flex items-center gap-2">
+              <form onSubmit={handleSendMessage} data-skip-global-validation="true" className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setShowEmojiPicker(!showEmojiPicker)}
@@ -1915,6 +1984,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
                 <input
                   type="text"
+                  data-skip-global-validation="true"
                   placeholder={`Message ${activeContact.name}...`}
                   value={inputText}
                   disabled={isSending}
@@ -1959,7 +2029,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 </div>
                 <div>
                   <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Schedule Meeting</h3>
-                  <p className="text-[11px] text-slate-500">With {activeContact.name} ({activeContact.role})</p>
+                  <p className="text-[11px] text-slate-500">Attendees: You & {activeContact.name} (Invite sent in Chat & Meetings tab)</p>
                 </div>
               </div>
               <button onClick={() => setIsMeetingModalOpen(false)} className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer">

@@ -58,6 +58,8 @@ public class SendMessageDto
     public string? AttachmentUrl { get; set; }
     public string? AttachmentName { get; set; }
     public string? AttachmentType { get; set; }
+    public string? CallType { get; set; }
+    public string? CallMeetingUrl { get; set; }
 }
 
 public class InitiateCallDto

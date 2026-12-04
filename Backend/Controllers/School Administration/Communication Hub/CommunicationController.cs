@@ -358,28 +358,45 @@ public class CommunicationController : ControllerBase
                 var student = await _context.Students
                     .Include(s => s.ClassGrade)
                     .AsNoTracking()
-                    .FirstOrDefaultAsync(s => 
-                        (parsedId > 0 && s.StudentId == parsedId) || 
-                        (!string.IsNullOrEmpty(s.AdmissionNumber) && s.AdmissionNumber.ToLower() == userId.ToLower()) ||
-                        (!string.IsNullOrEmpty(userEmail) && s.Email != null && s.Email.ToLower() == userEmail.ToLower()));
+                    .FirstOrDefaultAsync(s =>
+                        (!string.IsNullOrEmpty(userEmail) && s.Email != null && s.Email.ToLower() == userEmail.ToLower()) ||
+                        (!string.IsNullOrEmpty(userId) && !string.IsNullOrEmpty(s.AdmissionNumber) && s.AdmissionNumber.ToLower() == userId.ToLower()) ||
+                        (!string.IsNullOrEmpty(userName) && s.StudentName.ToLower() == userName.ToLower()) ||
+                        (parsedId > 0 && s.StudentId == parsedId));
 
                 var studentName = student?.StudentName ?? userName;
                 var studentAdm = student?.AdmissionNumber ?? "";
                 var studentClass = student?.ClassGrade?.ClassName ?? "";
+                var studentPhone = student?.MobileNumber ?? "";
 
-                query = query.Where(m => 
-                    (m.OrganizerName != null && m.OrganizerName.ToLower() == userName.ToLower()) ||
-                    (m.ParticipantName != null && (m.ParticipantName.ToLower().Contains(studentName.ToLower()) || (!string.IsNullOrEmpty(studentAdm) && m.ParticipantName.ToLower().Contains(studentAdm.ToLower())))) ||
+                query = query.Where(m =>
+                    (!string.IsNullOrEmpty(userName) && m.OrganizerName != null && m.OrganizerName.ToLower() == userName.ToLower()) ||
+                    (!string.IsNullOrEmpty(studentName) && m.ParticipantName != null && (m.ParticipantName.ToLower().Contains(studentName.ToLower()) || (!string.IsNullOrEmpty(studentAdm) && m.ParticipantName.ToLower().Contains(studentAdm.ToLower())))) ||
+                    (!string.IsNullOrEmpty(studentPhone) && m.ParticipantPhone == studentPhone) ||
                     (!string.IsNullOrEmpty(studentAdm) && m.WardAdmissionNo != null && m.WardAdmissionNo.ToLower() == studentAdm.ToLower()) ||
                     (!string.IsNullOrEmpty(studentClass) && m.WardClass != null && m.WardClass.ToLower() == studentClass.ToLower()) ||
                     (m.MeetingAudience != null && (m.MeetingAudience.ToLower().Contains("student") || m.MeetingAudience.ToLower().Contains("group"))));
             }
             else if (isParent)
             {
-                query = query.Where(m => 
-                    (m.OrganizerName != null && m.OrganizerName.ToLower() == userName.ToLower()) ||
-                    (m.ParticipantName != null && m.ParticipantName.ToLower().Contains(userName.ToLower())) ||
-                    (m.MeetingAudience != null && (m.MeetingAudience.ToLower().Contains("parent") || m.MeetingAudience.ToLower().Contains("ptm"))));
+                int.TryParse(userId, out int parsedParentUid);
+                var parentUser = parsedParentUid > 0
+                    ? await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == parsedParentUid)
+                    : null;
+                var parentPhone = parentUser?.MobileNumber ?? User.FindFirst(ClaimTypes.MobilePhone)?.Value ?? "";
+                var childNames = await _context.Students.AsNoTracking()
+                    .Where(s => !s.IsDeleted &&
+                        ((!string.IsNullOrEmpty(parentPhone) && (s.FatherMobile == parentPhone || s.MotherMobile == parentPhone || s.MobileNumber == parentPhone)) ||
+                         (!string.IsNullOrEmpty(userEmail) && s.Email != null && s.Email.ToLower() == userEmail.ToLower())))
+                    .Select(s => s.StudentName)
+                    .ToListAsync();
+
+                query = query.Where(m =>
+                    (!string.IsNullOrEmpty(userName) && m.OrganizerName != null && m.OrganizerName.ToLower() == userName.ToLower()) ||
+                    (!string.IsNullOrEmpty(userName) && m.ParticipantName != null && m.ParticipantName.ToLower().Contains(userName.ToLower())) ||
+                    (!string.IsNullOrEmpty(parentPhone) && m.ParticipantPhone == parentPhone) ||
+                    (m.WardStudentName != null && childNames.Contains(m.WardStudentName)) ||
+                    (m.MeetingAudience != null && (m.MeetingAudience.ToLower().Contains("parent") || m.MeetingAudience.ToLower().Contains("ptm") || m.MeetingAudience.ToLower().Contains("group"))));
             }
         }
 

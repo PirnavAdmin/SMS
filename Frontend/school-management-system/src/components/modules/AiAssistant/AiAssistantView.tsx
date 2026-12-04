@@ -1062,6 +1062,7 @@ export const AiAssistantView: React.FC = () => {
             <div className="relative flex items-center rounded-2xl border border-slate-300 bg-slate-50 shadow-xs focus-within:border-sky-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-sky-500/20 dark:border-slate-700 dark:bg-slate-800 dark:focus-within:bg-slate-900 transition-all">
               <textarea
                 ref={textareaRef}
+                data-skip-global-validation="true"
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 onKeyDown={(e) => {

@@ -32,7 +32,7 @@ export function exportToExcel(
           maxLen = str.length;
         }
       }
-      colWidths.push({ wch: Math.min(Math.max(maxLen + 4, 14), 60) });
+      colWidths.push({ wch: Math.min(Math.max(maxLen + 5, 14), 60) });
     }
     ws["!cols"] = colWidths;
   } else {
@@ -57,10 +57,25 @@ export function exportToExcel(
           maxLen = str.length;
         }
       }
-      return { wch: Math.min(Math.max(maxLen + 4, 14), 60) };
+      return { wch: Math.min(Math.max(maxLen + 5, 14), 60) };
     });
 
     ws["!cols"] = colWidths;
+  }
+
+  // Ensure string cells (e.g. mobile numbers, IDs, pincodes) retain Text format in Excel
+  const ref = ws["!ref"];
+  if (ref) {
+    const range = XLSX.utils.decode_range(ref);
+    for (let r = range.s.r; r <= range.e.r; r++) {
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        const addr = XLSX.utils.encode_cell({ r, c });
+        const cell = ws[addr];
+        if (cell && cell.t === "s") {
+          cell.z = "@";
+        }
+      }
+    }
   }
 
   const wb = XLSX.utils.book_new();

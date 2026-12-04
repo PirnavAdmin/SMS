@@ -3,7 +3,7 @@ import { apiClient } from './client';
 export interface ChatContact {
   id: string;
   name: string;
-  role: 'teacher' | 'student' | 'parent';
+  role: 'admin' | 'teacher' | 'student' | 'parent';
   staffCategory?: 'Teaching Staff' | 'Non-Teaching Staff' | string;
   department?: string;
   avatar?: string;
@@ -54,6 +54,19 @@ export interface SendMessagePayload {
   attachmentUrl?: string;
   attachmentName?: string;
   attachmentType?: string;
+  callType?: string;
+  callMeetingUrl?: string;
+}
+
+export interface UnreadChatMessageSummary {
+  messageId: number;
+  senderId: string;
+  senderName: string;
+  senderRole: string;
+  text: string;
+  timestamp: string;
+  createdAt: string;
+  unreadCount: number;
 }
 
 export interface InitiateCallPayload {
@@ -144,6 +157,7 @@ export const initiateDirectCallApi = async (payload: InitiateCallPayload): Promi
 export const fetchChatUnreadCountApi = async (): Promise<{
   success: boolean;
   unreadCount: number;
+  recentMessages?: UnreadChatMessageSummary[];
 }> => {
   return apiClient('/api/chat/unread-count', { method: 'GET' });
 };

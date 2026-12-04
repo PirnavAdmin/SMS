@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Search, Sun, Moon, Palette, Bell, Shield, LogOut, Key, Calendar, CheckCircle2,
-  Megaphone, Building2, Plus, Edit, Trash2, ChevronDown, X, Menu, User, Sparkles
+  Megaphone, Building2, Plus, Edit, Trash2, ChevronDown, X, Menu, User, Sparkles, MessageSquare
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -12,6 +12,7 @@ import { UserRole } from '../../types';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { resolveMediaUrl, DEFAULT_USER_AVATAR, getInitialsAvatar } from '../../utils/mediaUtils';
 import { fetchBranchesApi, createBranchApi, updateBranchApi, deleteBranchApi } from '../../api/settings';
+import { fetchChatUnreadCountApi, UnreadChatMessageSummary } from '../../api/chatApi';
 import { isAnnouncementAudienceMatch } from '../../utils/rbac';
 
 interface HeaderProps {
@@ -449,11 +450,43 @@ export const Header: React.FC<HeaderProps> = ({
     return deduplicated;
   }, [announcements, role, user]);
 
+  const [chatUnreadCount, setChatUnreadCount] = useState<number>(0);
+  const [unreadChatSenders, setUnreadChatSenders] = useState<UnreadChatMessageSummary[]>([]);
+
+  useEffect(() => {
+    if (!user || isSuperAdmin) {
+      setChatUnreadCount(0);
+      setUnreadChatSenders([]);
+      return;
+    }
+
+    let isMounted = true;
+    const loadChatUnread = async () => {
+      try {
+        const res = await fetchChatUnreadCountApi();
+        if (!isMounted || !res || !res.success) return;
+        setChatUnreadCount(typeof res.unreadCount === 'number' ? res.unreadCount : 0);
+        setUnreadChatSenders(Array.isArray(res.recentMessages) ? res.recentMessages : []);
+      } catch {
+        // Ignore transient polling failures
+      }
+    };
+
+    loadChatUnread();
+    const interval = setInterval(loadChatUnread, 10000);
+    window.addEventListener('chat_unread_updated', loadChatUnread);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+      window.removeEventListener('chat_unread_updated', loadChatUnread);
+    };
+  }, [user, isSuperAdmin]);
+
   const unreadNotifications = useMemo(() => {
     return userNotifications.filter(a => !(readNotifIds || []).includes(String(a.id)));
   }, [userNotifications, readNotifIds]);
 
-  const unreadCount = unreadNotifications.length;
+  const unreadCount = unreadNotifications.length + chatUnreadCount;
 
   const toggleNotifMenu = () => {
     setShowNotifMenu(prev => !prev);
@@ -817,7 +850,7 @@ export const Header: React.FC<HeaderProps> = ({
                       </span>
                     )}
                   </div>
-                  {unreadCount > 0 && (
+                  {unreadNotifications.length > 0 && (
                     <button
                       onClick={markAllAsRead}
                       className="text-[11px] font-bold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 flex items-center gap-1 cursor-pointer transition-colors"
@@ -830,14 +863,54 @@ export const Header: React.FC<HeaderProps> = ({
 
                 {/* Notification List */}
                 <div className="max-h-72 overflow-y-auto p-2 space-y-1.5 no-scrollbar">
-                  {userNotifications.length === 0 ? (
+                  {userNotifications.length === 0 && unreadChatSenders.length === 0 ? (
                     <div className="text-center py-6 px-4">
                       <Bell className="w-7 h-7 text-slate-300 dark:text-slate-600 mx-auto mb-1.5 opacity-60" />
                       <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">No notifications yet</p>
                       <p className="text-[11px] text-slate-400 dark:text-slate-500">You're all caught up!</p>
                     </div>
                   ) : (
-                    userNotifications.map((ann) => {
+                    <>
+                      {unreadChatSenders.map((chat) => (
+                        <div
+                          key={`chat-${chat.senderId}-${chat.messageId}`}
+                          onClick={() => {
+                            try {
+                              sessionStorage.setItem('sms_pending_chat_contact_id', chat.senderId);
+                            } catch {}
+                            window.dispatchEvent(new CustomEvent('open_chat_contact', { detail: chat.senderId }));
+                            setShowNotifMenu(false);
+                            if (onNavigate) {
+                              onNavigate('chat');
+                            }
+                          }}
+                          className="p-3 rounded-2xl border bg-indigo-500/10 border-indigo-500/25 hover:bg-indigo-500/15 shadow-2xs transition-all cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between gap-1.5 mb-1">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0" />
+                              <MessageSquare className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                              <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                {chat.senderName}
+                              </span>
+                            </div>
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-600 text-white shrink-0 tracking-wide uppercase">
+                              {chat.unreadCount > 1 ? `${chat.unreadCount} Messages` : 'Message'}
+                            </span>
+                          </div>
+                          {chat.text && (
+                            <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed mb-1.5">
+                              {chat.text}
+                            </p>
+                          )}
+                          <div className="flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500">
+                            <span className="capitalize">{chat.senderRole || 'Direct Chat'}</span>
+                            <span>{chat.timestamp}</span>
+                          </div>
+                        </div>
+                      ))}
+
+                      {userNotifications.map((ann) => {
                       const isUnread = !(readNotifIds || []).includes(ann.id);
                       return (
                         <div
@@ -881,21 +954,22 @@ export const Header: React.FC<HeaderProps> = ({
                           </div>
                         </div>
                       );
-                    })
+                    })}
+                    </>
                   )}
                 </div>
 
                 {/* Footer */}
-                {userNotifications.length > 0 && onNavigate && (
+                {(userNotifications.length > 0 || unreadChatSenders.length > 0) && onNavigate && (
                   <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-white/40 dark:bg-slate-900/40 text-center">
                     <button
                       onClick={() => {
                         setShowNotifMenu(false);
-                        onNavigate('communication');
+                        onNavigate(unreadChatSenders.length > 0 && userNotifications.length === 0 ? 'chat' : 'communication');
                       }}
                       className="w-full py-1.5 text-xs font-bold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:bg-sky-500/10 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1 active:scale-98"
                     >
-                      <span>View All in Communication Hub</span>
+                      <span>{unreadChatSenders.length > 0 && userNotifications.length === 0 ? 'Open Direct Chat' : 'View All in Communication Hub'}</span>
                       <span>→</span>
                     </button>
                   </div>

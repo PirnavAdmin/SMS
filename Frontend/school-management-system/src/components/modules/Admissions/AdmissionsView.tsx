@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { createAllocation, formatRoomNumber } from "../../../api/hostel";
 import { downloadFeeSummaryPdf } from "../../../utils/feeSummaryPdf";
+import { exportToExcel } from "../../../utils/excelExport";
 import {
   GraduationCap,
   Plus,
@@ -725,15 +726,19 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
       "TransportRequired",
       "BusRoute",
       "PickupPoint"
-    ].join(",");
+    ];
+
+    const resolvedCampus =
+      selectedBranch && selectedBranch !== "All" && selectedBranch !== "All Branches"
+        ? selectedBranch
+        : (dynamicCampuses[0] || "");
 
     const sampleRow = [
       "Alexander",
       "Wright",
       "Class 1",
       "Male",
-      selectedBranch && selectedBranch !== "All" && selectedBranch !== "All Branches" ? selectedBranch : (dynamicCampuses[0] || ""),
-      selectedBranch && selectedBranch !== "All" && selectedBranch !== "All Branches" && dynamicCampuses.includes(selectedBranch) ? selectedBranch : (dynamicCampuses[0] || ""),
+      resolvedCampus,
       "15-08-2018",
       "O+",
       "Christianity",
@@ -756,18 +761,18 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
       "No",
       "",
       ""
-    ].join(",");
+    ];
 
-    const csvContent = `${headers}\n${sampleRow}\n`;
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", "admission_application_upload_template.csv");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    addToast("info", "Template Downloaded", "Sample CSV upload template ready.");
+    try {
+      exportToExcel(
+        [headers, sampleRow],
+        "admission_application_upload_template.xlsx",
+        "Admissions Template"
+      );
+      addToast("info", "Template Downloaded", "Sample Excel upload template ready.");
+    } catch {
+      addToast("error", "Download Failed", "Failed to generate Excel template.");
+    }
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -6253,17 +6258,21 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
           title="Admissions Applications Register"
           subtitle={`Total Records: ${filteredAdmissions.length}`}
         />
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs border border-slate-200 dark:border-slate-800 [&_th]:border [&_th]:border-slate-200 dark:[&_th]:border-slate-800 [&_td]:border [&_td]:border-slate-200 dark:[&_td]:border-slate-800 rounded-xl overflow-hidden">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <table className="w-full text-left border-separate border-spacing-0 text-xs [&_th]:border-b [&_th]:border-r [&_th:last-child]:border-r-0 [&_th]:border-slate-200 dark:[&_th]:border-slate-800 [&_td]:border-b [&_td]:border-r [&_td:last-child]:border-r-0 [&_td]:border-slate-200 dark:[&_td]:border-slate-800 [&_tr:last-child_td]:border-b-0">
             <thead>
-              <tr className="bg-slate-100/70 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
-                <th className="py-3.5 px-4">Admission No</th>
-                <th className="py-3.5 px-4">Applicant Student</th>
-                <th className="py-3.5 px-4">Applied Class</th>
-                <th className="py-3.5 px-4">Student Type</th>
-                <th className="py-3.5 px-4">Father Contact</th>
-                <th className="py-3.5 px-4 text-center">
-                  Actions & Enrollment
+              <tr className="bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">
+                <th className="sticky left-0 z-20 w-[156px] min-w-[156px] max-w-[156px] sm:w-[172px] sm:min-w-[172px] sm:max-w-[172px] bg-slate-100 dark:bg-slate-800 py-3 px-4">
+                  Admission No
+                </th>
+                <th className="sticky left-[156px] sm:left-[172px] z-20 bg-slate-100 dark:bg-slate-800 py-3 px-4 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.08)] dark:shadow-[4px_0_8px_-4px_rgba(0,0,0,0.35)]">
+                  Applicant Student
+                </th>
+                <th className="py-3 px-4">Applied Class</th>
+                <th className="py-3 px-4">Student Type</th>
+                <th className="py-3 px-4">Father Contact</th>
+                <th className="py-3 px-4 text-center">
+                  Actions &amp; Enrollment
                 </th>
               </tr>
             </thead>
@@ -6287,9 +6296,9 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                 paginated.map((app) => (
                   <tr
                     key={app.id}
-                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 text-slate-900 dark:text-slate-100"
+                    className="group bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-900 dark:text-slate-100 transition-colors"
                   >
-                    <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-white">
+                    <td className="sticky left-0 z-10 w-[156px] min-w-[156px] max-w-[156px] sm:w-[172px] sm:min-w-[172px] sm:max-w-[172px] bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 py-3 px-4 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap transition-colors">
                       <span className="text-sky-700 dark:text-sky-400 font-extrabold block">
                         {(app as any).admissionNo ||
                           (app.applicationNo && !app.applicationNo.startsWith("REG-")
@@ -6297,145 +6306,147 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                             : (app as any).admissionNo || "—")}
                       </span>
                       {(app.status?.toLowerCase() === 'enrolled' || app.status?.toLowerCase() === 'admitted' || app.status?.toLowerCase() === 'active') && Boolean(((app as any).studentId || (app as any).rollNo || (app as any).registrationNo || '').replace(/^REG-.*$/i, '')) && (
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium block">
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium block mt-0.5">
                           Student ID: {((app as any).studentId || (app as any).rollNo || (app as any).registrationNo || '').replace(/^REG-.*$/i, '')}
                         </span>
                       )}
                     </td>
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-3">
+                    <td className="sticky left-[156px] sm:left-[172px] z-10 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 py-3 px-4 whitespace-nowrap shadow-[4px_0_8px_-4px_rgba(15,23,42,0.08)] dark:shadow-[4px_0_8px_-4px_rgba(0,0,0,0.35)] transition-colors">
+                      <div className="flex items-center gap-2.5">
                         {app.avatar ? (
                           <img
                             src={app.avatar}
                             alt=""
-                            className="w-8 h-8 rounded-xl object-cover ring-1 ring-slate-200 dark:ring-slate-700"
+                            className="w-8 h-8 rounded-xl object-cover ring-1 ring-slate-200 dark:ring-slate-700 shrink-0"
                           />
                         ) : (
-                          <div className="w-8 h-8 rounded-xl bg-slate-200 dark:bg-slate-700/50 flex items-center justify-center text-slate-500 shrink-0">
+                          <div className="w-8 h-8 rounded-xl bg-slate-200/80 dark:bg-slate-700/50 flex items-center justify-center text-slate-500 shrink-0">
                             <User className="w-4 h-4" />
                           </div>
                         )}
-                        <div>
-                          <p className="font-bold text-slate-900 dark:text-white">
-                            {app.applicantName}
-                          </p>
-                        </div>
+                        <p className="font-bold text-slate-900 dark:text-white">
+                          {app.applicantName}
+                        </p>
                       </div>
                     </td>
-                    <td className="py-3 px-4 font-bold text-slate-800 dark:text-slate-200">
+                    <td className="py-3 px-4 font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">
                       {app.appliedClass}
                     </td>
-                    <td className="py-3 px-4">
-                      <span className="font-bold text-slate-700 dark:text-slate-300 block">
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span className="font-bold text-slate-700 dark:text-slate-300">
                         {formatStudentType(app.studentType)}
                       </span>
                     </td>
-                    <td className="py-3 px-4">
-                      <p className="text-slate-800 dark:text-slate-200">
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <p className="text-slate-800 dark:text-slate-200 font-semibold">
                         {app.parentName}
                       </p>
-                      <p className="text-[10px] font-bold text-brand-600 dark:text-brand-400 font-mono">
+                      <p className="text-[11px] font-bold text-brand-600 dark:text-brand-400 font-mono mt-0.5">
                         {app.phone}
                       </p>
                     </td>
-                    <td className="py-3 px-4 text-center">
-                      <div className="flex items-center justify-center gap-1.5">
-                        {app.status !== "Rejected" && (
-                          <>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <div className="flex items-center justify-between gap-3 min-w-[290px]">
+                        {app.status !== "Rejected" ? (
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <button
+                              type="button"
                               onClick={() => setSelectedAppForView(app)}
-                              className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
+                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
                               title="View Application Details"
                             >
                               <Eye className="w-4 h-4" />
                             </button>
 
                             <button
+                              type="button"
                               onClick={() => handleOpenEdit(app)}
-                              className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-brand-600 dark:text-brand-400 cursor-pointer"
+                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-brand-600 dark:text-brand-400 transition-colors cursor-pointer"
                               title="Edit Application"
                             >
                               <Edit className="w-4 h-4" />
                             </button>
 
                             <button
+                              type="button"
                               onClick={() => setDeletingApp(app)}
-                              className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950 text-rose-600 dark:text-rose-400 cursor-pointer"
+                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-rose-200/80 dark:border-rose-800/60 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950 text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
                               title="Delete Application"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
-                          </>
+                          </div>
+                        ) : (
+                          <div className="shrink-0" />
                         )}
 
                         {/* Strict Status Options */}
                         {app.status === "Enrolled" || app.status === "Active" || app.status === "Admitted" ? (
-                          <div className="flex flex-col items-center gap-1">
-                            <div className="flex items-center gap-1.5 flex-wrap justify-center">
-                              <span className="px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-extrabold text-[11px] flex items-center gap-1 shadow-2xs">
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />{" "}
-                                Enrolled
-                              </span>
+                          <div className="flex items-center justify-end gap-1.5 flex-1">
+                            <span className="h-7 px-2.5 rounded-lg bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-bold text-[11px] inline-flex items-center gap-1 whitespace-nowrap">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                              Enrolled
+                            </span>
 
-                              {/* Parent Welcome Email Status Indicator & Resend Action */}
-                              {((app as any).parentEmailStatus === "Email Sent" || (app as any).welcomeEmailSentAt) ? (
-                                <span
-                                  className="px-2 py-0.5 rounded-lg bg-teal-50 text-teal-700 dark:bg-teal-950/80 dark:text-teal-300 border border-teal-200 dark:border-teal-800 text-[10px] font-bold flex items-center gap-1"
-                                  title="Welcome credentials email sent to parent"
-                                >
-                                  <MailCheck className="w-3 h-3 text-teal-600 dark:text-teal-400" />
-                                  Email Sent
-                                </span>
-                              ) : ((app as any).parentEmailStatus === "Email Failed" || (app as any).parentEmailFailureReason) ? (
-                                <button
-                                  type="button"
-                                  disabled={resendingEmailAppId === app.id}
-                                  onClick={() => handleResendEmail(app)}
-                                  className="px-2 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:hover:bg-rose-900 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:opacity-50"
-                                  title="Welcome email delivery deferred. Click to retry."
-                                >
-                                  {resendingEmailAppId === app.id ? (
-                                    <Loader2 className="w-3 h-3 animate-spin text-rose-600" />
-                                  ) : (
-                                    <AlertCircle className="w-3 h-3 text-rose-600 dark:text-rose-400" />
-                                  )}
-                                  Retry Email
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={resendingEmailAppId === app.id}
-                                  onClick={() => handleResendEmail(app)}
-                                  className="px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 dark:bg-sky-950/80 dark:hover:bg-sky-900 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:opacity-50"
-                                  title="Send Parent Portal welcome credentials email"
-                                >
-                                  {resendingEmailAppId === app.id ? (
-                                    <Loader2 className="w-3 h-3 animate-spin text-sky-600" />
-                                  ) : (
-                                    <Send className="w-3 h-3 text-sky-600 dark:text-sky-400" />
-                                  )}
-                                  Send Email
-                                </button>
-                              )}
-                            </div>
+                            {/* Parent Welcome Email Status Indicator & Resend Action */}
+                            {((app as any).parentEmailStatus === "Email Sent" || (app as any).welcomeEmailSentAt) ? (
+                              <span
+                                className="h-7 px-2.5 rounded-lg bg-teal-50 text-teal-700 dark:bg-teal-950/80 dark:text-teal-300 border border-teal-200 dark:border-teal-800 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                                title="Welcome credentials email sent to parent"
+                              >
+                                <MailCheck className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" />
+                                Email Sent
+                              </span>
+                            ) : ((app as any).parentEmailStatus === "Email Failed" || (app as any).parentEmailFailureReason) ? (
+                              <button
+                                type="button"
+                                disabled={resendingEmailAppId === app.id}
+                                onClick={() => handleResendEmail(app)}
+                                className="h-7 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:hover:bg-rose-900 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                title="Welcome email delivery deferred. Click to retry."
+                              >
+                                {resendingEmailAppId === app.id ? (
+                                  <Loader2 className="w-3 h-3 animate-spin text-rose-600 shrink-0" />
+                                ) : (
+                                  <AlertCircle className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
+                                )}
+                                Retry Email
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={resendingEmailAppId === app.id}
+                                onClick={() => handleResendEmail(app)}
+                                className="h-7 px-2.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 dark:bg-sky-950/80 dark:hover:bg-sky-900 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                title="Send Parent Portal welcome credentials email"
+                              >
+                                {resendingEmailAppId === app.id ? (
+                                  <Loader2 className="w-3 h-3 animate-spin text-sky-600 shrink-0" />
+                                ) : (
+                                  <Send className="w-3 h-3 text-sky-600 dark:text-sky-400 shrink-0" />
+                                )}
+                                Send Email
+                              </button>
+                            )}
                           </div>
                         ) : app.status === "Rejected" ? (
-                          <span className="px-3 py-1 rounded-xl bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 font-extrabold text-xs flex items-center gap-1">
-                            <XCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />{" "}
-                            Rejected
-                          </span>
+                          <div className="flex items-center justify-center flex-1">
+                            <span className="h-7 px-3 rounded-lg bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 font-bold text-[11px] inline-flex items-center gap-1 whitespace-nowrap">
+                              <XCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                              Rejected
+                            </span>
+                          </div>
                         ) : (
                           (() => {
                             const eligibility = getAppEnrollmentEligibility(app);
                             const hasPreFee = eligibility.requiredPreEnrollmentAmount > 0;
                             const isPreFeeDue = eligibility.outstandingPreEnrollmentAmount > 0;
-                            const blockReason = eligibility.reason;
 
                             return (
-                              <div className="flex flex-col items-center gap-1">
+                              <div className="flex flex-col items-end gap-1.5 flex-1">
                                 {hasPreFee && (
                                   <span
-                                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap ${
                                       !isPreFeeDue
                                         ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
                                         : "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300 border-amber-200 dark:border-amber-800"
@@ -6453,17 +6464,19 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                                 )}
                                 <div className="flex items-center gap-1.5">
                                   <button
+                                    type="button"
                                     disabled={isStatusUpdateLoading}
                                     onClick={() =>
                                       setConfirmingApp({ app, status: "Rejected" })
                                     }
-                                    className="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900 font-bold text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                                    className="h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900 font-bold text-[11px] inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                   >
                                     Reject
                                   </button>
                                   {isPreFeeDue ? (
                                     /* If pre-enrollment fee is due, Enroll button MUST NOT be available! Show Pay Fee & Enroll instead */
                                     <button
+                                      type="button"
                                       disabled={isStatusUpdateLoading}
                                       onClick={() => {
                                         setPayFeeAmountInput(eligibility.outstandingPreEnrollmentAmount);
@@ -6478,21 +6491,22 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                                         });
                                       }}
                                       title={`Pre-enrollment fee of ${formatCurrency(eligibility.outstandingPreEnrollmentAmount)} must be paid before enrollment. Click to collect fee and auto-enroll.`}
-                                      className="px-3 py-1.5 rounded-xl font-bold text-xs shadow-md bg-amber-600 hover:bg-amber-500 text-white flex items-center gap-1 transition-all cursor-pointer"
+                                      className="h-7 px-2.5 rounded-lg font-bold text-[11px] shadow-xs bg-amber-600 hover:bg-amber-500 text-white inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50"
                                     >
-                                      <CreditCard className="w-3.5 h-3.5" /> Pay Fee & Enroll
+                                      <CreditCard className="w-3.5 h-3.5 shrink-0" /> Pay Fee &amp; Enroll
                                     </button>
                                   ) : (
                                     /* If no pre-enrollment fee is required OR if it's already paid, Enroll Student button IS available and enabled! */
                                     <button
+                                      type="button"
                                       disabled={isStatusUpdateLoading}
                                       onClick={() => {
                                         setConfirmingApp({ app, status: "Enrolled" });
                                       }}
                                       title="Enroll Student"
-                                      className="px-3.5 py-1.5 rounded-xl font-bold text-xs shadow-md bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer flex items-center gap-1 transition-all"
+                                      className="h-7 px-2.5 rounded-lg font-bold text-[11px] shadow-xs bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer inline-flex items-center gap-1 whitespace-nowrap transition-colors disabled:opacity-50"
                                     >
-                                      <UserCheck className="w-3.5 h-3.5" /> Enroll Student
+                                      <UserCheck className="w-3.5 h-3.5 shrink-0" /> Enroll Student
                                     </button>
                                   )}
                                 </div>

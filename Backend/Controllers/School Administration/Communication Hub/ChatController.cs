@@ -1181,6 +1181,8 @@ public class ChatController : ControllerBase
             AttachmentUrl = dto.AttachmentUrl,
             AttachmentName = dto.AttachmentName,
             AttachmentType = dto.AttachmentType,
+            CallType = dto.CallType,
+            CallMeetingUrl = dto.CallMeetingUrl,
             IsRead = false,
             CreatedAt = DateTime.UtcNow
         };
@@ -1335,10 +1337,41 @@ public class ChatController : ControllerBase
         var count = await _context.DirectChatMessages
             .CountAsync(m => myIdsList.Contains(m.ReceiverId) && !m.IsRead);
 
+        var unreadMessages = count > 0
+            ? await _context.DirectChatMessages
+                .AsNoTracking()
+                .Where(m => myIdsList.Contains(m.ReceiverId) && !m.IsRead)
+                .OrderByDescending(m => m.CreatedAt)
+                .Take(100)
+                .ToListAsync()
+            : new List<DirectChatMessage>();
+
+        var recentMessages = unreadMessages
+            .GroupBy(m => m.SenderId, StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var latest = g.First();
+                return new
+                {
+                    messageId = latest.MessageId,
+                    senderId = latest.SenderId,
+                    senderName = latest.SenderName,
+                    senderRole = latest.SenderRole,
+                    text = latest.MessageText,
+                    timestamp = latest.CreatedAt.ToLocalTime().ToString("hh:mm tt"),
+                    createdAt = latest.CreatedAt,
+                    unreadCount = g.Count()
+                };
+            })
+            .OrderByDescending(x => x.createdAt)
+            .Take(10)
+            .ToList();
+
         return Ok(new
         {
             success = true,
-            unreadCount = count
+            unreadCount = count,
+            recentMessages
         });
     }
 
