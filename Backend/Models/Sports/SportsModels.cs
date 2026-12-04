@@ -100,6 +100,11 @@ namespace SMS.Api.Models.Sports
 
         public string? SportSpecializationJson { get; set; }
 
+        [MaxLength(350)]
+        public string? Certifications { get; set; }
+
+        public string? AssignedSportIdsJson { get; set; }
+
         [MaxLength(250)]
         public string? Qualification { get; set; }
 
@@ -113,6 +118,8 @@ namespace SMS.Api.Models.Sports
         public string? Email { get; set; }
 
         public string? AssignedClassesJson { get; set; }
+
+        public string? AssignedClassIdsJson { get; set; }
 
         [Required]
         [MaxLength(30)]
@@ -181,7 +188,23 @@ namespace SMS.Api.Models.Sports
         [MaxLength(60)]
         public string MedicalFitnessStatus { get; set; } = "Fit";
 
-        public bool ParentConsent { get; set; } = true;
+        public string? MedicalCertificateUrl { get; set; }
+
+        public string? MedicalRestrictions { get; set; }
+
+        [MaxLength(150)]
+        public string? EmergencyContact { get; set; }
+
+        public DateTime? FitnessAssessmentDate { get; set; }
+
+        public bool ParentConsent { get; set; } = false;
+
+        [MaxLength(20)]
+        public string ConsentStatus { get; set; } = "Pending"; // Pending / Provided / Declined
+
+        public DateTime? ConsentDate { get; set; }
+
+        public string? ConsentDocumentUrl { get; set; }
 
         public int? AssignedCoachId { get; set; }
         [ForeignKey(nameof(AssignedCoachId))]
@@ -376,6 +399,14 @@ namespace SMS.Api.Models.Sports
         [MaxLength(150)]
         public string? EventCoordinator { get; set; }
 
+        public string? ParticipatingSchoolsJson { get; set; }
+
+        [MaxLength(150)]
+        public string? WinnerName { get; set; }
+
+        [MaxLength(150)]
+        public string? RunnerUpName { get; set; }
+
         public int? AssignedCoachId { get; set; }
         [ForeignKey(nameof(AssignedCoachId))]
         public CoachAssignment? AssignedCoach { get; set; }
@@ -399,6 +430,7 @@ namespace SMS.Api.Models.Sports
         public DateTime? UpdatedAt { get; set; }
 
         public ICollection<SportsEventParticipant> Participants { get; set; } = new List<SportsEventParticipant>();
+        public ICollection<SportsCompetitionMatch> Matches { get; set; } = new List<SportsCompetitionMatch>();
     }
 
     [MultiTenant]
@@ -758,6 +790,7 @@ namespace SMS.Api.Models.Sports
         public int TotalQuantity { get; set; }
         public int AvailableQuantity { get; set; }
         public int DamagedQuantity { get; set; }
+        public int LostQuantity { get; set; }
 
         public DateTime? PurchaseDate { get; set; }
 
@@ -835,6 +868,7 @@ namespace SMS.Api.Models.Sports
 
         public int ReturnedQuantity { get; set; }
         public int DamagedQuantity { get; set; }
+        public int LostQuantity { get; set; }
 
         public string? Remarks { get; set; }
 
@@ -847,5 +881,148 @@ namespace SMS.Api.Models.Sports
 
         public bool IsDeleted { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    }
+
+    [MultiTenant]
+    [Table("sports_competition_matches")]
+    public class SportsCompetitionMatch
+    {
+        [Key]
+        public int MatchId { get; set; }
+
+        [Required]
+        [MaxLength(40)]
+        public string MatchCode { get; set; } = string.Empty;
+
+        [Required]
+        public int EventId { get; set; }
+        [ForeignKey(nameof(EventId))]
+        public SportsEvent Event { get; set; } = null!;
+
+        [Required]
+        [MaxLength(150)]
+        public string MatchTitle { get; set; } = string.Empty;
+
+        [MaxLength(80)]
+        public string? MatchRound { get; set; }
+
+        [MaxLength(150)]
+        public string? OpponentSchool { get; set; }
+
+        public string? OpponentDetails { get; set; }
+
+        public int? TeamId { get; set; }
+        [ForeignKey(nameof(TeamId))]
+        public SportsTeam? Team { get; set; }
+
+        public DateTime MatchDate { get; set; }
+
+        [MaxLength(30)]
+        public string? MatchTime { get; set; }
+
+        [MaxLength(150)]
+        public string? Venue { get; set; }
+
+        [MaxLength(60)]
+        public string? TeamScore { get; set; }
+
+        [MaxLength(60)]
+        public string? OpponentScore { get; set; }
+
+        [MaxLength(150)]
+        public string? WinnerName { get; set; }
+
+        [MaxLength(150)]
+        public string? RunnerUpName { get; set; }
+
+        [Required]
+        [MaxLength(30)]
+        public string Status { get; set; } = "Scheduled"; // Scheduled / In Progress / Completed / Cancelled
+
+        public string? Remarks { get; set; }
+
+        [MaxLength(120)]
+        public string? BranchName { get; set; }
+
+        public bool IsDeleted { get; set; }
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime? UpdatedAt { get; set; }
+    }
+
+    [MultiTenant]
+    [Table("sports_incidents")]
+    public class SportsIncident
+    {
+        [Key]
+        public int IncidentId { get; set; }
+
+        [Required]
+        [MaxLength(40)]
+        public string IncidentCode { get; set; } = string.Empty;
+
+        [Required]
+        [MaxLength(40)]
+        public string AcademicYear { get; set; } = string.Empty;
+
+        [Required]
+        public int StudentId { get; set; }
+        [ForeignKey(nameof(StudentId))]
+        public Student Student { get; set; } = null!;
+
+        [Required]
+        public int SportId { get; set; }
+        [ForeignKey(nameof(SportId))]
+        public Sport Sport { get; set; } = null!;
+
+        public int? EventId { get; set; }
+        [ForeignKey(nameof(EventId))]
+        public SportsEvent? Event { get; set; }
+
+        public int? TimetableId { get; set; }
+        [ForeignKey(nameof(TimetableId))]
+        public SportsTimetable? Timetable { get; set; }
+
+        public DateTime IncidentDateTime { get; set; } = DateTime.UtcNow;
+
+        [Required]
+        public string InjuryDescription { get; set; } = string.Empty;
+
+        [Required]
+        [MaxLength(60)]
+        public string InjuryType { get; set; } = "Sprain"; // Sprain / Fracture / Abrasion / Muscle Pull / Concussion / Heat Exhaustion / Other
+
+        [Required]
+        [MaxLength(30)]
+        public string Severity { get; set; } = "Minor"; // Minor / Moderate / Severe / Critical
+
+        public bool FirstAidProvided { get; set; }
+        public string? FirstAidDetails { get; set; }
+
+        public bool HospitalReferral { get; set; }
+        public string? HospitalDetails { get; set; }
+
+        public bool ParentNotified { get; set; }
+        public DateTime? ParentNotifiedAt { get; set; }
+
+        [Required]
+        [MaxLength(40)]
+        public string RecoveryStatus { get; set; } = "Under Observation"; // Under Observation / Resting / Recovering / Cleared to Play
+
+        public string? FollowUpRemarks { get; set; }
+
+        [MaxLength(120)]
+        public string? ReportedBy { get; set; }
+
+        public int? BranchId { get; set; }
+        [MaxLength(120)]
+        public string? BranchName { get; set; }
+
+        public bool IsDeleted { get; set; }
+        [MaxLength(120)]
+        public string? CreatedBy { get; set; }
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        [MaxLength(120)]
+        public string? UpdatedBy { get; set; }
+        public DateTime? UpdatedAt { get; set; }
     }
 }

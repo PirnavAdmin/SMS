@@ -4,8 +4,13 @@ import { apiClient } from './client';
 // STAFF API
 // ============================
 
-export const fetchStaffApi = async () => {
-  return apiClient('/api/staff', { method: 'GET' });
+export const fetchStaffApi = async (params?: { search?: string; department?: string; branch?: string }) => {
+  const sp = new URLSearchParams();
+  if (params?.search) sp.set('search', params.search);
+  if (params?.department) sp.set('department', params.department);
+  if (params?.branch && params.branch !== 'All Branches' && params.branch !== 'All') sp.set('branch', params.branch);
+  const query = sp.toString() ? `?${sp.toString()}` : '';
+  return apiClient(`/api/staff${query}`, { method: 'GET' });
 };
 
 export const fetchStaffByIdApi = async (id: number | string) => {

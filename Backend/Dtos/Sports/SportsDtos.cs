@@ -56,13 +56,18 @@ namespace SMS.Api.Dtos.Sports
         public string Department { get; set; } = "Physical Education & Sports Department";
         public string Designation { get; set; } = "Sports Coach";
         public List<string> SportSpecialization { get; set; } = new();
+        public string? Certifications { get; set; }
+        public List<int> AssignedSportIds { get; set; } = new();
         public string? Qualification { get; set; }
         public string? Experience { get; set; }
         public string? ContactNumber { get; set; }
         public string? Email { get; set; }
+        public List<int> AssignedClassIds { get; set; } = new();
         public List<string> AssignedClasses { get; set; } = new();
         public List<string> AssignedTeams { get; set; } = new();
         public string EmploymentType { get; set; } = "Permanent";
+        public string EmploymentStatus { get; set; } = "Active";
+        public bool IsStaffActive { get; set; } = true;
         public DateTime? JoiningDate { get; set; }
         public string Status { get; set; } = "Active";
         public string? BranchName { get; set; }
@@ -72,19 +77,23 @@ namespace SMS.Api.Dtos.Sports
 
     public class UpsertCoachDto
     {
+        [Required(ErrorMessage = "Please select an existing Sports Department staff member.")]
         public int? StaffId { get; set; }
         public string? EmployeeId { get; set; }
-        [Required, MaxLength(150)]
-        public string CoachName { get; set; } = string.Empty;
-        public string Department { get; set; } = "Physical Education & Sports Department";
-        public string Designation { get; set; } = "Sports Coach";
+        [MaxLength(150)]
+        public string? CoachName { get; set; }
+        public string? Department { get; set; }
+        public string? Designation { get; set; }
         public List<string>? SportSpecialization { get; set; }
+        public string? Certifications { get; set; }
+        public List<int>? AssignedSportIds { get; set; }
         public string? Qualification { get; set; }
         public string? Experience { get; set; }
         public string? ContactNumber { get; set; }
         public string? Email { get; set; }
+        public List<int>? AssignedClassIds { get; set; }
         public List<string>? AssignedClasses { get; set; }
-        public string EmploymentType { get; set; } = "Permanent";
+        public string? EmploymentType { get; set; }
         public DateTime? JoiningDate { get; set; }
         public string Status { get; set; } = "Active";
         public string? BranchName { get; set; }
@@ -110,7 +119,14 @@ namespace SMS.Api.Dtos.Sports
         public string? PreviousExperience { get; set; }
         public string? PreviousAchievements { get; set; }
         public string MedicalFitnessStatus { get; set; } = "Fit";
+        public string? MedicalCertificateUrl { get; set; }
+        public string? MedicalRestrictions { get; set; }
+        public string? EmergencyContact { get; set; }
+        public DateTime? FitnessAssessmentDate { get; set; }
         public bool ParentConsent { get; set; }
+        public string ConsentStatus { get; set; } = "Pending";
+        public DateTime? ConsentDate { get; set; }
+        public string? ConsentDocumentUrl { get; set; }
         public int? AssignedCoachId { get; set; }
         public string? AssignedCoachName { get; set; }
         public string RegistrationStatus { get; set; } = "Pending";
@@ -132,11 +148,26 @@ namespace SMS.Api.Dtos.Sports
         public string? PreviousExperience { get; set; }
         public string? PreviousAchievements { get; set; }
         public string MedicalFitnessStatus { get; set; } = "Fit";
-        public bool ParentConsent { get; set; } = true;
+        public string? MedicalCertificateUrl { get; set; }
+        public string? MedicalRestrictions { get; set; }
+        public string? EmergencyContact { get; set; }
+        public DateTime? FitnessAssessmentDate { get; set; }
+        public bool ParentConsent { get; set; } = false;
+        public string? ConsentStatus { get; set; }
+        public DateTime? ConsentDate { get; set; }
+        public string? ConsentDocumentUrl { get; set; }
         public int? AssignedCoachId { get; set; }
         public string RegistrationStatus { get; set; } = "Pending";
         public string? Remarks { get; set; }
         public string? BranchName { get; set; }
+    }
+
+    public class ParentConsentActionDto
+    {
+        public bool ParentConsent { get; set; }
+        public string ConsentStatus { get; set; } = "Provided"; // Provided / Declined
+        public string? ConsentDocumentUrl { get; set; }
+        public string? Remarks { get; set; }
     }
 
     public class UpdateRegistrationStatusDto
@@ -242,6 +273,10 @@ namespace SMS.Api.Dtos.Sports
         public DateTime? RegistrationStartDate { get; set; }
         public DateTime? RegistrationDeadline { get; set; }
         public string? EventCoordinator { get; set; }
+        public List<string> ParticipatingSchools { get; set; } = new();
+        public string? WinnerName { get; set; }
+        public string? RunnerUpName { get; set; }
+        public int MatchesCount { get; set; }
         public int? AssignedCoachId { get; set; }
         public string? AssignedCoachName { get; set; }
         public string? EventDescription { get; set; }
@@ -272,6 +307,9 @@ namespace SMS.Api.Dtos.Sports
         public DateTime? RegistrationStartDate { get; set; }
         public DateTime? RegistrationDeadline { get; set; }
         public string? EventCoordinator { get; set; }
+        public List<string>? ParticipatingSchools { get; set; }
+        public string? WinnerName { get; set; }
+        public string? RunnerUpName { get; set; }
         public int? AssignedCoachId { get; set; }
         public string? EventDescription { get; set; }
         public string EventStatus { get; set; } = "Upcoming";
@@ -498,7 +536,9 @@ namespace SMS.Api.Dtos.Sports
         public string? EquipmentType { get; set; }
         public int TotalQuantity { get; set; }
         public int AvailableQuantity { get; set; }
+        public int IssuedQuantity { get; set; }
         public int DamagedQuantity { get; set; }
+        public int LostQuantity { get; set; }
         public DateTime? PurchaseDate { get; set; }
         public decimal PurchaseCost { get; set; }
         public string? SupplierName { get; set; }
@@ -521,6 +561,7 @@ namespace SMS.Api.Dtos.Sports
         public string? EquipmentType { get; set; }
         public int TotalQuantity { get; set; }
         public int DamagedQuantity { get; set; }
+        public int LostQuantity { get; set; }
         public DateTime? PurchaseDate { get; set; }
         public decimal PurchaseCost { get; set; }
         public string? SupplierName { get; set; }
@@ -551,6 +592,7 @@ namespace SMS.Api.Dtos.Sports
         [Required]
         public int ReturnedQuantity { get; set; }
         public int DamagedQuantity { get; set; }
+        public int LostQuantity { get; set; }
         public string ConditionOnReturn { get; set; } = "Good";
         public string? Remarks { get; set; }
     }
@@ -573,8 +615,108 @@ namespace SMS.Api.Dtos.Sports
         public string? ConditionOnReturn { get; set; }
         public int ReturnedQuantity { get; set; }
         public int DamagedQuantity { get; set; }
+        public int LostQuantity { get; set; }
         public string? Remarks { get; set; }
         public string? HandledBy { get; set; }
         public string Status { get; set; } = "Issued";
+    }
+
+    public class CompetitionMatchDto
+    {
+        public int MatchId { get; set; }
+        public string MatchCode { get; set; } = string.Empty;
+        public int EventId { get; set; }
+        public string MatchTitle { get; set; } = string.Empty;
+        public string? MatchRound { get; set; }
+        public string? OpponentSchool { get; set; }
+        public string? OpponentDetails { get; set; }
+        public int? TeamId { get; set; }
+        public string? TeamName { get; set; }
+        public DateTime MatchDate { get; set; }
+        public string? MatchTime { get; set; }
+        public string? Venue { get; set; }
+        public string? TeamScore { get; set; }
+        public string? OpponentScore { get; set; }
+        public string? WinnerName { get; set; }
+        public string? RunnerUpName { get; set; }
+        public string Status { get; set; } = "Scheduled";
+        public string? Remarks { get; set; }
+    }
+
+    public class UpsertCompetitionMatchDto
+    {
+        [Required, MaxLength(150)]
+        public string MatchTitle { get; set; } = string.Empty;
+        public string? MatchRound { get; set; }
+        public string? OpponentSchool { get; set; }
+        public string? OpponentDetails { get; set; }
+        public int? TeamId { get; set; }
+        public DateTime? MatchDate { get; set; }
+        public string? MatchTime { get; set; }
+        public string? Venue { get; set; }
+        public string? TeamScore { get; set; }
+        public string? OpponentScore { get; set; }
+        public string? WinnerName { get; set; }
+        public string? RunnerUpName { get; set; }
+        public string Status { get; set; } = "Scheduled";
+        public string? Remarks { get; set; }
+    }
+
+    public class SportsIncidentDto
+    {
+        public int IncidentId { get; set; }
+        public string IncidentCode { get; set; } = string.Empty;
+        public string AcademicYear { get; set; } = string.Empty;
+        public int StudentId { get; set; }
+        public string AdmissionNumber { get; set; } = string.Empty;
+        public string StudentName { get; set; } = string.Empty;
+        public string ClassName { get; set; } = string.Empty;
+        public string SectionName { get; set; } = string.Empty;
+        public int SportId { get; set; }
+        public string SportName { get; set; } = string.Empty;
+        public int? EventId { get; set; }
+        public string? EventName { get; set; }
+        public int? TimetableId { get; set; }
+        public string? TimetableSummary { get; set; }
+        public DateTime IncidentDateTime { get; set; }
+        public string InjuryDescription { get; set; } = string.Empty;
+        public string InjuryType { get; set; } = "Sprain";
+        public string Severity { get; set; } = "Minor";
+        public bool FirstAidProvided { get; set; }
+        public string? FirstAidDetails { get; set; }
+        public bool HospitalReferral { get; set; }
+        public string? HospitalDetails { get; set; }
+        public bool ParentNotified { get; set; }
+        public DateTime? ParentNotifiedAt { get; set; }
+        public string RecoveryStatus { get; set; } = "Under Observation";
+        public string? FollowUpRemarks { get; set; }
+        public string? ReportedBy { get; set; }
+        public string? BranchName { get; set; }
+    }
+
+    public class UpsertSportsIncidentDto
+    {
+        [Required]
+        public string AcademicYear { get; set; } = string.Empty;
+        [Required]
+        public int StudentId { get; set; }
+        [Required]
+        public int SportId { get; set; }
+        public int? EventId { get; set; }
+        public int? TimetableId { get; set; }
+        public DateTime? IncidentDateTime { get; set; }
+        [Required]
+        public string InjuryDescription { get; set; } = string.Empty;
+        public string InjuryType { get; set; } = "Sprain";
+        public string Severity { get; set; } = "Minor";
+        public bool FirstAidProvided { get; set; }
+        public string? FirstAidDetails { get; set; }
+        public bool HospitalReferral { get; set; }
+        public string? HospitalDetails { get; set; }
+        public bool ParentNotified { get; set; }
+        public DateTime? ParentNotifiedAt { get; set; }
+        public string RecoveryStatus { get; set; } = "Under Observation";
+        public string? FollowUpRemarks { get; set; }
+        public string? BranchName { get; set; }
     }
 }

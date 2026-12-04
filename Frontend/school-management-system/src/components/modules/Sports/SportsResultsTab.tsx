@@ -16,6 +16,7 @@ import {
   fetchSportsEventsApi,
   fetchSportsResultsApi,
   fetchSportsTeamsApi,
+  getLocalTodayIso,
   updateSportsResultApi,
   uploadSportsFileApi,
 } from '../../../api/sports';
@@ -27,8 +28,10 @@ import { DateInput } from '../../common/DateInput';
 import { ConfirmModal } from '../../common/ConfirmModal';
 import { Pagination } from '../../common/Pagination';
 import { LoadingSpinner } from '../../common/LoadingSpinner';
+import { Badge } from '../../common/Badge';
 import { formatToDDMMYYYY } from '../../../utils/dateValidation';
 import { resolveMediaUrl } from '../../../utils/mediaUtils';
+import { SPORTS_UI } from './sportsStyles';
 
 interface SportsResultsTabProps {
   lookups: SportsLookupsResponse;
@@ -99,7 +102,7 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
     medalType: 'Gold' as 'Gold' | 'Silver' | 'Bronze' | 'None',
     achievementTitle: '',
     achievementDescription: '',
-    achievementDate: new Date().toISOString().split('T')[0],
+    achievementDate: getLocalTodayIso(),
     certificateNumber: '',
     certificateFileUrl: '',
     remarks: '',
@@ -144,6 +147,10 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
   }, [ayFilter, sportFilter, medalFilter, levelFilter, search, branch, page, addToast]);
 
   useEffect(() => {
+    setAyFilter(academicYear || '');
+  }, [academicYear]);
+
+  useEffect(() => {
     loadData();
   }, [loadData]);
 
@@ -186,7 +193,7 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
       medalType: 'Gold',
       achievementTitle: '',
       achievementDescription: '',
-      achievementDate: firstEv?.eventDate ? String(firstEv.eventDate).split('T')[0] : new Date().toISOString().split('T')[0],
+      achievementDate: firstEv?.eventDate ? String(firstEv.eventDate).split('T')[0] : getLocalTodayIso(),
       certificateNumber: '',
       certificateFileUrl: '',
       remarks: '',
@@ -216,7 +223,7 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
       medalType: (r.medalType as any) || 'None',
       achievementTitle: r.achievementTitle || '',
       achievementDescription: r.achievementDescription || '',
-      achievementDate: r.achievementDate ? String(r.achievementDate).split('T')[0] : new Date().toISOString().split('T')[0],
+      achievementDate: r.achievementDate ? String(r.achievementDate).split('T')[0] : getLocalTodayIso(),
       certificateNumber: r.certificateNumber || '',
       certificateFileUrl: r.certificateFileUrl || '',
       remarks: r.remarks || '',
@@ -246,6 +253,7 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setFormError(null);
 
     if (!form.eventId) {
@@ -365,7 +373,7 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
     };
 
     const certNumber = item.certificateNumber || `SPR-CERT-${Date.now().toString().slice(-6)}`;
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getLocalTodayIso();
 
     const record: GeneratedCertificateRecord = {
       id: `REC-SPR-${item.studentId}-${Date.now()}`,
@@ -409,11 +417,10 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
     }
   };
 
-  const medalBadge = (m: string) => {
-    if (m === 'Gold') return 'bg-amber-100 text-amber-800 border-amber-300';
-    if (m === 'Silver') return 'bg-slate-200 text-slate-800 border-slate-300';
-    if (m === 'Bronze') return 'bg-orange-100 text-orange-800 border-orange-300';
-    return 'bg-slate-50 text-slate-600 border-slate-200';
+  const medalVariant = (m: string): 'yellow' | 'neutral' | 'warning' => {
+    if (m === 'Gold') return 'yellow';
+    if (m === 'Bronze') return 'warning';
+    return 'neutral';
   };
 
   return (
@@ -421,34 +428,34 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
       {/* Medal Stats Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: 'Gold Medals', val: medalStats.Gold, cls: 'bg-amber-50 border-amber-200 text-amber-800' },
-          { label: 'Silver Medals', val: medalStats.Silver, cls: 'bg-slate-100 border-slate-300 text-slate-800' },
-          { label: 'Bronze Medals', val: medalStats.Bronze, cls: 'bg-orange-50 border-orange-200 text-orange-800' },
-          { label: 'Participations', val: medalStats.Participation, cls: 'bg-emerald-50 border-emerald-200 text-emerald-800' },
+          { label: 'Gold Medals', val: medalStats.Gold, cls: 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-800/70 text-amber-800 dark:text-amber-300' },
+          { label: 'Silver Medals', val: medalStats.Silver, cls: 'bg-slate-100/80 dark:bg-slate-800/60 border-slate-300/80 dark:border-slate-700 text-slate-800 dark:text-slate-200' },
+          { label: 'Bronze Medals', val: medalStats.Bronze, cls: 'bg-orange-50/80 dark:bg-orange-950/30 border-orange-200/80 dark:border-orange-800/70 text-orange-800 dark:text-orange-300' },
+          { label: 'Participations', val: medalStats.Participation, cls: 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200/80 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300' },
         ].map((card) => (
-          <div key={card.label} className={`p-3.5 rounded-2xl border ${card.cls} flex items-center justify-between`}>
+          <div key={card.label} className={`glass-card p-3.5 sm:p-4 rounded-2xl border shadow-xs ${card.cls} flex items-center justify-between`}>
             <div>
-              <div className="text-[11px] font-semibold uppercase opacity-80">{card.label}</div>
-              <div className="text-xl font-bold mt-0.5">{card.val}</div>
+              <div className="text-[11px] font-extrabold uppercase tracking-wider opacity-85">{card.label}</div>
+              <div className="text-xl sm:text-2xl font-black mt-0.5 tabular-nums">{card.val}</div>
             </div>
-            <Medal className="w-6 h-6 opacity-70" />
+            <Medal className="w-6 h-6 opacity-75 shrink-0" />
           </div>
         ))}
       </div>
 
       {/* Filters & View Switch */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+      <div className={`${SPORTS_UI.panel} flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex flex-wrap items-center gap-2 flex-1">
-          <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+          <div className={SPORTS_UI.subTabBar}>
             <button
               onClick={() => setSubTab('results')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg ${subTab === 'results' ? 'bg-white dark:bg-slate-900 shadow-sm text-emerald-700' : 'text-slate-500'}`}
+              className={SPORTS_UI.subTabBtn(subTab === 'results')}
             >
               Event Results
             </button>
             <button
               onClick={() => setSubTab('achievements')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg ${subTab === 'achievements' ? 'bg-white dark:bg-slate-900 shadow-sm text-emerald-700' : 'text-slate-500'}`}
+              className={SPORTS_UI.subTabBtn(subTab === 'achievements')}
             >
               Student Achievements ({achievements.length})
             </button>
@@ -461,13 +468,13 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               placeholder="Search student, team, event..."
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              className={SPORTS_UI.searchInput}
             />
           </div>
           <select
             value={ayFilter}
             onChange={(e) => { setAyFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+            className={SPORTS_UI.filterSelect}
           >
             <option value="">All Academic Years</option>
             {lookups.academicYears.map((y) => (
@@ -477,7 +484,7 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
           <select
             value={sportFilter}
             onChange={(e) => { setSportFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+            className={SPORTS_UI.filterSelect}
           >
             <option value="">All Sports</option>
             {disciplines.map((d) => (
@@ -487,7 +494,7 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
           <select
             value={medalFilter}
             onChange={(e) => { setMedalFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+            className={SPORTS_UI.filterSelect}
           >
             <option value="All">All Medals</option>
             {MEDALS.map((m) => (
@@ -499,7 +506,7 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
         {canManage && (
           <button
             onClick={openCreate}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm"
+            className={SPORTS_UI.btnPrimary}
           >
             <Plus className="w-4 h-4" /> Record Result
           </button>
@@ -510,111 +517,115 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
         <LoadingSpinner text="Loading Results & Achievements..." />
       ) : subTab === 'results' ? (
         results.length === 0 ? (
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center">
-            <Award className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-base font-bold text-slate-800 dark:text-white">No Results Recorded Yet</h3>
-            <p className="text-xs text-slate-500 mt-1">Record individual or team standings to automatically credit student achievements.</p>
+          <div className={SPORTS_UI.emptyState}>
+            <div className={SPORTS_UI.emptyIconBox}>
+              <Award className="w-6 h-6" />
+            </div>
+            <h3 className={SPORTS_UI.emptyTitle}>No Results Recorded Yet</h3>
+            <p className={SPORTS_UI.emptyText}>Record individual or team standings to automatically credit student achievements.</p>
           </div>
         ) : (
           <>
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase">
-                  <tr>
-                    <th className="px-4 py-3">Code</th>
-                    <th className="px-4 py-3">Event & Sport</th>
-                    <th className="px-4 py-3">Winner / Participant</th>
-                    <th className="px-4 py-3">Position / Medal</th>
-                    <th className="px-4 py-3">Score / Round</th>
-                    <th className="px-4 py-3">Certificate</th>
-                    {canManage && <th className="px-4 py-3 text-right">Actions</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {results.map((r) => {
-                    const locked = r.eventStatus === 'Completed' && !canEditCompleted;
-                    return (
-                      <tr key={r.resultId} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
-                        <td className="px-4 py-3 font-mono font-semibold">{r.resultCode}</td>
-                        <td className="px-4 py-3">
-                          <div className="font-bold text-slate-900 dark:text-white">{r.eventName}</div>
-                          <div className="text-slate-500">{r.sportName} • {r.competitionLevel}</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-semibold">
-                            {r.participantType === 'Team' ? `${r.teamName} (Team)` : r.studentName}
-                          </div>
-                          {r.admissionNumber && <div className="text-[11px] text-slate-400">{r.admissionNumber}</div>}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${medalBadge(r.medalType)}`}>
-                            {r.position} • {r.medalType}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div>{r.score || '—'}</div>
-                          <div className="text-[11px] text-slate-400">{r.matchRound || ''}</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-col gap-1">
-                            {r.certificateFileUrl && (
-                              <a
-                                href={resolveMediaUrl(r.certificateFileUrl)}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-blue-600 hover:underline font-medium"
-                              >
-                                View Upload
-                              </a>
-                            )}
-                            {r.studentId && canManage && (
-                              <button
-                                onClick={() =>
-                                  issueCertificateToModule({
-                                    studentId: r.studentId!,
-                                    studentName: r.studentName || '',
-                                    admissionNumber: r.admissionNumber || '',
-                                    sportName: r.sportName,
-                                    eventName: r.eventName,
-                                    competitionLevel: r.competitionLevel,
-                                    position: r.position,
-                                    medalType: r.medalType,
-                                    achievementTitle: r.achievementTitle,
-                                    achievementDate: r.achievementDate,
-                                    certificateNumber: r.certificateNumber,
-                                    academicYear: r.academicYear,
-                                  })
-                                }
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline"
-                              >
-                                <FileCheck2 className="w-3.5 h-3.5" /> Issue Certificate
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                        {canManage && (
-                          <td className="px-4 py-3 text-right">
-                            {locked ? (
-                              <span title="Event completed - Authorized Admins only" className="inline-flex items-center gap-1 text-[11px] text-slate-400">
-                                <Lock className="w-3.5 h-3.5" /> Locked
-                              </span>
-                            ) : (
-                              <>
-                                <button onClick={() => openEdit(r)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg mr-1">
-                                  <Edit2 className="w-3.5 h-3.5" />
-                                </button>
-                                <button onClick={() => setDeletingResult(r)} className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg">
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </>
-                            )}
+            <div className={SPORTS_UI.tableWrapper}>
+              <div className="overflow-x-auto">
+                <table className={SPORTS_UI.table}>
+                  <thead>
+                    <tr className={SPORTS_UI.theadTr}>
+                      <th className={SPORTS_UI.th}>Code</th>
+                      <th className={SPORTS_UI.th}>Event & Sport</th>
+                      <th className={SPORTS_UI.th}>Winner / Participant</th>
+                      <th className={SPORTS_UI.th}>Position / Medal</th>
+                      <th className={SPORTS_UI.th}>Score / Round</th>
+                      <th className={SPORTS_UI.th}>Certificate</th>
+                      {canManage && <th className={`${SPORTS_UI.th} text-right`}>Actions</th>}
+                    </tr>
+                  </thead>
+                  <tbody className={SPORTS_UI.tbody}>
+                    {results.map((r) => {
+                      const locked = r.eventStatus === 'Completed' && !canEditCompleted;
+                      return (
+                        <tr key={r.resultId} className={SPORTS_UI.tr}>
+                          <td className={`${SPORTS_UI.td} font-mono font-semibold text-slate-900 dark:text-white`}>{r.resultCode}</td>
+                          <td className={SPORTS_UI.td}>
+                            <div className="font-bold text-slate-900 dark:text-white">{r.eventName}</div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">{r.sportName} • {r.competitionLevel}</div>
                           </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          <td className={SPORTS_UI.td}>
+                            <div className="font-bold text-slate-900 dark:text-white">
+                              {r.participantType === 'Team' ? `${r.teamName} (Team)` : r.studentName}
+                            </div>
+                            {r.admissionNumber && <div className="text-[11px] text-slate-400 font-mono">{r.admissionNumber}</div>}
+                          </td>
+                          <td className={SPORTS_UI.td}>
+                            <Badge size="sm" variant={medalVariant(r.medalType)}>
+                              {r.position} • {r.medalType}
+                            </Badge>
+                          </td>
+                          <td className={SPORTS_UI.td}>
+                            <div className="font-semibold text-slate-900 dark:text-white">{r.score || '—'}</div>
+                            <div className="text-[11px] text-slate-400 font-medium">{r.matchRound || ''}</div>
+                          </td>
+                          <td className={SPORTS_UI.td}>
+                            <div className="flex flex-col gap-1">
+                              {r.certificateFileUrl && (
+                                <a
+                                  href={resolveMediaUrl(r.certificateFileUrl)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-sky-600 dark:text-sky-400 hover:underline font-semibold"
+                                >
+                                  View Upload
+                                </a>
+                              )}
+                              {r.studentId && canManage && (
+                                <button
+                                  onClick={() =>
+                                    issueCertificateToModule({
+                                      studentId: r.studentId!,
+                                      studentName: r.studentName || '',
+                                      admissionNumber: r.admissionNumber || '',
+                                      sportName: r.sportName,
+                                      eventName: r.eventName,
+                                      competitionLevel: r.competitionLevel,
+                                      position: r.position,
+                                      medalType: r.medalType,
+                                      achievementTitle: r.achievementTitle,
+                                      achievementDate: r.achievementDate,
+                                      certificateNumber: r.certificateNumber,
+                                      academicYear: r.academicYear,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                                >
+                                  <FileCheck2 className="w-3.5 h-3.5" /> Issue Certificate
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                          {canManage && (
+                            <td className={`${SPORTS_UI.td} text-right`}>
+                              {locked ? (
+                                <span title="Event completed - Authorized Admins only" className="inline-flex items-center gap-1 text-[11px] text-slate-400 font-semibold">
+                                  <Lock className="w-3.5 h-3.5" /> Locked
+                                </span>
+                              ) : (
+                                <div className="inline-flex items-center gap-1">
+                                  <button onClick={() => openEdit(r)} className={SPORTS_UI.iconBtnEdit}>
+                                    <Edit2 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button onClick={() => setDeletingResult(r)} className={SPORTS_UI.iconBtnDelete}>
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
             <Pagination
               currentPage={page}
@@ -626,102 +637,108 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
           </>
         )
       ) : achievements.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center text-xs text-slate-400">
-          No student achievements recorded yet.
+        <div className={SPORTS_UI.emptyState}>
+          <div className={SPORTS_UI.emptyIconBox}>
+            <Award className="w-6 h-6" />
+          </div>
+          <h3 className={SPORTS_UI.emptyTitle}>No Student Achievements</h3>
+          <p className={SPORTS_UI.emptyText}>No student achievements recorded yet.</p>
         </div>
       ) : (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase">
-              <tr>
-                <th className="px-4 py-3">Student</th>
-                <th className="px-4 py-3">Class</th>
-                <th className="px-4 py-3">Achievement Title</th>
-                <th className="px-4 py-3">Sport & Level</th>
-                <th className="px-4 py-3">Medal</th>
-                <th className="px-4 py-3">Date</th>
-                {canManage && <th className="px-4 py-3 text-right">Certificate Module</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {achievements.map((a) => (
-                <tr key={a.achievementId}>
-                  <td className="px-4 py-3">
-                    <div className="font-semibold text-slate-900 dark:text-white">{a.studentName}</div>
-                    <div className="text-[11px] text-slate-400">{a.admissionNumber}</div>
-                  </td>
-                  <td className="px-4 py-3">{a.className}</td>
-                  <td className="px-4 py-3">
-                    <div className="font-semibold">{a.achievementTitle}</div>
-                    {a.teamName && <div className="text-[11px] text-slate-400">Team: {a.teamName}</div>}
-                  </td>
-                  <td className="px-4 py-3">{a.sportName} • {a.competitionLevel}</td>
-                  <td className="px-4 py-3">
-                    <span className={`px-2 py-0.5 rounded-full border text-[11px] font-bold ${medalBadge(a.medalType)}`}>
-                      {a.position} ({a.medalType})
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">{formatToDDMMYYYY(a.achievementDate)}</td>
-                  {canManage && (
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        onClick={() =>
-                          issueCertificateToModule({
-                            studentId: a.studentId,
-                            studentName: a.studentName,
-                            admissionNumber: a.admissionNumber,
-                            className: a.className,
-                            sportName: a.sportName,
-                            eventName: a.eventName,
-                            competitionLevel: a.competitionLevel,
-                            position: a.position,
-                            medalType: a.medalType,
-                            achievementTitle: a.achievementTitle,
-                            achievementDate: a.achievementDate,
-                            certificateNumber: a.certificateNumber,
-                            academicYear: a.academicYear,
-                          })
-                        }
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg"
-                      >
-                        <FileCheck2 className="w-3.5 h-3.5" /> Generate
-                      </button>
-                    </td>
-                  )}
+        <div className={SPORTS_UI.tableWrapper}>
+          <div className="overflow-x-auto">
+            <table className={SPORTS_UI.table}>
+              <thead>
+                <tr className={SPORTS_UI.theadTr}>
+                  <th className={SPORTS_UI.th}>Student</th>
+                  <th className={SPORTS_UI.th}>Class</th>
+                  <th className={SPORTS_UI.th}>Achievement Title</th>
+                  <th className={SPORTS_UI.th}>Sport & Level</th>
+                  <th className={SPORTS_UI.th}>Medal</th>
+                  <th className={SPORTS_UI.th}>Date</th>
+                  {canManage && <th className={`${SPORTS_UI.th} text-right`}>Certificate Module</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className={SPORTS_UI.tbody}>
+                {achievements.map((a) => (
+                  <tr key={a.achievementId} className={SPORTS_UI.tr}>
+                    <td className={SPORTS_UI.td}>
+                      <div className="font-bold text-slate-900 dark:text-white">{a.studentName}</div>
+                      <div className="text-[11px] text-slate-400 font-mono">{a.admissionNumber}</div>
+                    </td>
+                    <td className={SPORTS_UI.td}>{a.className}</td>
+                    <td className={SPORTS_UI.td}>
+                      <div className="font-bold text-slate-900 dark:text-white">{a.achievementTitle}</div>
+                      {a.teamName && <div className="text-[11px] text-slate-400 font-medium">Team: {a.teamName}</div>}
+                    </td>
+                    <td className={SPORTS_UI.td}>{a.sportName} • {a.competitionLevel}</td>
+                    <td className={SPORTS_UI.td}>
+                      <Badge size="sm" variant={medalVariant(a.medalType)}>
+                        {a.position} ({a.medalType})
+                      </Badge>
+                    </td>
+                    <td className={SPORTS_UI.td}>{formatToDDMMYYYY(a.achievementDate)}</td>
+                    {canManage && (
+                      <td className={`${SPORTS_UI.td} text-right`}>
+                        <button
+                          onClick={() =>
+                            issueCertificateToModule({
+                              studentId: a.studentId,
+                              studentName: a.studentName,
+                              admissionNumber: a.admissionNumber,
+                              className: a.className,
+                              sportName: a.sportName,
+                              eventName: a.eventName,
+                              competitionLevel: a.competitionLevel,
+                              position: a.position,
+                              medalType: a.medalType,
+                              achievementTitle: a.achievementTitle,
+                              achievementDate: a.achievementDate,
+                              certificateNumber: a.certificateNumber,
+                              academicYear: a.academicYear,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 rounded-lg cursor-pointer transition-colors"
+                        >
+                          <FileCheck2 className="w-3.5 h-3.5" /> Generate
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
       {/* Modal */}
       {isModalOpen && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-3xl w-full max-h-[92vh] flex flex-col shadow-xl">
-            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+        <div className={SPORTS_UI.modalBackdrop}>
+          <div className={`${SPORTS_UI.modalBox} max-w-3xl`}>
+            <div className={SPORTS_UI.modalHeader}>
+              <h3 className={SPORTS_UI.modalTitle}>
                 {editingResult ? `Edit Result — ${editingResult.resultCode}` : 'Record Sports Result & Achievement'}
               </h3>
-              <button onClick={() => setIsModalOpen(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
-                <X className="w-5 h-5" />
+              <button onClick={() => setIsModalOpen(false)} className={SPORTS_UI.modalCloseBtn}>
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="p-6 overflow-y-auto space-y-4">
+            <form onSubmit={handleSave} className="p-5 sm:p-6 overflow-y-auto space-y-4 text-xs">
               {formError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+                <div className={SPORTS_UI.formError}>
                   {formError}
                 </div>
               )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Academic Year *</label>
+                  <label className={SPORTS_UI.label}>Academic Year <span className="text-rose-500">*</span></label>
                   <select
                     value={form.academicYear}
                     onChange={(e) => setForm({ ...form, academicYear: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.select}
                   >
                     {lookups.academicYears.map((y) => (
                       <option key={y} value={y}>{y}</option>
@@ -729,7 +746,7 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Sports Event *</label>
+                  <label className={SPORTS_UI.label}>Sports Event <span className="text-rose-500">*</span></label>
                   <select
                     value={form.eventId}
                     onChange={(e) => {
@@ -741,7 +758,7 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
                         competitionLevel: ev ? ev.competitionLevel : prev.competitionLevel,
                       }));
                     }}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.select}
                     required
                   >
                     <option value="">-- Select Event --</option>
@@ -754,11 +771,11 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Sport *</label>
+                  <label className={SPORTS_UI.label}>Sport <span className="text-rose-500">*</span></label>
                   <select
                     value={form.sportId}
                     onChange={(e) => setForm({ ...form, sportId: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.select}
                     required
                   >
                     <option value="">-- Select Sport --</option>
@@ -768,11 +785,11 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Competition Level</label>
+                  <label className={SPORTS_UI.label}>Competition Level</label>
                   <select
                     value={form.competitionLevel}
                     onChange={(e) => setForm({ ...form, competitionLevel: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.select}
                   >
                     {LEVELS.map((l) => (
                       <option key={l} value={l}>{l}</option>
@@ -781,19 +798,23 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Participant Type</label>
+                  <label className={SPORTS_UI.label}>Participant Type</label>
                   <select
                     value={form.participantType}
                     onChange={(e) => setForm({ ...form, participantType: e.target.value as any })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.select}
                   >
                     <option value="Individual">Individual Student</option>
                     <option value="Team">Team (Credits all squad members)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    {form.participantType === 'Individual' ? 'Student *' : 'Team *'}
+                  <label className={SPORTS_UI.label}>
+                    {form.participantType === 'Individual' ? (
+                      <>Student <span className="text-rose-500">*</span></>
+                    ) : (
+                      <>Team <span className="text-rose-500">*</span></>
+                    )}
                   </label>
                   {form.participantType === 'Individual' ? (
                     <SearchableSelect
@@ -806,7 +827,7 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
                     <select
                       value={form.teamId}
                       onChange={(e) => setForm({ ...form, teamId: e.target.value })}
-                      className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                      className={SPORTS_UI.select}
                     >
                       <option value="">-- Select Team --</option>
                       {teams.map((t) => (
@@ -817,11 +838,11 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Position</label>
+                  <label className={SPORTS_UI.label}>Position</label>
                   <select
                     value={form.position}
                     onChange={(e) => handlePositionChange(e.target.value as any)}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.select}
                   >
                     {POSITIONS.map((p) => (
                       <option key={p} value={p}>{p}</option>
@@ -829,11 +850,11 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Medal Type</label>
+                  <label className={SPORTS_UI.label}>Medal Type</label>
                   <select
                     value={form.medalType}
                     onChange={(e) => setForm({ ...form, medalType: e.target.value as any })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.select}
                   >
                     {MEDALS.map((m) => (
                       <option key={m} value={m}>{m}</option>
@@ -842,58 +863,59 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Match / Round</label>
+                  <label className={SPORTS_UI.label}>Match / Round</label>
                   <input
                     type="text"
                     value={form.matchRound}
                     onChange={(e) => setForm({ ...form, matchRound: e.target.value })}
                     placeholder="e.g. Final"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.input}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Score / Timing / Distance</label>
+                  <label className={SPORTS_UI.label}>Score / Timing / Distance</label>
                   <input
                     type="text"
                     value={form.score}
                     onChange={(e) => setForm({ ...form, score: e.target.value })}
                     placeholder="e.g. 11.42s / 3-1"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.input}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Achievement Title</label>
+                  <label className={SPORTS_UI.label}>Achievement Title</label>
                   <input
                     type="text"
                     value={form.achievementTitle}
                     onChange={(e) => setForm({ ...form, achievementTitle: e.target.value })}
                     placeholder="e.g. Gold Medal - U-14 100m Sprint"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.input}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Achievement Date</label>
+                  <label className={SPORTS_UI.label}>Achievement Date</label>
                   <DateInput
                     value={form.achievementDate}
                     onChange={(e) => setForm({ ...form, achievementDate: e.target.value })}
+                    className={`${SPORTS_UI.input} font-mono`}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Certificate Number</label>
+                  <label className={SPORTS_UI.label}>Certificate Number</label>
                   <input
                     type="text"
                     value={form.certificateNumber}
                     onChange={(e) => setForm({ ...form, certificateNumber: e.target.value })}
                     placeholder="Auto or manual cert no"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.input}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Upload Certificate / Proof</label>
-                  <label className="flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl border border-dashed border-slate-300 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
-                    <Upload className="w-4 h-4 text-emerald-600" />
+                  <label className={SPORTS_UI.label}>Upload Certificate / Proof</label>
+                  <label className="flex items-center justify-center gap-2 px-3 py-2 text-xs font-bold rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    <Upload className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                     <span>{uploadingCert ? 'Uploading...' : form.certificateFileUrl ? 'Uploaded (Click to replace)' : 'Upload File'}</span>
                     <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" onChange={handleCertUpload} className="hidden" />
                   </label>
@@ -901,27 +923,27 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold mb-1">Achievement Description / Remarks</label>
+                <label className={SPORTS_UI.label}>Achievement Description / Remarks</label>
                 <textarea
                   rows={2}
                   value={form.achievementDescription}
                   onChange={(e) => setForm({ ...form, achievementDescription: e.target.value })}
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                  className={SPORTS_UI.input}
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div className={SPORTS_UI.modalFooter}>
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl"
+                  className={SPORTS_UI.btnSecondary}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl disabled:opacity-50"
+                  className={SPORTS_UI.btnPrimary}
                 >
                   {saving ? 'Saving...' : editingResult ? 'Update Result' : 'Save Result'}
                 </button>

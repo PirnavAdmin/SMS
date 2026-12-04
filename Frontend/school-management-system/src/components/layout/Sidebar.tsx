@@ -902,14 +902,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const sportsSubItems = [
     { id: "sports-dashboard", label: "Sports Dashboard", icon: LayoutDashboard },
     { id: "sports-master", label: "Sports Master", icon: Trophy },
+    { id: "sports-coaches", label: "Coach Management", icon: UserCheck },
     { id: "sports-registration", label: "Student Registration", icon: UserPlus },
     { id: "sports-teams", label: "Team Management", icon: Users },
-    { id: "sports-coaches", label: "Coach & Faculty", icon: UserCheck },
     { id: "sports-events", label: "Sports Events", icon: Calendar },
     { id: "sports-timetable", label: "Sports Timetable", icon: Clock },
     { id: "sports-attendance", label: "Sports Attendance", icon: CalendarCheck },
     { id: "sports-results", label: "Results & Achievements", icon: Award },
     { id: "sports-equipment", label: "Equipment Management", icon: Package },
+    { id: "sports-incidents", label: "Injury & Safety", icon: ShieldAlert },
     { id: "sports-reports", label: "Sports Reports", icon: FileSpreadsheet },
   ].filter((sub) => hasModuleAccess(role || "", sub.id));
 

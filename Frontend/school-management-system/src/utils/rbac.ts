@@ -43,14 +43,15 @@ export const SCHOOL_MODULES = [
   "sports",
   "sports-dashboard",
   "sports-master",
+  "sports-coaches",
   "sports-registration",
   "sports-teams",
-  "sports-coaches",
   "sports-events",
   "sports-timetable",
   "sports-attendance",
   "sports-results",
   "sports-equipment",
+  "sports-incidents",
   "sports-reports",
   "reports",
   "users",
@@ -189,14 +190,15 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "sports",
     "sports-dashboard",
     "sports-master",
+    "sports-coaches",
     "sports-registration",
     "sports-teams",
-    "sports-coaches",
     "sports-events",
     "sports-timetable",
     "sports-attendance",
     "sports-results",
     "sports-equipment",
+    "sports-incidents",
     "sports-reports",
     "reports",
   ],
@@ -209,6 +211,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "sports",
     "sports-dashboard",
     "sports-master",
+    "sports-coaches",
     "sports-registration",
     "sports-teams",
     "sports-events",
@@ -216,6 +219,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "sports-attendance",
     "sports-results",
     "sports-equipment",
+    "sports-incidents",
   ],
 };
 
@@ -285,13 +289,32 @@ export const hasModuleAccess = (
   if (moduleId === "academic-curriculum") moduleId = "curriculum";
   if (moduleId.startsWith("sports-")) {
     if (lookupRole === "Student" || lookupRole === "Parent") {
-      return ["sports-dashboard", "sports-master", "sports-registration", "sports-teams", "sports-events", "sports-timetable", "sports-results"].includes(moduleId);
+      return [
+        "sports-dashboard",
+        "sports-registration",
+        "sports-teams",
+        "sports-events",
+        "sports-timetable",
+        "sports-results",
+        "sports-incidents",
+      ].includes(moduleId);
     }
     if (lookupRole === "Teacher") {
-      return ["sports-dashboard", "sports-master", "sports-registration", "sports-teams", "sports-events", "sports-timetable", "sports-attendance", "sports-results"].includes(moduleId);
+      return [
+        "sports-dashboard",
+        "sports-master",
+        "sports-coaches",
+        "sports-registration",
+        "sports-teams",
+        "sports-events",
+        "sports-timetable",
+        "sports-attendance",
+        "sports-results",
+        "sports-incidents",
+      ].includes(moduleId);
     }
     if (lookupRole === "Sports Coach") {
-      return moduleId !== "sports-coaches" && moduleId !== "sports-reports";
+      return moduleId !== "sports-reports";
     }
     moduleId = "sports";
   }

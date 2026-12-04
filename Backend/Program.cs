@@ -2067,11 +2067,14 @@ using (var scope = app.Services.CreateScope())
                 `Department` varchar(150) NOT NULL DEFAULT 'Physical Education & Sports Department',
                 `Designation` varchar(120) NOT NULL DEFAULT 'Sports Coach',
                 `SportSpecializationJson` longtext NULL,
+                `Certifications` varchar(350) NULL,
+                `AssignedSportIdsJson` longtext NULL,
                 `Qualification` varchar(250) NULL,
                 `Experience` varchar(100) NULL,
                 `ContactNumber` varchar(30) NULL,
                 `Email` varchar(150) NULL,
                 `AssignedClassesJson` longtext NULL,
+                `AssignedClassIdsJson` longtext NULL,
                 `EmploymentType` varchar(30) NOT NULL DEFAULT 'Permanent',
                 `JoiningDate` datetime(6) NULL,
                 `Status` varchar(20) NOT NULL DEFAULT 'Active',
@@ -2100,7 +2103,14 @@ using (var scope = app.Services.CreateScope())
                 `PreviousExperience` longtext NULL,
                 `PreviousAchievements` longtext NULL,
                 `MedicalFitnessStatus` varchar(60) NOT NULL DEFAULT 'Fit',
-                `ParentConsent` tinyint(1) NOT NULL DEFAULT 1,
+                `MedicalCertificateUrl` longtext NULL,
+                `MedicalRestrictions` longtext NULL,
+                `EmergencyContact` varchar(150) NULL,
+                `FitnessAssessmentDate` datetime(6) NULL,
+                `ParentConsent` tinyint(1) NOT NULL DEFAULT 0,
+                `ConsentStatus` varchar(20) NOT NULL DEFAULT 'Pending',
+                `ConsentDate` datetime(6) NULL,
+                `ConsentDocumentUrl` longtext NULL,
                 `AssignedCoachId` int NULL,
                 `RegistrationStatus` varchar(20) NOT NULL DEFAULT 'Pending',
                 `Remarks` longtext NULL,
@@ -2180,6 +2190,9 @@ using (var scope = app.Services.CreateScope())
                 `RegistrationStartDate` datetime(6) NULL,
                 `RegistrationDeadline` datetime(6) NULL,
                 `EventCoordinator` varchar(150) NULL,
+                `ParticipatingSchoolsJson` longtext NULL,
+                `WinnerName` varchar(150) NULL,
+                `RunnerUpName` varchar(150) NULL,
                 `AssignedCoachId` int NULL,
                 `EventDescription` longtext NULL,
                 `EventStatus` varchar(30) NOT NULL DEFAULT 'Upcoming',
@@ -2332,6 +2345,7 @@ using (var scope = app.Services.CreateScope())
                 `TotalQuantity` int NOT NULL DEFAULT 0,
                 `AvailableQuantity` int NOT NULL DEFAULT 0,
                 `DamagedQuantity` int NOT NULL DEFAULT 0,
+                `LostQuantity` int NOT NULL DEFAULT 0,
                 `PurchaseDate` datetime(6) NULL,
                 `PurchaseCost` decimal(18,2) NOT NULL DEFAULT 0.00,
                 `SupplierName` varchar(150) NULL,
@@ -2364,6 +2378,7 @@ using (var scope = app.Services.CreateScope())
                 `ConditionOnReturn` varchar(40) NULL,
                 `ReturnedQuantity` int NOT NULL DEFAULT 0,
                 `DamagedQuantity` int NOT NULL DEFAULT 0,
+                `LostQuantity` int NOT NULL DEFAULT 0,
                 `Remarks` longtext NULL,
                 `HandledBy` varchar(120) NULL,
                 `Status` varchar(30) NOT NULL DEFAULT 'Issued',
@@ -2371,6 +2386,65 @@ using (var scope = app.Services.CreateScope())
                 `CreatedAt` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
                 PRIMARY KEY (`TransactionId`),
                 KEY `ix_sports_eq_tx_eq` (`EquipmentId`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
+            @"CREATE TABLE IF NOT EXISTS `sports_competition_matches` (
+                `MatchId` int NOT NULL AUTO_INCREMENT,
+                `TenantId` varchar(64) NULL DEFAULT 'tenant-default',
+                `MatchCode` varchar(40) NOT NULL,
+                `EventId` int NOT NULL,
+                `MatchTitle` varchar(150) NOT NULL,
+                `MatchRound` varchar(80) NULL,
+                `OpponentSchool` varchar(150) NULL,
+                `OpponentDetails` longtext NULL,
+                `TeamId` int NULL,
+                `MatchDate` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+                `MatchTime` varchar(30) NULL,
+                `Venue` varchar(150) NULL,
+                `TeamScore` varchar(60) NULL,
+                `OpponentScore` varchar(60) NULL,
+                `WinnerName` varchar(150) NULL,
+                `RunnerUpName` varchar(150) NULL,
+                `Status` varchar(30) NOT NULL DEFAULT 'Scheduled',
+                `Remarks` longtext NULL,
+                `BranchName` varchar(120) NULL,
+                `IsDeleted` tinyint(1) NOT NULL DEFAULT 0,
+                `CreatedAt` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+                `UpdatedAt` datetime(6) NULL,
+                PRIMARY KEY (`MatchId`),
+                KEY `ix_sports_match_event` (`EventId`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
+            @"CREATE TABLE IF NOT EXISTS `sports_incidents` (
+                `IncidentId` int NOT NULL AUTO_INCREMENT,
+                `TenantId` varchar(64) NULL DEFAULT 'tenant-default',
+                `IncidentCode` varchar(40) NOT NULL,
+                `AcademicYear` varchar(40) NOT NULL,
+                `StudentId` int NOT NULL,
+                `SportId` int NOT NULL,
+                `EventId` int NULL,
+                `TimetableId` int NULL,
+                `IncidentDateTime` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+                `InjuryDescription` longtext NOT NULL,
+                `InjuryType` varchar(60) NOT NULL DEFAULT 'Sprain',
+                `Severity` varchar(30) NOT NULL DEFAULT 'Minor',
+                `FirstAidProvided` tinyint(1) NOT NULL DEFAULT 0,
+                `FirstAidDetails` longtext NULL,
+                `HospitalReferral` tinyint(1) NOT NULL DEFAULT 0,
+                `HospitalDetails` longtext NULL,
+                `ParentNotified` tinyint(1) NOT NULL DEFAULT 0,
+                `ParentNotifiedAt` datetime(6) NULL,
+                `RecoveryStatus` varchar(40) NOT NULL DEFAULT 'Under Observation',
+                `FollowUpRemarks` longtext NULL,
+                `ReportedBy` varchar(120) NULL,
+                `BranchId` int NULL,
+                `BranchName` varchar(120) NULL,
+                `IsDeleted` tinyint(1) NOT NULL DEFAULT 0,
+                `CreatedBy` varchar(120) NULL,
+                `CreatedAt` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+                `UpdatedBy` varchar(120) NULL,
+                `UpdatedAt` datetime(6) NULL,
+                PRIMARY KEY (`IncidentId`),
+                KEY `ix_sports_incident_student` (`StudentId`),
+                KEY `ix_sports_incident_date` (`IncidentDateTime`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
         };
 
@@ -2455,6 +2529,22 @@ using (var scope = app.Services.CreateScope())
         EnsureColumnExists("payroll_configs", "OvertimeJson", "LONGTEXT NULL");
         EnsureColumnExists("uniform_types", "IncludedItemsJson", "LONGTEXT NULL");
         EnsureColumnExists("uniform_sizes", "ShoulderSpec", "VARCHAR(50) NULL");
+
+        EnsureColumnExists("sports_coaches", "Certifications", "VARCHAR(350) NULL");
+        EnsureColumnExists("sports_coaches", "AssignedSportIdsJson", "LONGTEXT NULL");
+        EnsureColumnExists("sports_coaches", "AssignedClassIdsJson", "LONGTEXT NULL");
+        EnsureColumnExists("sports_registrations", "MedicalCertificateUrl", "LONGTEXT NULL");
+        EnsureColumnExists("sports_registrations", "MedicalRestrictions", "LONGTEXT NULL");
+        EnsureColumnExists("sports_registrations", "EmergencyContact", "VARCHAR(150) NULL");
+        EnsureColumnExists("sports_registrations", "FitnessAssessmentDate", "datetime(6) NULL");
+        EnsureColumnExists("sports_registrations", "ConsentStatus", "VARCHAR(20) NOT NULL DEFAULT 'Pending'");
+        EnsureColumnExists("sports_registrations", "ConsentDate", "datetime(6) NULL");
+        EnsureColumnExists("sports_registrations", "ConsentDocumentUrl", "LONGTEXT NULL");
+        EnsureColumnExists("sports_events", "ParticipatingSchoolsJson", "LONGTEXT NULL");
+        EnsureColumnExists("sports_events", "WinnerName", "VARCHAR(150) NULL");
+        EnsureColumnExists("sports_events", "RunnerUpName", "VARCHAR(150) NULL");
+        EnsureColumnExists("sports_equipments", "LostQuantity", "int NOT NULL DEFAULT 0");
+        EnsureColumnExists("sports_equipment_transactions", "LostQuantity", "int NOT NULL DEFAULT 0");
 
         EnsureColumnExists("transport_drivers", "EmployeeId", "varchar(50) NULL");
         EnsureColumnExists("transport_drivers", "Email", "varchar(150) NULL");

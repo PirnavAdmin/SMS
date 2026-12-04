@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Calendar, Plus, Search, Edit2, Trash2, Users, MapPin, Clock, Download, UserPlus, X
+  Calendar, Plus, Search, Edit2, Trash2, Users, MapPin, Clock, Download, UserPlus, Trophy, Swords, X
 } from 'lucide-react';
 import {
+  CompetitionMatchDto,
   EventParticipantDto,
   SportDisciplineDto,
   SportsCoachDto,
@@ -11,12 +12,17 @@ import {
   SportsLookupsResponse,
   SportsTeamDto,
   addEventParticipantApi,
+  createCompetitionMatchApi,
   createSportsEventApi,
+  deleteCompetitionMatchApi,
   deleteSportsEventApi,
+  fetchCompetitionMatchesApi,
   fetchEventParticipantsApi,
   fetchSportsEventsApi,
   fetchSportsTeamsApi,
+  getLocalTodayIso,
   removeEventParticipantApi,
+  updateCompetitionMatchApi,
   updateEventParticipantAttendanceApi,
   updateSportsEventApi,
 } from '../../../api/sports';
@@ -27,8 +33,10 @@ import { TimeInput } from '../../common/TimeInput';
 import { ConfirmModal } from '../../common/ConfirmModal';
 import { Pagination } from '../../common/Pagination';
 import { LoadingSpinner } from '../../common/LoadingSpinner';
+import { Badge } from '../../common/Badge';
 import { formatToDDMMYYYY } from '../../../utils/dateValidation';
 import { exportToExcel } from '../../../utils/excelExport';
+import { SPORTS_UI } from './sportsStyles';
 
 interface SportsEventsTabProps {
   lookups: SportsLookupsResponse;
@@ -74,7 +82,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Participants & Fixtures drawer/modal
+  // Participants modal
   const [participantEvent, setParticipantEvent] = useState<SportsEventDto | null>(null);
   const [participants, setParticipants] = useState<EventParticipantDto[]>([]);
   const [loadingParticipants, setLoadingParticipants] = useState(false);
@@ -84,13 +92,35 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
   const [pRound, setPRound] = useState('Round 1 / Heats');
   const [pRemarks, setPRemarks] = useState('');
 
+  // Inter-School Competition Fixtures & Matches modal
+  const [matchesEvent, setMatchesEvent] = useState<SportsEventDto | null>(null);
+  const [matches, setMatches] = useState<CompetitionMatchDto[]>([]);
+  const [loadingMatches, setLoadingMatches] = useState(false);
+  const [editingMatch, setEditingMatch] = useState<CompetitionMatchDto | null>(null);
+  const [matchForm, setMatchForm] = useState({
+    matchTitle: '',
+    matchRound: 'Quarter-Final',
+    opponentSchool: '',
+    opponentDetails: '',
+    teamId: '',
+    matchDate: getLocalTodayIso(),
+    matchTime: '10:00',
+    venue: '',
+    teamScore: '',
+    opponentScore: '',
+    winnerName: '',
+    runnerUpName: '',
+    status: 'Scheduled' as CompetitionMatchDto['status'],
+    remarks: '',
+  });
+
   const [form, setForm] = useState({
     eventName: '',
     academicYear: academicYear || lookups.academicYears[0] || '2026-27',
     eventType: 'Tournament' as 'Sports Day' | 'Tournament' | 'Competition',
     sportId: '',
     competitionLevel: 'Intra-School' as 'Intra-School' | 'Inter-School' | 'District' | 'State' | 'National',
-    eventDate: new Date().toISOString().split('T')[0],
+    eventDate: getLocalTodayIso(),
     startTime: '09:00',
     endTime: '16:00',
     venue: 'Main Sports Ground',
@@ -98,13 +128,19 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
     genderCategory: 'Both' as 'Boys' | 'Girls' | 'Both',
     ageCategory: 'Open / U-17',
     maxParticipants: '100',
-    registrationStartDate: new Date().toISOString().split('T')[0],
+    registrationStartDate: getLocalTodayIso(),
     registrationDeadline: '',
-    eventCoordinator: '',
+    participatingSchoolsText: '',
+    winnerName: '',
+    runnerUpName: '',
     assignedCoachId: '',
     eventDescription: '',
     eventStatus: 'Upcoming' as 'Upcoming' | 'Ongoing' | 'Completed' | 'Cancelled',
   });
+
+  useEffect(() => {
+    setAyFilter(academicYear || '');
+  }, [academicYear]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -123,7 +159,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
         fetchSportsTeamsApi({ academicYear: ayFilter, branch, page: 1, pageSize: 200 }),
       ]);
       setItems(Array.isArray(evRes?.data) ? evRes.data : []);
-      setTotal(Number(evRes?.total || 0));
+      setTotal(Number(evRes?.total ?? (Array.isArray(evRes?.data) ? evRes.data.length : 0)));
       setTeams(Array.isArray(tmRes?.data) ? tmRes.data : []);
     } catch (err: any) {
       addToast(err?.message || 'Failed to load sports events.', 'error');
@@ -164,7 +200,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       eventType: 'Tournament',
       sportId: disciplines[0] ? String(disciplines[0].sportId) : '',
       competitionLevel: 'Intra-School',
-      eventDate: new Date().toISOString().split('T')[0],
+      eventDate: getLocalTodayIso(),
       startTime: '09:00',
       endTime: '16:00',
       venue: 'Main Sports Ground',
@@ -172,9 +208,11 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       genderCategory: 'Both',
       ageCategory: 'Open',
       maxParticipants: '100',
-      registrationStartDate: new Date().toISOString().split('T')[0],
+      registrationStartDate: getLocalTodayIso(),
       registrationDeadline: '',
-      eventCoordinator: '',
+      participatingSchoolsText: '',
+      winnerName: '',
+      runnerUpName: '',
       assignedCoachId: '',
       eventDescription: '',
       eventStatus: 'Upcoming',
@@ -201,7 +239,9 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       maxParticipants: String(ev.maxParticipants || 100),
       registrationStartDate: ev.registrationStartDate ? String(ev.registrationStartDate).split('T')[0] : '',
       registrationDeadline: ev.registrationDeadline ? String(ev.registrationDeadline).split('T')[0] : '',
-      eventCoordinator: ev.eventCoordinator || '',
+      participatingSchoolsText: (ev.participatingSchools || []).join(', '),
+      winnerName: ev.winnerName || '',
+      runnerUpName: ev.runnerUpName || '',
       assignedCoachId: ev.assignedCoachId ? String(ev.assignedCoachId) : '',
       eventDescription: ev.eventDescription || '',
       eventStatus: ev.eventStatus,
@@ -220,6 +260,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setFormError(null);
 
     if (!form.eventName.trim()) {
@@ -234,17 +275,25 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       setFormError('Event date is required.');
       return;
     }
-    if (
-      form.registrationStartDate &&
-      form.registrationDeadline &&
-      form.registrationDeadline < form.registrationStartDate
-    ) {
+    if (form.startTime && form.endTime && form.endTime <= form.startTime) {
+      setFormError('Event end time must be after start time.');
+      return;
+    }
+    if (form.registrationStartDate && form.registrationDeadline && form.registrationDeadline < form.registrationStartDate) {
       setFormError('Registration deadline cannot be earlier than registration start date.');
+      return;
+    }
+    if (form.registrationDeadline && form.registrationDeadline > form.eventDate) {
+      setFormError('Registration deadline cannot be after the event date.');
       return;
     }
 
     setSaving(true);
     try {
+      const participatingSchools = form.participatingSchoolsText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
       const payload = {
         eventName: form.eventName.trim(),
         academicYear: form.academicYear,
@@ -261,7 +310,9 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
         maxParticipants: Number(form.maxParticipants) || 100,
         registrationStartDate: form.registrationStartDate || null,
         registrationDeadline: form.registrationDeadline || null,
-        eventCoordinator: form.eventCoordinator.trim() || null,
+        participatingSchools,
+        winnerName: form.winnerName.trim() || null,
+        runnerUpName: form.runnerUpName.trim() || null,
         assignedCoachId: form.assignedCoachId ? Number(form.assignedCoachId) : null,
         eventDescription: form.eventDescription.trim() || null,
         eventStatus: form.eventStatus,
@@ -319,17 +370,18 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
     }
   };
 
-  const isPastDeadline = (ev: SportsEventDto) => {
-    if (!ev.registrationDeadline) return false;
-    const deadline = new Date(ev.registrationDeadline);
-    deadline.setHours(23, 59, 59, 999);
-    return new Date() > deadline;
+  const isOutsideRegWindow = (ev: SportsEventDto) => {
+    const today = getLocalTodayIso();
+    const start = ev.registrationStartDate ? String(ev.registrationStartDate).split('T')[0] : '';
+    const deadline = ev.registrationDeadline ? String(ev.registrationDeadline).split('T')[0] : '';
+    if (start && today < start) return `Opens ${formatToDDMMYYYY(start)}`;
+    if (deadline && today > deadline) return `Closed ${formatToDDMMYYYY(deadline)}`;
+    return null;
   };
 
   const handleAddParticipant = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!participantEvent) return;
-
     if (pType === 'Individual' && !pStudentId) {
       addToast('Please select a student.', 'warning');
       return;
@@ -392,7 +444,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       Name: p.participantType === 'Team' ? p.teamName : p.studentName,
       'Admission No': p.admissionNumber || '-',
       Class: p.className || '-',
-      'Match / Round / Heat': p.matchRound || '-',
+      'Match / Round': p.matchRound || '-',
       'Registered Date': formatToDDMMYYYY(p.registrationDate),
       Attendance: p.attendanceStatus,
       Remarks: p.remarks || '',
@@ -400,16 +452,98 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
     exportToExcel(rows, `${participantEvent.eventCode}_Participants`, 'Participants');
   };
 
-  const statusColor = (status: string) => {
-    if (status === 'Upcoming') return 'bg-blue-50 text-blue-700 border-blue-200';
-    if (status === 'Ongoing') return 'bg-amber-50 text-amber-700 border-amber-200';
-    if (status === 'Completed') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-    return 'bg-red-50 text-red-700 border-red-200';
+  // Competition Matches Handlers
+  const openMatchesModal = async (ev: SportsEventDto) => {
+    setMatchesEvent(ev);
+    setEditingMatch(null);
+    setMatchForm({
+      matchTitle: `${ev.sportName} Match`,
+      matchRound: 'Round 1',
+      opponentSchool: '',
+      opponentDetails: '',
+      teamId: '',
+      matchDate: ev.eventDate ? String(ev.eventDate).split('T')[0] : getLocalTodayIso(),
+      matchTime: ev.startTime || '10:00',
+      venue: ev.venue || '',
+      teamScore: '',
+      opponentScore: '',
+      winnerName: '',
+      runnerUpName: '',
+      status: 'Scheduled',
+      remarks: '',
+    });
+    setLoadingMatches(true);
+    try {
+      const res = await fetchCompetitionMatchesApi(ev.eventId);
+      setMatches(Array.isArray(res?.data) ? res.data : []);
+    } catch (err: any) {
+      addToast(err?.message || 'Failed to load competition matches.', 'error');
+    } finally {
+      setLoadingMatches(false);
+    }
+  };
+
+  const handleSaveMatch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!matchesEvent || !matchForm.matchTitle.trim()) return;
+    setSaving(true);
+    try {
+      const payload = {
+        matchTitle: matchForm.matchTitle.trim(),
+        matchRound: matchForm.matchRound.trim() || null,
+        opponentSchool: matchForm.opponentSchool.trim() || null,
+        opponentDetails: matchForm.opponentDetails.trim() || null,
+        teamId: matchForm.teamId ? Number(matchForm.teamId) : null,
+        matchDate: matchForm.matchDate || undefined,
+        matchTime: matchForm.matchTime || null,
+        venue: matchForm.venue.trim() || null,
+        teamScore: matchForm.teamScore.trim() || null,
+        opponentScore: matchForm.opponentScore.trim() || null,
+        winnerName: matchForm.winnerName.trim() || null,
+        runnerUpName: matchForm.runnerUpName.trim() || null,
+        status: matchForm.status,
+        remarks: matchForm.remarks.trim() || null,
+      };
+      if (editingMatch) {
+        await updateCompetitionMatchApi(matchesEvent.eventId, editingMatch.matchId, payload);
+        addToast('Match fixture updated.', 'success');
+      } else {
+        await createCompetitionMatchApi(matchesEvent.eventId, payload);
+        addToast('Match fixture added.', 'success');
+      }
+      setEditingMatch(null);
+      const res = await fetchCompetitionMatchesApi(matchesEvent.eventId);
+      setMatches(Array.isArray(res?.data) ? res.data : []);
+      await loadData();
+    } catch (err: any) {
+      addToast(err?.message || 'Failed to save match.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteMatch = async (matchId: number) => {
+    if (!matchesEvent) return;
+    try {
+      await deleteCompetitionMatchApi(matchesEvent.eventId, matchId);
+      setMatches((prev) => prev.filter((m) => m.matchId !== matchId));
+      addToast('Fixture removed.', 'success');
+      await loadData();
+    } catch (err: any) {
+      addToast(err?.message || 'Failed to remove fixture.', 'error');
+    }
+  };
+
+  const statusVariant = (status: string): 'info' | 'warning' | 'success' | 'danger' => {
+    if (status === 'Upcoming') return 'info';
+    if (status === 'Ongoing') return 'warning';
+    if (status === 'Completed') return 'success';
+    return 'danger';
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+      <div className={`${SPORTS_UI.panel} flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex flex-wrap items-center gap-2.5 flex-1">
           <div className="relative min-w-[200px] flex-1 max-w-xs">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -418,44 +552,22 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               placeholder="Search event, venue, code..."
-              className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              className={SPORTS_UI.searchInput}
             />
           </div>
-          <select
-            value={ayFilter}
-            onChange={(e) => { setAyFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-          >
+          <select value={ayFilter} onChange={(e) => { setAyFilter(e.target.value); setPage(1); }} className={SPORTS_UI.filterSelect}>
             <option value="">All Academic Years</option>
-            {lookups.academicYears.map((y) => (
-              <option key={y} value={y}>{y}</option>
-            ))}
+            {lookups.academicYears.map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
-          <select
-            value={sportFilter}
-            onChange={(e) => { setSportFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-          >
+          <select value={sportFilter} onChange={(e) => { setSportFilter(e.target.value); setPage(1); }} className={SPORTS_UI.filterSelect}>
             <option value="">All Sports</option>
-            {disciplines.map((d) => (
-              <option key={d.sportId} value={d.sportId}>{d.sportName}</option>
-            ))}
+            {disciplines.map((d) => <option key={d.sportId} value={d.sportId}>{d.sportName}</option>)}
           </select>
-          <select
-            value={levelFilter}
-            onChange={(e) => { setLevelFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-          >
+          <select value={levelFilter} onChange={(e) => { setLevelFilter(e.target.value); setPage(1); }} className={SPORTS_UI.filterSelect}>
             <option value="All">All Levels</option>
-            {LEVELS.map((l) => (
-              <option key={l} value={l}>{l}</option>
-            ))}
+            {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
           </select>
-          <select
-            value={statusFilter}
-            onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-          >
+          <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className={SPORTS_UI.filterSelect}>
             <option value="All">All Statuses</option>
             <option value="Upcoming">Upcoming</option>
             <option value="Ongoing">Ongoing</option>
@@ -465,10 +577,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
         </div>
 
         {canManage && (
-          <button
-            onClick={openCreate}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm transition-colors"
-          >
+          <button onClick={openCreate} className={SPORTS_UI.btnPrimary}>
             <Plus className="w-4 h-4" /> Create Event
           </button>
         )}
@@ -477,213 +586,157 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       {loading ? (
         <LoadingSpinner text="Loading Sports Events..." />
       ) : items.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center">
-          <Calendar className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-slate-800 dark:text-white">No Sports Events Found</h3>
-          <p className="text-xs text-slate-500 mt-1">Schedule Sports Day, inter-school tournaments, matches, and fixtures.</p>
+        <div className={SPORTS_UI.emptyState}>
+          <div className={SPORTS_UI.emptyIconBox}>
+            <Calendar className="w-6 h-6" />
+          </div>
+          <h3 className={SPORTS_UI.emptyTitle}>No Sports Events Found</h3>
+          <p className={SPORTS_UI.emptyText}>Schedule Sports Day, inter-school tournaments, opponent fixtures, and results.</p>
         </div>
       ) : (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {items.map((ev) => (
-              <div
-                key={ev.eventId}
-                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between shadow-sm"
-              >
-                <div className="space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                          {ev.eventCode}
-                        </span>
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">
-                          {ev.competitionLevel}
+            {items.map((ev) => {
+              const regClosedLabel = isOutsideRegWindow(ev);
+              return (
+                <div key={ev.eventId} className={`${SPORTS_UI.card} p-4 sm:p-5 flex flex-col justify-between transition-all hover:shadow-md`}>
+                  <div className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={SPORTS_UI.codePill}>{ev.eventCode}</span>
+                          <Badge size="sm" variant="purple">{ev.competitionLevel}</Badge>
+                        </div>
+                        <h4 className={`${SPORTS_UI.cardHeading} mt-2`}>{ev.eventName}</h4>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">{ev.sportName} • {ev.eventType} • {ev.genderCategory}</p>
+                      </div>
+                      <Badge variant={statusVariant(ev.eventStatus)} showDot>{ev.eventStatus}</Badge>
+                    </div>
+
+                    <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+                      <div className="flex items-center gap-2 font-medium">
+                        <Calendar className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                        <span>{formatToDDMMYYYY(ev.eventDate)}</span>
+                        <Clock className="w-3.5 h-3.5 text-sky-500 ml-2 shrink-0" />
+                        <span>{ev.startTime} - {ev.endTime}</span>
+                      </div>
+                      <div className="flex items-center gap-2 font-medium">
+                        <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                        <span className="truncate">{ev.venue}</span>
+                      </div>
+                      {ev.assignedCoachName && (
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-500 dark:text-slate-400 font-medium">Coach Coordinator</span>
+                          <span className="font-bold text-slate-800 dark:text-slate-200">{ev.assignedCoachName}</span>
+                        </div>
+                      )}
+                      {(ev.winnerName || ev.runnerUpName) && (
+                        <div className="flex items-center justify-between text-[11px] text-amber-700 dark:text-amber-400">
+                          <span className="flex items-center gap-1 font-semibold"><Trophy className="w-3 h-3" /> Winner</span>
+                          <span className="font-bold">{ev.winnerName || '—'} {ev.runnerUpName ? `| 2nd: ${ev.runnerUpName}` : ''}</span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-slate-500 dark:text-slate-400 font-medium">Participants / Matches</span>
+                        <span className="font-extrabold text-slate-900 dark:text-white">
+                          {ev.participantsCount}/{ev.maxParticipants} • {ev.matchesCount || 0} Fixtures
                         </span>
                       </div>
-                      <h4 className="text-sm font-bold text-slate-900 dark:text-white mt-1.5">{ev.eventName}</h4>
-                      <p className="text-xs text-slate-500">{ev.sportName} • {ev.eventType} • {ev.genderCategory}</p>
+                      {ev.registrationDeadline && (
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-500 dark:text-slate-400 font-medium">Reg. Window</span>
+                          <span className={regClosedLabel ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-slate-700 dark:text-slate-300 font-semibold'}>
+                            {regClosedLabel || `Until ${formatToDDMMYYYY(ev.registrationDeadline)}`}
+                          </span>
+                        </div>
+                      )}
                     </div>
-                    <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${statusColor(ev.eventStatus)}`}>
-                      {ev.eventStatus}
-                    </span>
                   </div>
 
-                  <div className="space-y-1 text-xs text-slate-600 dark:text-slate-300 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    <div className="flex items-center gap-2">
-                      <Calendar className="w-3.5 h-3.5 text-emerald-500" />
-                      <span>{formatToDDMMYYYY(ev.eventDate)}</span>
-                      <Clock className="w-3.5 h-3.5 text-blue-500 ml-2" />
-                      <span>{ev.startTime} - {ev.endTime}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <MapPin className="w-3.5 h-3.5 text-rose-500" />
-                      <span className="truncate">{ev.venue}</span>
-                    </div>
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="flex items-center gap-1.5 text-slate-500">
-                        <Users className="w-3.5 h-3.5" /> Participants
-                      </span>
-                      <span className="font-bold text-slate-800 dark:text-white">
-                        {ev.participantsCount} / {ev.maxParticipants}
-                      </span>
-                    </div>
-                    {ev.registrationDeadline && (
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-500">Reg. Deadline</span>
-                        <span className={isPastDeadline(ev) ? 'text-red-600 font-semibold' : 'text-slate-700 dark:text-slate-300'}>
-                          {formatToDDMMYYYY(ev.registrationDeadline)}{isPastDeadline(ev) ? ' (Closed)' : ''}
-                        </span>
-                      </div>
+                  <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5">
+                    <button onClick={() => openParticipantsModal(ev)} className={`${SPORTS_UI.btnSecondary} flex-1 py-1.5 px-2.5 text-emerald-700 dark:text-emerald-400`}>
+                      <Users className="w-3.5 h-3.5" /> Participants
+                    </button>
+                    <button onClick={() => openMatchesModal(ev)} className={`${SPORTS_UI.btnSecondary} flex-1 py-1.5 px-2.5 text-sky-700 dark:text-sky-400`}>
+                      <Swords className="w-3.5 h-3.5" /> Fixtures
+                    </button>
+                    {canManage && (
+                      <>
+                        <button onClick={() => openEdit(ev)} className={SPORTS_UI.iconBtnEdit} title="Edit Event">
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button onClick={() => setDeletingEvent(ev)} className={SPORTS_UI.iconBtnDelete} title="Delete Event">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
-
-                <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                  <button
-                    onClick={() => openParticipantsModal(ev)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-300 rounded-xl transition-colors"
-                  >
-                    <Users className="w-3.5 h-3.5" /> Participants & Fixtures
-                  </button>
-                  {canManage && (
-                    <>
-                      <button
-                        onClick={() => openEdit(ev)}
-                        className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-xl"
-                        title="Edit Event"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => setDeletingEvent(ev)}
-                        className="p-1.5 text-red-600 hover:bg-red-50 rounded-xl"
-                        title="Delete Event"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
-          <Pagination
-            currentPage={page}
-            totalItems={total}
-            itemsPerPage={pageSize}
-            onPageChange={setPage}
-            label="events"
-          />
+          <Pagination currentPage={page} totalItems={total} itemsPerPage={pageSize} onPageChange={setPage} label="events" />
         </>
       )}
 
-      {/* Participants, Fixtures & Event Attendance Modal */}
+      {/* Participants Modal */}
       {participantEvent && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-4xl w-full max-h-[90vh] flex flex-col shadow-xl">
-            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div className={SPORTS_UI.modalBackdrop}>
+          <div className={`${SPORTS_UI.modalBox} max-w-4xl`}>
+            <div className={SPORTS_UI.modalHeader}>
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  {participantEvent.eventName} — Participants & Match Fixtures
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {participantEvent.sportName} • {formatToDDMMYYYY(participantEvent.eventDate)} • {participantEvent.venue}
-                </p>
+                <h3 className={SPORTS_UI.modalTitle}>{participantEvent.eventName} — Participants</h3>
+                <p className={SPORTS_UI.modalSubtitle}>{participantEvent.sportName} • {formatToDDMMYYYY(participantEvent.eventDate)} • {participantEvent.venue}</p>
               </div>
               <div className="flex items-center gap-2">
                 {participants.length > 0 && (
-                  <button
-                    onClick={exportParticipantList}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 rounded-xl"
-                  >
-                    <Download className="w-3.5 h-3.5" /> Export List
+                  <button onClick={exportParticipantList} className={SPORTS_UI.btnSecondary}>
+                    <Download className="w-3.5 h-3.5" /> Export
                   </button>
                 )}
-                <button onClick={() => setParticipantEvent(null)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
-                  <X className="w-5 h-5" />
-                </button>
+                <button onClick={() => setParticipantEvent(null)} className={SPORTS_UI.modalCloseBtn}><X className="w-4 h-4" /></button>
               </div>
             </div>
 
-            <div className="p-6 overflow-y-auto space-y-5">
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-5 text-xs">
               {canRegisterParticipant && (
-                <form onSubmit={handleAddParticipant} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+                <form onSubmit={handleAddParticipant} className={`${SPORTS_UI.subPanel} space-y-3`}>
                   <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                      Register Individual / Team & Assign Fixture
-                    </h4>
-                    {isPastDeadline(participantEvent) && (
-                      <span className="text-[11px] font-semibold text-red-600">
-                        Registration deadline ({formatToDDMMYYYY(participantEvent.registrationDeadline!)}) has passed
-                      </span>
+                    <h4 className={SPORTS_UI.groupLabel}>Register Individual / Team</h4>
+                    {isOutsideRegWindow(participantEvent) && (
+                      <span className="text-[11px] font-bold text-rose-600 dark:text-rose-400">{isOutsideRegWindow(participantEvent)}</span>
                     )}
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
                     <div>
-                      <label className="block text-[11px] font-semibold mb-1">Type</label>
-                      <select
-                        value={pType}
-                        onChange={(e) => setPType(e.target.value as any)}
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                      >
+                      <label className={SPORTS_UI.filterLabel}>Type</label>
+                      <select value={pType} onChange={(e) => setPType(e.target.value as any)} className={SPORTS_UI.select}>
                         <option value="Individual">Individual Student</option>
                         <option value="Team">Team / Squad</option>
                       </select>
                     </div>
                     <div className="md:col-span-2">
-                      <label className="block text-[11px] font-semibold mb-1">
-                        {pType === 'Individual' ? 'Student *' : 'Team *'}
-                      </label>
+                      <label className={SPORTS_UI.filterLabel}>{pType === 'Individual' ? 'Student *' : 'Team *'}</label>
                       {pType === 'Individual' ? (
-                        <SearchableSelect
-                          options={studentOptions}
-                          value={pStudentId}
-                          onChange={setPStudentId}
-                          placeholder="Search student..."
-                        />
+                        <SearchableSelect options={studentOptions} value={pStudentId} onChange={setPStudentId} placeholder="Search student..." />
                       ) : (
-                        <select
-                          value={pTeamId}
-                          onChange={(e) => setPTeamId(e.target.value)}
-                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                        >
+                        <select value={pTeamId} onChange={(e) => setPTeamId(e.target.value)} className={SPORTS_UI.select}>
                           <option value="">-- Select Team --</option>
-                          {teams
-                            .filter((t) => t.sportId === participantEvent.sportId)
-                            .map((t) => (
-                              <option key={t.teamId} value={t.teamId}>
-                                {t.teamName} ({t.teamCode})
-                              </option>
-                            ))}
+                          {teams.filter((t) => t.sportId === participantEvent.sportId).map((t) => (
+                            <option key={t.teamId} value={t.teamId}>{t.teamName} ({t.teamCode})</option>
+                          ))}
                         </select>
                       )}
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold mb-1">Match / Round / Heat</label>
-                      <input
-                        type="text"
-                        value={pRound}
-                        onChange={(e) => setPRound(e.target.value)}
-                        placeholder="e.g. Quarter-Final Match 1"
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                      />
+                      <label className={SPORTS_UI.filterLabel}>Match / Round / Heat</label>
+                      <input type="text" value={pRound} onChange={(e) => setPRound(e.target.value)} className={SPORTS_UI.input} />
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <input
-                      type="text"
-                      value={pRemarks}
-                      onChange={(e) => setPRemarks(e.target.value)}
-                      placeholder="Optional fixture notes / lane / court..."
-                      className="flex-1 min-w-[200px] px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                    />
-                    <button
-                      type="submit"
-                      disabled={isPastDeadline(participantEvent)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl disabled:opacity-50"
-                    >
+                    <input type="text" value={pRemarks} onChange={(e) => setPRemarks(e.target.value)} placeholder="Optional lane / jersey note..." className={`${SPORTS_UI.input} flex-1 min-w-[200px]`} />
+                    <button type="submit" disabled={!!isOutsideRegWindow(participantEvent)} className={SPORTS_UI.btnPrimary}>
                       <UserPlus className="w-3.5 h-3.5" /> Add Participant
                     </button>
                   </div>
@@ -693,64 +746,217 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
               {loadingParticipants ? (
                 <LoadingSpinner text="Loading participants..." />
               ) : participants.length === 0 ? (
-                <p className="text-xs text-slate-400 text-center py-6">No participants registered for this event yet.</p>
+                <p className="text-xs text-slate-400 text-center py-6 font-medium">No participants registered for this event yet.</p>
               ) : (
-                <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase">
-                      <tr>
-                        <th className="px-3 py-2.5">Type</th>
-                        <th className="px-3 py-2.5">Participant / Team</th>
-                        <th className="px-3 py-2.5">Class / Adm No</th>
-                        <th className="px-3 py-2.5">Match / Round</th>
-                        <th className="px-3 py-2.5">Event Attendance</th>
-                        {canManage && <th className="px-3 py-2.5 text-right">Remove</th>}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {participants.map((p) => (
-                        <tr key={p.participantId}>
-                          <td className="px-3 py-2">
-                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                              p.participantType === 'Team' ? 'bg-indigo-50 text-indigo-700' : 'bg-blue-50 text-blue-700'
-                            }`}>{p.participantType}</span>
-                          </td>
-                          <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white">
-                            {p.participantType === 'Team' ? p.teamName : p.studentName}
-                          </td>
-                          <td className="px-3 py-2 text-slate-500">
-                            {p.participantType === 'Individual' ? `${p.className || ''} (${p.admissionNumber || ''})` : 'Squad Entry'}
-                          </td>
-                          <td className="px-3 py-2">{p.matchRound || '—'}</td>
-                          <td className="px-3 py-2">
-                            {canManage ? (
-                              <select
-                                value={p.attendanceStatus}
-                                onChange={(e) => handleAttendanceUpdate(p.participantId, e.target.value)}
-                                className="px-2 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                              >
-                                <option value="Registered">Registered</option>
-                                <option value="Present">Present</option>
-                                <option value="Absent">Absent</option>
-                              </select>
-                            ) : (
-                              <span>{p.attendanceStatus}</span>
-                            )}
-                          </td>
-                          {canManage && (
-                            <td className="px-3 py-2 text-right">
-                              <button
-                                onClick={() => handleRemoveParticipant(p.participantId)}
-                                className="p-1 text-red-500 hover:bg-red-50 rounded-lg"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </td>
-                          )}
+                <div className={SPORTS_UI.tableWrapper}>
+                  <div className="overflow-x-auto">
+                    <table className={SPORTS_UI.table}>
+                      <thead>
+                        <tr className={SPORTS_UI.theadTr}>
+                          <th className={SPORTS_UI.th}>Type</th>
+                          <th className={SPORTS_UI.th}>Participant / Team</th>
+                          <th className={SPORTS_UI.th}>Class / Adm No</th>
+                          <th className={SPORTS_UI.th}>Match / Round</th>
+                          <th className={SPORTS_UI.th}>Event Attendance</th>
+                          {canManage && <th className={`${SPORTS_UI.th} text-right`}>Remove</th>}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className={SPORTS_UI.tbody}>
+                        {participants.map((p) => (
+                          <tr key={p.participantId} className={SPORTS_UI.tr}>
+                            <td className={SPORTS_UI.td}>{p.participantType}</td>
+                            <td className={`${SPORTS_UI.td} font-bold text-slate-900 dark:text-white`}>{p.participantType === 'Team' ? p.teamName : p.studentName}</td>
+                            <td className={`${SPORTS_UI.td} text-slate-500 dark:text-slate-400`}>{p.participantType === 'Individual' ? `${p.className || ''} (${p.admissionNumber || ''})` : 'Squad Entry'}</td>
+                            <td className={SPORTS_UI.td}>{p.matchRound || '—'}</td>
+                            <td className={SPORTS_UI.td}>
+                              {canManage ? (
+                                <select value={p.attendanceStatus} onChange={(e) => handleAttendanceUpdate(p.participantId, e.target.value)} className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:border-sky-500 cursor-pointer">
+                                  <option value="Registered">Registered</option>
+                                  <option value="Present">Present</option>
+                                  <option value="Absent">Absent</option>
+                                </select>
+                              ) : (
+                                <Badge size="sm" variant={p.attendanceStatus === 'Present' ? 'success' : p.attendanceStatus === 'Absent' ? 'danger' : 'neutral'}>
+                                  {p.attendanceStatus}
+                                </Badge>
+                              )}
+                            </td>
+                            {canManage && (
+                              <td className={`${SPORTS_UI.td} text-right`}>
+                                <button onClick={() => handleRemoveParticipant(p.participantId)} className={SPORTS_UI.iconBtnDelete}><Trash2 className="w-3.5 h-3.5" /></button>
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+
+      {/* Inter-School Competition Match Fixtures & Scores Modal */}
+      {matchesEvent && createPortal(
+        <div className={SPORTS_UI.modalBackdrop}>
+          <div className={`${SPORTS_UI.modalBox} max-w-4xl`}>
+            <div className={SPORTS_UI.modalHeader}>
+              <div>
+                <h3 className={SPORTS_UI.modalTitle}>Match Fixtures & Scores — {matchesEvent.eventName}</h3>
+                <p className={SPORTS_UI.modalSubtitle}>
+                  {matchesEvent.competitionLevel} • {matchesEvent.participatingSchools?.length ? `Schools: ${matchesEvent.participatingSchools.join(', ')}` : matchesEvent.venue}
+                </p>
+              </div>
+              <button onClick={() => setMatchesEvent(null)} className={SPORTS_UI.modalCloseBtn}><X className="w-4 h-4" /></button>
+            </div>
+
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-5 text-xs">
+              {canManage && (
+                <form onSubmit={handleSaveMatch} className={`${SPORTS_UI.subPanel} space-y-3`}>
+                  <h4 className={SPORTS_UI.groupLabel}>
+                    {editingMatch ? `Edit Fixture (${editingMatch.matchCode})` : 'Add Competition Match / Fixture'}
+                  </h4>
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                    <div>
+                      <label className={SPORTS_UI.filterLabel}>Match Title <span className="text-rose-500">*</span></label>
+                      <input type="text" value={matchForm.matchTitle} onChange={(e) => setMatchForm({ ...matchForm, matchTitle: e.target.value })} className={SPORTS_UI.input} required />
+                    </div>
+                    <div>
+                      <label className={SPORTS_UI.filterLabel}>Round</label>
+                      <input type="text" value={matchForm.matchRound} onChange={(e) => setMatchForm({ ...matchForm, matchRound: e.target.value })} placeholder="Quarter-Final / Final" className={SPORTS_UI.input} />
+                    </div>
+                    <div>
+                      <label className={SPORTS_UI.filterLabel}>School Team</label>
+                      <select value={matchForm.teamId} onChange={(e) => setMatchForm({ ...matchForm, teamId: e.target.value })} className={SPORTS_UI.select}>
+                        <option value="">-- Optional Team --</option>
+                        {teams.filter((t) => t.sportId === matchesEvent.sportId).map((t) => <option key={t.teamId} value={t.teamId}>{t.teamName}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className={SPORTS_UI.filterLabel}>Opponent School / Team</label>
+                      <input type="text" value={matchForm.opponentSchool} onChange={(e) => setMatchForm({ ...matchForm, opponentSchool: e.target.value })} placeholder="e.g. St. Xavier High" className={SPORTS_UI.input} />
+                    </div>
+                    <div>
+                      <label className={SPORTS_UI.filterLabel}>Match Date</label>
+                      <DateInput value={matchForm.matchDate} onChange={(e) => setMatchForm({ ...matchForm, matchDate: e.target.value })} className={`${SPORTS_UI.input} font-mono`} />
+                    </div>
+                    <div>
+                      <label className={SPORTS_UI.filterLabel}>School Score</label>
+                      <input type="text" value={matchForm.teamScore} onChange={(e) => setMatchForm({ ...matchForm, teamScore: e.target.value })} placeholder="e.g. 145/4" className={SPORTS_UI.input} />
+                    </div>
+                    <div>
+                      <label className={SPORTS_UI.filterLabel}>Opponent Score</label>
+                      <input type="text" value={matchForm.opponentScore} onChange={(e) => setMatchForm({ ...matchForm, opponentScore: e.target.value })} placeholder="e.g. 132/8" className={SPORTS_UI.input} />
+                    </div>
+                    <div>
+                      <label className={SPORTS_UI.filterLabel}>Match Status</label>
+                      <select value={matchForm.status} onChange={(e) => setMatchForm({ ...matchForm, status: e.target.value as any })} className={SPORTS_UI.select}>
+                        <option value="Scheduled">Scheduled</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Completed">Completed</option>
+                        <option value="Cancelled">Cancelled</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                    <div>
+                      <label className={SPORTS_UI.filterLabel}>Winner</label>
+                      <input type="text" value={matchForm.winnerName} onChange={(e) => setMatchForm({ ...matchForm, winnerName: e.target.value })} className={SPORTS_UI.input} />
+                    </div>
+                    <div>
+                      <label className={SPORTS_UI.filterLabel}>Runner-Up</label>
+                      <input type="text" value={matchForm.runnerUpName} onChange={(e) => setMatchForm({ ...matchForm, runnerUpName: e.target.value })} className={SPORTS_UI.input} />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      {editingMatch && (
+                        <button type="button" onClick={() => setEditingMatch(null)} className={SPORTS_UI.btnSecondary}>Reset</button>
+                      )}
+                      <button type="submit" disabled={saving} className={SPORTS_UI.btnPrimary}>
+                        {editingMatch ? 'Update Fixture' : 'Add Fixture'}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
+
+              {loadingMatches ? (
+                <LoadingSpinner text="Loading match fixtures..." />
+              ) : matches.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-6 font-medium">No match fixtures added yet.</p>
+              ) : (
+                <div className={SPORTS_UI.tableWrapper}>
+                  <div className="overflow-x-auto">
+                    <table className={SPORTS_UI.table}>
+                      <thead>
+                        <tr className={SPORTS_UI.theadTr}>
+                          <th className={SPORTS_UI.th}>Fixture</th>
+                          <th className={SPORTS_UI.th}>Opponent</th>
+                          <th className={SPORTS_UI.th}>Scoreboard</th>
+                          <th className={SPORTS_UI.th}>Winner / Runner-Up</th>
+                          <th className={SPORTS_UI.th}>Status</th>
+                          {canManage && <th className={`${SPORTS_UI.th} text-right`}>Actions</th>}
+                        </tr>
+                      </thead>
+                      <tbody className={SPORTS_UI.tbody}>
+                        {matches.map((m) => (
+                          <tr key={m.matchId} className={SPORTS_UI.tr}>
+                            <td className={SPORTS_UI.td}>
+                              <div className="font-bold text-slate-900 dark:text-white">{m.matchTitle}</div>
+                              <div className="text-[11px] text-slate-400 font-medium">{m.matchRound} • {formatToDDMMYYYY(m.matchDate)}</div>
+                            </td>
+                            <td className={SPORTS_UI.td}>{m.opponentSchool || m.opponentDetails || 'Intra-School'}</td>
+                            <td className={`${SPORTS_UI.td} font-mono font-semibold`}>{m.teamScore || '—'} vs {m.opponentScore || '—'}</td>
+                            <td className={SPORTS_UI.td}>
+                              <div className="font-bold text-emerald-700 dark:text-emerald-400">{m.winnerName || 'TBD'}</div>
+                              {m.runnerUpName && <div className="text-[11px] text-slate-400 font-medium">2nd: {m.runnerUpName}</div>}
+                            </td>
+                            <td className={SPORTS_UI.td}>
+                              <Badge
+                                size="sm"
+                                variant={m.status === 'Completed' ? 'success' : m.status === 'In Progress' ? 'warning' : m.status === 'Cancelled' ? 'danger' : 'info'}
+                              >
+                                {m.status}
+                              </Badge>
+                            </td>
+                            {canManage && (
+                              <td className={`${SPORTS_UI.td} text-right whitespace-nowrap`}>
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    onClick={() => {
+                                      setEditingMatch(m);
+                                      setMatchForm({
+                                        matchTitle: m.matchTitle,
+                                        matchRound: m.matchRound || '',
+                                        opponentSchool: m.opponentSchool || '',
+                                        opponentDetails: m.opponentDetails || '',
+                                        teamId: m.teamId ? String(m.teamId) : '',
+                                        matchDate: m.matchDate ? String(m.matchDate).split('T')[0] : getLocalTodayIso(),
+                                        matchTime: m.matchTime || '10:00',
+                                        venue: m.venue || '',
+                                        teamScore: m.teamScore || '',
+                                        opponentScore: m.opponentScore || '',
+                                        winnerName: m.winnerName || '',
+                                        runnerUpName: m.runnerUpName || '',
+                                        status: m.status,
+                                        remarks: m.remarks || '',
+                                      });
+                                    }}
+                                    className={SPORTS_UI.iconBtnEdit}
+                                  >
+                                    <Edit2 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button onClick={() => handleDeleteMatch(m.matchId)} className={SPORTS_UI.iconBtnDelete}><Trash2 className="w-3.5 h-3.5" /></button>
+                                </div>
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
             </div>
@@ -761,190 +967,120 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
 
       {/* Create / Edit Event Modal */}
       {isModalOpen && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-4xl w-full max-h-[92vh] flex flex-col shadow-xl">
-            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+        <div className={SPORTS_UI.modalBackdrop}>
+          <div className={`${SPORTS_UI.modalBox} max-w-4xl`}>
+            <div className={SPORTS_UI.modalHeader}>
+              <h3 className={SPORTS_UI.modalTitle}>
                 {editingEvent ? `Edit Event — ${editingEvent.eventCode}` : 'Create Sports Event / Competition'}
               </h3>
-              <button onClick={() => setIsModalOpen(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
-                <X className="w-5 h-5" />
-              </button>
+              <button onClick={() => setIsModalOpen(false)} className={SPORTS_UI.modalCloseBtn}><X className="w-4 h-4" /></button>
             </div>
 
-            <form onSubmit={handleSave} className="p-6 overflow-y-auto space-y-4">
-              {formError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
-                  {formError}
-                </div>
-              )}
+            <form onSubmit={handleSave} className="p-5 sm:p-6 overflow-y-auto space-y-4 text-xs">
+              {formError && <div className={SPORTS_UI.formError}>{formError}</div>}
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-semibold mb-1">Event Name *</label>
-                  <input
-                    type="text"
-                    value={form.eventName}
-                    onChange={(e) => setForm({ ...form, eventName: e.target.value })}
-                    placeholder="e.g. Annual Inter-House Athletics Meet 2026"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                    required
-                  />
+                  <label className={SPORTS_UI.label}>Event Name <span className="text-rose-500">*</span></label>
+                  <input type="text" value={form.eventName} onChange={(e) => setForm({ ...form, eventName: e.target.value })} placeholder="e.g. Inter-School District Cricket Cup 2026" className={SPORTS_UI.input} required />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Academic Year *</label>
-                  <select
-                    value={form.academicYear}
-                    onChange={(e) => setForm({ ...form, academicYear: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  >
-                    {lookups.academicYears.map((y) => (
-                      <option key={y} value={y}>{y}</option>
-                    ))}
+                  <label className={SPORTS_UI.label}>Academic Year <span className="text-rose-500">*</span></label>
+                  <select value={form.academicYear} onChange={(e) => setForm({ ...form, academicYear: e.target.value })} className={SPORTS_UI.select}>
+                    {lookups.academicYears.map((y) => <option key={y} value={y}>{y}</option>)}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Event Type</label>
-                  <select
-                    value={form.eventType}
-                    onChange={(e) => setForm({ ...form, eventType: e.target.value as any })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  >
-                    {EVENT_TYPES.map((t) => (
-                      <option key={t} value={t}>{t}</option>
-                    ))}
+                  <label className={SPORTS_UI.label}>Event Type</label>
+                  <select value={form.eventType} onChange={(e) => setForm({ ...form, eventType: e.target.value as any })} className={SPORTS_UI.select}>
+                    {EVENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Sport *</label>
-                  <SearchableSelect
-                    options={sportOptions}
-                    value={form.sportId}
-                    onChange={(val) => setForm({ ...form, sportId: val })}
-                    placeholder="Select sport"
-                  />
+                  <label className={SPORTS_UI.label}>Sport <span className="text-rose-500">*</span></label>
+                  <SearchableSelect options={sportOptions} value={form.sportId} onChange={(val) => setForm({ ...form, sportId: val })} placeholder="Select sport" />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Competition Level</label>
-                  <select
-                    value={form.competitionLevel}
-                    onChange={(e) => setForm({ ...form, competitionLevel: e.target.value as any })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  >
-                    {LEVELS.map((l) => (
-                      <option key={l} value={l}>{l}</option>
-                    ))}
+                  <label className={SPORTS_UI.label}>Competition Level</label>
+                  <select value={form.competitionLevel} onChange={(e) => setForm({ ...form, competitionLevel: e.target.value as any })} className={SPORTS_UI.select}>
+                    {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Event Date *</label>
-                  <DateInput value={form.eventDate} onChange={(e) => setForm({ ...form, eventDate: e.target.value })} />
+                  <label className={SPORTS_UI.label}>Event Date <span className="text-rose-500">*</span></label>
+                  <DateInput value={form.eventDate} onChange={(e) => setForm({ ...form, eventDate: e.target.value })} className={`${SPORTS_UI.input} font-mono`} />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Start Time</label>
-                  <TimeInput value={form.startTime} onChange={(e) => setForm({ ...form, startTime: e.target.value })} />
+                  <label className={SPORTS_UI.label}>Start Time</label>
+                  <TimeInput value={form.startTime} onChange={(e) => setForm({ ...form, startTime: e.target.value })} className={`${SPORTS_UI.input} font-mono`} />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">End Time</label>
-                  <TimeInput value={form.endTime} onChange={(e) => setForm({ ...form, endTime: e.target.value })} />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Venue / Ground *</label>
-                  <input
-                    type="text"
-                    value={form.venue}
-                    onChange={(e) => setForm({ ...form, venue: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Gender Category</label>
-                  <select
-                    value={form.genderCategory}
-                    onChange={(e) => setForm({ ...form, genderCategory: e.target.value as any })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  >
-                    <option value="Both">Both</option>
-                    <option value="Boys">Boys</option>
-                    <option value="Girls">Girls</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Age Category</label>
-                  <input
-                    type="text"
-                    value={form.ageCategory}
-                    onChange={(e) => setForm({ ...form, ageCategory: e.target.value })}
-                    placeholder="e.g. U-14 / U-17"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  />
+                  <label className={SPORTS_UI.label}>End Time</label>
+                  <TimeInput value={form.endTime} onChange={(e) => setForm({ ...form, endTime: e.target.value })} className={`${SPORTS_UI.input} font-mono`} />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Max Participants</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={form.maxParticipants}
-                    onChange={(e) => setForm({ ...form, maxParticipants: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  />
+                  <label className={SPORTS_UI.label}>Venue / Ground <span className="text-rose-500">*</span></label>
+                  <input type="text" value={form.venue} onChange={(e) => setForm({ ...form, venue: e.target.value })} className={SPORTS_UI.input} required />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Registration Start Date</label>
-                  <DateInput
-                    value={form.registrationStartDate}
-                    onChange={(e) => setForm({ ...form, registrationStartDate: e.target.value })}
-                  />
+                  <label className={SPORTS_UI.label}>Assigned Coach / Coordinator</label>
+                  <SearchableSelect options={coachOptions} value={form.assignedCoachId} onChange={(val) => setForm({ ...form, assignedCoachId: val })} placeholder="Select coach" />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Registration Deadline</label>
-                  <DateInput
-                    value={form.registrationDeadline}
-                    onChange={(e) => setForm({ ...form, registrationDeadline: e.target.value })}
-                  />
+                  <label className={SPORTS_UI.label}>Gender / Age Category</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select value={form.genderCategory} onChange={(e) => setForm({ ...form, genderCategory: e.target.value as any })} className={SPORTS_UI.select}>
+                      <option value="Both">Both</option>
+                      <option value="Boys">Boys</option>
+                      <option value="Girls">Girls</option>
+                    </select>
+                    <input type="text" value={form.ageCategory} onChange={(e) => setForm({ ...form, ageCategory: e.target.value })} placeholder="U-14 / U-17" className={SPORTS_UI.input} />
+                  </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Event Coordinator</label>
-                  <input
-                    type="text"
-                    value={form.eventCoordinator}
-                    onChange={(e) => setForm({ ...form, eventCoordinator: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  />
+                  <label className={SPORTS_UI.label}>Max Participants</label>
+                  <input type="number" min={1} value={form.maxParticipants} onChange={(e) => setForm({ ...form, maxParticipants: e.target.value })} className={SPORTS_UI.input} />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Assigned Coach</label>
-                  <SearchableSelect
-                    options={coachOptions}
-                    value={form.assignedCoachId}
-                    onChange={(val) => setForm({ ...form, assignedCoachId: val })}
-                    placeholder="Select coach"
-                  />
+                  <label className={SPORTS_UI.label}>Registration Start Date</label>
+                  <DateInput value={form.registrationStartDate} onChange={(e) => setForm({ ...form, registrationStartDate: e.target.value })} className={`${SPORTS_UI.input} font-mono`} />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Event Status</label>
-                  <select
-                    value={form.eventStatus}
-                    onChange={(e) => setForm({ ...form, eventStatus: e.target.value as any })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  >
+                  <label className={SPORTS_UI.label}>Registration Deadline</label>
+                  <DateInput value={form.registrationDeadline} onChange={(e) => setForm({ ...form, registrationDeadline: e.target.value })} className={`${SPORTS_UI.input} font-mono`} />
+                </div>
+
+                <div>
+                  <label className={SPORTS_UI.label}>Event Status</label>
+                  <select value={form.eventStatus} onChange={(e) => setForm({ ...form, eventStatus: e.target.value as any })} className={SPORTS_UI.select}>
                     <option value="Upcoming">Upcoming</option>
                     <option value="Ongoing">Ongoing</option>
                     <option value="Completed">Completed</option>
                     <option value="Cancelled">Cancelled</option>
                   </select>
                 </div>
+                <div>
+                  <label className={SPORTS_UI.label}>Winner (Optional)</label>
+                  <input type="text" value={form.winnerName} onChange={(e) => setForm({ ...form, winnerName: e.target.value })} placeholder="Overall winner" className={SPORTS_UI.input} />
+                </div>
+                <div>
+                  <label className={SPORTS_UI.label}>Runner-Up (Optional)</label>
+                  <input type="text" value={form.runnerUpName} onChange={(e) => setForm({ ...form, runnerUpName: e.target.value })} placeholder="Runner-up" className={SPORTS_UI.input} />
+                </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold mb-1.5">Eligible Classes (Multi-select)</label>
-                <div className="flex flex-wrap gap-1.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 max-h-28 overflow-y-auto">
+                <label className={SPORTS_UI.label}>Participating Schools (Comma-separated for Inter-School)</label>
+                <input type="text" value={form.participatingSchoolsText} onChange={(e) => setForm({ ...form, participatingSchoolsText: e.target.value })} placeholder="e.g. Pirnav High, Delhi Public School, Oakridge International" className={SPORTS_UI.input} />
+              </div>
+
+              <div>
+                <label className={`${SPORTS_UI.label} mb-1.5`}>Eligible Classes (Multi-select)</label>
+                <div className="flex flex-wrap gap-1.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 max-h-28 overflow-y-auto">
                   {lookups.classes.map((cl) => {
                     const active = form.eligibleClasses.includes(cl.className);
                     return (
@@ -952,10 +1088,8 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                         type="button"
                         key={cl.classId}
                         onClick={() => toggleEligibleClass(cl.className)}
-                        className={`text-xs px-2.5 py-1 rounded-lg border transition-colors ${
-                          active
-                            ? 'bg-emerald-600 text-white border-emerald-600'
-                            : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        className={`text-xs font-semibold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
+                          active ? 'bg-sky-600 text-white border-sky-600 shadow-xs' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-sky-300'
                         }`}
                       >
                         {cl.className}
@@ -966,28 +1100,13 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold mb-1">Event Description / Rules</label>
-                <textarea
-                  rows={2}
-                  value={form.eventDescription}
-                  onChange={(e) => setForm({ ...form, eventDescription: e.target.value })}
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                />
+                <label className={SPORTS_UI.label}>Event Description / Rules</label>
+                <textarea rows={2} value={form.eventDescription} onChange={(e) => setForm({ ...form, eventDescription: e.target.value })} className={SPORTS_UI.input} />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl disabled:opacity-50"
-                >
+              <div className={SPORTS_UI.modalFooter}>
+                <button type="button" onClick={() => setIsModalOpen(false)} className={SPORTS_UI.btnSecondary}>Cancel</button>
+                <button type="submit" disabled={saving} className={SPORTS_UI.btnPrimary}>
                   {saving ? 'Saving...' : editingEvent ? 'Update Event' : 'Create Event'}
                 </button>
               </div>

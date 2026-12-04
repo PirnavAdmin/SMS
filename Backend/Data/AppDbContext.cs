@@ -265,6 +265,8 @@ namespace SMS.Api.Data
         public DbSet<SportsAchievement> SportsAchievements { get; set; } = null!;
         public DbSet<SportsEquipment> SportsEquipments { get; set; } = null!;
         public DbSet<SportsEquipmentTransaction> SportsEquipmentTransactions { get; set; } = null!;
+        public DbSet<SportsCompetitionMatch> SportsCompetitionMatches { get; set; } = null!;
+        public DbSet<SportsIncident> SportsIncidents { get; set; } = null!;
         //public DbSet<AdmissionApplication> AdmissionApplications { get; set; } = null!;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -2669,6 +2671,45 @@ namespace SMS.Api.Data
                     .HasForeignKey(x => x.CoachId)
                     .OnDelete(DeleteBehavior.SetNull);
                 entity.HasIndex(x => x.EquipmentId);
+            });
+
+            modelBuilder.Entity<SportsCompetitionMatch>(entity =>
+            {
+                entity.ToTable("sports_competition_matches");
+                entity.HasKey(x => x.MatchId);
+                entity.HasOne(x => x.Event)
+                    .WithMany(e => e.Matches)
+                    .HasForeignKey(x => x.EventId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(x => x.Team)
+                    .WithMany()
+                    .HasForeignKey(x => x.TeamId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasIndex(x => x.EventId);
+            });
+
+            modelBuilder.Entity<SportsIncident>(entity =>
+            {
+                entity.ToTable("sports_incidents");
+                entity.HasKey(x => x.IncidentId);
+                entity.HasOne(x => x.Student)
+                    .WithMany()
+                    .HasForeignKey(x => x.StudentId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Sport)
+                    .WithMany()
+                    .HasForeignKey(x => x.SportId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Event)
+                    .WithMany()
+                    .HasForeignKey(x => x.EventId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(x => x.Timetable)
+                    .WithMany()
+                    .HasForeignKey(x => x.TimetableId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasIndex(x => x.StudentId);
+                entity.HasIndex(x => x.IncidentDateTime);
             });
         }
     }

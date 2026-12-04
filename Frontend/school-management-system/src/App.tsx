@@ -1358,14 +1358,15 @@ const MainLayout: React.FC = () => {
       case "sports":
       case "sports-dashboard":
       case "sports-master":
+      case "sports-coaches":
       case "sports-registration":
       case "sports-teams":
-      case "sports-coaches":
       case "sports-events":
       case "sports-timetable":
       case "sports-attendance":
       case "sports-results":
       case "sports-equipment":
+      case "sports-incidents":
       case "sports-reports":
         return !hasModuleAccess(role || userRole, activeModule) ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />

@@ -4,6 +4,15 @@ import { apiClient } from './client';
 // SPORTS MANAGEMENT API SERVICE
 // ============================
 
+// Local calendar YYYY-MM-DD (avoids UTC off-by-1-day timezone drift)
+export const getLocalTodayIso = (): string => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
 export interface SportsLookupsResponse {
   students: Array<{
     studentId: number;
@@ -27,10 +36,13 @@ export interface SportsLookupsResponse {
     phone?: string;
     email?: string;
     employmentType?: string;
+    employmentStatus?: string;
+    isActive?: boolean;
+    branchName?: string;
     joiningDate?: string;
   }>;
   academicYears: string[];
-  classes: Array<{ classId: number; className: string }>;
+  classes: Array<{ classId: number; className: string; academicYear?: string; campusLocation?: string }>;
   sections: Array<{ sectionId: number; sectionName: string; classId: number }>;
   branches: string[];
 }
@@ -64,13 +76,18 @@ export interface SportsCoachDto {
   department: string;
   designation: string;
   sportSpecialization: string[];
+  certifications?: string;
+  assignedSportIds?: number[];
   qualification?: string;
   experience?: string;
   contactNumber?: string;
   email?: string;
+  assignedClassIds?: number[];
   assignedClasses: string[];
   assignedTeams: string[];
-  employmentType: 'Permanent' | 'Contract' | 'External';
+  employmentType: 'Permanent' | 'Contract' | 'External' | string;
+  employmentStatus?: string;
+  isStaffActive?: boolean;
   joiningDate?: string;
   status: 'Active' | 'Inactive';
   branchName?: string;
@@ -97,7 +114,14 @@ export interface SportsRegistrationDto {
   previousExperience?: string;
   previousAchievements?: string;
   medicalFitnessStatus: string;
+  medicalCertificateUrl?: string;
+  medicalRestrictions?: string;
+  emergencyContact?: string;
+  fitnessAssessmentDate?: string;
   parentConsent: boolean;
+  consentStatus: 'Pending' | 'Provided' | 'Declined';
+  consentDate?: string;
+  consentDocumentUrl?: string;
   assignedCoachId?: number;
   assignedCoachName?: string;
   registrationStatus: 'Pending' | 'Approved' | 'Rejected';
@@ -166,6 +190,10 @@ export interface SportsEventDto {
   registrationStartDate?: string;
   registrationDeadline?: string;
   eventCoordinator?: string;
+  participatingSchools?: string[];
+  winnerName?: string;
+  runnerUpName?: string;
+  matchesCount?: number;
   assignedCoachId?: number;
   assignedCoachName?: string;
   eventDescription?: string;
@@ -301,7 +329,9 @@ export interface SportsEquipmentDto {
   equipmentType?: string;
   totalQuantity: number;
   availableQuantity: number;
+  issuedQuantity?: number;
   damagedQuantity: number;
+  lostQuantity: number;
   purchaseDate?: string;
   purchaseCost: number;
   supplierName?: string;
@@ -330,9 +360,100 @@ export interface EquipmentTransactionDto {
   conditionOnReturn?: string;
   returnedQuantity: number;
   damagedQuantity: number;
+  lostQuantity: number;
   remarks?: string;
   handledBy?: string;
   status: string;
+}
+
+export interface CompetitionMatchDto {
+  matchId: number;
+  matchCode: string;
+  eventId: number;
+  matchTitle: string;
+  matchRound?: string;
+  opponentSchool?: string;
+  opponentDetails?: string;
+  teamId?: number;
+  teamName?: string;
+  matchDate: string;
+  matchTime?: string;
+  venue?: string;
+  teamScore?: string;
+  opponentScore?: string;
+  winnerName?: string;
+  runnerUpName?: string;
+  status: 'Scheduled' | 'In Progress' | 'Completed' | 'Cancelled';
+  remarks?: string;
+}
+
+export interface SportsIncidentDto {
+  incidentId: number;
+  incidentCode: string;
+  academicYear: string;
+  studentId: number;
+  admissionNumber: string;
+  studentName: string;
+  className: string;
+  sectionName: string;
+  sportId: number;
+  sportName: string;
+  eventId?: number;
+  eventName?: string;
+  timetableId?: number;
+  timetableSummary?: string;
+  incidentDateTime: string;
+  injuryDescription: string;
+  injuryType: 'Sprain' | 'Fracture' | 'Abrasion' | 'Muscle Pull' | 'Concussion' | 'Heat Exhaustion' | 'Other';
+  severity: 'Minor' | 'Moderate' | 'Severe' | 'Critical';
+  firstAidProvided: boolean;
+  firstAidDetails?: string;
+  hospitalReferral: boolean;
+  hospitalDetails?: string;
+  parentNotified: boolean;
+  parentNotifiedAt?: string;
+  recoveryStatus: 'Under Observation' | 'Resting' | 'Recovering' | 'Cleared to Play';
+  followUpRemarks?: string;
+  reportedBy?: string;
+  branchName?: string;
+}
+
+export interface SportsDashboardData {
+  summary: {
+    totalSports: number;
+    registeredStudents: number;
+    activeTeams: number;
+    totalCoaches: number;
+    upcomingEvents: number;
+    completedEvents: number;
+    attendancePercentage: number;
+    totalAchievements: number;
+    totalMedals: number;
+    availableEquipment: number;
+  };
+  analytics: {
+    sportWiseParticipation: Array<{ sportId: number; sportName: string; count: number }>;
+    classWiseParticipation: Array<{ className: string; count: number }>;
+    genderSplit: { boys: number; girls: number; other: number };
+    monthlyAttendance: Array<{ month: string; present: number; total: number; percentage: number }>;
+    eventParticipation: Array<{ eventId: number; eventName: string; participants: number; maxParticipants: number }>;
+    medalDistribution: { gold: number; silver: number; bronze: number; participation: number };
+    topStudents: Array<{ studentId: number; studentName: string; className: string; totalAwards: number; goldCount: number; silverCount: number; bronzeCount: number }>;
+    coachStudentAllocation: Array<{ coachId: number; coachName: string; designation: string; registeredStudents: number; teamPlayers: number; activeTeams: number }>;
+  };
+  sections: {
+    upcomingEvents: Array<{ eventId: number; eventName: string; sportName: string; eventDate: string; startTime: string; venue: string; competitionLevel: string; eventStatus: string; participantsCount: number }>;
+    recentActivities: Array<{ type: string; title: string; status: string; date: string }>;
+    recentAchievements: Array<{ achievementId: number; achievementTitle: string; studentName: string; sportName: string; medalType: string; position: string; competitionLevel: string; achievementDate: string }>;
+    topTeams: Array<{ teamId: number; teamName: string; sportName: string; membersCount: number; achievementsCount: number }>;
+    equipmentSummary: {
+      totalItems: number;
+      totalUnits: number;
+      availableUnits: number;
+      damagedUnits: number;
+      lowStockItems: Array<{ equipmentId: number; equipmentName: string; availableQuantity: number; totalQuantity: number; status: string }>;
+    };
+  };
 }
 
 const qs = (params: Record<string, any>) => {
@@ -378,6 +499,8 @@ export const deleteSportDisciplineApi = async (id: number) =>
   apiClient(`/api/sports/disciplines/${id}`, { method: 'DELETE' });
 
 // Coaches
+export const fetchEligibleSportsCoachStaffApi = async (params: { search?: string; branch?: string } = {}) =>
+  apiClient(`/api/sports/coaches/eligible-staff${qs(params)}`);
 export const fetchSportsCoachesApi = async (params: Record<string, any> = {}) =>
   apiClient(`/api/sports/coaches${qs(params)}`);
 export const createSportsCoachApi = async (payload: any) =>
@@ -400,6 +523,10 @@ export const updateSportsRegistrationApi = async (id: number, payload: any) =>
   apiClient(`/api/sports/registrations/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
 export const updateRegistrationStatusApi = async (id: number, payload: { status: string; assignedCoachId?: number; remarks?: string }) =>
   apiClient(`/api/sports/registrations/${id}/status`, { method: 'PATCH', body: JSON.stringify(payload) });
+export const updateRegistrationConsentApi = async (
+  id: number,
+  payload: { parentConsent: boolean; consentStatus: string; consentDocumentUrl?: string; remarks?: string },
+) => apiClient(`/api/sports/registrations/${id}/consent`, { method: 'PATCH', body: JSON.stringify(payload) });
 export const deleteSportsRegistrationApi = async (id: number) =>
   apiClient(`/api/sports/registrations/${id}`, { method: 'DELETE' });
 
@@ -430,6 +557,26 @@ export const updateEventParticipantAttendanceApi = async (eventId: number, parti
   apiClient(`/api/sports/events/${eventId}/participants/${participantId}/attendance`, { method: 'PATCH', body: JSON.stringify({ attendanceStatus }) });
 export const removeEventParticipantApi = async (eventId: number, participantId: number) =>
   apiClient(`/api/sports/events/${eventId}/participants/${participantId}`, { method: 'DELETE' });
+
+// Competition Matches & Fixtures
+export const fetchCompetitionMatchesApi = async (eventId: number) =>
+  apiClient(`/api/sports/events/${eventId}/matches`);
+export const createCompetitionMatchApi = async (eventId: number, payload: Record<string, unknown>) =>
+  apiClient(`/api/sports/events/${eventId}/matches`, { method: 'POST', body: JSON.stringify(payload) });
+export const updateCompetitionMatchApi = async (eventId: number, matchId: number, payload: Record<string, unknown>) =>
+  apiClient(`/api/sports/events/${eventId}/matches/${matchId}`, { method: 'PUT', body: JSON.stringify(payload) });
+export const deleteCompetitionMatchApi = async (eventId: number, matchId: number) =>
+  apiClient(`/api/sports/events/${eventId}/matches/${matchId}`, { method: 'DELETE' });
+
+// Injury & Incident Management
+export const fetchSportsIncidentsApi = async (params: Record<string, unknown> = {}) =>
+  apiClient(`/api/sports/incidents${qs(params)}`);
+export const createSportsIncidentApi = async (payload: Record<string, unknown>) =>
+  apiClient('/api/sports/incidents', { method: 'POST', body: JSON.stringify(payload) });
+export const updateSportsIncidentApi = async (id: number, payload: Record<string, unknown>) =>
+  apiClient(`/api/sports/incidents/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+export const deleteSportsIncidentApi = async (id: number) =>
+  apiClient(`/api/sports/incidents/${id}`, { method: 'DELETE' });
 
 // Timetable
 export const fetchSportsTimetableApi = async (params: Record<string, any> = {}) =>

@@ -11,6 +11,7 @@ import {
   createSportsTeamApi,
   deleteSportsTeamApi,
   fetchSportsTeamsApi,
+  getLocalTodayIso,
   updateSportsTeamApi,
 } from '../../../api/sports';
 import { useToast } from '../../../context/ToastContext';
@@ -19,7 +20,9 @@ import { DateInput } from '../../common/DateInput';
 import { ConfirmModal } from '../../common/ConfirmModal';
 import { Pagination } from '../../common/Pagination';
 import { LoadingSpinner } from '../../common/LoadingSpinner';
+import { Badge } from '../../common/Badge';
 import { formatToDDMMYYYY } from '../../../utils/dateValidation';
+import { SPORTS_UI } from './sportsStyles';
 
 interface SportsTeamsTabProps {
   lookups: SportsLookupsResponse;
@@ -84,11 +87,15 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
     viceCaptainStudentId: '',
     assignedCoachId: '',
     maxTeamSize: '15',
-    formationDate: new Date().toISOString().split('T')[0],
+    formationDate: getLocalTodayIso(),
     teamStatus: 'Active' as 'Active' | 'Inactive' | 'Archived',
   });
   const [membersDraft, setMembersDraft] = useState<MemberDraft[]>([]);
   const [memberPickerId, setMemberPickerId] = useState('');
+
+  useEffect(() => {
+    setAyFilter(academicYear || '');
+  }, [academicYear]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -173,7 +180,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
       viceCaptainStudentId: '',
       assignedCoachId: '',
       maxTeamSize: String(firstSport?.maxPlayers || 15),
-      formationDate: new Date().toISOString().split('T')[0],
+      formationDate: getLocalTodayIso(),
       teamStatus: 'Active',
     });
     setMembersDraft([]);
@@ -196,7 +203,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
       viceCaptainStudentId: team.viceCaptainStudentId ? String(team.viceCaptainStudentId) : '',
       assignedCoachId: team.assignedCoachId ? String(team.assignedCoachId) : '',
       maxTeamSize: String(team.maxTeamSize),
-      formationDate: team.formationDate ? String(team.formationDate).split('T')[0] : new Date().toISOString().split('T')[0],
+      formationDate: team.formationDate ? String(team.formationDate).split('T')[0] : getLocalTodayIso(),
       teamStatus: team.teamStatus,
     });
     setMembersDraft(
@@ -352,15 +359,15 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
     }
   };
 
-  const statusBadge = (s: string) => {
-    if (s === 'Active') return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400';
-    if (s === 'Archived') return 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-400';
-    return 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400';
+  const statusVariant = (s: string): 'success' | 'warning' | 'neutral' => {
+    if (s === 'Active') return 'success';
+    if (s === 'Archived') return 'warning';
+    return 'neutral';
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+      <div className={`${SPORTS_UI.panel} flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex flex-wrap items-center gap-2.5 flex-1">
           <div className="relative min-w-[210px] flex-1 max-w-xs">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -369,13 +376,13 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               placeholder="Search team name, code..."
-              className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              className={SPORTS_UI.searchInput}
             />
           </div>
           <select
             value={ayFilter}
             onChange={(e) => { setAyFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+            className={SPORTS_UI.filterSelect}
           >
             <option value="">All Academic Years</option>
             {lookups.academicYears.map((y) => (
@@ -385,7 +392,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
           <select
             value={sportFilter}
             onChange={(e) => { setSportFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+            className={SPORTS_UI.filterSelect}
           >
             <option value="">All Sports</option>
             {disciplines.map((d) => (
@@ -395,7 +402,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
           <select
             value={statusFilter}
             onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+            className={SPORTS_UI.filterSelect}
           >
             <option value="All">All Statuses</option>
             <option value="Active">Active</option>
@@ -407,7 +414,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
         {canManage && (
           <button
             onClick={openCreate}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm transition-colors"
+            className={SPORTS_UI.btnPrimary}
           >
             <Plus className="w-4 h-4" /> Create Team
           </button>
@@ -417,10 +424,12 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
       {loading ? (
         <LoadingSpinner text="Loading Teams..." />
       ) : items.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center">
-          <Shield className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-slate-800 dark:text-white">No Teams Found</h3>
-          <p className="text-xs text-slate-500 mt-1">Create school teams and build squads for tournaments and sports programs.</p>
+        <div className={SPORTS_UI.emptyState}>
+          <div className={SPORTS_UI.emptyIconBox}>
+            <Shield className="w-6 h-6" />
+          </div>
+          <h3 className={SPORTS_UI.emptyTitle}>No Teams Found</h3>
+          <p className={SPORTS_UI.emptyText}>Create school teams and build squads for tournaments and sports programs.</p>
         </div>
       ) : (
         <>
@@ -428,49 +437,49 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
             {items.map((team) => (
               <div
                 key={team.teamId}
-                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between shadow-sm hover:shadow-md transition-shadow"
+                className={`${SPORTS_UI.card} p-4 sm:p-5 flex flex-col justify-between transition-all hover:shadow-md`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={SPORTS_UI.codePill}>
                           {team.teamCode}
                         </span>
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                           {team.academicYear}
                         </span>
                       </div>
-                      <h4 className="text-sm font-bold text-slate-900 dark:text-white mt-1.5">{team.teamName}</h4>
-                      <p className="text-xs text-slate-500 mt-0.5">
+                      <h4 className={`${SPORTS_UI.cardHeading} mt-2`}>{team.teamName}</h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
                         {team.sportName} • {team.teamCategory} {team.ageCategory ? `• ${team.ageCategory}` : ''}
                       </p>
                     </div>
-                    <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${statusBadge(team.teamStatus)}`}>
+                    <Badge variant={statusVariant(team.teamStatus)} showDot>
                       {team.teamStatus}
-                    </span>
+                    </Badge>
                   </div>
 
                   <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5 text-xs">
                     <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                      <span className="flex items-center gap-1.5 text-slate-500"><Crown className="w-3.5 h-3.5 text-amber-500" /> Captain</span>
-                      <span className="font-semibold">{team.captainName || 'Not assigned'}</span>
+                      <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-medium"><Crown className="w-3.5 h-3.5 text-amber-500" /> Captain</span>
+                      <span className="font-bold text-slate-800 dark:text-slate-200">{team.captainName || 'Not assigned'}</span>
                     </div>
                     <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                      <span className="text-slate-500">Vice-Captain</span>
-                      <span className="font-medium">{team.viceCaptainName || 'Not assigned'}</span>
+                      <span className="text-slate-500 dark:text-slate-400 font-medium">Vice-Captain</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">{team.viceCaptainName || 'Not assigned'}</span>
                     </div>
                     <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                      <span className="text-slate-500">Coach</span>
-                      <span className="font-medium">{team.assignedCoachName || 'Unassigned'}</span>
+                      <span className="text-slate-500 dark:text-slate-400 font-medium">Coach</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">{team.assignedCoachName || 'Unassigned'}</span>
                     </div>
                     <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                      <span className="flex items-center gap-1.5 text-slate-500"><Users className="w-3.5 h-3.5 text-blue-500" /> Squad Size</span>
-                      <span className="font-bold text-slate-800 dark:text-white">{team.membersCount} / {team.maxTeamSize}</span>
+                      <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-medium"><Users className="w-3.5 h-3.5 text-sky-500" /> Squad Size</span>
+                      <span className="font-extrabold text-slate-900 dark:text-white">{team.membersCount} / {team.maxTeamSize}</span>
                     </div>
                     <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                      <span className="flex items-center gap-1.5 text-slate-500"><Award className="w-3.5 h-3.5 text-emerald-500" /> Achievements</span>
-                      <span className="font-bold text-emerald-600">{team.achievementsCount}</span>
+                      <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-medium"><Award className="w-3.5 h-3.5 text-emerald-500" /> Achievements</span>
+                      <span className="font-extrabold text-emerald-600 dark:text-emerald-400">{team.achievementsCount}</span>
                     </div>
                   </div>
                 </div>
@@ -478,7 +487,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                 <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                   <button
                     onClick={() => setViewingTeam(team)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-xl transition-colors"
+                    className={`${SPORTS_UI.btnSecondary} flex-1 py-1.5`}
                   >
                     <Eye className="w-3.5 h-3.5" /> View Squad
                   </button>
@@ -486,14 +495,14 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                     <>
                       <button
                         onClick={() => openEdit(team)}
-                        className="p-1.5 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-xl"
+                        className={SPORTS_UI.iconBtnEdit}
                         title="Edit Team"
                       >
                         <Edit2 className="w-4 h-4" />
                       </button>
                       <button
                         onClick={() => setDeletingTeam(team)}
-                        className="p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl"
+                        className={SPORTS_UI.iconBtnDelete}
                         title="Delete Team"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -517,79 +526,82 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
 
       {/* View Squad Modal */}
       {viewingTeam && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-3xl w-full max-h-[88vh] flex flex-col shadow-xl">
-            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div className={SPORTS_UI.modalBackdrop}>
+          <div className={`${SPORTS_UI.modalBox} max-w-3xl`}>
+            <div className={SPORTS_UI.modalHeader}>
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">{viewingTeam.teamName} ({viewingTeam.teamCode})</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <h3 className={SPORTS_UI.modalTitle}>{viewingTeam.teamName} ({viewingTeam.teamCode})</h3>
+                <p className={SPORTS_UI.modalSubtitle}>
                   {viewingTeam.sportName} • {viewingTeam.academicYear} • Formed {formatToDDMMYYYY(viewingTeam.formationDate)}
                 </p>
               </div>
-              <button onClick={() => setViewingTeam(null)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
-                <X className="w-5 h-5" />
+              <button onClick={() => setViewingTeam(null)} className={SPORTS_UI.modalCloseBtn}>
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 overflow-y-auto space-y-4">
+            <div className={SPORTS_UI.modalBody}>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-                  <div className="text-slate-500">Captain</div>
+                <div className={SPORTS_UI.subPanel}>
+                  <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Captain</div>
                   <div className="font-bold text-slate-900 dark:text-white mt-0.5">{viewingTeam.captainName || 'N/A'}</div>
                 </div>
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-                  <div className="text-slate-500">Vice-Captain</div>
+                <div className={SPORTS_UI.subPanel}>
+                  <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Vice-Captain</div>
                   <div className="font-bold text-slate-900 dark:text-white mt-0.5">{viewingTeam.viceCaptainName || 'N/A'}</div>
                 </div>
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-                  <div className="text-slate-500">Coach</div>
+                <div className={SPORTS_UI.subPanel}>
+                  <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Coach</div>
                   <div className="font-bold text-slate-900 dark:text-white mt-0.5">{viewingTeam.assignedCoachName || 'Unassigned'}</div>
                 </div>
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-                  <div className="text-slate-500">Class / Section</div>
+                <div className={SPORTS_UI.subPanel}>
+                  <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Class / Section</div>
                   <div className="font-bold text-slate-900 dark:text-white mt-0.5">{viewingTeam.classGroup || 'Open'} {viewingTeam.section || ''}</div>
                 </div>
               </div>
 
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                <h4 className={`${SPORTS_UI.groupLabel} mb-2`}>
                   Team Member Profiles ({viewingTeam.members.length} / {viewingTeam.maxTeamSize})
                 </h4>
                 {viewingTeam.members.length === 0 ? (
-                  <p className="text-xs text-slate-400 py-4 text-center">No players added to this team yet.</p>
+                  <p className="text-xs text-slate-400 py-4 text-center font-medium">No players added to this team yet.</p>
                 ) : (
-                  <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
-                    <table className="w-full text-xs text-left">
-                      <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase">
-                        <tr>
-                          <th className="px-3 py-2">Adm No</th>
-                          <th className="px-3 py-2">Student Name</th>
-                          <th className="px-3 py-2">Class</th>
-                          <th className="px-3 py-2">Role</th>
-                          <th className="px-3 py-2">Jersey #</th>
-                          <th className="px-3 py-2">Position</th>
-                          <th className="px-3 py-2">Fitness</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {viewingTeam.members.map((m) => (
-                          <tr key={m.teamMemberId}>
-                            <td className="px-3 py-2 font-mono">{m.admissionNumber}</td>
-                            <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white">{m.studentName}</td>
-                            <td className="px-3 py-2">{m.className} {m.sectionName}</td>
-                            <td className="px-3 py-2">
-                              <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                                m.memberRole === 'Captain' ? 'bg-amber-100 text-amber-800' :
-                                m.memberRole === 'Vice Captain' ? 'bg-blue-100 text-blue-800' :
-                                'bg-slate-100 text-slate-700'
-                              }`}>{m.memberRole}</span>
-                            </td>
-                            <td className="px-3 py-2">{m.jerseyNumber || '—'}</td>
-                            <td className="px-3 py-2">{m.position || '—'}</td>
-                            <td className="px-3 py-2">{m.fitnessStatus}</td>
+                  <div className={SPORTS_UI.tableWrapper}>
+                    <div className="overflow-x-auto">
+                      <table className={SPORTS_UI.table}>
+                        <thead>
+                          <tr className={SPORTS_UI.theadTr}>
+                            <th className={SPORTS_UI.th}>Adm No</th>
+                            <th className={SPORTS_UI.th}>Student Name</th>
+                            <th className={SPORTS_UI.th}>Class</th>
+                            <th className={SPORTS_UI.th}>Role</th>
+                            <th className={SPORTS_UI.th}>Jersey #</th>
+                            <th className={SPORTS_UI.th}>Position</th>
+                            <th className={SPORTS_UI.th}>Fitness</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody className={SPORTS_UI.tbody}>
+                          {viewingTeam.members.map((m) => (
+                            <tr key={m.teamMemberId} className={SPORTS_UI.tr}>
+                              <td className={`${SPORTS_UI.td} font-mono font-semibold`}>{m.admissionNumber}</td>
+                              <td className={`${SPORTS_UI.td} font-bold text-slate-900 dark:text-white`}>{m.studentName}</td>
+                              <td className={SPORTS_UI.td}>{m.className} {m.sectionName}</td>
+                              <td className={SPORTS_UI.td}>
+                                <Badge
+                                  size="sm"
+                                  variant={m.memberRole === 'Captain' ? 'warning' : m.memberRole === 'Vice Captain' ? 'info' : 'neutral'}
+                                >
+                                  {m.memberRole}
+                                </Badge>
+                              </td>
+                              <td className={SPORTS_UI.td}>{m.jerseyNumber || '—'}</td>
+                              <td className={SPORTS_UI.td}>{m.position || '—'}</td>
+                              <td className={SPORTS_UI.td}>{m.fitnessStatus}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
               </div>
@@ -601,42 +613,42 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
 
       {/* Create / Edit Modal */}
       {isModalOpen && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-4xl w-full max-h-[92vh] flex flex-col shadow-xl">
-            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+        <div className={SPORTS_UI.modalBackdrop}>
+          <div className={`${SPORTS_UI.modalBox} max-w-4xl`}>
+            <div className={SPORTS_UI.modalHeader}>
+              <h3 className={SPORTS_UI.modalTitle}>
                 {editingTeam ? `Edit Team — ${editingTeam.teamCode}` : 'Create Sports Team'}
               </h3>
-              <button onClick={() => setIsModalOpen(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
-                <X className="w-5 h-5" />
+              <button onClick={() => setIsModalOpen(false)} className={SPORTS_UI.modalCloseBtn}>
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="p-6 overflow-y-auto space-y-5">
+            <form onSubmit={handleSave} className="p-5 sm:p-6 overflow-y-auto space-y-5 text-xs">
               {formError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+                <div className={SPORTS_UI.formError}>
                   {formError}
                 </div>
               )}
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Team Name *</label>
+                  <label className={SPORTS_UI.label}>Team Name <span className="text-rose-500">*</span></label>
                   <input
                     type="text"
                     value={form.teamName}
                     onChange={(e) => setForm({ ...form, teamName: e.target.value })}
                     placeholder="e.g., U-14 Cricket Spartans"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.input}
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Academic Year *</label>
+                  <label className={SPORTS_UI.label}>Academic Year <span className="text-rose-500">*</span></label>
                   <select
                     value={form.academicYear}
                     onChange={(e) => setForm({ ...form, academicYear: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.select}
                   >
                     {lookups.academicYears.map((y) => (
                       <option key={y} value={y}>{y}</option>
@@ -644,7 +656,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Sport *</label>
+                  <label className={SPORTS_UI.label}>Sport <span className="text-rose-500">*</span></label>
                   <SearchableSelect
                     options={sportOptions}
                     value={form.sportId}
@@ -661,11 +673,11 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Team Category</label>
+                  <label className={SPORTS_UI.label}>Team Category</label>
                   <select
                     value={form.teamCategory}
                     onChange={(e) => setForm({ ...form, teamCategory: e.target.value as any })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.select}
                   >
                     <option value="Boys">Boys</option>
                     <option value="Girls">Girls</option>
@@ -673,7 +685,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Class Group</label>
+                  <label className={SPORTS_UI.label}>Class Group</label>
                   <SearchableSelect
                     options={classOptions}
                     value={form.classGroup}
@@ -683,7 +695,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Section</label>
+                  <label className={SPORTS_UI.label}>Section</label>
                   <SearchableSelect
                     options={sectionOptions}
                     value={form.section}
@@ -694,17 +706,17 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Age Category</label>
+                  <label className={SPORTS_UI.label}>Age Category</label>
                   <input
                     type="text"
                     value={form.ageCategory}
                     onChange={(e) => setForm({ ...form, ageCategory: e.target.value })}
                     placeholder="e.g., Under-14"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.input}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Assigned Coach</label>
+                  <label className={SPORTS_UI.label}>Assigned Coach</label>
                   <SearchableSelect
                     options={coachOptions}
                     value={form.assignedCoachId}
@@ -713,7 +725,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className={SPORTS_UI.label}>
                     Max Team Size {selectedSport ? `(Sport max: ${selectedSport.maxPlayers})` : ''}
                   </label>
                   <input
@@ -722,23 +734,24 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                     max={selectedSport?.maxPlayers || 60}
                     value={form.maxTeamSize}
                     onChange={(e) => setForm({ ...form, maxTeamSize: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.input}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Formation Date</label>
+                  <label className={SPORTS_UI.label}>Formation Date</label>
                   <DateInput
                     value={form.formationDate}
                     onChange={(e) => setForm({ ...form, formationDate: e.target.value })}
+                    className={`${SPORTS_UI.input} font-mono`}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Team Status</label>
+                  <label className={SPORTS_UI.label}>Team Status</label>
                   <select
                     value={form.teamStatus}
                     onChange={(e) => setForm({ ...form, teamStatus: e.target.value as any })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    className={SPORTS_UI.select}
                   >
                     <option value="Active">Active</option>
                     <option value="Inactive">Inactive</option>
@@ -751,10 +764,10 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
               <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                    <h4 className={SPORTS_UI.groupLabel}>
                       Team Members ({membersDraft.length} / {form.maxTeamSize || 15})
                     </h4>
-                    <p className="text-[11px] text-slate-500">Add students from Student Master and designate Captain & Vice-Captain.</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">Add students from Student Master and designate Captain & Vice-Captain.</p>
                   </div>
                 </div>
 
@@ -771,7 +784,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                     type="button"
                     onClick={handleAddMember}
                     disabled={!memberPickerId}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-slate-900 dark:bg-emerald-600 text-white rounded-xl disabled:opacity-50"
+                    className={SPORTS_UI.btnPrimary}
                   >
                     <UserPlus className="w-3.5 h-3.5" /> Add Player
                   </button>
@@ -779,11 +792,18 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Team Captain</label>
+                    <label className={SPORTS_UI.label}>Team Captain</label>
                     <select
                       value={form.captainStudentId}
-                      onChange={(e) => setForm({ ...form, captainStudentId: e.target.value })}
-                      className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                      onChange={(e) => {
+                        const nextCap = e.target.value;
+                        setForm((prev) => ({
+                          ...prev,
+                          captainStudentId: nextCap,
+                          viceCaptainStudentId: prev.viceCaptainStudentId === nextCap ? '' : prev.viceCaptainStudentId,
+                        }));
+                      }}
+                      className={SPORTS_UI.select}
                     >
                       <option value="">-- Select Captain from Squad --</option>
                       {membersDraft.map((m) => (
@@ -792,110 +812,121 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Vice-Captain</label>
+                    <label className={SPORTS_UI.label}>Vice-Captain</label>
                     <select
                       value={form.viceCaptainStudentId}
-                      onChange={(e) => setForm({ ...form, viceCaptainStudentId: e.target.value })}
-                      className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                      onChange={(e) => {
+                        const nextVc = e.target.value;
+                        setForm((prev) => ({
+                          ...prev,
+                          viceCaptainStudentId: nextVc,
+                          captainStudentId: prev.captainStudentId === nextVc ? '' : prev.captainStudentId,
+                        }));
+                      }}
+                      className={SPORTS_UI.select}
                     >
                       <option value="">-- Select Vice-Captain from Squad --</option>
-                      {membersDraft.map((m) => (
-                        <option key={m.studentId} value={m.studentId}>{m.studentName} ({m.admissionNumber})</option>
-                      ))}
+                      {membersDraft
+                        .filter((m) => String(m.studentId) !== form.captainStudentId)
+                        .map((m) => (
+                          <option key={m.studentId} value={m.studentId}>{m.studentName} ({m.admissionNumber})</option>
+                        ))}
                     </select>
                   </div>
                 </div>
 
                 {membersDraft.length > 0 && (
-                  <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
-                    <table className="w-full text-xs text-left">
-                      <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500">
-                        <tr>
-                          <th className="px-3 py-2">Student</th>
-                          <th className="px-3 py-2">Class</th>
-                          <th className="px-3 py-2">Jersey #</th>
-                          <th className="px-3 py-2">Position</th>
-                          <th className="px-3 py-2">Fitness</th>
-                          <th className="px-3 py-2 text-right">Remove</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {membersDraft.map((m, idx) => (
-                          <tr key={m.studentId}>
-                            <td className="px-3 py-1.5 font-semibold">
-                              {m.studentName}
-                              <span className="text-[11px] font-normal text-slate-400 ml-1">({m.admissionNumber})</span>
-                            </td>
-                            <td className="px-3 py-1.5">{m.className} {m.sectionName}</td>
-                            <td className="px-3 py-1.5">
-                              <input
-                                type="text"
-                                value={m.jerseyNumber}
-                                onChange={(e) => {
-                                  const next = [...membersDraft];
-                                  next[idx] = { ...next[idx], jerseyNumber: e.target.value };
-                                  setMembersDraft(next);
-                                }}
-                                className="w-16 px-2 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                              />
-                            </td>
-                            <td className="px-3 py-1.5">
-                              <input
-                                type="text"
-                                value={m.position}
-                                placeholder="e.g. Striker"
-                                onChange={(e) => {
-                                  const next = [...membersDraft];
-                                  next[idx] = { ...next[idx], position: e.target.value };
-                                  setMembersDraft(next);
-                                }}
-                                className="w-28 px-2 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                              />
-                            </td>
-                            <td className="px-3 py-1.5">
-                              <select
-                                value={m.fitnessStatus}
-                                onChange={(e) => {
-                                  const next = [...membersDraft];
-                                  next[idx] = { ...next[idx], fitnessStatus: e.target.value };
-                                  setMembersDraft(next);
-                                }}
-                                className="px-2 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                              >
-                                <option value="Fit">Fit</option>
-                                <option value="Recovering">Recovering</option>
-                                <option value="Medical Clearance Needed">Medical Clearance Needed</option>
-                              </select>
-                            </td>
-                            <td className="px-3 py-1.5 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveMember(m.studentId)}
-                                className="p-1 text-red-500 hover:bg-red-50 rounded-lg"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </td>
+                  <div className={SPORTS_UI.tableWrapper}>
+                    <div className="overflow-x-auto">
+                      <table className={SPORTS_UI.table}>
+                        <thead>
+                          <tr className={SPORTS_UI.theadTr}>
+                            <th className={SPORTS_UI.th}>Student</th>
+                            <th className={SPORTS_UI.th}>Class</th>
+                            <th className={SPORTS_UI.th}>Jersey #</th>
+                            <th className={SPORTS_UI.th}>Position</th>
+                            <th className={SPORTS_UI.th}>Fitness</th>
+                            <th className={`${SPORTS_UI.th} text-right`}>Remove</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody className={SPORTS_UI.tbody}>
+                          {membersDraft.map((m, idx) => (
+                            <tr key={m.studentId} className={SPORTS_UI.tr}>
+                              <td className="py-2 px-3 font-bold text-slate-900 dark:text-white">
+                                {m.studentName}
+                                <span className="text-[11px] font-medium text-slate-400 ml-1">({m.admissionNumber})</span>
+                              </td>
+                              <td className="py-2 px-3">{m.className} {m.sectionName}</td>
+                              <td className="py-2 px-3">
+                                <input
+                                  type="text"
+                                  value={m.jerseyNumber}
+                                  onChange={(e) => {
+                                    const next = [...membersDraft];
+                                    next[idx] = { ...next[idx], jerseyNumber: e.target.value };
+                                    setMembersDraft(next);
+                                  }}
+                                  className="w-16 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-white outline-none focus:border-sky-500"
+                                />
+                              </td>
+                              <td className="py-2 px-3">
+                                <input
+                                  type="text"
+                                  value={m.position}
+                                  placeholder="e.g. Striker"
+                                  onChange={(e) => {
+                                    const next = [...membersDraft];
+                                    next[idx] = { ...next[idx], position: e.target.value };
+                                    setMembersDraft(next);
+                                  }}
+                                  className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-white outline-none focus:border-sky-500"
+                                />
+                              </td>
+                              <td className="py-2 px-3">
+                                <select
+                                  value={m.fitnessStatus}
+                                  onChange={(e) => {
+                                    const next = [...membersDraft];
+                                    next[idx] = { ...next[idx], fitnessStatus: e.target.value };
+                                    setMembersDraft(next);
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-sky-500 cursor-pointer"
+                                >
+                                  <option value="Fit">Fit</option>
+                                  <option value="Recovering">Recovering</option>
+                                  <option value="Medical Clearance Needed">Medical Clearance Needed</option>
+                                </select>
+                              </td>
+                              <td className="py-2 px-3 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveMember(m.studentId)}
+                                  className={SPORTS_UI.iconBtnDelete}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div className={SPORTS_UI.modalFooter}>
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl"
+                  className={SPORTS_UI.btnSecondary}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl disabled:opacity-50"
+                  className={SPORTS_UI.btnPrimary}
                 >
                   {saving ? 'Saving...' : editingTeam ? 'Save Team' : 'Create Team'}
                 </button>

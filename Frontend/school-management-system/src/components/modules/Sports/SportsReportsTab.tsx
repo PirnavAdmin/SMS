@@ -12,6 +12,7 @@ import { useToast } from '../../../context/ToastContext';
 import { LoadingSpinner } from '../../common/LoadingSpinner';
 import { PrintDropdownMenu } from '../../common/PrintDropdownMenu';
 import { exportToExcel } from '../../../utils/excelExport';
+import { SPORTS_UI } from './sportsStyles';
 
 interface SportsReportsTabProps {
   lookups: SportsLookupsResponse;
@@ -33,6 +34,19 @@ const REPORT_TYPES = [
   { id: 'achievements', label: '9. Student Achievement Report' },
   { id: 'equipment', label: '10. Equipment Inventory Report' },
 ] as const;
+
+const REPORT_FILTERS: Record<string, ReadonlyArray<'academicYear' | 'sport' | 'class' | 'section' | 'gender' | 'coach' | 'event' | 'level'>> = {
+  registrations: ['academicYear', 'sport', 'class', 'section', 'gender', 'coach'],
+  'sport-participation': ['academicYear', 'sport'],
+  'class-participation': ['academicYear', 'sport', 'class'],
+  attendance: ['academicYear', 'sport', 'class', 'section', 'coach'],
+  coaches: ['coach'],
+  teams: ['academicYear', 'sport', 'coach'],
+  events: ['academicYear', 'sport', 'event', 'level'],
+  results: ['academicYear', 'sport', 'event', 'level'],
+  achievements: ['academicYear', 'sport', 'class', 'gender', 'level'],
+  equipment: ['sport', 'coach'],
+};
 
 const LEVELS = ['Intra-School', 'Inter-School', 'District', 'State', 'National'];
 
@@ -58,24 +72,31 @@ export const SportsReportsTab: React.FC<SportsReportsTabProps> = ({
   const [eventFilter, setEventFilter] = useState('');
   const [levelFilter, setLevelFilter] = useState('All');
 
+  const visibleFilters = useMemo(() => new Set(REPORT_FILTERS[reportType] || ['academicYear']), [reportType]);
+
   useEffect(() => {
+    setAyFilter(academicYear || '');
+  }, [academicYear]);
+
+  useEffect(() => {
+    if (!visibleFilters.has('event')) return;
     fetchSportsEventsApi({ academicYear: ayFilter, branch, page: 1, pageSize: 200 })
       .then((res) => setEvents(Array.isArray(res?.data) ? res.data : []))
       .catch(() => {});
-  }, [ayFilter, branch]);
+  }, [ayFilter, branch, visibleFilters]);
 
   const loadReport = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetchSportsReportApi(reportType, {
-        academicYear: ayFilter,
-        sportId: sportFilter ? Number(sportFilter) : undefined,
-        className: classFilter,
-        section: sectionFilter,
-        gender: genderFilter,
-        coachId: coachFilter ? Number(coachFilter) : undefined,
-        eventId: eventFilter ? Number(eventFilter) : undefined,
-        level: levelFilter,
+        academicYear: visibleFilters.has('academicYear') ? ayFilter : undefined,
+        sportId: visibleFilters.has('sport') && sportFilter ? Number(sportFilter) : undefined,
+        className: visibleFilters.has('class') ? classFilter : undefined,
+        section: visibleFilters.has('section') ? sectionFilter : undefined,
+        gender: visibleFilters.has('gender') ? genderFilter : undefined,
+        coachId: visibleFilters.has('coach') && coachFilter ? Number(coachFilter) : undefined,
+        eventId: visibleFilters.has('event') && eventFilter ? Number(eventFilter) : undefined,
+        competitionLevel: visibleFilters.has('level') ? levelFilter : undefined,
         branch,
       });
       setRows(Array.isArray(res?.data) ? res.data : []);
@@ -86,7 +107,7 @@ export const SportsReportsTab: React.FC<SportsReportsTabProps> = ({
       setLoading(false);
     }
   }, [
-    reportType, ayFilter, sportFilter, classFilter, sectionFilter,
+    reportType, visibleFilters, ayFilter, sportFilter, classFilter, sectionFilter,
     genderFilter, coachFilter, eventFilter, levelFilter, branch, addToast,
   ]);
 
@@ -132,16 +153,16 @@ export const SportsReportsTab: React.FC<SportsReportsTabProps> = ({
   return (
     <div className="space-y-4">
       {/* Header + Report Type Selector + Exports */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+      <div className={`${SPORTS_UI.panel} flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex flex-wrap items-center gap-3 flex-1">
-          <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-            <FileBarChart2 className="w-4 h-4 text-emerald-600" />
+          <div className={SPORTS_UI.sectionTitle}>
+            <FileBarChart2 className="w-4 h-4 text-sky-600 dark:text-sky-400" />
             <span>Select Report:</span>
           </div>
           <select
             value={reportType}
             onChange={(e) => setReportType(e.target.value)}
-            className="min-w-[260px] px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+            className={`${SPORTS_UI.filterSelect} min-w-[260px]`}
           >
             {REPORT_TYPES.map((rt) => (
               <option key={rt.id} value={rt.id}>{rt.label}</option>
@@ -149,7 +170,7 @@ export const SportsReportsTab: React.FC<SportsReportsTabProps> = ({
           </select>
           <button
             onClick={loadReport}
-            className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 rounded-xl"
+            className={SPORTS_UI.btnSecondary}
           >
             <RefreshCw className="w-3.5 h-3.5" /> Refresh
           </button>
@@ -159,7 +180,7 @@ export const SportsReportsTab: React.FC<SportsReportsTabProps> = ({
           <button
             onClick={handleExportExcel}
             disabled={rows.length === 0}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl disabled:opacity-50"
+            className={SPORTS_UI.btnPrimary}
           >
             <Download className="w-3.5 h-3.5" /> Export Excel
           </button>
@@ -171,98 +192,116 @@ export const SportsReportsTab: React.FC<SportsReportsTabProps> = ({
         </div>
       </div>
 
-      {/* 8 Filter Controls */}
-      <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2.5">
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-500 mb-1">Academic Year</label>
-          <select value={ayFilter} onChange={(e) => setAyFilter(e.target.value)} className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-            <option value="">All Years</option>
-            {lookups.academicYears.map((y) => <option key={y} value={y}>{y}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-500 mb-1">Sport</label>
-          <select value={sportFilter} onChange={(e) => setSportFilter(e.target.value)} className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-            <option value="">All Sports</option>
-            {disciplines.map((d) => <option key={d.sportId} value={d.sportId}>{d.sportName}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-500 mb-1">Class</label>
-          <select value={classFilter} onChange={(e) => { setClassFilter(e.target.value); setSectionFilter('All'); }} className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-            <option value="All">All Classes</option>
-            {lookups.classes.map((c) => <option key={c.classId} value={c.className}>{c.className}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-500 mb-1">Section</label>
-          <select value={sectionFilter} onChange={(e) => setSectionFilter(e.target.value)} className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-            <option value="All">All Sections</option>
-            {sectionOptions.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-500 mb-1">Gender</label>
-          <select value={genderFilter} onChange={(e) => setGenderFilter(e.target.value)} className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-            <option value="All">All Genders</option>
-            <option value="Male">Boys / Male</option>
-            <option value="Female">Girls / Female</option>
-          </select>
-        </div>
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-500 mb-1">Coach</label>
-          <select value={coachFilter} onChange={(e) => setCoachFilter(e.target.value)} className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-            <option value="">All Coaches</option>
-            {coaches.map((c) => <option key={c.coachId} value={c.coachId}>{c.coachName}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-500 mb-1">Event</label>
-          <select value={eventFilter} onChange={(e) => setEventFilter(e.target.value)} className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-            <option value="">All Events</option>
-            {events.map((ev) => <option key={ev.eventId} value={ev.eventId}>{ev.eventName}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-500 mb-1">Level</label>
-          <select value={levelFilter} onChange={(e) => setLevelFilter(e.target.value)} className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-            <option value="All">All Levels</option>
-            {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
-          </select>
-        </div>
+      {/* Relevant Filters for Active Report Type */}
+      <div className={`${SPORTS_UI.panel} grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3`}>
+        {visibleFilters.has('academicYear') && (
+          <div>
+            <label className={SPORTS_UI.filterLabel}>Academic Year</label>
+            <select value={ayFilter} onChange={(e) => setAyFilter(e.target.value)} className={SPORTS_UI.select}>
+              <option value="">All Years</option>
+              {lookups.academicYears.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </div>
+        )}
+        {visibleFilters.has('sport') && (
+          <div>
+            <label className={SPORTS_UI.filterLabel}>Sport</label>
+            <select value={sportFilter} onChange={(e) => setSportFilter(e.target.value)} className={SPORTS_UI.select}>
+              <option value="">All Sports</option>
+              {disciplines.map((d) => <option key={d.sportId} value={d.sportId}>{d.sportName}</option>)}
+            </select>
+          </div>
+        )}
+        {visibleFilters.has('class') && (
+          <div>
+            <label className={SPORTS_UI.filterLabel}>Class</label>
+            <select value={classFilter} onChange={(e) => { setClassFilter(e.target.value); setSectionFilter('All'); }} className={SPORTS_UI.select}>
+              <option value="All">All Classes</option>
+              {lookups.classes.map((c) => <option key={c.classId} value={c.className}>{c.className}</option>)}
+            </select>
+          </div>
+        )}
+        {visibleFilters.has('section') && (
+          <div>
+            <label className={SPORTS_UI.filterLabel}>Section</label>
+            <select value={sectionFilter} onChange={(e) => setSectionFilter(e.target.value)} className={SPORTS_UI.select}>
+              <option value="All">All Sections</option>
+              {sectionOptions.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </div>
+        )}
+        {visibleFilters.has('gender') && (
+          <div>
+            <label className={SPORTS_UI.filterLabel}>Gender</label>
+            <select value={genderFilter} onChange={(e) => setGenderFilter(e.target.value)} className={SPORTS_UI.select}>
+              <option value="All">All Genders</option>
+              <option value="Male">Boys / Male</option>
+              <option value="Female">Girls / Female</option>
+            </select>
+          </div>
+        )}
+        {visibleFilters.has('coach') && (
+          <div>
+            <label className={SPORTS_UI.filterLabel}>Coach</label>
+            <select value={coachFilter} onChange={(e) => setCoachFilter(e.target.value)} className={SPORTS_UI.select}>
+              <option value="">All Coaches</option>
+              {coaches.map((c) => <option key={c.coachId} value={c.coachId}>{c.coachName}</option>)}
+            </select>
+          </div>
+        )}
+        {visibleFilters.has('event') && (
+          <div>
+            <label className={SPORTS_UI.filterLabel}>Event</label>
+            <select value={eventFilter} onChange={(e) => setEventFilter(e.target.value)} className={SPORTS_UI.select}>
+              <option value="">All Events</option>
+              {events.map((ev) => <option key={ev.eventId} value={ev.eventId}>{ev.eventName}</option>)}
+            </select>
+          </div>
+        )}
+        {visibleFilters.has('level') && (
+          <div>
+            <label className={SPORTS_UI.filterLabel}>Competition Level</label>
+            <select value={levelFilter} onChange={(e) => setLevelFilter(e.target.value)} className={SPORTS_UI.select}>
+              <option value="All">All Levels</option>
+              {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
+            </select>
+          </div>
+        )}
       </div>
 
       {/* Report Table */}
       {loading ? (
         <LoadingSpinner text={`Generating ${activeReportLabel}...`} />
       ) : rows.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center">
-          <FileBarChart2 className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-slate-800 dark:text-white">No Records Found</h3>
-          <p className="text-xs text-slate-500 mt-1">Adjust report filters or record data in the corresponding Sports tab.</p>
+        <div className={SPORTS_UI.emptyState}>
+          <div className={SPORTS_UI.emptyIconBox}>
+            <FileBarChart2 className="w-6 h-6" />
+          </div>
+          <h3 className={SPORTS_UI.emptyTitle}>No Records Found</h3>
+          <p className={SPORTS_UI.emptyText}>Adjust report filters or record data in the corresponding Sports tab.</p>
         </div>
       ) : (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
-            <span className="font-bold text-slate-800 dark:text-white">{activeReportLabel}</span>
-            <span className="text-slate-500">{rows.length} row(s)</span>
+        <div className={SPORTS_UI.tableWrapper}>
+          <div className="px-4 py-3 border-b border-slate-200/70 dark:border-slate-800 flex items-center justify-between text-xs">
+            <span className="font-extrabold text-slate-900 dark:text-white">{activeReportLabel}</span>
+            <span className="font-bold text-slate-500 dark:text-slate-400">{rows.length} row(s)</span>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase">
-                <tr>
-                  <th className="px-3 py-2.5">#</th>
+            <table className={SPORTS_UI.table}>
+              <thead>
+                <tr className={SPORTS_UI.theadTr}>
+                  <th className={SPORTS_UI.th}>#</th>
                   {columns.map((col) => (
-                    <th key={col} className="px-3 py-2.5 whitespace-nowrap">{formatColHeader(col)}</th>
+                    <th key={col} className={SPORTS_UI.th}>{formatColHeader(col)}</th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className={SPORTS_UI.tbody}>
                 {rows.map((row, idx) => (
-                  <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
-                    <td className="px-3 py-2.5 text-slate-400">{idx + 1}</td>
+                  <tr key={idx} className={SPORTS_UI.tr}>
+                    <td className="py-2.5 px-4 text-slate-400 font-semibold">{idx + 1}</td>
                     {columns.map((col) => (
-                      <td key={col} className="px-3 py-2.5 whitespace-nowrap">
+                      <td key={col} className="py-2.5 px-4 whitespace-nowrap">
                         {row[col] === null || row[col] === undefined ? '—' : String(row[col])}
                       </td>
                     ))}

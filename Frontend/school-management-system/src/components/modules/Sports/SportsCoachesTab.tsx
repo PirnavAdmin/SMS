@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  UserCheck, Plus, Search, Edit2, Trash2, Activity, Phone, Mail, Briefcase, X
+  UserCheck, Plus, Search, Edit2, Trash2, Activity, X, RefreshCw, AlertCircle, Info
 } from 'lucide-react';
 import {
   SportDisciplineDto,
@@ -10,49 +10,110 @@ import {
   createSportsCoachApi,
   deleteSportsCoachApi,
   fetchCoachWorkloadApi,
+  fetchEligibleSportsCoachStaffApi,
   fetchSportsCoachesApi,
   updateSportsCoachApi,
 } from '../../../api/sports';
+import { fetchStaffApi } from '../../../api/staff';
+import { fetchClassesApi, fetchDepartmentsApi } from '../../../api/academic';
 import { useToast } from '../../../context/ToastContext';
 import { SearchableSelect } from '../../common/SearchableSelect';
-import { DateInput } from '../../common/DateInput';
+import { MultiSelectSearchDropdown, MultiSelectOption } from '../../common/MultiSelectSearchDropdown';
 import { ConfirmModal } from '../../common/ConfirmModal';
 import { Pagination } from '../../common/Pagination';
 import { LoadingSpinner } from '../../common/LoadingSpinner';
-import { formatToDDMMYYYY } from '../../../utils/dateValidation';
+import { Badge } from '../../common/Badge';
+import { SPORTS_UI } from './sportsStyles';
 
 interface SportsCoachesTabProps {
   lookups: SportsLookupsResponse;
   disciplines: SportDisciplineDto[];
+  academicYear?: string;
   branch: string;
   canManage: boolean;
   onChanged?: () => void;
 }
 
-const PE_DEPARTMENT = 'Physical Education & Sports Department';
+const SPORTS_DEPT_WORD_REGEX = /\b(physical\s+education|phys\.?\s*ed\.?|sports?)\b/i;
+const EXACT_SPORTS_DEPT_CODES = new Set(['pe', 'pes', 'ped', 'phy-ed', 'phyed', 'sports', 'spt']);
 
-const PE_DESIGNATIONS = [
-  'Head of Physical Education',
-  'Physical Education Teacher (PET)',
-  'Physical Education Instructor',
-  'Sports Coach',
-  'Assistant Sports Coach',
-  'Sports Coordinator',
-  'Athletics Coach',
-  'Yoga Instructor',
-];
+interface ResolvedSportsDepartment {
+  departmentId: number;
+  departmentName: string;
+  departmentCode?: string;
+}
+
+interface IntegratedStaffRecord {
+  staffId: number;
+  employeeId: string;
+  fullName: string;
+  department: string;
+  designation: string;
+  isActive: boolean;
+  branchName: string;
+}
+
+interface IntegratedClassRecord {
+  classId: number;
+  className: string;
+  academicYear?: string;
+  campusLocation?: string;
+}
+
+interface CoachWorkloadData {
+  coachName: string;
+  teams: Array<{ teamId: number; teamName: string; sportName: string; teamStatus: string }>;
+  sessions: Array<{ timetableId: number; sportName: string; dayOfWeek: string; startTime: string; endTime: string; groundVenue: string; className?: string; sectionName?: string }>;
+  events: Array<{ eventId: number; eventName: string; eventDate: string; eventStatus: string }>;
+}
+
+const isExactSportsOrPeDepartment = (departmentName?: string, departmentCode?: string): boolean => {
+  const code = (departmentCode || '').trim().toLowerCase();
+  if (code && EXACT_SPORTS_DEPT_CODES.has(code)) {
+    return true;
+  }
+
+  if (!departmentName || !departmentName.trim()) return false;
+  const name = departmentName.trim();
+  // Explicitly reject unrelated departments whose names contain substrings like "sport" (e.g., "Transport").
+  if (name.toLowerCase().includes('transport')) {
+    return false;
+  }
+  return SPORTS_DEPT_WORD_REGEX.test(name);
+};
+
+const matchesActiveBranch = (recordBranch?: string, activeBranch?: string): boolean => {
+  if (!activeBranch || activeBranch === 'All' || activeBranch === 'All Branches') return true;
+  if (!recordBranch || !recordBranch.trim()) return true;
+  const rb = recordBranch.trim().toLowerCase();
+  const ab = activeBranch.trim().toLowerCase();
+  if (rb === 'all' || rb === 'all branches') return true;
+  const abBase = ab.replace(' branch', '').replace(' campus', '').trim();
+  return rb === ab || rb === abBase || rb.includes(abBase) || ab.includes(rb);
+};
 
 export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
   lookups,
   disciplines,
+  academicYear,
   branch,
   canManage,
   onChanged,
 }) => {
   const { addToast } = useToast();
   const [items, setItems] = useState<SportsCoachDto[]>([]);
+  const [allAssignedStaffIds, setAllAssignedStaffIds] = useState<number[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+
+  const [resolvedSportsDepts, setResolvedSportsDepts] = useState<ResolvedSportsDepartment[]>([]);
+  const [staffDirectory, setStaffDirectory] = useState<IntegratedStaffRecord[]>([]);
+  const [loadingStaff, setLoadingStaff] = useState(false);
+  const [staffError, setStaffError] = useState<string | null>(null);
+
+  const [classDirectory, setClassDirectory] = useState<IntegratedClassRecord[]>([]);
+  const [loadingClasses, setLoadingClasses] = useState(false);
+  const [classesError, setClassesError] = useState<string | null>(null);
 
   const [designationFilter, setDesignationFilter] = useState('All');
   const [sportFilter, setSportFilter] = useState('All');
@@ -64,179 +125,423 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCoach, setEditingCoach] = useState<SportsCoachDto | null>(null);
   const [deletingCoach, setDeletingCoach] = useState<SportsCoachDto | null>(null);
-  const [workloadModal, setWorkloadModal] = useState<{ coach: SportsCoachDto; data: any } | null>(null);
+  const [workloadModal, setWorkloadModal] = useState<{ coach: SportsCoachDto; data: CoachWorkloadData } | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     staffId: '',
-    employeeId: '',
-    coachName: '',
-    department: PE_DEPARTMENT,
-    designation: 'Sports Coach',
-    sportSpecialization: [] as string[],
-    qualification: '',
+    assignedSportIds: [] as number[],
+    assignedClassIds: [] as number[],
+    certifications: '',
     experience: '',
-    contactNumber: '',
-    email: '',
-    assignedClasses: [] as string[],
-    employmentType: 'Permanent' as 'Permanent' | 'Contract' | 'External',
-    joiningDate: new Date().toISOString().split('T')[0],
     status: 'Active' as 'Active' | 'Inactive',
   });
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetchSportsCoachesApi({
-        designation: designationFilter,
-        sport: sportFilter,
-        status: statusFilter,
-        search,
-        branch,
-        page,
-        pageSize,
-      });
-      setItems(Array.isArray(res?.data) ? res.data : []);
-      setTotal(Number(res?.total || 0));
+      const [res, allCoachesRes] = await Promise.all([
+        fetchSportsCoachesApi({
+          designation: designationFilter,
+          sport: sportFilter,
+          status: statusFilter,
+          search,
+          branch,
+          page,
+          pageSize,
+        }),
+        fetchSportsCoachesApi({ page: 1, pageSize: 200 }),
+      ]);
+      const list = Array.isArray(res?.data) ? res.data : [];
+      setItems(list);
+      setTotal(Number(res?.total ?? list.length));
+
+      const allCoaches: SportsCoachDto[] = Array.isArray(allCoachesRes?.data) ? allCoachesRes.data : list;
+      setAllAssignedStaffIds(
+        allCoaches
+          .map((c) => Number(c.staffId))
+          .filter((id) => Number.isFinite(id) && id > 0),
+      );
     } catch (err: any) {
-      addToast(err?.message || 'Failed to load coaches.', 'error');
+      addToast(err?.message || 'Failed to load coach profiles.', 'error');
     } finally {
       setLoading(false);
     }
   }, [designationFilter, sportFilter, statusFilter, search, branch, page, addToast]);
 
+  const loadIntegrationLookups = useCallback(async () => {
+    if (!canManage) return;
+
+    setLoadingStaff(true);
+    setStaffError(null);
+    setLoadingClasses(true);
+    setClassesError(null);
+
+    try {
+      // 1. Resolve actual configured Physical Education & Sports Department(s) from Academic Departments API
+      const deptRes = await fetchDepartmentsApi();
+      const deptList = Array.isArray(deptRes?.data) ? deptRes.data : Array.isArray(deptRes) ? deptRes : [];
+
+      const matchedSportsDepts: ResolvedSportsDepartment[] = deptList
+        .filter((d: any) => {
+          const st = String(d?.status || 'Active').trim().toLowerCase();
+          if (st !== 'active') return false;
+          const name = String(d?.departmentName || d?.name || '').trim();
+          const code = String(d?.departmentCode || d?.code || '').trim();
+          return isExactSportsOrPeDepartment(name, code);
+        })
+        .map((d: any) => ({
+          departmentId: Number(d?.departmentId ?? d?.id ?? 0),
+          departmentName: String(d?.departmentName || d?.name || '').trim(),
+          departmentCode: d?.departmentCode || d?.code ? String(d.departmentCode || d.code).trim() : undefined,
+        }));
+
+      setResolvedSportsDepts(matchedSportsDepts);
+
+      if (matchedSportsDepts.length === 0) {
+        setStaffDirectory([]);
+        setStaffError(
+          'Physical Education & Sports Department is not configured in Academic Departments. Please configure it first before assigning coaches.',
+        );
+        return;
+      }
+
+      const allowedDeptNames = new Set(
+        matchedSportsDepts.map((d) => d.departmentName.toLowerCase()),
+      );
+
+      // 2. Fetch Sports Department staff from backend (preferring dedicated backend endpoint, with exact Staff API ?department= filter)
+      let rawStaffList: any[] = [];
+      try {
+        const eligibleRes = await fetchEligibleSportsCoachStaffApi({ branch });
+        if (eligibleRes?.success === false) {
+          throw new Error(eligibleRes.message || 'Failed to load eligible Sports Department staff.');
+        }
+        rawStaffList = Array.isArray(eligibleRes?.data) ? eligibleRes.data : [];
+      } catch (eligibleErr: any) {
+        // Fallback to existing Staff Management API filtered per resolved department ID/name on backend
+        if (eligibleErr?.status === 404 || eligibleErr?.status === 405) {
+          const deptResponses = await Promise.all(
+            matchedSportsDepts.map((dept) =>
+              fetchStaffApi({ department: dept.departmentName, branch }),
+            ),
+          );
+          rawStaffList = deptResponses.flatMap((r) =>
+            Array.isArray(r?.data) ? r.data : Array.isArray(r) ? r : [],
+          );
+        } else {
+          throw eligibleErr;
+        }
+      }
+
+      // Deduplicate by staffId and enforce active + exact Sports Department safeguard
+      const deduped = new Map<number, IntegratedStaffRecord>();
+      rawStaffList.forEach((s: any) => {
+        const staffId = Number(s?.staffId);
+        if (!Number.isFinite(staffId) || staffId <= 0) return;
+        const isActive = s?.isActive === true;
+        const deptName = String(s?.department || '').trim();
+        if (!isActive) return;
+        if (!allowedDeptNames.has(deptName.toLowerCase())) return;
+        if (!matchesActiveBranch(s?.branchName || s?.branch, branch)) return;
+
+        const fullName =
+          String(s?.fullName || '').trim() ||
+          [s?.firstName, s?.middleName, s?.lastName].filter(Boolean).join(' ').trim() ||
+          String(s?.employeeId || `Staff #${staffId}`);
+
+        deduped.set(staffId, {
+          staffId,
+          employeeId: String(s?.employeeId || ''),
+          fullName,
+          department: deptName,
+          designation: String(s?.designation || ''),
+          isActive: true,
+          branchName: String(s?.branchName || s?.branch || ''),
+        });
+      });
+
+      const sortedStaff = Array.from(deduped.values()).sort((a, b) =>
+        a.fullName.localeCompare(b.fullName),
+      );
+      setStaffDirectory(sortedStaff);
+    } catch (err: any) {
+      setStaffError(err?.message || 'Failed to load Sports Department staff from Staff Management.');
+      setStaffDirectory([]);
+    } finally {
+      setLoadingStaff(false);
+    }
+
+    try {
+      const classesRes = await fetchClassesApi();
+      const rawClasses = Array.isArray(classesRes?.data)
+        ? classesRes.data
+        : Array.isArray(classesRes)
+        ? classesRes
+        : [];
+      const normalized: IntegratedClassRecord[] = rawClasses
+        .filter((c: any) => {
+          const st = String(c?.status || 'Active').trim().toLowerCase();
+          return (st === '' || st === 'active') && Boolean(c?.className || c?.name);
+        })
+        .map((c: any) => ({
+          classId: Number(c.classId ?? c.id),
+          className: String(c.className ?? c.name).trim(),
+          academicYear: c.academicYear ? String(c.academicYear) : '',
+          campusLocation: c.campusLocation ? String(c.campusLocation) : '',
+        }))
+        .filter((c: IntegratedClassRecord) => Number.isFinite(c.classId) && c.classId > 0);
+      setClassDirectory(normalized);
+    } catch (err: any) {
+      if (lookups.classes.length > 0) {
+        setClassDirectory(
+          lookups.classes.map((c) => ({
+            classId: c.classId,
+            className: c.className,
+            academicYear: c.academicYear,
+            campusLocation: c.campusLocation,
+          })),
+        );
+      } else {
+        setClassesError(err?.message || 'Failed to load classes from Class Management.');
+      }
+    } finally {
+      setLoadingClasses(false);
+    }
+  }, [canManage, branch, lookups.classes]);
+
   useEffect(() => {
     loadData();
   }, [loadData]);
 
-  const staffOptions = useMemo(
-    () =>
-      lookups.staff.map((st) => ({
-        value: String(st.staffId),
-        label: `${st.fullName}${st.employeeId ? ` (${st.employeeId})` : ''}${st.designation ? ` - ${st.designation}` : ''}`,
-      })),
-    [lookups.staff],
-  );
+  useEffect(() => {
+    loadIntegrationLookups();
+  }, [loadIntegrationLookups]);
 
-  const handleStaffSelect = (staffIdStr: string) => {
-    const st = lookups.staff.find((s) => String(s.staffId) === staffIdStr);
-    if (!st) {
-      setForm((prev) => ({ ...prev, staffId: staffIdStr }));
-      return;
-    }
-    setForm((prev) => ({
-      ...prev,
-      staffId: staffIdStr,
-      employeeId: st.employeeId || prev.employeeId,
-      coachName: st.fullName || prev.coachName,
-      designation: PE_DESIGNATIONS.includes(st.designation || '') ? (st.designation as string) : prev.designation,
-      qualification: st.qualification || prev.qualification,
-      contactNumber: st.phone || prev.contactNumber,
-      email: st.email || prev.email,
-      employmentType:
-        st.employmentType === 'Contract' || st.employmentType === 'External'
-          ? st.employmentType
-          : 'Permanent',
-      joiningDate: st.joiningDate ? String(st.joiningDate).split('T')[0] : prev.joiningDate,
+  const effectiveClasses = useMemo<IntegratedClassRecord[]>(() => {
+    const source =
+      classDirectory.length > 0
+        ? classDirectory
+        : lookups.classes.map((c) => ({
+            classId: c.classId,
+            className: c.className,
+            academicYear: c.academicYear,
+            campusLocation: c.campusLocation,
+          }));
+
+    return source.filter((c) => {
+      if (!matchesActiveBranch(c.campusLocation, branch)) return false;
+      if (academicYear && academicYear !== 'All' && c.academicYear && c.academicYear !== 'All') {
+        const normClsAy = c.academicYear.toLowerCase().replace(/\s+/g, '');
+        const normSelAy = academicYear.toLowerCase().replace(/\s+/g, '');
+        if (!normClsAy.includes(normSelAy) && !normSelAy.includes(normClsAy)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [classDirectory, lookups.classes, branch, academicYear]);
+
+  const availableStaffForLinking = useMemo(() => {
+    const currentEditingStaffId = editingCoach?.staffId ? Number(editingCoach.staffId) : null;
+    const assignedSet = new Set(allAssignedStaffIds);
+    return staffDirectory.filter(
+      (st) => st.staffId === currentEditingStaffId || !assignedSet.has(st.staffId),
+    );
+  }, [staffDirectory, allAssignedStaffIds, editingCoach]);
+
+  const staffOptions = useMemo(() => {
+    const opts = availableStaffForLinking.map((st) => ({
+      value: String(st.staffId),
+      label: st.fullName,
+      code: st.employeeId || undefined,
+      sublabel: [st.department, st.designation].filter(Boolean).join(' • '),
     }));
-  };
+
+    if (
+      editingCoach?.staffId &&
+      !opts.some((o) => o.value === String(editingCoach.staffId))
+    ) {
+      opts.unshift({
+        value: String(editingCoach.staffId),
+        label: editingCoach.coachName,
+        code: editingCoach.employeeId || undefined,
+        sublabel: `${editingCoach.department} • ${editingCoach.designation}`,
+      });
+    }
+    return opts;
+  }, [availableStaffForLinking, editingCoach]);
+
+  const sportMultiOptions = useMemo<MultiSelectOption[]>(() => {
+    const selectedSet = new Set(form.assignedSportIds);
+    return disciplines
+      .filter((d) => d.status === 'Active' || selectedSet.has(d.sportId))
+      .map((d) => ({
+        value: String(d.sportId),
+        label: d.sportName,
+        code: d.sportCode,
+        sublabel: `${d.sportCategory} • ${d.sportType}`,
+      }));
+  }, [disciplines, form.assignedSportIds]);
+
+  const classMultiOptions = useMemo<MultiSelectOption[]>(() => {
+    const seen = new Set<number>();
+    const list: MultiSelectOption[] = [];
+    effectiveClasses.forEach((cl) => {
+      if (seen.has(cl.classId)) return;
+      seen.add(cl.classId);
+      list.push({
+        value: String(cl.classId),
+        label: cl.className,
+        sublabel: cl.academicYear || undefined,
+      });
+    });
+    return list;
+  }, [effectiveClasses]);
+
+  const designationFilterOptions = useMemo(() => {
+    const set = new Set<string>();
+    items.forEach((c) => {
+      if (c.designation) set.add(c.designation);
+    });
+    staffDirectory.forEach((s) => {
+      if (s.designation) set.add(s.designation);
+    });
+    return Array.from(set).sort();
+  }, [items, staffDirectory]);
 
   const openCreate = () => {
     setEditingCoach(null);
     setFormError(null);
     setForm({
       staffId: '',
-      employeeId: '',
-      coachName: '',
-      department: PE_DEPARTMENT,
-      designation: 'Sports Coach',
-      sportSpecialization: [],
-      qualification: '',
+      assignedSportIds: [],
+      assignedClassIds: [],
+      certifications: '',
       experience: '',
-      contactNumber: '',
-      email: '',
-      assignedClasses: [],
-      employmentType: 'Permanent',
-      joiningDate: new Date().toISOString().split('T')[0],
       status: 'Active',
     });
     setIsModalOpen(true);
+    loadIntegrationLookups();
   };
 
   const openEdit = (coach: SportsCoachDto) => {
     setEditingCoach(coach);
     setFormError(null);
+
+    let initialSportIds = Array.isArray(coach.assignedSportIds) ? [...coach.assignedSportIds] : [];
+    if (initialSportIds.length === 0 && coach.sportSpecialization.length > 0) {
+      const specNames = new Set(coach.sportSpecialization.map((n) => n.toLowerCase()));
+      initialSportIds = disciplines
+        .filter((d) => specNames.has(d.sportName.toLowerCase()))
+        .map((d) => d.sportId);
+    }
+
+    let initialClassIds = Array.isArray(coach.assignedClassIds) ? [...coach.assignedClassIds] : [];
+    if (initialClassIds.length === 0 && coach.assignedClasses.length > 0) {
+      const clsNames = new Set(coach.assignedClasses.map((n) => n.toLowerCase()));
+      initialClassIds = effectiveClasses
+        .filter((c) => clsNames.has(c.className.toLowerCase()))
+        .map((c) => c.classId);
+    }
+
     setForm({
       staffId: coach.staffId ? String(coach.staffId) : '',
-      employeeId: coach.employeeId || '',
-      coachName: coach.coachName,
-      department: coach.department || PE_DEPARTMENT,
-      designation: coach.designation || 'Sports Coach',
-      sportSpecialization: coach.sportSpecialization || [],
-      qualification: coach.qualification || '',
+      assignedSportIds: initialSportIds,
+      assignedClassIds: initialClassIds,
+      certifications: coach.certifications || '',
       experience: coach.experience || '',
-      contactNumber: coach.contactNumber || '',
-      email: coach.email || '',
-      assignedClasses: coach.assignedClasses || [],
-      employmentType: coach.employmentType || 'Permanent',
-      joiningDate: coach.joiningDate ? String(coach.joiningDate).split('T')[0] : '',
-      status: coach.status || 'Active',
+      status: coach.isStaffActive === false ? 'Inactive' : coach.status || 'Active',
     });
     setIsModalOpen(true);
-  };
-
-  const toggleMulti = (field: 'sportSpecialization' | 'assignedClasses', val: string) => {
-    setForm((prev) => {
-      const exists = prev[field].includes(val);
-      return {
-        ...prev,
-        [field]: exists ? prev[field].filter((x) => x !== val) : [...prev[field], val],
-      };
-    });
+    loadIntegrationLookups();
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setFormError(null);
 
-    if (!form.coachName.trim()) {
-      setFormError('Coach / Faculty name is required.');
+    if (!form.staffId) {
+      setFormError('Please select an active Physical Education & Sports Department staff member.');
       return;
     }
 
+    const staffIdNum = Number(form.staffId);
+    if (!Number.isFinite(staffIdNum) || staffIdNum <= 0) {
+      setFormError('Invalid staff reference selected.');
+      return;
+    }
+
+    const duplicateStaff = allAssignedStaffIds.some(
+      (id) => id === staffIdNum && id !== editingCoach?.staffId,
+    );
+    if (duplicateStaff) {
+      setFormError('This staff member is already assigned in Coach Management.');
+      return;
+    }
+
+    const linkedStaff = staffDirectory.find((s) => s.staffId === staffIdNum);
+    if (!editingCoach && !linkedStaff) {
+      setFormError('Selected staff member does not belong to an active Physical Education & Sports Department.');
+      return;
+    }
+
+    if (form.assignedSportIds.length === 0) {
+      setFormError('Please select at least one sport under Assigned Sports & Specialization.');
+      return;
+    }
+
+    const selectedSports = disciplines.filter((d) => form.assignedSportIds.includes(d.sportId));
+    const selectedClasses = effectiveClasses.filter((c) => form.assignedClassIds.includes(c.classId));
+
     setSaving(true);
     try {
+      const resolvedStaffName = linkedStaff?.fullName || editingCoach?.coachName || '';
+      const resolvedEmpId = linkedStaff?.employeeId ?? editingCoach?.employeeId ?? null;
+      const resolvedDept =
+        linkedStaff?.department ||
+        editingCoach?.department ||
+        resolvedSportsDepts[0]?.departmentName ||
+        'Physical Education & Sports Department';
+      const resolvedDesignation = linkedStaff?.designation || editingCoach?.designation || 'Sports Coach';
+
       const payload = {
-        staffId: form.staffId ? Number(form.staffId) : null,
-        employeeId: form.employeeId.trim() || null,
-        coachName: form.coachName.trim(),
-        department: form.department || PE_DEPARTMENT,
-        designation: form.designation,
-        sportSpecialization: form.sportSpecialization,
-        qualification: form.qualification.trim() || null,
+        staffId: staffIdNum,
+        employeeId: resolvedEmpId,
+        coachName: resolvedStaffName,
+        department: resolvedDept,
+        designation: resolvedDesignation,
+        assignedSportIds: form.assignedSportIds,
+        sportSpecialization: selectedSports.map((s) => s.sportName),
+        assignedClassIds: form.assignedClassIds,
+        assignedClasses: selectedClasses.map((c) => c.className),
+        certifications: form.certifications.trim() || null,
         experience: form.experience.trim() || null,
-        contactNumber: form.contactNumber.trim() || null,
-        email: form.email.trim() || null,
-        assignedClasses: form.assignedClasses,
-        employmentType: form.employmentType,
-        joiningDate: form.joiningDate || null,
         status: form.status,
         branchName: branch && branch !== 'All Branches' ? branch : undefined,
       };
 
-      if (editingCoach) {
-        await updateSportsCoachApi(editingCoach.coachId, payload);
-        addToast('Coach profile updated.', 'success');
-      } else {
-        await createSportsCoachApi(payload);
-        addToast('Coach / PE Faculty added.', 'success');
+      const res = editingCoach
+        ? await updateSportsCoachApi(editingCoach.coachId, payload)
+        : await createSportsCoachApi(payload);
+
+      if (res && res.success === false) {
+        throw new Error(res.message || 'Failed to save coach assignment.');
       }
+
+      addToast(
+        editingCoach ? 'Coach assignment updated.' : 'Coach assigned to Sports Management.',
+        'success',
+      );
       setIsModalOpen(false);
       await loadData();
       onChanged?.();
     } catch (err: any) {
-      setFormError(err?.message || 'Failed to save coach profile.');
+      const msg = err?.message || 'Failed to save coach assignment.';
+      setFormError(msg);
+      addToast(msg, 'error');
     } finally {
       setSaving(false);
     }
@@ -247,7 +552,7 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
     setSaving(true);
     try {
       await deleteSportsCoachApi(deletingCoach.coachId);
-      addToast('Coach removed from Sports Department.', 'success');
+      addToast('Coach assignment removed.', 'success');
       setDeletingCoach(null);
       await loadData();
       onChanged?.();
@@ -267,36 +572,40 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
     }
   };
 
+  const isEditingInactiveStaff = Boolean(
+    editingCoach && editingCoach.isStaffActive === false,
+  );
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+    <div className="space-y-4 animate-in fade-in">
+      <div className={`${SPORTS_UI.panel} flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex flex-wrap items-center gap-2.5 flex-1">
           <div className="relative min-w-[210px] flex-1 max-w-xs">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              placeholder="Search name, coach ID, emp ID..."
-              className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              placeholder="Search name, coach ID, staff ID..."
+              className={SPORTS_UI.searchInput}
             />
           </div>
           <select
             value={designationFilter}
             onChange={(e) => { setDesignationFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+            className={SPORTS_UI.filterSelect}
           >
-            <option value="All">All PE Designations</option>
-            {PE_DESIGNATIONS.map((d) => (
+            <option value="All">All Designations</option>
+            {designationFilterOptions.map((d) => (
               <option key={d} value={d}>{d}</option>
             ))}
           </select>
           <select
             value={sportFilter}
             onChange={(e) => { setSportFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+            className={SPORTS_UI.filterSelect}
           >
-            <option value="All">All Specializations</option>
+            <option value="All">All Sports</option>
             {disciplines.map((sp) => (
               <option key={sp.sportId} value={sp.sportName}>{sp.sportName}</option>
             ))}
@@ -304,7 +613,7 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
           <select
             value={statusFilter}
             onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+            className={SPORTS_UI.filterSelect}
           >
             <option value="All">All Statuses</option>
             <option value="Active">Active</option>
@@ -314,122 +623,150 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
 
         {canManage && (
           <button
+            type="button"
             onClick={openCreate}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm transition-colors"
+            className={SPORTS_UI.btnPrimary}
           >
-            <Plus className="w-4 h-4" /> Assign Coach / PE Faculty
+            <Plus className="w-4 h-4" /> Assign Coach
           </button>
         )}
       </div>
 
       {loading ? (
-        <LoadingSpinner text="Loading Coaches & PE Faculty..." />
+        <LoadingSpinner text="Loading..." />
       ) : items.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center">
-          <UserCheck className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-slate-800 dark:text-white">No Coaches Assigned</h3>
-          <p className="text-xs text-slate-500 mt-1">
-            Assign Physical Education staff from Staff Management or onboard external coaches.
+        <div className={SPORTS_UI.emptyState}>
+          <div className={SPORTS_UI.emptyIconBox}>
+            <UserCheck className="w-6 h-6" />
+          </div>
+          <h3 className={SPORTS_UI.emptyTitle}>No Coaches Assigned</h3>
+          <p className={SPORTS_UI.emptyText}>
+            Link active Physical Education &amp; Sports Department faculty from Staff Management to assign sports and classes.
           </p>
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {items.map((coach) => (
-              <div
-                key={coach.coachId}
-                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between shadow-sm"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
-                          {coach.coachCode}
-                        </span>
-                        {coach.employeeId && (
-                          <span className="text-[11px] font-mono text-slate-500">{coach.employeeId}</span>
+          <div className={SPORTS_UI.tableWrapper}>
+            <div className="overflow-x-auto">
+              <table className={SPORTS_UI.table}>
+                <thead>
+                  <tr className={SPORTS_UI.theadTr}>
+                    <th className={SPORTS_UI.th}>Employee ID</th>
+                    <th className={SPORTS_UI.th}>Coach Name</th>
+                    <th className={SPORTS_UI.th}>Assigned Sports</th>
+                    <th className={SPORTS_UI.th}>Assigned Classes</th>
+                    <th className={SPORTS_UI.th}>Assignment Status</th>
+                    <th className={`${SPORTS_UI.th} text-right`}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody className={SPORTS_UI.tbody}>
+                  {items.map((coach) => (
+                    <tr key={coach.coachId} className={SPORTS_UI.tr}>
+                      <td className={SPORTS_UI.td}>
+                        <div className="font-mono font-bold text-slate-900 dark:text-white">
+                          {coach.employeeId || '—'}
+                        </div>
+                        <div className="mt-1">
+                          <span className={SPORTS_UI.codePill}>{coach.coachCode}</span>
+                        </div>
+                      </td>
+                      <td className={SPORTS_UI.td}>
+                        <div className="font-bold text-slate-900 dark:text-white">
+                          {coach.coachName}
+                        </div>
+                        <div className="text-[11px] font-semibold text-sky-600 dark:text-sky-400 mt-0.5">
+                          {coach.designation}
+                        </div>
+                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          {coach.department}
+                        </div>
+                      </td>
+                      <td className={SPORTS_UI.td}>
+                        {coach.sportSpecialization.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5 max-w-xs">
+                            {coach.sportSpecialization.map((sp) => (
+                              <span
+                                key={sp}
+                                className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800"
+                              >
+                                {sp}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">—</span>
                         )}
-                      </div>
-                      <h4 className="text-sm font-bold text-slate-900 dark:text-white mt-1.5">{coach.coachName}</h4>
-                      <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">{coach.designation}</p>
-                      <p className="text-[11px] text-slate-500">{coach.department}</p>
-                    </div>
-                    <span
-                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
-                        coach.status === 'Active'
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-slate-100 text-slate-600 border-slate-200'
-                      }`}
-                    >
-                      {coach.status}
-                    </span>
-                  </div>
-
-                  {coach.sportSpecialization.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {coach.sportSpecialization.map((sp) => (
-                        <span key={sp} className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                          {sp}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="space-y-1 text-xs text-slate-600 dark:text-slate-300 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-1 text-slate-500"><Briefcase className="w-3.5 h-3.5" /> Type</span>
-                      <span>{coach.employmentType}{coach.experience ? ` • ${coach.experience}` : ''}</span>
-                    </div>
-                    {coach.contactNumber && (
-                      <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1 text-slate-500"><Phone className="w-3.5 h-3.5" /> Contact</span>
-                        <span>{coach.contactNumber}</span>
-                      </div>
-                    )}
-                    {coach.email && (
-                      <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1 text-slate-500"><Mail className="w-3.5 h-3.5" /> Email</span>
-                        <span className="truncate max-w-[180px]">{coach.email}</span>
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="text-slate-500">Teams / Weekly Sessions</span>
-                      <span className="font-bold text-slate-800 dark:text-white">
-                        {coach.activeTeamsCount} Teams • {coach.weeklySessionsCount} Sessions
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                  <button
-                    onClick={() => viewWorkload(coach)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/20 dark:text-indigo-300 rounded-xl transition-colors"
-                  >
-                    <Activity className="w-3.5 h-3.5" /> Workload
-                  </button>
-                  {canManage && (
-                    <>
-                      <button
-                        onClick={() => openEdit(coach)}
-                        className="p-1.5 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-xl"
-                        title="Edit Coach"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => setDeletingCoach(coach)}
-                        className="p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl"
-                        title="Remove Coach"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
+                      </td>
+                      <td className={SPORTS_UI.td}>
+                        {coach.assignedClasses.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5 max-w-xs">
+                            {coach.assignedClasses.map((cls) => (
+                              <span
+                                key={cls}
+                                className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700"
+                              >
+                                {cls}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">Open / All</span>
+                        )}
+                      </td>
+                      <td className={SPORTS_UI.td}>
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge
+                            variant={coach.status === 'Active' ? 'success' : 'neutral'}
+                            size="sm"
+                            showDot
+                          >
+                            {coach.status}
+                          </Badge>
+                          {coach.isStaffActive === false && (
+                            <Badge variant="danger" size="sm">
+                              Staff Inactive
+                            </Badge>
+                          )}
+                        </div>
+                      </td>
+                      <td className={`${SPORTS_UI.td} text-right whitespace-nowrap`}>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => viewWorkload(coach)}
+                            className={`${SPORTS_UI.btnSecondary} py-1.5 px-2.5`}
+                            title="Workload & Teams"
+                          >
+                            <Activity className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                            <span>Workload</span>
+                          </button>
+                          {canManage && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEdit(coach)}
+                                className={SPORTS_UI.iconBtnEdit}
+                                title="Edit Coach Assignment"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeletingCoach(coach)}
+                                className={SPORTS_UI.iconBtnDelete}
+                                title="Remove Coach Assignment"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <Pagination
@@ -444,51 +781,51 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
 
       {/* Workload Modal */}
       {workloadModal && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-2xl w-full max-h-[85vh] flex flex-col shadow-xl">
-            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div className={SPORTS_UI.modalBackdrop} onClick={() => setWorkloadModal(null)}>
+          <div className={`${SPORTS_UI.modalBox} max-w-2xl max-h-[85vh]`} onClick={(e) => e.stopPropagation()}>
+            <div className={SPORTS_UI.modalHeader}>
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                <h3 className={SPORTS_UI.modalTitle}>
                   Coach Workload — {workloadModal.coach.coachName}
                 </h3>
-                <p className="text-xs text-slate-500">{workloadModal.coach.designation} • {workloadModal.coach.department}</p>
+                <p className={SPORTS_UI.modalSubtitle}>{workloadModal.coach.designation} • {workloadModal.coach.department}</p>
               </div>
-              <button onClick={() => setWorkloadModal(null)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
-                <X className="w-5 h-5" />
+              <button type="button" onClick={() => setWorkloadModal(null)} className={SPORTS_UI.modalCloseBtn} aria-label="Close">
+                <X className="w-4 h-4 stroke-[2.2]" />
               </button>
             </div>
-            <div className="p-6 overflow-y-auto space-y-4 text-xs">
-              <div className="grid grid-cols-3 gap-3">
-                <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-900/20">
-                  <div className="text-blue-600 font-medium">Assigned Teams</div>
-                  <div className="text-xl font-bold text-blue-900 dark:text-blue-200 mt-1">
+            <div className={SPORTS_UI.modalBody}>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3.5 rounded-2xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200/80 dark:border-sky-800">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">Assigned Teams</div>
+                  <div className="text-2xl font-black font-mono text-slate-900 dark:text-white mt-1">
                     {workloadModal.data?.teams?.length || 0}
                   </div>
                 </div>
-                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-900/20">
-                  <div className="text-emerald-600 font-medium">Weekly Sessions</div>
-                  <div className="text-xl font-bold text-emerald-900 dark:text-emerald-200 mt-1">
+                <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Weekly Sessions</div>
+                  <div className="text-2xl font-black font-mono text-slate-900 dark:text-white mt-1">
                     {workloadModal.data?.sessions?.length || 0}
                   </div>
                 </div>
-                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20">
-                  <div className="text-amber-600 font-medium">Active Events</div>
-                  <div className="text-xl font-bold text-amber-900 dark:text-amber-200 mt-1">
+                <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">Assigned Events</div>
+                  <div className="text-2xl font-black font-mono text-slate-900 dark:text-white mt-1">
                     {workloadModal.data?.events?.length || 0}
                   </div>
                 </div>
               </div>
 
               <div>
-                <h4 className="font-bold text-slate-700 dark:text-slate-300 uppercase mb-1.5">Weekly Timetable Sessions</h4>
+                <h4 className={`${SPORTS_UI.groupLabel} mb-2`}>Weekly Practice Schedule</h4>
                 {(workloadModal.data?.sessions || []).length === 0 ? (
-                  <p className="text-slate-400">No timetable sessions assigned.</p>
+                  <p className="text-xs text-slate-400 font-medium">No timetable sessions assigned.</p>
                 ) : (
-                  <div className="space-y-1.5">
-                    {workloadModal.data.sessions.map((s: any, idx: number) => (
-                      <div key={idx} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 flex items-center justify-between">
-                        <span className="font-semibold">{s.dayOfWeek} • {s.startTime} - {s.endTime}</span>
-                        <span>{s.sportName} ({s.className || 'Open'}) • {s.groundVenue}</span>
+                  <div className="space-y-2">
+                    {workloadModal.data.sessions.map((s) => (
+                      <div key={s.timetableId} className={`${SPORTS_UI.subPanel} p-3 flex flex-wrap items-center justify-between gap-2 text-xs`}>
+                        <span className="font-bold text-slate-900 dark:text-white">{s.dayOfWeek} • <span className="font-mono text-sky-600 dark:text-sky-400">{s.startTime} - {s.endTime}</span></span>
+                        <span className="font-semibold text-slate-600 dark:text-slate-300">{s.sportName} ({s.className || 'Open'}) • {s.groundVenue}</span>
                       </div>
                     ))}
                   </div>
@@ -496,13 +833,13 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
               </div>
 
               <div>
-                <h4 className="font-bold text-slate-700 dark:text-slate-300 uppercase mb-1.5">Assigned Teams</h4>
+                <h4 className={`${SPORTS_UI.groupLabel} mb-2`}>Assigned Teams</h4>
                 {(workloadModal.data?.teams || []).length === 0 ? (
-                  <p className="text-slate-400">No teams assigned yet.</p>
+                  <p className="text-xs text-slate-400 font-medium">No teams assigned yet.</p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
-                    {workloadModal.data.teams.map((t: any) => (
-                      <span key={t.teamId} className="px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 font-semibold">
+                    {workloadModal.data.teams.map((t) => (
+                      <span key={t.teamId} className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200">
                         {t.teamName} ({t.sportName})
                       </span>
                     ))}
@@ -515,217 +852,214 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
         document.body,
       )}
 
-      {/* Create / Edit Modal */}
+      {/* Assign / Edit Coach Modal */}
       {isModalOpen && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-3xl w-full max-h-[92vh] flex flex-col shadow-xl">
-            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                {editingCoach ? `Edit Coach — ${editingCoach.coachCode}` : 'Assign Coach / PE Faculty'}
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
-                <X className="w-5 h-5" />
+        <div className={SPORTS_UI.modalBackdrop} onClick={() => setIsModalOpen(false)}>
+          <div className={`${SPORTS_UI.modalBox} max-w-2xl`} onClick={(e) => e.stopPropagation()}>
+            <div className={SPORTS_UI.modalHeader}>
+              <div>
+                <h3 className={SPORTS_UI.modalTitle}>
+                  {editingCoach ? `Edit Coach Assignment — ${editingCoach.coachCode}` : 'Assign Coach'}
+                </h3>
+                <p className={SPORTS_UI.modalSubtitle}>
+                  Link active Physical Education &amp; Sports Department faculty and assign sports &amp; classes.
+                </p>
+              </div>
+              <button type="button" onClick={() => setIsModalOpen(false)} className={SPORTS_UI.modalCloseBtn} aria-label="Close">
+                <X className="w-4 h-4 stroke-[2.2]" />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="p-6 overflow-y-auto space-y-4">
+            <form onSubmit={handleSave} className={SPORTS_UI.modalBody}>
               {formError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+                <div className={SPORTS_UI.formError}>
                   {formError}
                 </div>
               )}
 
-              <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-900/20 border border-emerald-200/70 dark:border-emerald-800">
-                <label className="block text-xs font-bold text-emerald-900 dark:text-emerald-200 mb-1">
-                  Staff Master Lookup (Reuse Existing Staff Record)
-                </label>
-                <SearchableSelect
-                  options={staffOptions}
-                  value={form.staffId}
-                  onChange={handleStaffSelect}
-                  placeholder="Search staff by name or employee ID (optional for external coach)..."
-                />
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Coach Name *</label>
-                  <input
-                    type="text"
-                    value={form.coachName}
-                    onChange={(e) => setForm({ ...form, coachName: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Employee ID</label>
-                  <input
-                    type="text"
-                    value={form.employeeId}
-                    onChange={(e) => setForm({ ...form, employeeId: e.target.value })}
-                    placeholder="Auto-filled from Staff or external ID"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Department</label>
-                  <input
-                    type="text"
-                    value={form.department}
-                    onChange={(e) => setForm({ ...form, department: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Designation *</label>
-                  <select
-                    value={form.designation}
-                    onChange={(e) => setForm({ ...form, designation: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  >
-                    {PE_DESIGNATIONS.map((d) => (
-                      <option key={d} value={d}>{d}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Employment Type</label>
-                  <select
-                    value={form.employmentType}
-                    onChange={(e) => setForm({ ...form, employmentType: e.target.value as any })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  >
-                    <option value="Permanent">Permanent</option>
-                    <option value="Contract">Contract</option>
-                    <option value="External">External</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Joining Date</label>
-                  <DateInput
-                    value={form.joiningDate}
-                    onChange={(e) => setForm({ ...form, joiningDate: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Qualification</label>
-                  <input
-                    type="text"
-                    value={form.qualification}
-                    onChange={(e) => setForm({ ...form, qualification: e.target.value })}
-                    placeholder="e.g. M.P.Ed, NIS Certified"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Experience</label>
-                  <input
-                    type="text"
-                    value={form.experience}
-                    onChange={(e) => setForm({ ...form, experience: e.target.value })}
-                    placeholder="e.g. 6 Years"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Contact Number</label>
-                  <input
-                    type="text"
-                    value={form.contactNumber}
-                    onChange={(e) => setForm({ ...form, contactNumber: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Email</label>
-                  <input
-                    type="email"
-                    value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Sport Specialization (Multi-select)
-                </label>
-                <div className="flex flex-wrap gap-1.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 max-h-32 overflow-y-auto">
-                  {disciplines.map((sp) => {
-                    const active = form.sportSpecialization.includes(sp.sportName);
-                    return (
-                      <button
-                        type="button"
-                        key={sp.sportId}
-                        onClick={() => toggleMulti('sportSpecialization', sp.sportName)}
-                        className={`text-xs px-2.5 py-1 rounded-lg border transition-colors ${
-                          active
-                            ? 'bg-emerald-600 text-white border-emerald-600'
-                            : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                        }`}
-                      >
-                        {sp.sportName}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Assigned Classes (Multi-select)
-                </label>
-                <div className="flex flex-wrap gap-1.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 max-h-28 overflow-y-auto">
-                  {lookups.classes.map((cl) => {
-                    const active = form.assignedClasses.includes(cl.className);
-                    return (
-                      <button
-                        type="button"
-                        key={cl.classId}
-                        onClick={() => toggleMulti('assignedClasses', cl.className)}
-                        className={`text-xs px-2.5 py-1 rounded-lg border transition-colors ${
-                          active
-                            ? 'bg-blue-600 text-white border-blue-600'
-                            : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                        }`}
-                      >
-                        {cl.className}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Status:</span>
-                  <select
-                    value={form.status}
-                    onChange={(e) => setForm({ ...form, status: e.target.value as any })}
-                    className="px-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  >
-                    <option value="Active">Active</option>
-                    <option value="Inactive">Inactive</option>
-                  </select>
-                </div>
-                <div className="flex gap-2">
+              {/* Section 1: Link Existing Staff Record */}
+              <div className="p-4 rounded-2xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-800 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className={SPORTS_UI.groupLabel}>Section 1: Link Existing Staff Record</h4>
+                    <p className="text-[11px] font-medium text-slate-600 dark:text-slate-400 mt-0.5">
+                      {resolvedSportsDepts.length > 0
+                        ? `Filtered to: ${resolvedSportsDepts.map((d) => d.departmentName).join(', ')}`
+                        : 'Restricted strictly to Physical Education & Sports Department'}
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setIsModalOpen(false)}
-                    className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl"
+                    onClick={loadIntegrationLookups}
+                    disabled={loadingStaff}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/80 dark:bg-slate-900 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 hover:bg-white cursor-pointer disabled:opacity-50"
                   >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="px-5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl disabled:opacity-50"
-                  >
-                    {saving ? 'Saving...' : editingCoach ? 'Update Coach' : 'Assign Coach'}
+                    <RefreshCw className={`w-3 h-3 ${loadingStaff ? 'animate-spin' : ''}`} />
+                    Refresh Staff
                   </button>
                 </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-sky-900 dark:text-sky-200 mb-1.5">
+                    Link Existing Staff Record (Staff Management Integration) <span className="text-rose-500 font-bold ml-0.5">*</span>
+                  </label>
+                  <SearchableSelect
+                    options={staffOptions}
+                    value={form.staffId}
+                    onChange={(val) => {
+                      setFormError(null);
+                      setForm((prev) => ({ ...prev, staffId: val }));
+                    }}
+                    showSearch={true}
+                    disabled={loadingStaff || (!!editingCoach && !!editingCoach.staffId)}
+                    placeholder={loadingStaff ? 'Loading Sports Department staff...' : 'Search by staff name or Staff / Employee ID...'}
+                    searchPlaceholder="Search by staff name or Employee ID..."
+                  />
+                </div>
+
+                {loadingStaff && (
+                  <p className="text-[11px] font-semibold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    Fetching active Sports Department faculty from Staff Management...
+                  </p>
+                )}
+
+                {staffError && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] font-semibold text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      {staffError}
+                    </span>
+                    <button type="button" onClick={loadIntegrationLookups} className="underline font-bold shrink-0 cursor-pointer">
+                      Retry
+                    </button>
+                  </div>
+                )}
+
+                {!loadingStaff && !staffError && staffDirectory.length === 0 && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-[11px] font-semibold text-amber-800 dark:text-amber-300 flex items-start gap-2">
+                    <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      No active Physical Education &amp; Sports Department faculty members are available in Staff Management.
+                    </span>
+                  </div>
+                )}
+
+                {!loadingStaff && !staffError && staffDirectory.length > 0 && availableStaffForLinking.length === 0 && !editingCoach && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-[11px] font-semibold text-amber-800 dark:text-amber-300 flex items-start gap-2">
+                    <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      All active Physical Education &amp; Sports Department faculty members are already assigned in Coach Management.
+                    </span>
+                  </div>
+                )}
+
+                {isEditingInactiveStaff && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>This staff member is currently inactive in Staff Management. Reactivate them in Staff Management to re-enable active coaching.</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Section 2: Sports Assignment */}
+              <div className={`${SPORTS_UI.subPanel} space-y-3.5`}>
+                <h4 className={SPORTS_UI.groupLabel}>Section 2: Sports Assignment</h4>
+
+                <div>
+                  <label className={SPORTS_UI.label}>
+                    Assigned Sports &amp; Specialization <span className="text-rose-500 font-bold ml-0.5">*</span>
+                  </label>
+                  <MultiSelectSearchDropdown
+                    options={sportMultiOptions}
+                    values={form.assignedSportIds.map(String)}
+                    onChange={(vals) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        assignedSportIds: vals.map(Number).filter((n) => Number.isFinite(n) && n > 0),
+                      }))
+                    }
+                    placeholder="Select one or more sports from Sports Master..."
+                    searchPlaceholder="Search sport by name or code..."
+                    emptyMessage="No active sports configured in Sports Master."
+                  />
+                </div>
+
+                <div>
+                  <label className={SPORTS_UI.label}>Assigned Classes</label>
+                  <MultiSelectSearchDropdown
+                    options={classMultiOptions}
+                    values={form.assignedClassIds.map(String)}
+                    onChange={(vals) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        assignedClassIds: vals.map(Number).filter((n) => Number.isFinite(n) && n > 0),
+                      }))
+                    }
+                    loading={loadingClasses}
+                    error={classesError || undefined}
+                    placeholder="Select assigned classes from Class Management..."
+                    searchPlaceholder="Search classes..."
+                    emptyMessage="No active classes available for the selected branch/academic year."
+                  />
+                </div>
+              </div>
+
+              {/* Section 3: Additional Coach Details */}
+              <div className="space-y-3 pt-1">
+                <h4 className={SPORTS_UI.groupLabel}>Section 3: Additional Coach Details</h4>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                  <div>
+                    <label className={SPORTS_UI.label}>Coaching Certifications</label>
+                    <input
+                      type="text"
+                      value={form.certifications}
+                      onChange={(e) => setForm({ ...form, certifications: e.target.value })}
+                      placeholder="e.g. NIS Diploma, FIFA D-License"
+                      className={SPORTS_UI.input}
+                    />
+                  </div>
+                  <div>
+                    <label className={SPORTS_UI.label}>Coaching Experience</label>
+                    <input
+                      type="text"
+                      value={form.experience}
+                      onChange={(e) => setForm({ ...form, experience: e.target.value })}
+                      placeholder="e.g. 6 Years"
+                      className={SPORTS_UI.input}
+                    />
+                  </div>
+                  <div>
+                    <label className={SPORTS_UI.label}>Assignment Status</label>
+                    <select
+                      value={isEditingInactiveStaff ? 'Inactive' : form.status}
+                      disabled={isEditingInactiveStaff}
+                      onChange={(e) => setForm({ ...form, status: e.target.value as 'Active' | 'Inactive' })}
+                      className={SPORTS_UI.select}
+                    >
+                      <option value="Active">Active</option>
+                      <option value="Inactive">Inactive</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div className={SPORTS_UI.modalFooter}>
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className={SPORTS_UI.btnSecondary}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving || loadingStaff || !form.staffId || isEditingInactiveStaff}
+                  className={SPORTS_UI.btnPrimary}
+                >
+                  {saving ? 'Saving...' : editingCoach ? 'Update Coach' : 'Assign Coach'}
+                </button>
               </div>
             </form>
           </div>
@@ -735,8 +1069,8 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
 
       <ConfirmModal
         isOpen={!!deletingCoach}
-        title="Remove Coach Profile"
-        message={`Are you sure you want to remove "${deletingCoach?.coachName}" from the Sports Department?`}
+        title="Remove Coach Assignment"
+        message={`Are you sure you want to remove "${deletingCoach?.coachName}" from Sports Coach Management?`}
         confirmLabel="Remove"
         variant="danger"
         isLoading={saving}

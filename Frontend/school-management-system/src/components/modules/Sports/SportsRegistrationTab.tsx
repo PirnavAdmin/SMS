@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  UserPlus, Search, CheckCircle2, XCircle, History, Trash2, X, Edit2
+  UserPlus, Search, CheckCircle2, XCircle, History, Trash2, X, Edit2, FileCheck, ShieldCheck, Upload
 } from 'lucide-react';
 import {
   SportDisciplineDto,
@@ -12,8 +12,11 @@ import {
   deleteSportsRegistrationApi,
   fetchSportsRegistrationsApi,
   fetchStudentSportsHistoryApi,
+  getLocalTodayIso,
+  updateRegistrationConsentApi,
   updateRegistrationStatusApi,
   updateSportsRegistrationApi,
+  uploadSportsFileApi,
 } from '../../../api/sports';
 import { useToast } from '../../../context/ToastContext';
 import { SearchableSelect } from '../../common/SearchableSelect';
@@ -21,7 +24,10 @@ import { DateInput } from '../../common/DateInput';
 import { ConfirmModal } from '../../common/ConfirmModal';
 import { Pagination } from '../../common/Pagination';
 import { LoadingSpinner } from '../../common/LoadingSpinner';
+import { Badge } from '../../common/Badge';
 import { formatToDDMMYYYY } from '../../../utils/dateValidation';
+import { resolveMediaUrl } from '../../../utils/mediaUtils';
+import { SPORTS_UI } from './sportsStyles';
 
 interface SportsRegistrationTabProps {
   lookups: SportsLookupsResponse;
@@ -31,7 +37,47 @@ interface SportsRegistrationTabProps {
   branch: string;
   canApprove: boolean;
   canRegister: boolean;
+  canProvideConsent: boolean;
+  canViewMedical: boolean;
+  isStudentRole?: boolean;
   onChanged?: () => void;
+}
+
+interface StudentHistoryPayload {
+  registrations: Array<{
+    registrationId: number;
+    registrationCode: string;
+    academicYear: string;
+    sportName: string;
+    skillLevel: string;
+    registrationStatus: string;
+    medicalFitnessStatus?: string;
+    medicalRestrictions?: string;
+    emergencyContact?: string;
+    parentConsent: boolean;
+    consentStatus?: string;
+    coachName?: string;
+    registrationDate: string;
+  }>;
+  achievements: Array<{
+    achievementId: number;
+    achievementTitle: string;
+    sportName: string;
+    eventName?: string;
+    medalType: string;
+    position: string;
+    competitionLevel: string;
+  }>;
+  incidents: Array<{
+    incidentId: number;
+    incidentCode: string;
+    sportName: string;
+    injuryType: string;
+    severity: string;
+    recoveryStatus: string;
+    incidentDateTime: string;
+    injuryDescription: string;
+  }>;
 }
 
 export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
@@ -42,6 +88,9 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
   branch,
   canApprove,
   canRegister,
+  canProvideConsent,
+  canViewMedical,
+  isStudentRole = false,
   onChanged,
 }) => {
   const { addToast } = useToast();
@@ -61,25 +110,43 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<SportsRegistrationDto | null>(null);
   const [deletingItem, setDeletingItem] = useState<SportsRegistrationDto | null>(null);
-  const [historyStudent, setHistoryStudent] = useState<{ name: string; data: any } | null>(null);
+  const [consentModalItem, setConsentModalItem] = useState<SportsRegistrationDto | null>(null);
+  const [historyStudent, setHistoryStudent] = useState<{ name: string; data: StudentHistoryPayload } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [uploadingDoc, setUploadingDoc] = useState<'medical' | 'consent' | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const [consentForm, setConsentForm] = useState({
+    consentStatus: 'Provided' as 'Provided' | 'Declined',
+    consentDocumentUrl: '',
+    remarks: '',
+  });
 
   const [form, setForm] = useState({
     academicYear: academicYear || lookups.academicYears[0] || '2026-27',
     studentId: '',
     sportId: '',
-    registrationDate: new Date().toISOString().split('T')[0],
+    registrationDate: getLocalTodayIso(),
     participationCategory: 'School Squad',
     skillLevel: 'Beginner' as 'Beginner' | 'Intermediate' | 'Advanced',
     previousExperience: '',
     previousAchievements: '',
-    medicalFitnessStatus: 'Fit',
-    parentConsent: true,
+    medicalFitnessStatus: 'Pending Check',
+    medicalCertificateUrl: '',
+    medicalRestrictions: '',
+    emergencyContact: '',
+    fitnessAssessmentDate: '',
+    parentConsent: false,
+    consentStatus: 'Pending' as 'Pending' | 'Provided' | 'Declined',
+    consentDocumentUrl: '',
     assignedCoachId: '',
     registrationStatus: 'Pending' as 'Pending' | 'Approved' | 'Rejected',
     remarks: '',
   });
+
+  useEffect(() => {
+    setAyFilter(academicYear || '');
+  }, [academicYear]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -116,30 +183,37 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
         code: s.admissionNumber,
         sublabel: `${s.className}-${s.sectionName} • ${s.gender || 'N/A'}`,
       })),
-    [lookups.students]
+    [lookups.students],
   );
 
   const selectedStudentObj = useMemo(
     () => lookups.students.find((s) => String(s.studentId) === form.studentId) || null,
-    [lookups.students, form.studentId]
+    [lookups.students, form.studentId],
   );
 
   const openAdd = () => {
     setEditingItem(null);
     setFormError(null);
+    const defaultStuId = lookups.students.length === 1 ? String(lookups.students[0].studentId) : '';
     setForm({
       academicYear: ayFilter || academicYear || lookups.academicYears[0] || '2026-27',
-      studentId: '',
+      studentId: defaultStuId,
       sportId: disciplines[0] ? String(disciplines[0].sportId) : '',
-      registrationDate: new Date().toISOString().split('T')[0],
+      registrationDate: getLocalTodayIso(),
       participationCategory: 'School Squad',
       skillLevel: 'Beginner',
       previousExperience: '',
       previousAchievements: '',
-      medicalFitnessStatus: 'Fit',
-      parentConsent: true,
+      medicalFitnessStatus: 'Pending Check',
+      medicalCertificateUrl: '',
+      medicalRestrictions: '',
+      emergencyContact: '',
+      fitnessAssessmentDate: '',
+      parentConsent: false,
+      consentStatus: 'Pending',
+      consentDocumentUrl: '',
       assignedCoachId: '',
-      registrationStatus: canApprove ? 'Approved' : 'Pending',
+      registrationStatus: 'Pending',
       remarks: '',
     });
     setIsModalOpen(true);
@@ -157,8 +231,14 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
       skillLevel: reg.skillLevel,
       previousExperience: reg.previousExperience || '',
       previousAchievements: reg.previousAchievements || '',
-      medicalFitnessStatus: reg.medicalFitnessStatus || 'Fit',
+      medicalFitnessStatus: reg.medicalFitnessStatus || 'Pending Check',
+      medicalCertificateUrl: reg.medicalCertificateUrl || '',
+      medicalRestrictions: reg.medicalRestrictions || '',
+      emergencyContact: reg.emergencyContact || '',
+      fitnessAssessmentDate: reg.fitnessAssessmentDate ? reg.fitnessAssessmentDate.split('T')[0] : '',
       parentConsent: reg.parentConsent,
+      consentStatus: reg.consentStatus || (reg.parentConsent ? 'Provided' : 'Pending'),
+      consentDocumentUrl: reg.consentDocumentUrl || '',
       assignedCoachId: reg.assignedCoachId ? String(reg.assignedCoachId) : '',
       registrationStatus: reg.registrationStatus,
       remarks: reg.remarks || '',
@@ -166,8 +246,28 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
     setIsModalOpen(true);
   };
 
+  const handleFileUpload = async (type: 'medical' | 'consent', file: File) => {
+    setUploadingDoc(type);
+    try {
+      const url = await uploadSportsFileApi(file, type === 'medical' ? 'medical-certs' : 'consent-forms');
+      if (type === 'medical') {
+        setForm((p) => ({ ...p, medicalCertificateUrl: url }));
+      } else if (consentModalItem) {
+        setConsentForm((p) => ({ ...p, consentDocumentUrl: url }));
+      } else {
+        setForm((p) => ({ ...p, consentDocumentUrl: url }));
+      }
+      addToast('success', 'Uploaded', 'Document uploaded successfully.');
+    } catch (err: any) {
+      addToast('error', 'Upload Failed', err?.message || 'File upload failed.');
+    } finally {
+      setUploadingDoc(null);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!form.studentId || !form.sportId) {
       setFormError('Please select both Student and Sport.');
       return;
@@ -185,7 +285,13 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
         previousExperience: form.previousExperience,
         previousAchievements: form.previousAchievements,
         medicalFitnessStatus: form.medicalFitnessStatus,
-        parentConsent: form.parentConsent,
+        medicalCertificateUrl: form.medicalCertificateUrl || undefined,
+        medicalRestrictions: form.medicalRestrictions || undefined,
+        emergencyContact: form.emergencyContact || undefined,
+        fitnessAssessmentDate: form.fitnessAssessmentDate || undefined,
+        parentConsent: isStudentRole ? false : form.parentConsent,
+        consentStatus: isStudentRole ? 'Pending' : (form.parentConsent ? 'Provided' : form.consentStatus),
+        consentDocumentUrl: form.consentDocumentUrl || undefined,
         assignedCoachId: form.assignedCoachId ? Number(form.assignedCoachId) : undefined,
         registrationStatus: form.registrationStatus,
         remarks: form.remarks,
@@ -196,10 +302,10 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
         addToast('success', 'Registration Updated', 'Student registration saved.');
       } else {
         await createSportsRegistrationApi(payload);
-        addToast('success', 'Student Registered', 'Sports registration submitted successfully.');
+        addToast('success', 'Student Registered', 'Sports registration submitted for approval.');
       }
       setIsModalOpen(false);
-      loadData();
+      await loadData();
       onChanged?.();
     } catch (err: any) {
       setFormError(err?.message || 'Registration failed.');
@@ -212,10 +318,41 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
     try {
       await updateRegistrationStatusApi(reg.registrationId, { status });
       addToast('success', `Registration ${status}`, `${reg.studentName} (${reg.sportName}) marked ${status}.`);
-      loadData();
+      await loadData();
       onChanged?.();
     } catch (err: any) {
       addToast('error', 'Action Failed', err?.message || 'Could not update status.');
+    }
+  };
+
+  const openConsentModal = (reg: SportsRegistrationDto) => {
+    setConsentModalItem(reg);
+    setConsentForm({
+      consentStatus: reg.consentStatus === 'Declined' ? 'Declined' : 'Provided',
+      consentDocumentUrl: reg.consentDocumentUrl || '',
+      remarks: reg.remarks || '',
+    });
+  };
+
+  const handleSaveConsent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!consentModalItem || saving) return;
+    setSaving(true);
+    try {
+      await updateRegistrationConsentApi(consentModalItem.registrationId, {
+        parentConsent: consentForm.consentStatus === 'Provided',
+        consentStatus: consentForm.consentStatus,
+        consentDocumentUrl: consentForm.consentDocumentUrl || undefined,
+        remarks: consentForm.remarks || undefined,
+      });
+      addToast('success', 'Consent Recorded', `Parent consent updated to ${consentForm.consentStatus}.`);
+      setConsentModalItem(null);
+      await loadData();
+      onChanged?.();
+    } catch (err: any) {
+      addToast('error', 'Failed', err?.message || 'Could not update parent consent.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -234,7 +371,7 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
       await deleteSportsRegistrationApi(deletingItem.registrationId);
       addToast('info', 'Registration Deleted', 'Removed student sports registration.');
       setDeletingItem(null);
-      loadData();
+      await loadData();
       onChanged?.();
     } catch (err: any) {
       addToast('error', 'Delete Failed', err?.message || 'Failed to delete registration.');
@@ -242,42 +379,42 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 animate-in fade-in">
       {/* Filters */}
-      <div className="glass-card p-4 rounded-3xl border border-slate-200/70 dark:border-slate-800 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
+      <div className={`${SPORTS_UI.panel} flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3`}>
         <div className="flex flex-1 flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="relative flex-1 min-w-[200px] xl:max-w-xs">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               placeholder="Search student, admission no, sport..."
-              className="w-full pl-10 pr-4 py-2 rounded-2xl bg-white/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold outline-none"
+              className={SPORTS_UI.searchInput}
             />
           </div>
 
-          <select value={ayFilter} onChange={(e) => { setAyFilter(e.target.value); setPage(1); }} className="px-3 py-2 rounded-2xl bg-white/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+          <select value={ayFilter} onChange={(e) => { setAyFilter(e.target.value); setPage(1); }} className={SPORTS_UI.filterSelect}>
             <option value="">All Academic Years</option>
             {lookups.academicYears.map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
 
-          <select value={sportFilter} onChange={(e) => { setSportFilter(e.target.value); setPage(1); }} className="px-3 py-2 rounded-2xl bg-white/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+          <select value={sportFilter} onChange={(e) => { setSportFilter(e.target.value); setPage(1); }} className={SPORTS_UI.filterSelect}>
             <option value="">All Sports</option>
             {disciplines.map((d) => <option key={d.sportId} value={d.sportId}>{d.sportName}</option>)}
           </select>
 
-          <select value={classFilter} onChange={(e) => { setClassFilter(e.target.value); setPage(1); }} className="px-3 py-2 rounded-2xl bg-white/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+          <select value={classFilter} onChange={(e) => { setClassFilter(e.target.value); setPage(1); }} className={SPORTS_UI.filterSelect}>
             <option value="All">All Classes</option>
             {lookups.classes.map((c) => <option key={c.classId} value={c.className}>{c.className}</option>)}
           </select>
 
-          <select value={sectionFilter} onChange={(e) => { setSectionFilter(e.target.value); setPage(1); }} className="px-3 py-2 rounded-2xl bg-white/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+          <select value={sectionFilter} onChange={(e) => { setSectionFilter(e.target.value); setPage(1); }} className={SPORTS_UI.filterSelect}>
             <option value="All">All Sections</option>
             {Array.from(new Set(lookups.sections.map((s) => s.sectionName))).map((sec) => <option key={sec} value={sec}>{sec}</option>)}
           </select>
 
-          <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className="px-3 py-2 rounded-2xl bg-white/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+          <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className={SPORTS_UI.filterSelect}>
             <option value="All">All Statuses</option>
             <option value="Pending">Pending</option>
             <option value="Approved">Approved</option>
@@ -286,7 +423,7 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
         </div>
 
         {canRegister && (
-          <button type="button" onClick={openAdd} className="px-4 py-2 rounded-2xl btn-glass-primary text-xs font-extrabold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer">
+          <button type="button" onClick={openAdd} className={SPORTS_UI.btnPrimary}>
             <UserPlus className="w-4 h-4" />
             <span>Register Student</span>
           </button>
@@ -294,78 +431,106 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
       </div>
 
       {/* Table */}
-      <div className="glass-card rounded-3xl border border-slate-200/70 dark:border-slate-800 overflow-hidden">
+      <div className={SPORTS_UI.tableWrapper}>
         {loading ? (
-          <LoadingSpinner text="Loading registrations..." />
+          <div className="py-12">
+            <LoadingSpinner text="Loading..." />
+          </div>
         ) : items.length === 0 ? (
-          <div className="p-12 text-center">
-            <UserPlus className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-            <p className="text-sm font-black text-slate-800 dark:text-white">No Sports Registrations Found</p>
-            <p className="text-xs text-slate-500 mt-1">Register enrolled students from Student Master into one or more sports.</p>
+          <div className="p-10 sm:p-12 text-center space-y-2.5">
+            <div className={SPORTS_UI.emptyIconBox}>
+              <UserPlus className="w-6 h-6" />
+            </div>
+            <p className={SPORTS_UI.emptyTitle}>No Sports Registrations Found</p>
+            <p className={SPORTS_UI.emptyText}>Register enrolled students into sports programs and track medical & parent consent approvals.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs whitespace-nowrap">
-              <thead className="bg-slate-100/80 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 font-black uppercase text-[10px] tracking-wider border-b border-slate-200/70 dark:border-slate-800">
-                <tr>
-                  <th className="p-3.5">Reg ID</th>
-                  <th className="p-3.5">Student Details</th>
-                  <th className="p-3.5">Class / Gender</th>
-                  <th className="p-3.5">Sport</th>
-                  <th className="p-3.5">Skill / Fitness</th>
-                  <th className="p-3.5">Coach</th>
-                  <th className="p-3.5">Status</th>
-                  <th className="p-3.5 text-right">Actions</th>
+            <table className={`${SPORTS_UI.table} whitespace-nowrap`}>
+              <thead>
+                <tr className={SPORTS_UI.theadTr}>
+                  <th className={SPORTS_UI.th}>Reg ID</th>
+                  <th className={SPORTS_UI.th}>Student Details</th>
+                  <th className={SPORTS_UI.th}>Class / Gender</th>
+                  <th className={SPORTS_UI.th}>Sport</th>
+                  <th className={SPORTS_UI.th}>Medical & Parent Consent</th>
+                  <th className={SPORTS_UI.th}>Coach</th>
+                  <th className={SPORTS_UI.th}>Status</th>
+                  <th className={`${SPORTS_UI.th} text-right`}>Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+              <tbody className={SPORTS_UI.tbody}>
                 {items.map((reg) => (
-                  <tr key={reg.registrationId} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
-                    <td className="p-3.5 font-mono text-[11px] font-bold text-slate-500">{reg.registrationCode}</td>
-                    <td className="p-3.5">
-                      <div className="font-extrabold text-slate-900 dark:text-white">{reg.studentName}</div>
-                      <div className="text-[10px] font-mono text-slate-400">{reg.admissionNumber} • {reg.academicYear}</div>
+                  <tr key={reg.registrationId} className={SPORTS_UI.tr}>
+                    <td className={`${SPORTS_UI.td} font-mono font-bold text-slate-600 dark:text-slate-300`}>{reg.registrationCode}</td>
+                    <td className={SPORTS_UI.td}>
+                      <div className="font-bold text-slate-900 dark:text-white">{reg.studentName}</div>
+                      <div className="text-[11px] font-mono text-slate-400">{reg.admissionNumber} • {reg.academicYear}</div>
                     </td>
-                    <td className="p-3.5">
-                      <div className="font-bold">{reg.className} {reg.sectionName}</div>
-                      <div className="text-[10px] text-slate-400">{reg.gender || '—'} • DOB: {reg.dateOfBirth ? formatToDDMMYYYY(reg.dateOfBirth) : '—'}</div>
+                    <td className={SPORTS_UI.td}>
+                      <div className="font-bold text-slate-800 dark:text-slate-200">{reg.className} {reg.sectionName}</div>
+                      <div className="text-[11px] text-slate-400">{reg.gender || '—'} • DOB: {reg.dateOfBirth ? formatToDDMMYYYY(reg.dateOfBirth) : '—'}</div>
                     </td>
-                    <td className="p-3.5 font-bold text-sky-600 dark:text-sky-400">{reg.sportName}</td>
-                    <td className="p-3.5">
-                      <span className="font-bold">{reg.skillLevel}</span>
-                      <div className="text-[10px] text-slate-400">Medical: {reg.medicalFitnessStatus} • Consent: {reg.parentConsent ? 'Yes' : 'No'}</div>
+                    <td className={SPORTS_UI.td}>
+                      <div className="font-bold text-sky-600 dark:text-sky-400">{reg.sportName}</div>
+                      <div className="text-[11px] text-slate-400">{reg.skillLevel}</div>
                     </td>
-                    <td className="p-3.5 font-semibold text-slate-600 dark:text-slate-300">{reg.assignedCoachName || 'Unassigned'}</td>
-                    <td className="p-3.5">
-                      <span className={`px-2.5 py-0.5 rounded-xl text-[10px] font-black ${
-                        reg.registrationStatus === 'Approved' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' :
-                        reg.registrationStatus === 'Rejected' ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300' :
-                        'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                      }`}>
+                    <td className={SPORTS_UI.td}>
+                      <div className="flex items-center gap-1.5">
+                        <Badge variant={reg.parentConsent ? 'success' : 'warning'} size="sm" showDot={false}>
+                          Consent: {reg.consentStatus || (reg.parentConsent ? 'Provided' : 'Pending')}
+                        </Badge>
+                        {reg.consentDate && (
+                          <span className="text-[11px] font-mono text-slate-400">{formatToDDMMYYYY(reg.consentDate)}</span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                        Medical: {reg.medicalFitnessStatus}
+                        {canViewMedical && reg.medicalCertificateUrl && (
+                          <a href={resolveMediaUrl(reg.medicalCertificateUrl)} target="_blank" rel="noreferrer" className="ml-1.5 text-sky-600 dark:text-sky-400 font-bold hover:underline">
+                            Cert
+                          </a>
+                        )}
+                      </div>
+                    </td>
+                    <td className={`${SPORTS_UI.td} font-semibold text-slate-700 dark:text-slate-300`}>{reg.assignedCoachName || 'Unassigned'}</td>
+                    <td className={SPORTS_UI.td}>
+                      <Badge
+                        variant={
+                          reg.registrationStatus === 'Approved' ? 'success' :
+                          reg.registrationStatus === 'Rejected' ? 'danger' : 'warning'
+                        }
+                        size="sm"
+                      >
                         {reg.registrationStatus}
-                      </span>
+                      </Badge>
                     </td>
-                    <td className="p-3.5 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        <button type="button" onClick={() => openHistory(reg.studentId, reg.studentName)} className="p-1.5 rounded-xl btn-glass-secondary text-indigo-600 cursor-pointer" title="Student Sports History">
+                    <td className={`${SPORTS_UI.td} text-right`}>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button type="button" onClick={() => openHistory(reg.studentId, reg.studentName)} className={SPORTS_UI.iconBtnView} title="Student Sports History">
                           <History className="w-3.5 h-3.5" />
                         </button>
+                        {canProvideConsent && (
+                          <button type="button" onClick={() => openConsentModal(reg)} className={SPORTS_UI.iconBtnEdit} title="Parent Consent">
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         {canApprove && reg.registrationStatus === 'Pending' && (
                           <>
-                            <button type="button" onClick={() => handleQuickStatus(reg, 'Approved')} className="p-1.5 rounded-xl btn-glass-secondary text-emerald-600 cursor-pointer" title="Approve">
+                            <button type="button" onClick={() => handleQuickStatus(reg, 'Approved')} className="p-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 transition-colors cursor-pointer" title="Approve">
                               <CheckCircle2 className="w-3.5 h-3.5" />
                             </button>
-                            <button type="button" onClick={() => handleQuickStatus(reg, 'Rejected')} className="p-1.5 rounded-xl btn-glass-secondary text-rose-500 cursor-pointer" title="Reject">
+                            <button type="button" onClick={() => handleQuickStatus(reg, 'Rejected')} className={SPORTS_UI.iconBtnDelete} title="Reject">
                               <XCircle className="w-3.5 h-3.5" />
                             </button>
                           </>
                         )}
                         {canApprove && (
                           <>
-                            <button type="button" onClick={() => openEdit(reg)} className="p-1.5 rounded-xl btn-glass-secondary text-sky-600 cursor-pointer" title="Edit">
+                            <button type="button" onClick={() => openEdit(reg)} className={SPORTS_UI.iconBtnEdit} title="Edit">
                               <Edit2 className="w-3.5 h-3.5" />
                             </button>
-                            <button type="button" onClick={() => setDeletingItem(reg)} className="p-1.5 rounded-xl btn-glass-secondary text-rose-500 cursor-pointer" title="Delete">
+                            <button type="button" onClick={() => setDeletingItem(reg)} className={SPORTS_UI.iconBtnDelete} title="Delete">
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </>
@@ -385,30 +550,30 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
       {/* Registration Modal */}
       {isModalOpen &&
         createPortal(
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-md" onClick={() => setIsModalOpen(false)}>
-            <div className="glass-surface rounded-3xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-black text-slate-900 dark:text-white">
+          <div className={SPORTS_UI.modalBackdrop} onClick={() => setIsModalOpen(false)}>
+            <div className={`${SPORTS_UI.modalBox} max-w-2xl`} onClick={(e) => e.stopPropagation()}>
+              <div className={SPORTS_UI.modalHeader}>
+                <h3 className={SPORTS_UI.modalTitle}>
                   {editingItem ? 'Edit Sports Registration' : 'Student Sports Registration'}
                 </h3>
-                <button type="button" onClick={() => setIsModalOpen(false)} className="w-8 h-8 rounded-full btn-glass-secondary flex items-center justify-center cursor-pointer">
-                  <X className="w-4 h-4" />
+                <button type="button" onClick={() => setIsModalOpen(false)} className={SPORTS_UI.modalCloseBtn} aria-label="Close">
+                  <X className="w-4 h-4 stroke-[2.2]" />
                 </button>
               </div>
 
-              {formError && <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-xs font-bold text-rose-600">{formError}</div>}
+              <form onSubmit={handleSubmit} className={SPORTS_UI.modalBody}>
+                {formError && <div className={SPORTS_UI.formError}>{formError}</div>}
 
-              <form onSubmit={handleSubmit} className="space-y-3.5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Academic Year *</label>
-                    <select value={form.academicYear} onChange={(e) => setForm((p) => ({ ...p, academicYear: e.target.value }))} className="w-full px-3.5 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
+                    <label className={SPORTS_UI.label}>Academic Year <span className="text-rose-500 font-bold ml-0.5">*</span></label>
+                    <select value={form.academicYear} onChange={(e) => setForm((p) => ({ ...p, academicYear: e.target.value }))} className={SPORTS_UI.select}>
                       {lookups.academicYears.map((y) => <option key={y} value={y}>{y}</option>)}
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Sport *</label>
-                    <select value={form.sportId} onChange={(e) => setForm((p) => ({ ...p, sportId: e.target.value }))} className="w-full px-3.5 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold" required>
+                    <label className={SPORTS_UI.label}>Sport <span className="text-rose-500 font-bold ml-0.5">*</span></label>
+                    <select value={form.sportId} onChange={(e) => setForm((p) => ({ ...p, sportId: e.target.value }))} className={SPORTS_UI.select} required>
                       <option value="">-- Select Sport --</option>
                       {disciplines.filter((d) => d.status === 'Active').map((d) => <option key={d.sportId} value={d.sportId}>{d.sportName}</option>)}
                     </select>
@@ -416,128 +581,216 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Student Lookup (From Student Master) *</label>
-                  <SearchableSelect options={studentOptions} value={form.studentId} onChange={(v) => setForm((p) => ({ ...p, studentId: v }))} placeholder="Search by student name or admission number..." />
+                  <label className={SPORTS_UI.label}>Student Lookup <span className="text-rose-500 font-bold ml-0.5">*</span></label>
+                  <SearchableSelect
+                    options={studentOptions}
+                    value={form.studentId}
+                    onChange={(v) => setForm((p) => ({ ...p, studentId: v }))}
+                    placeholder="Search by student name or admission number..."
+                    disabled={lookups.students.length === 1}
+                  />
                 </div>
 
                 {selectedStudentObj && (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-xs">
-                    <div><span className="text-[10px] text-slate-500 block">Admission No</span><strong>{selectedStudentObj.admissionNumber}</strong></div>
-                    <div><span className="text-[10px] text-slate-500 block">Class & Sec</span><strong>{selectedStudentObj.className} - {selectedStudentObj.sectionName}</strong></div>
-                    <div><span className="text-[10px] text-slate-500 block">Gender</span><strong>{selectedStudentObj.gender || '—'}</strong></div>
-                    <div><span className="text-[10px] text-slate-500 block">DOB</span><strong>{selectedStudentObj.dateOfBirth ? formatToDDMMYYYY(selectedStudentObj.dateOfBirth) : '—'}</strong></div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200/80 dark:border-sky-800 text-xs">
+                    <div><span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 block">Admission No</span><strong className="font-mono text-slate-900 dark:text-white">{selectedStudentObj.admissionNumber}</strong></div>
+                    <div><span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 block">Class & Sec</span><strong className="text-slate-900 dark:text-white">{selectedStudentObj.className} - {selectedStudentObj.sectionName}</strong></div>
+                    <div><span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 block">Gender</span><strong className="text-slate-900 dark:text-white">{selectedStudentObj.gender || '—'}</strong></div>
+                    <div><span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 block">DOB</span><strong className="font-mono text-slate-900 dark:text-white">{selectedStudentObj.dateOfBirth ? formatToDDMMYYYY(selectedStudentObj.dateOfBirth) : '—'}</strong></div>
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Registration Date</label>
-                    <DateInput value={form.registrationDate} onChange={(e) => setForm((p) => ({ ...p, registrationDate: e.target.value }))} className="w-full px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
+                    <label className={SPORTS_UI.label}>Registration Date</label>
+                    <DateInput value={form.registrationDate} onChange={(e) => setForm((p) => ({ ...p, registrationDate: e.target.value }))} className={`${SPORTS_UI.input} font-mono`} />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Skill Level</label>
-                    <select value={form.skillLevel} onChange={(e) => setForm((p) => ({ ...p, skillLevel: e.target.value as any }))} className="w-full px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
+                    <label className={SPORTS_UI.label}>Skill Level</label>
+                    <select value={form.skillLevel} onChange={(e) => setForm((p) => ({ ...p, skillLevel: e.target.value as any }))} className={SPORTS_UI.select}>
                       <option value="Beginner">Beginner</option>
                       <option value="Intermediate">Intermediate</option>
                       <option value="Advanced">Advanced</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Participation Category</label>
-                    <input type="text" value={form.participationCategory} onChange={(e) => setForm((p) => ({ ...p, participationCategory: e.target.value }))} placeholder="School Squad / Recreational" className="w-full px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Medical Fitness Status</label>
-                    <select value={form.medicalFitnessStatus} onChange={(e) => setForm((p) => ({ ...p, medicalFitnessStatus: e.target.value }))} className="w-full px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
-                      <option value="Fit">Medically Fit</option>
-                      <option value="Conditional">Conditional / Minor Restriction</option>
-                      <option value="Pending Check">Pending Medical Check</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Assigned Coach</label>
-                    <select value={form.assignedCoachId} onChange={(e) => setForm((p) => ({ ...p, assignedCoachId: e.target.value }))} className="w-full px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
+                    <label className={SPORTS_UI.label}>Assigned Coach</label>
+                    <select value={form.assignedCoachId} onChange={(e) => setForm((p) => ({ ...p, assignedCoachId: e.target.value }))} className={SPORTS_UI.select}>
                       <option value="">-- Unassigned --</option>
                       {coaches.filter((c) => c.status === 'Active').map((c) => <option key={c.coachId} value={c.coachId}>{c.coachName}</option>)}
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Status</label>
-                    <select value={form.registrationStatus} onChange={(e) => setForm((p) => ({ ...p, registrationStatus: e.target.value as any }))} disabled={!canApprove} className="w-full px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold disabled:opacity-60">
-                      <option value="Pending">Pending</option>
-                      <option value="Approved">Approved</option>
-                      <option value="Rejected">Rejected</option>
-                    </select>
-                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Previous Experience</label>
-                    <input type="text" value={form.previousExperience} onChange={(e) => setForm((p) => ({ ...p, previousExperience: e.target.value }))} placeholder="e.g. 2 years school cricket" className="w-full px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
+                {/* Medical & Safety Section */}
+                {canViewMedical && (
+                  <div className={`${SPORTS_UI.subPanel} space-y-3`}>
+                    <div className={`${SPORTS_UI.groupLabel} flex items-center gap-1.5 text-slate-700 dark:text-slate-200`}>
+                      <FileCheck className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" /> Medical & Safety Information
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className={SPORTS_UI.label}>Medical Fitness Status</label>
+                        <select value={form.medicalFitnessStatus} onChange={(e) => setForm((p) => ({ ...p, medicalFitnessStatus: e.target.value }))} className={SPORTS_UI.select}>
+                          <option value="Pending Check">Pending Medical Check</option>
+                          <option value="Fit">Medically Fit</option>
+                          <option value="Conditional">Conditional / Minor Restriction</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className={SPORTS_UI.label}>Fitness Assessment Date</label>
+                        <DateInput value={form.fitnessAssessmentDate} onChange={(e) => setForm((p) => ({ ...p, fitnessAssessmentDate: e.target.value }))} className={`${SPORTS_UI.input} font-mono`} />
+                      </div>
+                      <div>
+                        <label className={SPORTS_UI.label}>Emergency Contact</label>
+                        <input type="text" value={form.emergencyContact} onChange={(e) => setForm((p) => ({ ...p, emergencyContact: e.target.value }))} placeholder="Guardian name & phone" className={SPORTS_UI.input} />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                      <div>
+                        <label className={SPORTS_UI.label}>Medical Restrictions / Allergies</label>
+                        <input type="text" value={form.medicalRestrictions} onChange={(e) => setForm((p) => ({ ...p, medicalRestrictions: e.target.value }))} placeholder="Asthma, knee brace, none..." className={SPORTS_UI.input} />
+                      </div>
+                      <div>
+                        <label className={SPORTS_UI.label}>Medical Fitness Certificate</label>
+                        <label className="flex items-center justify-center gap-2 px-3 py-2 text-xs font-bold rounded-xl border border-dashed border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer hover:border-sky-500 transition-colors">
+                          <Upload className="w-3.5 h-3.5 text-sky-600" />
+                          <span>{uploadingDoc === 'medical' ? 'Uploading...' : form.medicalCertificateUrl ? 'Uploaded (Replace)' : 'Upload Certificate'}</span>
+                          <input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => e.target.files?.[0] && handleFileUpload('medical', e.target.files[0])} className="hidden" />
+                        </label>
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Previous Achievements</label>
-                    <input type="text" value={form.previousAchievements} onChange={(e) => setForm((p) => ({ ...p, previousAchievements: e.target.value }))} placeholder="e.g. Inter-house runner up" className="w-full px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
+                )}
+
+                {!isStudentRole && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800">
+                    <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={form.parentConsent}
+                        onChange={(e) =>
+                          setForm((p) => ({
+                            ...p,
+                            parentConsent: e.target.checked,
+                            consentStatus: e.target.checked ? 'Provided' : 'Pending',
+                          }))
+                        }
+                        className="w-4 h-4 rounded accent-sky-600 cursor-pointer"
+                      />
+                      <span>Parent / Guardian Consent Obtained</span>
+                    </label>
+                    <label className="flex items-center justify-center gap-2 px-3 py-2 text-xs font-bold rounded-xl border border-dashed border-amber-400 dark:border-amber-700 text-amber-800 dark:text-amber-300 cursor-pointer hover:bg-white/60 dark:hover:bg-slate-900/40 transition-colors">
+                      <Upload className="w-3.5 h-3.5 text-amber-600" />
+                      <span>{uploadingDoc === 'consent' ? 'Uploading...' : form.consentDocumentUrl ? 'Consent Doc Uploaded' : 'Upload Consent Doc'}</span>
+                      <input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => e.target.files?.[0] && handleFileUpload('consent', e.target.files[0])} className="hidden" />
+                    </label>
                   </div>
-                </div>
+                )}
 
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
-                  <input type="checkbox" checked={form.parentConsent} onChange={(e) => setForm((p) => ({ ...p, parentConsent: e.target.checked }))} className="rounded" />
-                  <span>Parent / Guardian Consent Obtained</span>
-                </label>
-
-                <div className="flex justify-end gap-2 pt-2">
-                  <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 rounded-2xl btn-glass-secondary text-xs font-bold cursor-pointer">Cancel</button>
-                  <button type="submit" disabled={saving} className="px-5 py-2 rounded-2xl btn-glass-primary text-xs font-extrabold cursor-pointer">
+                <div className={SPORTS_UI.modalFooter}>
+                  <button type="button" onClick={() => setIsModalOpen(false)} className={SPORTS_UI.btnSecondary}>Cancel</button>
+                  <button type="submit" disabled={saving} className={SPORTS_UI.btnPrimary}>
                     {saving ? 'Saving...' : editingItem ? 'Update Registration' : 'Submit Registration'}
                   </button>
                 </div>
               </form>
             </div>
           </div>,
-          document.body
+          document.body,
         )}
 
-      {/* History Modal */}
+      {/* Parent Consent Modal */}
+      {consentModalItem &&
+        createPortal(
+          <div className={SPORTS_UI.modalBackdrop} onClick={() => setConsentModalItem(null)}>
+            <div className={`${SPORTS_UI.modalBox} max-w-md`} onClick={(e) => e.stopPropagation()}>
+              <div className={SPORTS_UI.modalHeader}>
+                <h3 className={SPORTS_UI.modalTitle}>Parent Consent — {consentModalItem.studentName}</h3>
+                <button type="button" onClick={() => setConsentModalItem(null)} className={SPORTS_UI.modalCloseBtn} aria-label="Close"><X className="w-4 h-4 stroke-[2.2]" /></button>
+              </div>
+              <form onSubmit={handleSaveConsent} className={SPORTS_UI.modalBody}>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Sport: <strong className="text-slate-900 dark:text-white">{consentModalItem.sportName}</strong> ({consentModalItem.academicYear})</p>
+                <div>
+                  <label className={SPORTS_UI.label}>Consent Decision <span className="text-rose-500 font-bold ml-0.5">*</span></label>
+                  <select value={consentForm.consentStatus} onChange={(e) => setConsentForm({ ...consentForm, consentStatus: e.target.value as any })} className={SPORTS_UI.select}>
+                    <option value="Provided">Provide Consent</option>
+                    <option value="Declined">Decline Consent</option>
+                  </select>
+                </div>
+                <div>
+                  <label className={SPORTS_UI.label}>Signed Consent Document (Optional)</label>
+                  <label className="flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold cursor-pointer hover:border-sky-500 transition-colors">
+                    <Upload className="w-4 h-4 text-sky-600" />
+                    <span>{uploadingDoc === 'consent' ? 'Uploading...' : consentForm.consentDocumentUrl ? 'Uploaded (Click to replace)' : 'Upload Consent Form'}</span>
+                    <input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => e.target.files?.[0] && handleFileUpload('consent', e.target.files[0])} className="hidden" />
+                  </label>
+                </div>
+                <div>
+                  <label className={SPORTS_UI.label}>Remarks</label>
+                  <input type="text" value={consentForm.remarks} onChange={(e) => setConsentForm({ ...consentForm, remarks: e.target.value })} className={SPORTS_UI.input} />
+                </div>
+                <div className={SPORTS_UI.modalFooter}>
+                  <button type="button" onClick={() => setConsentModalItem(null)} className={SPORTS_UI.btnSecondary}>Cancel</button>
+                  <button type="submit" disabled={saving} className={SPORTS_UI.btnPrimary}>{saving ? 'Saving...' : 'Save Consent'}</button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* History Modal (with Medical & Injury History) */}
       {historyStudent &&
         createPortal(
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md" onClick={() => setHistoryStudent(null)}>
-            <div className="glass-surface rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-black text-slate-900 dark:text-white">Sports History — {historyStudent.name}</h3>
-                <button type="button" onClick={() => setHistoryStudent(null)} className="w-8 h-8 rounded-full btn-glass-secondary flex items-center justify-center cursor-pointer"><X className="w-4 h-4" /></button>
+          <div className={SPORTS_UI.modalBackdrop} onClick={() => setHistoryStudent(null)}>
+            <div className={`${SPORTS_UI.modalBox} max-w-2xl max-h-[85vh]`} onClick={(e) => e.stopPropagation()}>
+              <div className={SPORTS_UI.modalHeader}>
+                <h3 className={SPORTS_UI.modalTitle}>Sports & Safety History — {historyStudent.name}</h3>
+                <button type="button" onClick={() => setHistoryStudent(null)} className={SPORTS_UI.modalCloseBtn} aria-label="Close"><X className="w-4 h-4 stroke-[2.2]" /></button>
               </div>
-              <div className="space-y-3">
-                <h4 className="text-xs font-black uppercase text-slate-500">Registrations</h4>
+              <div className={SPORTS_UI.modalBody}>
+                <h4 className={SPORTS_UI.groupLabel}>Registrations</h4>
                 {(historyStudent.data?.registrations || []).length === 0 ? <p className="text-xs text-slate-400">No registrations.</p> : (
                   <div className="space-y-1.5">
-                    {historyStudent.data.registrations.map((r: any) => (
-                      <div key={r.registrationId} className="p-2.5 rounded-xl bg-white/60 dark:bg-slate-900/50 text-xs flex justify-between">
-                        <span><strong>{r.sportName}</strong> ({r.academicYear}) • {r.skillLevel}</span>
-                        <span className="font-bold">{r.registrationStatus}</span>
+                    {historyStudent.data.registrations.map((r) => (
+                      <div key={r.registrationId} className={`${SPORTS_UI.subPanel} p-2.5 text-xs flex justify-between items-center`}>
+                        <span><strong className="text-slate-900 dark:text-white">{r.sportName}</strong> ({r.academicYear}) • {r.skillLevel} • Consent: {r.consentStatus || (r.parentConsent ? 'Yes' : 'No')}</span>
+                        <Badge variant={r.registrationStatus === 'Approved' ? 'success' : r.registrationStatus === 'Rejected' ? 'danger' : 'warning'} size="sm">{r.registrationStatus}</Badge>
                       </div>
                     ))}
                   </div>
                 )}
-                <h4 className="text-xs font-black uppercase text-slate-500 pt-2">Achievements</h4>
+                <h4 className={`${SPORTS_UI.groupLabel} pt-2`}>Achievements</h4>
                 {(historyStudent.data?.achievements || []).length === 0 ? <p className="text-xs text-slate-400">No achievements yet.</p> : (
                   <div className="space-y-1.5">
-                    {historyStudent.data.achievements.map((a: any) => (
-                      <div key={a.achievementId} className="p-2.5 rounded-xl bg-amber-500/10 text-xs flex justify-between">
-                        <span><strong>{a.achievementTitle}</strong> • {a.sportName} ({a.competitionLevel})</span>
-                        <span className="font-black text-amber-600">{a.position} ({a.medalType})</span>
+                    {historyStudent.data.achievements.map((a) => (
+                      <div key={a.achievementId} className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800 text-xs flex justify-between items-center">
+                        <span><strong className="text-slate-900 dark:text-white">{a.achievementTitle}</strong> • {a.sportName} ({a.competitionLevel})</span>
+                        <span className="font-extrabold text-amber-600 dark:text-amber-400">{a.position} ({a.medalType})</span>
                       </div>
                     ))}
                   </div>
+                )}
+                {canViewMedical && (
+                  <>
+                    <h4 className={`${SPORTS_UI.groupLabel} pt-2`}>Injury & Safety History</h4>
+                    {(historyStudent.data?.incidents || []).length === 0 ? <p className="text-xs text-slate-400">No injury incidents reported.</p> : (
+                      <div className="space-y-1.5">
+                        {historyStudent.data.incidents.map((inc) => (
+                          <div key={inc.incidentId} className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200/70 dark:border-rose-800 text-xs flex justify-between items-center">
+                            <span><strong className="text-slate-900 dark:text-white">{inc.injuryType}</strong> ({inc.sportName}) — {inc.injuryDescription}</span>
+                            <span className="font-bold text-rose-600 dark:text-rose-400">{inc.severity} • {inc.recoveryStatus}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             </div>
           </div>,
-          document.body
+          document.body,
         )}
 
       <ConfirmModal
