@@ -41,9 +41,12 @@ export interface ChatMessage {
   attachmentUrl?: string;
   attachmentName?: string;
   attachmentType?: string;
-  callType?: 'video' | 'audio';
+  callType?: 'video' | 'audio' | 'meeting' | string;
   callMeetingUrl?: string;
   isOutgoing: boolean;
+  isPinned?: boolean;
+  isStarred?: boolean;
+  reactions?: string[];
 }
 
 export interface SendMessagePayload {
@@ -74,6 +77,29 @@ export interface InitiateCallPayload {
   receiverName?: string;
   receiverRole?: string;
   callType: 'video' | 'audio';
+  offerSdp?: string;
+}
+
+export interface IncomingCallInfo {
+  callId: string;
+  callerId: string;
+  callerName: string;
+  callerRole: string;
+  callType: 'video' | 'audio';
+  status: string;
+  offerSdp?: string;
+  createdAt: string;
+}
+
+export interface CallStatusResponse {
+  success: boolean;
+  callId: string;
+  status: 'ringing' | 'accepted' | 'declined' | 'ended';
+  callType?: 'video' | 'audio';
+  offerSdp?: string;
+  answerSdp?: string;
+  iceCandidates: string[];
+  totalIceCount: number;
 }
 
 /**
@@ -136,16 +162,45 @@ export const sendChatMessageApi = async (payload: SendMessagePayload): Promise<{
 };
 
 /**
- * Initiate an instant direct video/audio call with room generation.
+ * Initiate an instant direct in-app video/audio call (WebRTC signaling).
  */
 export const initiateDirectCallApi = async (payload: InitiateCallPayload): Promise<{
   success: boolean;
-  meetingUrl: string;
-  callType: string;
+  callId: string;
+  callType: 'video' | 'audio';
+  status: string;
   message: string;
   chatMessage: ChatMessage;
 }> => {
-  return apiClient('/api/chat/call', {
+  return apiClient('/api/chat/call/start', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+};
+
+export const pollIncomingCallApi = async (): Promise<{
+  success: boolean;
+  incomingCall: IncomingCallInfo | null;
+}> => {
+  return apiClient('/api/chat/call/incoming', { method: 'GET' });
+};
+
+export const getCallStatusApi = async (callId: string, afterIceIndex = 0): Promise<CallStatusResponse> => {
+  return apiClient(`/api/chat/call/${encodeURIComponent(callId)}?afterIceIndex=${afterIceIndex}`, {
+    method: 'GET'
+  });
+};
+
+export const sendCallSignalApi = async (
+  callId: string,
+  payload: {
+    type: 'offer' | 'answer' | 'ice' | 'accept' | 'decline' | 'end';
+    sdp?: string;
+    candidate?: string;
+    durationSeconds?: number;
+  }
+): Promise<{ success: boolean; callId: string; status: string }> => {
+  return apiClient(`/api/chat/call/${encodeURIComponent(callId)}/signal`, {
     method: 'POST',
     body: JSON.stringify(payload)
   });
@@ -187,5 +242,32 @@ export const deleteSpecificMessagesApi = async (messageIds: number[]): Promise<{
   return apiClient('/api/chat/messages', {
     method: 'DELETE',
     body: JSON.stringify({ messageIds })
+  });
+};
+
+export const togglePinChatMessageApi = async (messageId: number): Promise<{
+  success: boolean;
+  messageId: number;
+  isPinned: boolean;
+}> => {
+  return apiClient(`/api/chat/messages/${messageId}/pin`, { method: 'POST' });
+};
+
+export const toggleStarChatMessageApi = async (messageId: number): Promise<{
+  success: boolean;
+  messageId: number;
+  isStarred: boolean;
+}> => {
+  return apiClient(`/api/chat/messages/${messageId}/star`, { method: 'POST' });
+};
+
+export const toggleReactChatMessageApi = async (messageId: number, emoji: string): Promise<{
+  success: boolean;
+  messageId: number;
+  reactions: string[];
+}> => {
+  return apiClient(`/api/chat/messages/${messageId}/react`, {
+    method: 'POST',
+    body: JSON.stringify({ emoji })
   });
 };

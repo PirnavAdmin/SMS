@@ -76,6 +76,15 @@ public class InitiateCallDto
     public string? ReceiverName { get; set; }
     public string? ReceiverRole { get; set; }
     public string CallType { get; set; } = "video"; // "video" | "audio"
+    public string? OfferSdp { get; set; }
+}
+
+public class CallSignalDto
+{
+    public string Type { get; set; } = string.Empty; // "offer" | "answer" | "ice" | "accept" | "decline" | "end"
+    public string? Sdp { get; set; }
+    public string? Candidate { get; set; }
+    public int? DurationSeconds { get; set; }
 }
 
 public class DeleteMessagesDto

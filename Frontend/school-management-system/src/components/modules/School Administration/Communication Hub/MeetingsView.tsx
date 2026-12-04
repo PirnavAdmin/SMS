@@ -601,6 +601,23 @@ export const MeetingsView: React.FC = () => {
       return;
     }
 
+    // 0. Block past date & past time when scheduling
+    if (!editingMeeting || (status !== 'Completed' && status !== 'Cancelled')) {
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      if (meetingDate < todayStr) {
+        addToast('error', 'Past Date Blocked', 'You cannot schedule a meeting on a past date.');
+        return;
+      }
+      if (meetingDate === todayStr) {
+        const nowMin = now.getHours() * 60 + now.getMinutes();
+        if (timeToMinutes(startTime) < nowMin) {
+          addToast('error', 'Past Time Blocked', 'You cannot schedule a meeting for a time that has already passed.');
+          return;
+        }
+      }
+    }
+
     // 1. Time validation
     const startMin = timeToMinutes(startTime);
     const endMin = timeToMinutes(endTime);
@@ -2455,6 +2472,10 @@ export const MeetingsView: React.FC = () => {
                   <label className="block text-[10px] font-bold text-slate-455 mb-1">Date <span className="text-rose-500 font-bold ml-0.5">*</span></label>
                   <DateInput
                     required
+                    min={(() => {
+                      const n = new Date();
+                      return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+                    })()}
                     value={formData.meetingDate}
                     onChange={e => setFormData({ ...formData, meetingDate: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-800 font-mono text-xs"

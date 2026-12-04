@@ -5,12 +5,13 @@ import {
   CheckCheck, Clock, Plus, Phone, FileText, Image as ImageIcon, 
   Sparkles, MessageSquare, AlertCircle, X, ExternalLink, ThumbsUp, 
   Heart, Star, Check, BookOpen, GraduationCap, ArrowRight, ShieldCheck,
-  ChevronDown, RefreshCw, Loader2, Trash2, CheckSquare, Square,
+  ChevronDown, ChevronLeft, RefreshCw, Loader2, Trash2, CheckSquare, Square,
   Reply, Copy, Forward, Pin
 } from 'lucide-react';
 import { useAuth } from '../../../../context/AuthContext';
 import { useToast } from '../../../../context/ToastContext';
 import { useData } from '../../../../context/DataContext';
+import { useDirectCall } from './DirectCallProvider';
 import { DateInput } from '../../../common/DateInput';
 import { TimeInput } from '../../../common/TimeInput';
 import { LoadingSpinner } from '../../../common/LoadingSpinner';
@@ -18,9 +19,12 @@ import {
   fetchChatContactsApi, 
   fetchChatMessagesApi, 
   sendChatMessageApi, 
-  initiateDirectCallApi,
+  sendChatHeartbeatApi,
   deleteConversationApi,
   deleteSpecificMessagesApi,
+  togglePinChatMessageApi,
+  toggleStarChatMessageApi,
+  toggleReactChatMessageApi,
   ChatContact,
   ChatMessage 
 } from '../../../../api/chatApi';
@@ -38,6 +42,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const { user, role, selectedBranch, selectedAcademicYear } = useAuth();
   const { addToast } = useToast();
   const { academicClasses, students, staff, refreshMeetings } = useData();
+  const { startDirectCall, isInCall } = useDirectCall();
 
   // Live Contacts & Messages state loaded from Backend
   const [contacts, setContacts] = useState<ChatContact[]>([]);
@@ -51,14 +56,27 @@ export const ChatView: React.FC<ChatViewProps> = ({
   } | null>(null);
 
   const effectiveRole = (currentUserProfile?.role || user?.role || role || '').toLowerCase();
-  const safeRole = effectiveRole.includes('student') ? 'student' : (effectiveRole.includes('teacher') ? 'teacher' : (effectiveRole.includes('parent') ? 'parent' : 'staff'));
-  const currentUserId = String(currentUserProfile?.id || user?.id || user?.email || 'current-user');
-  const currentUserName = currentUserProfile?.name || user?.name || user?.username || 'You';
+  const safeRole = effectiveRole.includes('student')
+    ? 'student'
+    : effectiveRole.includes('parent')
+    ? 'parent'
+    : effectiveRole.includes('admin') || effectiveRole.includes('principal')
+    ? 'admin'
+    : effectiveRole.includes('teacher')
+    ? 'teacher'
+    : 'staff';
+  const currentUserId = String(currentUserProfile?.id || user?.id || user?.email || '');
+  const currentUserName = currentUserProfile?.name || user?.name || (user as any)?.username || 'You';
 
   const [selectedContactId, setSelectedContactId] = useState<string>(preselectedContactId || '');
+  const [mobileShowThread, setMobileShowThread] = useState<boolean>(Boolean(preselectedContactId));
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loadingMessages, setLoadingMessages] = useState<boolean>(false);
   const [isSending, setIsSending] = useState<boolean>(false);
+  const [activeContactOnlineOverride, setActiveContactOnlineOverride] = useState<Record<string, boolean>>({});
+  const messagesScrollContainerRef = useRef<HTMLDivElement>(null);
+  const composeInputRef = useRef<HTMLInputElement>(null);
+  const lastLoadedMsgIdRef = useRef<number | null>(null);
 
   // Conversation & Message Deletion
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState<boolean>(false);
@@ -68,36 +86,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [selectedMessageIds, setSelectedMessageIds] = useState<Set<number>>(new Set());
   const [isDeletingSelected, setIsDeletingSelected] = useState<boolean>(false);
 
-  // Message Action Dropdown, Reply, Forward, Pin, Star & Reactions
+  // Message Action Dropdown, Reply & Forward
   const [openMenuMessageId, setOpenMenuMessageId] = useState<number | null>(null);
   const [replyingToMessage, setReplyingToMessage] = useState<ChatMessage | null>(null);
   const [forwardingMessage, setForwardingMessage] = useState<ChatMessage | null>(null);
   const [forwardSearch, setForwardSearch] = useState<string>('');
   const [isForwarding, setIsForwarding] = useState<boolean>(false);
-  const [pinnedMessageIds, setPinnedMessageIds] = useState<Set<number>>(() => {
-    try {
-      const raw = localStorage.getItem('sms_pinned_msg_ids');
-      return new Set(raw ? JSON.parse(raw) : []);
-    } catch {
-      return new Set();
-    }
-  });
-  const [starredMessageIds, setStarredMessageIds] = useState<Set<number>>(() => {
-    try {
-      const raw = localStorage.getItem('sms_starred_msg_ids');
-      return new Set(raw ? JSON.parse(raw) : []);
-    } catch {
-      return new Set();
-    }
-  });
-  const [messageReactions, setMessageReactions] = useState<Record<number, string[]>>(() => {
-    try {
-      const raw = localStorage.getItem('sms_chat_reactions');
-      return raw ? JSON.parse(raw) : {};
-    } catch {
-      return {};
-    }
-  });
 
   // Filters
   const [contactFilter, setContactFilter] = useState<'all' | 'teaching' | 'non-teaching' | 'students' | 'parents'>('all');
@@ -129,186 +123,32 @@ export const ChatView: React.FC<ChatViewProps> = ({
     return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
   }, [apiClasses, academicClasses, contacts]);
 
-  // Presence: Tracks active online users across tabs, windows, and sessions
-  const [onlineUserMap, setOnlineUserMap] = useState<Map<string, number>>(new Map());
-  const allLegacyOnlineRef = useRef<boolean>(false);
-
-  // Helper to extract candidate keys for presence matching
-  const getEntityKeys = useCallback((entity: any): string[] => {
-    if (!entity) return [];
-    const keys = new Set<string>();
-    const add = (val?: string | number | null) => {
-      if (val !== undefined && val !== null && String(val).trim()) {
-        const s = String(val).trim().toLowerCase();
-        keys.add(s);
-        if (s.startsWith('stu-')) keys.add(s.replace(/^stu-/, ''));
-        if (s.startsWith('tea-')) keys.add(s.replace(/^tea-/, ''));
-        if (s.startsWith('adm-')) keys.add(s.replace(/^adm-/, ''));
-        if (s.startsWith('par-')) keys.add(s.replace(/^par-/, ''));
-      }
-    };
-    add(entity.id);
-    add(entity.studentId);
-    add(entity.employeeId);
-    add(entity.empId);
-    add(entity.admissionNo);
-    add(entity.rollNo);
-    add(entity.email);
-    add(entity.phone);
-    return Array.from(keys);
-  }, []);
-
-  // Evaluates whether a contact is genuinely online
-  const isContactOnline = useCallback((contact: ChatContact | null | undefined, onlineMap: Map<string, number>, isLegacyAllOnline: boolean): boolean => {
-    if (!contact) return false;
-    const now = Date.now();
-    const keys = getEntityKeys(contact);
-
-    // 1. Live presence heartbeats (multi-tab / cross-window BroadcastChannel + localStorage)
-    for (const k of keys) {
-      const lastSeen = onlineMap.get(k);
-      if (lastSeen && now - lastSeen < 25000) {
-        return true;
-      }
-    }
-
-    // 2. Recent live messages in current active conversation (sent by contact within last 2 minutes)
-    const hasRecentIncoming = messages.some(m => 
-      !m.isOutgoing && 
-      (m.senderId === contact.id || keys.includes(String(m.senderId).toLowerCase())) &&
-      m.createdAt && 
-      (now - new Date(m.createdAt).getTime() < 120000)
-    );
-    if (hasRecentIncoming) return true;
-
-    // 3. If backend returned discriminatory presence (NOT every contact marked true), respect backend's value
-    if (!isLegacyAllOnline && Boolean(contact.isOnline)) {
-      return true;
-    }
-
-    return false;
-  }, [getEntityKeys, messages]);
-
-  // Heartbeat & presence broadcaster across browser tabs and windows
+  // Live Presence: Backend-synchronized heartbeat ping
   useEffect(() => {
-    const myKeys = new Set<string>();
-    const addKey = (v?: string | number | null) => {
-      if (v !== undefined && v !== null && String(v).trim()) {
-        const s = String(v).trim().toLowerCase();
-        myKeys.add(s);
-        if (s.startsWith('stu-')) myKeys.add(s.replace(/^stu-/, ''));
-        if (s.startsWith('tea-')) myKeys.add(s.replace(/^tea-/, ''));
-        if (s.startsWith('adm-')) myKeys.add(s.replace(/^adm-/, ''));
-        if (s.startsWith('par-')) myKeys.add(s.replace(/^par-/, ''));
+    let isMounted = true;
+    const pingPresence = async () => {
+      try {
+        if (isMounted) await sendChatHeartbeatApi();
+      } catch {
+        // Ignore transient network failures during heartbeat
       }
     };
-
-    addKey(currentUserProfile?.id);
-    addKey(user?.id);
-    addKey(user?.email);
-    addKey((user as any)?.staffId);
-    addKey((user as any)?.studentId);
-    addKey((user as any)?.employeeId);
-    addKey(localStorage.getItem('auth_user_id'));
-
-    const myKeysList = Array.from(myKeys);
-    if (myKeysList.length === 0) return;
-
-    let channel: BroadcastChannel | null = null;
-    try {
-      channel = new BroadcastChannel('sms_chat_presence');
-    } catch {}
-
-    const broadcastHeartbeat = () => {
-      const now = Date.now();
-      try {
-        const raw = localStorage.getItem('sms_chat_presence_users');
-        const stored: Record<string, number> = raw ? JSON.parse(raw) : {};
-        const updated: Record<string, number> = {};
-        for (const [k, ts] of Object.entries(stored)) {
-          if (typeof ts === 'number' && now - ts < 30000) {
-            updated[k] = ts;
-          }
-        }
-        for (const k of myKeysList) {
-          updated[k] = now;
-        }
-        localStorage.setItem('sms_chat_presence_users', JSON.stringify(updated));
-        setOnlineUserMap(new Map(Object.entries(updated)));
-      } catch {}
-
-      try {
-        channel?.postMessage({ type: 'heartbeat', keys: myKeysList, timestamp: now });
-      } catch {}
-    };
-
-    if (channel) {
-      channel.onmessage = (event) => {
-        if (!event?.data) return;
-        const { type, keys: peerKeys, timestamp } = event.data;
-        if (type === 'heartbeat' && Array.isArray(peerKeys)) {
-          setOnlineUserMap(prev => {
-            const next = new Map(prev);
-            for (const pk of peerKeys) {
-              next.set(pk, timestamp || Date.now());
-            }
-            return next;
-          });
-        } else if (type === 'offline' && Array.isArray(peerKeys)) {
-          setOnlineUserMap(prev => {
-            const next = new Map(prev);
-            for (const pk of peerKeys) {
-              next.delete(pk);
-            }
-            return next;
-          });
-        }
-      };
-    }
-
-    // Initial read
-    try {
-      const raw = localStorage.getItem('sms_chat_presence_users');
-      const stored: Record<string, number> = raw ? JSON.parse(raw) : {};
-      const now = Date.now();
-      const initialMap = new Map<string, number>();
-      for (const [k, ts] of Object.entries(stored)) {
-        if (typeof ts === 'number' && now - ts < 30000) {
-          initialMap.set(k, ts);
-        }
-      }
-      for (const k of myKeysList) {
-        initialMap.set(k, now);
-      }
-      setOnlineUserMap(initialMap);
-    } catch {}
-
-    broadcastHeartbeat();
-    const interval = setInterval(broadcastHeartbeat, 4000);
-
-    const handleBeforeUnload = () => {
-      try {
-        channel?.postMessage({ type: 'offline', keys: myKeysList });
-        const raw = localStorage.getItem('sms_chat_presence_users');
-        const stored = raw ? JSON.parse(raw) : {};
-        for (const k of myKeysList) {
-          delete stored[k];
-        }
-        localStorage.setItem('sms_chat_presence_users', JSON.stringify(stored));
-      } catch {}
-    };
-
-    window.addEventListener('beforeunload', handleBeforeUnload);
-
+    pingPresence();
+    const interval = setInterval(pingPresence, 20000);
     return () => {
+      isMounted = false;
       clearInterval(interval);
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-      try {
-        channel?.postMessage({ type: 'offline', keys: myKeysList });
-        channel?.close();
-      } catch {}
     };
-  }, [currentUserProfile?.id, user?.id, user?.email]);
+  }, [currentUserProfile?.id, user?.id]);
+
+  // Helper to check contact online status from live API state
+  const resolveContactOnline = useCallback((contact: ChatContact | null | undefined): boolean => {
+    if (!contact) return false;
+    if (contact.id in activeContactOnlineOverride) {
+      return activeContactOnlineOverride[contact.id];
+    }
+    return Boolean(contact.isOnline);
+  }, [activeContactOnlineOverride]);
 
   // 1. Fetch Contacts from Backend API
   const loadContacts = async (preserveSelectedId?: string, classFilterParam?: string, isSilent = false) => {
@@ -317,36 +157,55 @@ export const ChatView: React.FC<ChatViewProps> = ({
       const activeClass = classFilterParam !== undefined ? classFilterParam : selectedClassFilter;
       const res = await fetchChatContactsApi(activeClass);
       if (res && res.success && Array.isArray(res.data)) {
-        // Detect if remote backend returned dummy "isOnline: true" on every single contact
-        const isLegacyAllOnline = res.data.length > 1 && res.data.every(c => Boolean(c.isOnline));
-        allLegacyOnlineRef.current = isLegacyAllOnline;
-
-        const processed = res.data.map(c => ({
-          ...c,
-          isOnline: isContactOnline(c, onlineUserMap, isLegacyAllOnline)
-        }));
-
-        setContacts(processed);
+        const incomingContacts = res.data;
+        setContacts(prev => {
+          if (
+            prev.length === incomingContacts.length &&
+            prev.every((c, idx) =>
+              c.id === incomingContacts[idx].id &&
+              c.name === incomingContacts[idx].name &&
+              c.lastMessage === incomingContacts[idx].lastMessage &&
+              c.lastMessageTime === incomingContacts[idx].lastMessageTime &&
+              c.unreadCount === incomingContacts[idx].unreadCount &&
+              c.isOnline === incomingContacts[idx].isOnline
+            )
+          ) {
+            return prev;
+          }
+          return incomingContacts;
+        });
+        setActiveContactOnlineOverride(prev => {
+          let changed = false;
+          const next = { ...prev };
+          for (const c of incomingContacts) {
+            const val = Boolean(c.isOnline);
+            if (next[c.id] !== val) {
+              next[c.id] = val;
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
         if (Array.isArray(res.classes) && res.classes.length > 0) {
-          setApiClasses(res.classes);
+          setApiClasses(prev =>
+            prev.length === res.classes!.length && prev.every((v, i) => v === res.classes![i]) ? prev : res.classes!
+          );
         }
         if (res.currentUser) {
-          setCurrentUserProfile(res.currentUser);
+          setCurrentUserProfile(prev =>
+            prev && prev.id === res.currentUser!.id && prev.name === res.currentUser!.name && prev.role === res.currentUser!.role
+              ? prev
+              : res.currentUser!
+          );
         }
 
-        let pendingContactId: string | undefined;
-        try {
-          pendingContactId = sessionStorage.getItem('sms_pending_chat_contact_id') || undefined;
-        } catch {}
-
-        const targetId = pendingContactId || preserveSelectedId || selectedContactId || preselectedContactId;
-        if (targetId && res.data.some(c => c.id === targetId)) {
-          setSelectedContactId(targetId);
-          if (pendingContactId) {
-            try { sessionStorage.removeItem('sms_pending_chat_contact_id'); } catch {}
+        const targetId = preserveSelectedId || selectedContactId || preselectedContactId;
+        if (targetId && incomingContacts.some(c => c.id === targetId)) {
+          if (selectedContactId !== targetId) {
+            setSelectedContactId(targetId);
           }
-        } else if (res.data.length > 0 && !selectedContactId) {
-          setSelectedContactId(res.data[0].id);
+        } else if (incomingContacts.length > 0 && !selectedContactId) {
+          setSelectedContactId(incomingContacts[0].id);
         }
       }
     } catch (err: any) {
@@ -358,6 +217,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   useEffect(() => {
     loadContacts(preselectedContactId);
+    if (preselectedContactId) {
+      setSelectedContactId(preselectedContactId);
+      setMobileShowThread(true);
+    }
   }, [preselectedContactId]);
 
   useEffect(() => {
@@ -365,7 +228,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       const targetId = (e as CustomEvent<string>)?.detail;
       if (targetId) {
         setSelectedContactId(targetId);
-        try { sessionStorage.removeItem('sms_pending_chat_contact_id'); } catch {}
+        setMobileShowThread(true);
       }
     };
     window.addEventListener('open_chat_contact', handleOpenChatContact);
@@ -378,72 +241,68 @@ export const ChatView: React.FC<ChatViewProps> = ({
   }, [contacts, selectedContactId]);
 
   const isActiveContactOnline = useMemo(() => {
-    if (!activeContact) return false;
-    return isContactOnline(activeContact, onlineUserMap, allLegacyOnlineRef.current);
-  }, [activeContact, onlineUserMap, isContactOnline]);
+    return resolveContactOnline(activeContact);
+  }, [activeContact, resolveContactOnline]);
 
-  // 3. Fetch Messages for Active Contact from Backend API
+  // 3. Fetch Messages for Active Contact from Backend API (never scroll outer page)
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    const el = messagesScrollContainerRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior });
+  }, []);
+
+  const isNearBottom = useCallback(() => {
+    const el = messagesScrollContainerRef.current;
+    if (!el) return true;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+  }, []);
+
   const loadMessages = async (contactId: string, isSilent = false) => {
     if (!contactId) return;
     if (!isSilent) setLoadingMessages(true);
+    const shouldStickToBottom = !isSilent || isNearBottom();
     try {
       const res = await fetchChatMessagesApi(contactId);
       if (res && res.success && Array.isArray(res.data)) {
-        let validMessages = res.data;
-        try {
-          const rawDel = localStorage.getItem('sms_deleted_conversations');
-          const deletedMap = rawDel ? JSON.parse(rawDel) : {};
-          const deleteTime = deletedMap[`${currentUserId}_${contactId}`];
-          if (deleteTime && typeof deleteTime === 'number') {
-            validMessages = res.data.filter(m => m.createdAt && new Date(m.createdAt).getTime() > deleteTime);
+        const incoming = res.data;
+        const latestIncomingId = incoming.length > 0 ? incoming[incoming.length - 1].id : null;
+        const hasNewMessage = latestIncomingId !== null && latestIncomingId !== lastLoadedMsgIdRef.current;
+        lastLoadedMsgIdRef.current = latestIncomingId;
+
+        setMessages(prev => {
+          if (
+            prev.length === incoming.length &&
+            prev.every((m, idx) =>
+              m.id === incoming[idx].id &&
+              m.isRead === incoming[idx].isRead &&
+              m.isPinned === incoming[idx].isPinned &&
+              m.isStarred === incoming[idx].isStarred &&
+              JSON.stringify(m.reactions || []) === JSON.stringify(incoming[idx].reactions || [])
+            )
+          ) {
+            return prev;
           }
-        } catch {}
+          return incoming;
+        });
 
-        try {
-          const rawDelIds = localStorage.getItem('sms_deleted_msg_ids');
-          if (rawDelIds) {
-            const list = JSON.parse(rawDelIds);
-            const delSet = new Set(Array.isArray(list) ? list : []);
-            if (delSet.size > 0) {
-              validMessages = validMessages.filter(m => !delSet.has(m.id));
-            }
-          }
-        } catch {}
-
-        setMessages(validMessages);
-        const contactOnlineStatus = typeof res.isContactOnline === 'boolean'
-          ? res.isContactOnline
-          : undefined;
-
-        // Check if there was recent incoming message from contact (< 2 minutes)
-        const now = Date.now();
-        const hasRecentIncoming = res.data.some(m => 
-          !m.isOutgoing && 
-          m.createdAt && 
-          (now - new Date(m.createdAt).getTime() < 120000)
-        );
-
-        if (hasRecentIncoming) {
-          const keys = getEntityKeys(contacts.find(c => c.id === contactId) || { id: contactId });
-          setOnlineUserMap(prev => {
-            const next = new Map(prev);
-            for (const k of keys) next.set(k, now);
-            return next;
-          });
+        if (typeof res.isContactOnline === 'boolean') {
+          const onlineBool = Boolean(res.isContactOnline);
+          setActiveContactOnlineOverride(prev =>
+            prev[contactId] === onlineBool ? prev : { ...prev, [contactId]: onlineBool }
+          );
         }
 
-        // Clear unread badge on active contact and sync live online presence
-        setContacts(prev => prev.map(c => {
-          if (c.id === contactId) {
-            return {
-              ...c,
-              unreadCount: 0,
-              isOnline: hasRecentIncoming || (contactOnlineStatus !== undefined ? contactOnlineStatus : isContactOnline(c, onlineUserMap, allLegacyOnlineRef.current))
-            };
-          }
-          return c;
-        }));
-        window.dispatchEvent(new Event('chat_unread_updated'));
+        // Clear unread badge on active contact only if it actually had unread messages
+        setContacts(prev => {
+          const target = prev.find(c => c.id === contactId);
+          if (!target || target.unreadCount === 0) return prev;
+          window.dispatchEvent(new Event('chat_unread_updated'));
+          return prev.map(c => (c.id === contactId ? { ...c, unreadCount: 0 } : c));
+        });
+
+        if ((!isSilent || hasNewMessage) && shouldStickToBottom && incoming.length > 0) {
+          requestAnimationFrame(() => scrollToBottom(isSilent ? 'smooth' : 'auto'));
+        }
       }
     } catch (err: any) {
       console.warn("Failed to load messages from backend:", err);
@@ -453,18 +312,26 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   useEffect(() => {
+    lastLoadedMsgIdRef.current = null;
     if (activeContact?.id) {
       loadMessages(activeContact.id);
     }
   }, [activeContact?.id]);
 
-  // 4. Polling for live message delivery every 4 seconds
+  // 4. Polling for live message delivery every 4 seconds + immediate refresh on call updates
   useEffect(() => {
     if (!activeContact?.id) return;
+    const handleCallUpdated = () => {
+      loadMessages(activeContact.id, true);
+    };
+    window.addEventListener('chat_call_updated', handleCallUpdated);
     const interval = setInterval(() => {
       loadMessages(activeContact.id, true);
     }, 4000);
-    return () => clearInterval(interval);
+    return () => {
+      window.removeEventListener('chat_call_updated', handleCallUpdated);
+      clearInterval(interval);
+    };
   }, [activeContact?.id]);
 
   // 5. Periodic silent refresh of contacts every 15 seconds to keep presence/online status fresh across all contacts
@@ -475,11 +342,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
     return () => clearInterval(presenceInterval);
   }, [selectedContactId, selectedClassFilter]);
 
-  // Auto-scroll chat to bottom
+  // Scroll inner messages list when switching active contact
   const chatBottomRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, selectedContactId]);
+    if (messages.length > 0) {
+      requestAnimationFrame(() => scrollToBottom('auto'));
+    }
+  }, [selectedContactId, scrollToBottom]);
 
   // Helper to extract official Student ID number (e.g. STU-2026-0120) instead of admission number (ADM-2026-0120)
   const getDisplayStudentId = (contact: ChatContact): string => {
@@ -624,7 +493,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     });
   }, [contacts, contactFilter, contactSearch, selectedClassFilter]);
 
-  // Send Direct Message via Backend API
+  // Send Direct Message via Backend API (with smooth optimistic UI)
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!inputText.trim() || !activeContact || isSending) return;
@@ -633,7 +502,31 @@ export const ChatView: React.FC<ChatViewProps> = ({
       ? `⟦Reply to ${replyingToMessage.senderName}: "${parseReplyContent(replyingToMessage.text).body.slice(0, 50).replace(/\n/g, ' ')}"⟧\n`
       : '';
     const textToSend = `${replyHeader}${inputText.trim()}`;
+    const tempId = -Date.now();
+    const optimisticMsg: ChatMessage = {
+      id: tempId,
+      senderId: currentUserId,
+      senderName: currentUserName,
+      senderRole: safeRole,
+      receiverId: activeContact.id,
+      receiverName: activeContact.name,
+      receiverRole: activeContact.role,
+      text: textToSend,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      createdAt: new Date().toISOString(),
+      isRead: false,
+      isOutgoing: true
+    };
+
+    setMessages(prev => [...prev, optimisticMsg]);
+    setInputText('');
+    setShowEmojiPicker(false);
+    setReplyingToMessage(null);
     setIsSending(true);
+    requestAnimationFrame(() => {
+      scrollToBottom('smooth');
+      composeInputRef.current?.focus();
+    });
 
     try {
       const res = await sendChatMessageApi({
@@ -644,106 +537,58 @@ export const ChatView: React.FC<ChatViewProps> = ({
       });
 
       if (res && res.success && res.data) {
-        setMessages(prev => [...prev, res.data]);
-        setInputText('');
-        setShowEmojiPicker(false);
-        setReplyingToMessage(null);
+        setMessages(prev => prev.map(m => (m.id === tempId ? res.data : m)));
 
         // Update last message preview in contacts list
-        setContacts(prev => prev.map(c => 
-          c.id === activeContact.id 
+        setContacts(prev => prev.map(c =>
+          c.id === activeContact.id
             ? { ...c, lastMessage: textToSend, lastMessageTime: res.data.timestamp }
             : c
         ));
+      } else {
+        setMessages(prev => prev.filter(m => m.id !== tempId));
       }
     } catch (err: any) {
+      setMessages(prev => prev.filter(m => m.id !== tempId));
+      setInputText(inputText.trim());
       const msg = err?.response?.data?.message || err?.message || 'Failed to send message.';
       addToast('error', 'Message Delivery Failed', msg);
     } finally {
       setIsSending(false);
+      requestAnimationFrame(() => composeInputRef.current?.focus());
     }
   };
 
-  // Launch Instant Live Voice Call via Backend API (Audio Room)
+  // Launch Direct In-App Voice Call (WhatsApp / Telegram style)
   const handleLaunchInstantVoiceCall = async () => {
     if (!activeContact) return;
-
-    try {
-      const res = await initiateDirectCallApi({
-        receiverId: activeContact.id,
-        receiverName: activeContact.name,
-        receiverRole: activeContact.role,
-        callType: 'audio'
-      });
-
-      if (res && res.success) {
-        if (res.chatMessage) {
-          setMessages(prev => [...prev, res.chatMessage]);
-        }
-        const audioUrl = res.meetingUrl.includes('#')
-          ? `${res.meetingUrl}&config.startAudioOnly=true&config.startWithVideoMuted=true`
-          : `${res.meetingUrl}#config.startAudioOnly=true&config.startWithVideoMuted=true`;
-        window.open(audioUrl, '_blank');
-        addToast('success', 'Voice Call Ready', 'Instant voice call room generated and opened in a new tab.');
-      }
-    } catch (err: any) {
-      const msg = err?.response?.data?.message || err?.message || 'Unable to initiate voice call.';
-      addToast('error', 'Call Failed', msg);
+    const chatMessage = await startDirectCall(activeContact, 'audio');
+    if (chatMessage) {
+      setMessages(prev => (prev.some(m => m.id === chatMessage.id) ? prev : [...prev, chatMessage]));
     }
   };
 
-  // Launch Instant Live Video Call via Backend API (Generates Room & Invitation Card)
+  // Launch Direct In-App Video Call (WhatsApp / Telegram style)
   const handleLaunchInstantVideoCall = async () => {
     if (!activeContact) return;
-
-    try {
-      const res = await initiateDirectCallApi({
-        receiverId: activeContact.id,
-        receiverName: activeContact.name,
-        receiverRole: activeContact.role,
-        callType: 'video'
-      });
-
-      if (res && res.success) {
-        if (res.chatMessage) {
-          setMessages(prev => [...prev, res.chatMessage]);
-        }
-        window.open(res.meetingUrl, '_blank');
-        addToast('success', 'Video Meeting Ready', 'Instant video meeting generated and opened in a new tab.');
-      }
-    } catch (err: any) {
-      const msg = err?.response?.data?.message || err?.message || 'Unable to initiate call.';
-      addToast('error', 'Call Failed', msg);
+    const chatMessage = await startDirectCall(activeContact, 'video');
+    if (chatMessage) {
+      setMessages(prev => (prev.some(m => m.id === chatMessage.id) ? prev : [...prev, chatMessage]));
     }
   };
 
-  // Delete Conversation (Clear all messages with contact)
+  // Delete Conversation (Clear all messages with contact in database)
   const handleDeleteConversation = async () => {
     const target = contactToDelete || activeContact;
     if (!target?.id) return;
     setIsDeletingConversation(true);
     try {
-      // 1. Call Backend API
-      try {
-        await deleteConversationApi(target.id);
-      } catch (apiErr) {
-        console.warn("Backend conversation delete endpoint notice:", apiErr);
-      }
+      await deleteConversationApi(target.id);
 
-      // 2. Persist deleted timestamp to localStorage for immediate cross-session clearance
-      try {
-        const raw = localStorage.getItem('sms_deleted_conversations');
-        const deletedMap = raw ? JSON.parse(raw) : {};
-        deletedMap[`${currentUserId}_${target.id}`] = Date.now();
-        localStorage.setItem('sms_deleted_conversations', JSON.stringify(deletedMap));
-      } catch {}
-
-      // 3. Clear messages if target is currently active contact
       if (activeContact?.id === target.id) {
         setMessages([]);
       }
 
-      // 4. Update contacts state: clear lastMessage & lastMessageTime & unreadCount
       setContacts(prev => prev.map(c => {
         if (c.id === target.id) {
           return {
@@ -756,25 +601,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
         return c;
       }));
 
+      window.dispatchEvent(new Event('chat_unread_updated'));
       setIsDeleteDialogOpen(false);
       setContactToDelete(null);
       addToast('success', 'Conversation Deleted', `All messages with ${target.name} have been cleared.`);
     } catch (err: any) {
-      addToast('error', 'Delete Failed', 'Could not delete conversation.');
+      addToast('error', 'Delete Failed', err?.message || 'Could not delete conversation.');
     } finally {
       setIsDeletingConversation(false);
     }
-  };
-
-  // Helper to record deleted message IDs in localStorage
-  const recordDeletedMessageIds = (ids: number[]) => {
-    try {
-      const raw = localStorage.getItem('sms_deleted_msg_ids');
-      const list = raw ? JSON.parse(raw) : [];
-      const set = new Set(Array.isArray(list) ? list : []);
-      ids.forEach(id => set.add(id));
-      localStorage.setItem('sms_deleted_msg_ids', JSON.stringify(Array.from(set)));
-    } catch {}
   };
 
   // Helper to parse quoted reply content if formatted in message
@@ -792,10 +627,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
     return { isReply: false, replyTo: '', replySnippet: '', body: rawText };
   };
 
-  // Pinned messages for active contact
+  // Pinned messages for active contact (database-backed)
   const pinnedMessages = useMemo(() => {
-    return messages.filter(m => pinnedMessageIds.has(m.id));
-  }, [messages, pinnedMessageIds]);
+    return messages.filter(m => Boolean(m.isPinned));
+  }, [messages]);
 
   // Reset selection mode, menu & reply state if contact changes
   useEffect(() => {
@@ -809,6 +644,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const handleInitiateReply = (msg: ChatMessage) => {
     setReplyingToMessage(msg);
     setOpenMenuMessageId(null);
+    requestAnimationFrame(() => composeInputRef.current?.focus());
   };
 
   // 2. Copy
@@ -821,44 +657,36 @@ export const ChatView: React.FC<ChatViewProps> = ({
     setOpenMenuMessageId(null);
   };
 
-  // 3. Pin Toggle
-  const handleTogglePin = (msgId: number) => {
-    setPinnedMessageIds(prev => {
-      const next = new Set(prev);
-      const isNowPinned = !next.has(msgId);
-      if (isNowPinned) {
-        next.add(msgId);
-        addToast('success', 'Message Pinned', 'Message pinned to top of conversation.');
-      } else {
-        next.delete(msgId);
-        addToast('info', 'Message Unpinned', 'Message unpinned.');
-      }
-      try {
-        localStorage.setItem('sms_pinned_msg_ids', JSON.stringify(Array.from(next)));
-      } catch {}
-      return next;
-    });
+  // 3. Pin Toggle (DB-persisted)
+  const handleTogglePin = async (msgId: number) => {
     setOpenMenuMessageId(null);
+    setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, isPinned: !m.isPinned } : m)));
+    try {
+      const res = await togglePinChatMessageApi(msgId);
+      if (res?.success) {
+        setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, isPinned: res.isPinned } : m)));
+        addToast(res.isPinned ? 'success' : 'info', res.isPinned ? 'Message Pinned' : 'Message Unpinned', res.isPinned ? 'Message pinned to top of conversation.' : 'Message unpinned.');
+      }
+    } catch {
+      setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, isPinned: !m.isPinned } : m)));
+      addToast('error', 'Action Failed', 'Could not update pin status.');
+    }
   };
 
-  // 4. Star Toggle
-  const handleToggleStar = (msgId: number) => {
-    setStarredMessageIds(prev => {
-      const next = new Set(prev);
-      const isNowStarred = !next.has(msgId);
-      if (isNowStarred) {
-        next.add(msgId);
-        addToast('success', 'Message Starred', 'Added to starred messages.');
-      } else {
-        next.delete(msgId);
-        addToast('info', 'Message Unstarred', 'Removed from starred messages.');
-      }
-      try {
-        localStorage.setItem('sms_starred_msg_ids', JSON.stringify(Array.from(next)));
-      } catch {}
-      return next;
-    });
+  // 4. Star Toggle (DB-persisted)
+  const handleToggleStar = async (msgId: number) => {
     setOpenMenuMessageId(null);
+    setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, isStarred: !m.isStarred } : m)));
+    try {
+      const res = await toggleStarChatMessageApi(msgId);
+      if (res?.success) {
+        setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, isStarred: res.isStarred } : m)));
+        addToast(res.isStarred ? 'success' : 'info', res.isStarred ? 'Message Starred' : 'Message Unstarred', res.isStarred ? 'Added to starred messages.' : 'Removed from starred messages.');
+      }
+    } catch {
+      setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, isStarred: !m.isStarred } : m)));
+      addToast('error', 'Action Failed', 'Could not update star status.');
+    }
   };
 
   // 5. Select from Menu
@@ -868,20 +696,27 @@ export const ChatView: React.FC<ChatViewProps> = ({
     setOpenMenuMessageId(null);
   };
 
-  // 6. Toggle Reaction
-  const handleToggleReaction = (msgId: number, emoji: string) => {
-    setMessageReactions(prev => {
-      const existing = prev[msgId] || [];
-      const next = existing.includes(emoji)
-        ? existing.filter(e => e !== emoji)
-        : [...existing, emoji];
-      const updated = { ...prev, [msgId]: next };
-      try {
-        localStorage.setItem('sms_chat_reactions', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+  // 6. Toggle Reaction (DB-persisted)
+  const handleToggleReaction = async (msgId: number, emoji: string) => {
     setOpenMenuMessageId(null);
+    const previousMsg = messages.find(m => m.id === msgId);
+    setMessages(prev => prev.map(m => {
+      if (m.id !== msgId) return m;
+      const current = m.reactions || [];
+      const next = current.includes(emoji) ? current.filter(e => e !== emoji) : [...current, emoji];
+      return { ...m, reactions: next };
+    }));
+    try {
+      const res = await toggleReactChatMessageApi(msgId, emoji);
+      if (res?.success && Array.isArray(res.reactions)) {
+        setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, reactions: res.reactions } : m)));
+      }
+    } catch {
+      if (previousMsg) {
+        setMessages(prev => prev.map(m => (m.id === msgId ? previousMsg : m)));
+      }
+      addToast('error', 'Reaction Failed', 'Could not save reaction.');
+    }
   };
 
   // 7. Execute Forward Message to Selected Contact
@@ -932,28 +767,23 @@ export const ChatView: React.FC<ChatViewProps> = ({
     }
   };
 
-  // Delete Selected Messages
+  // Delete Selected Messages (database-backed)
   const handleDeleteSelectedMessages = async () => {
     if (selectedMessageIds.size === 0) return;
     const idsToDelete = Array.from(selectedMessageIds);
     setIsDeletingSelected(true);
     try {
-      try {
-        await deleteSpecificMessagesApi(idsToDelete);
-      } catch (apiErr) {
-        console.warn("Backend messages delete endpoint notice:", apiErr);
-      }
+      await deleteSpecificMessagesApi(idsToDelete);
 
-      recordDeletedMessageIds(idsToDelete);
       const remaining = messages.filter(m => !selectedMessageIds.has(m.id));
       setMessages(remaining);
 
       if (activeContact) {
         const lastRemaining = remaining[remaining.length - 1];
-        setContacts(prev => prev.map(c => 
+        setContacts(prev => prev.map(c =>
           c.id === activeContact.id
-            ? { 
-                ...c, 
+            ? {
+                ...c,
                 lastMessage: lastRemaining ? lastRemaining.text : undefined,
                 lastMessageTime: lastRemaining ? lastRemaining.timestamp : undefined
               }
@@ -961,35 +791,31 @@ export const ChatView: React.FC<ChatViewProps> = ({
         ));
       }
 
+      window.dispatchEvent(new Event('chat_unread_updated'));
       addToast('success', 'Messages Deleted', `${idsToDelete.length} ${idsToDelete.length === 1 ? 'message' : 'messages'} removed successfully.`);
       setSelectedMessageIds(new Set());
       setIsSelectionMode(false);
     } catch (err: any) {
-      addToast('error', 'Delete Failed', 'Failed to delete selected messages.');
+      addToast('error', 'Delete Failed', err?.message || 'Failed to delete selected messages.');
     } finally {
       setIsDeletingSelected(false);
     }
   };
 
-  // Delete a single message directly
+  // Delete a single message directly (database-backed)
   const handleDeleteSingleMessage = async (msgId: number) => {
     try {
-      try {
-        await deleteSpecificMessagesApi([msgId]);
-      } catch (apiErr) {
-        console.warn("Backend single message delete notice:", apiErr);
-      }
+      await deleteSpecificMessagesApi([msgId]);
 
-      recordDeletedMessageIds([msgId]);
       const remaining = messages.filter(m => m.id !== msgId);
       setMessages(remaining);
 
       if (activeContact) {
         const lastRemaining = remaining[remaining.length - 1];
-        setContacts(prev => prev.map(c => 
+        setContacts(prev => prev.map(c =>
           c.id === activeContact.id
-            ? { 
-                ...c, 
+            ? {
+                ...c,
                 lastMessage: lastRemaining ? lastRemaining.text : undefined,
                 lastMessageTime: lastRemaining ? lastRemaining.timestamp : undefined
               }
@@ -997,30 +823,51 @@ export const ChatView: React.FC<ChatViewProps> = ({
         ));
       }
 
+      window.dispatchEvent(new Event('chat_unread_updated'));
       addToast('success', 'Message Deleted', 'Message removed from conversation.');
-    } catch {
-      addToast('error', 'Delete Failed', 'Failed to delete message.');
+    } catch (err: any) {
+      addToast('error', 'Delete Failed', err?.message || 'Failed to delete message.');
     }
   };
 
   // 5. In-Chat Formal Meeting Scheduler Modal (Connected to backend meetings)
+  const getLocalDateTimeDefaults = (offsetMinutes = 15) => {
+    const start = new Date(Date.now() + offsetMinutes * 60000);
+    const end = new Date(start.getTime() + 30 * 60000);
+    const fmtDate = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const fmtTime = (d: Date) =>
+      `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return {
+      todayDate: fmtDate(new Date()),
+      nowTime: fmtTime(new Date()),
+      date: fmtDate(start),
+      startTime: fmtTime(start),
+      endTime: fmtTime(end)
+    };
+  };
+
   const [isMeetingModalOpen, setIsMeetingModalOpen] = useState(false);
   const [meetingTitle, setMeetingTitle] = useState('');
-  const [meetingDate, setMeetingDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [meetingStartTime, setMeetingStartTime] = useState('16:00');
-  const [meetingEndTime, setMeetingEndTime] = useState('16:30');
+  const [meetingDate, setMeetingDate] = useState(() => getLocalDateTimeDefaults().date);
+  const [meetingStartTime, setMeetingStartTime] = useState(() => getLocalDateTimeDefaults().startTime);
+  const [meetingEndTime, setMeetingEndTime] = useState(() => getLocalDateTimeDefaults().endTime);
   const [meetingMode, setMeetingMode] = useState<'Online' | 'In-Person'>('Online');
-  const [meetingRoomVenue, setMeetingRoomVenue] = useState('Room 102 - Academic Block');
+  const [meetingRoomVenue, setMeetingRoomVenue] = useState('');
   const [meetingAgenda, setMeetingAgenda] = useState('');
 
   const openScheduleMeetingModal = () => {
     if (!activeContact) return;
+    const defaults = getLocalDateTimeDefaults(15);
     const defaultTopic = safeRole === 'student' 
       ? (activeContact.role === 'teacher' ? `Academic Doubt Session with ${activeContact.name}` : `Peer Study Group with ${activeContact.name}`)
       : safeRole === 'parent'
       ? `Parent-Teacher Conference with ${activeContact.name}`
       : `Meeting with ${activeContact.name}`;
     setMeetingTitle(defaultTopic);
+    setMeetingDate(defaults.date);
+    setMeetingStartTime(defaults.startTime);
+    setMeetingEndTime(defaults.endTime);
     setIsMeetingModalOpen(true);
   };
 
@@ -1029,6 +876,21 @@ export const ChatView: React.FC<ChatViewProps> = ({
       addToast('warning', 'Title Required', 'Please enter a title or topic for the meeting.');
       return;
     }
+
+    const { todayDate, nowTime } = getLocalDateTimeDefaults(0);
+    if (!meetingDate || meetingDate < todayDate) {
+      addToast('error', 'Past Date Blocked', 'You cannot schedule a meeting on a past date.');
+      return;
+    }
+    if (!meetingStartTime || (meetingDate === todayDate && meetingStartTime < nowTime)) {
+      addToast('error', 'Past Time Blocked', 'You cannot schedule a meeting in a past time. Please select a current or upcoming time.');
+      return;
+    }
+
+    const [sh, sm] = meetingStartTime.split(':').map(Number);
+    const endDt = new Date();
+    endDt.setHours(sh, sm + 30, 0, 0);
+    const computedEndTime = `${String(endDt.getHours()).padStart(2, '0')}:${String(endDt.getMinutes()).padStart(2, '0')}`;
 
     const videoUrl = meetingMode === 'Online' 
       ? `https://meet.jit.si/SMS-Meet-${Date.now().toString(36)}`
@@ -1073,7 +935,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         onlineMeetingUrl: videoUrl,
         meetingDate: meetingDate,
         startTime: meetingStartTime,
-        endTime: meetingEndTime,
+        endTime: computedEndTime || meetingEndTime,
         meetingStatus: 'SCHEDULED',
         organizerName: currentUserName,
         organizerRole: resolvedOrganizerRole
@@ -1081,8 +943,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
       // 2. Dispatch Invitation Message in Direct Chat stream
       const msgText = videoUrl 
-        ? `I have scheduled an online meeting with you: "${meetingTitle.trim()}" on ${meetingDate} from ${meetingStartTime} to ${meetingEndTime}.`
-        : `I have scheduled an in-person meeting with you: "${meetingTitle.trim()}" on ${meetingDate} at ${meetingRoomVenue} (${meetingStartTime} - ${meetingEndTime}).`;
+        ? `I have scheduled an online meeting with you: "${meetingTitle.trim()}" on ${meetingDate} from ${meetingStartTime} to ${computedEndTime || meetingEndTime}.`
+        : `I have scheduled an in-person meeting with you: "${meetingTitle.trim()}" on ${meetingDate} at ${meetingRoomVenue} (${meetingStartTime} - ${computedEndTime || meetingEndTime}).`;
 
       await sendChatMessageApi({
         receiverId: activeContact.id,
@@ -1110,12 +972,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   return (
-    <div className="h-[calc(100vh-140px)] min-h-[580px] flex flex-col lg:flex-row rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden backdrop-blur-xl animate-in fade-in">
+    <div className="h-[calc(100dvh-230px)] sm:h-[calc(100dvh-195px)] lg:h-[calc(100vh-175px)] min-h-[420px] sm:min-h-[500px] flex flex-col lg:flex-row rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden backdrop-blur-xl animate-in fade-in">
       
       {/* ========================================================================= */}
       {/* LEFT SIDEBAR: CONTACTS & CHAT DIRECTORY */}
       {/* ========================================================================= */}
-      <div className="w-full lg:w-80 xl:w-96 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 shrink-0">
+      <div className={`${mobileShowThread ? 'hidden lg:flex' : 'flex'} w-full lg:w-80 xl:w-96 flex-1 lg:flex-none flex-col border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 shrink-0 min-h-0`}>
         
         {/* Header & Role Badge */}
         <div className="p-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
@@ -1221,7 +1083,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             )}
 
             {/* Clear Button if any filter is active */}
-            {(contactFilter !== 'all' || (safeRole !== 'student' && (contactFilter === 'students' || contactFilter === 'parents') && selectedClassFilter !== 'all')) && (
+            {(contactFilter !== 'all' || (safeRole !== 'student' && selectedClassFilter !== 'all')) && (
               <button
                 onClick={() => {
                   setContactFilter('all');
@@ -1266,11 +1128,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
               return (
                 <div
                   key={contact.id}
-                  onClick={() => setSelectedContactId(contact.id)}
-                  className={`p-3 rounded-2xl flex items-center justify-between gap-3 cursor-pointer transition-all border ${
+                  onClick={() => {
+                    setSelectedContactId(contact.id);
+                    setMobileShowThread(true);
+                  }}
+                  className={`group p-3 rounded-2xl flex items-center justify-between gap-3 cursor-pointer transition-all duration-200 border ${
                     isSelected
-                      ? 'bg-white dark:bg-slate-900 border-sky-300 dark:border-sky-800 shadow-xs'
-                      : 'border-transparent hover:bg-white/60 dark:hover:bg-slate-900/60'
+                      ? 'bg-white dark:bg-slate-900 border-sky-300 dark:border-sky-800 shadow-sm'
+                      : 'border-transparent hover:bg-white/80 dark:hover:bg-slate-900/60'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -1289,7 +1154,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       }`}>
                         {contact.name.split(' ').map(n => n[0]).slice(0, 2).join('')}
                       </div>
-                      {Boolean(isContactOnline(contact, onlineUserMap, allLegacyOnlineRef.current)) && (
+                      {Boolean(resolveContactOnline(contact)) && (
                         <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900" title="Online" />
                       )}
                     </div>
@@ -1317,12 +1182,18 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         </div>
                       )}
 
-                      {/* Staff ID displayed below teaching/non-teaching staff name in small font */}
-                      {isTeacherContact && (
+                      {/* Employee ID displayed below staff/admin name */}
+                      {(isTeacherContact || isAdminContact) && (
                         <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 -mt-0.5 mb-1 flex items-center gap-1 truncate">
-                          <span className="font-semibold text-slate-400 dark:text-slate-500">ID:</span>
-                          <span className={`font-bold ${isNonTeachingContact ? 'text-purple-600 dark:text-purple-400' : 'text-sky-600 dark:text-sky-400'}`}>
-                            {getDisplayStaffId(contact) || contact.id}
+                          <span className="font-semibold text-slate-400 dark:text-slate-500">Employee ID:</span>
+                          <span className={`font-bold ${
+                            isAdminContact
+                              ? 'text-indigo-600 dark:text-indigo-400'
+                              : isNonTeachingContact
+                              ? 'text-purple-600 dark:text-purple-400'
+                              : 'text-sky-600 dark:text-sky-400'
+                          }`}>
+                            {getDisplayStaffId(contact) || contact.employeeId || contact.id}
                           </span>
                         </div>
                       )}
@@ -1342,9 +1213,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           {isAdminContact ? 'Admin' : isNonTeachingContact ? 'Non-Teaching' : isTeacherContact ? 'Teaching' : isStudentContact ? 'Classmate' : 'Parent'}
                         </span>
 
-                        {(contact.designation || contact.subject || contact.department) && (
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold truncate max-w-[130px]">
-                            {contact.designation || contact.subject || contact.department}
+                        {(isTeacherContact || isAdminContact) && (contact.department || contact.subject) && (
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold truncate max-w-[140px]">
+                            {contact.department || contact.subject}
                           </span>
                         )}
                         {contact.className && (
@@ -1391,15 +1262,23 @@ export const ChatView: React.FC<ChatViewProps> = ({
       {/* ========================================================================= */}
       {/* RIGHT MAIN CHAT AREA */}
       {/* ========================================================================= */}
-      <div className="flex-1 flex flex-col bg-white dark:bg-slate-900 min-w-0">
+      <div className={`${mobileShowThread ? 'flex' : 'hidden lg:flex'} flex-1 flex-col bg-white dark:bg-slate-900 min-w-0 min-h-0`}>
         
         {activeContact ? (
-          <>
+          <div key={activeContact.id} className="flex-1 flex flex-col min-h-0 animate-in fade-in duration-150">
             {/* Chat Top Banner */}
-            <div className="p-3.5 sm:p-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md">
-              <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 sm:p-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 sm:gap-3 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md">
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => setMobileShowThread(false)}
+                  className="lg:hidden p-1.5 -ml-1 rounded-xl text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                  title="Back to Contacts"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
                 <div className="relative shrink-0">
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-xs font-black text-white shadow-xs ${
+                  <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-xs font-black text-white shadow-xs ${
                     activeContact.role === 'admin'
                       ? 'bg-gradient-to-tr from-indigo-600 to-blue-700'
                       : activeContact.role === 'teacher' && activeContact.staffCategory?.toLowerCase().includes('non-teaching')
@@ -1452,8 +1331,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         if (empId) {
                           details.push(`Employee ID: ${empId}`);
                         }
-                        if (activeContact.department) {
-                          details.push(`Department: ${activeContact.department}`);
+                        const dept = activeContact.department || activeContact.subject;
+                        if (dept) {
+                          details.push(`Department: ${dept}`);
                         }
                       } else {
                         if (activeContact.className) {
@@ -1477,13 +1357,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
               </div>
 
               {/* Quick Actions in Header */}
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <button
                   onClick={openScheduleMeetingModal}
-                  className="px-3 py-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/25 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95"
+                  className="w-8 h-8 sm:w-auto sm:px-3 sm:py-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/25 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95 shrink-0"
                   title="Schedule a formal meeting with this person"
                 >
-                  <Calendar className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                  <Calendar className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
                   <span className="hidden sm:inline">Schedule Meeting</span>
                 </button>
 
@@ -1506,11 +1386,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </div>
 
             {/* Messages Stream Area */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+            <div
+              ref={messagesScrollContainerRef}
+              className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-slate-50/50 dark:bg-slate-950/30 scroll-smooth"
+            >
               
               {/* Channel Header Banner */}
               <div className="flex items-center justify-center my-2">
-                <span className="px-3 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-300/50 dark:border-slate-700/50">
+                <span className="px-3 py-1 rounded-full text-[10px] font-bold bg-slate-200/80 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-300/50 dark:border-slate-700/50 text-center max-w-full leading-snug">
                   Official School Communication Channel • Secure Database Persistence
                 </span>
               </div>
@@ -1599,38 +1482,64 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   <LoadingSpinner size="sm" text="Loading..." />
                 </div>
               ) : messages.length === 0 ? (
-                <div className="p-12 text-center text-slate-400 space-y-2">
-                  <MessageSquare className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                <div className="p-12 text-center text-slate-400 space-y-2 animate-in fade-in duration-200">
+                  <div className="w-12 h-12 rounded-2xl bg-sky-50 dark:bg-sky-950/60 border border-sky-100 dark:border-sky-900 flex items-center justify-center mx-auto">
+                    <MessageSquare className="w-6 h-6 text-sky-500" />
+                  </div>
                   <p className="text-xs font-bold text-slate-700 dark:text-slate-300">No messages yet with {activeContact.name}</p>
-                  <p className="text-[11px] text-slate-400">
-                    {activeContact.role === 'teacher'
+                  <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
+                    {safeRole === 'student' && activeContact.role === 'teacher'
                       ? 'Ask your teacher a doubt or question regarding today\'s topics.'
-                      : 'Send a message to your classmate for homework discussion or study sync.'}
+                      : safeRole === 'student'
+                      ? 'Send a message to your classmate for homework discussion or study sync.'
+                      : `Start a direct conversation with ${activeContact.name}.`}
                   </p>
                 </div>
               ) : (
-                messages.map((msg) => {
-                  const isMine = msg.isOutgoing || msg.senderId === currentUserId;
+                messages.map((msg, msgIndex) => {
+                  const isMine = msg.isOutgoing || (Boolean(currentUserId) && msg.senderId === currentUserId);
                   const isSelected = selectedMessageIds.has(msg.id);
-                  const isStarred = starredMessageIds.has(msg.id);
-                  const isPinned = pinnedMessageIds.has(msg.id);
-                  const reactions = messageReactions[msg.id] || [];
+                  const isStarred = Boolean(msg.isStarred);
+                  const isPinned = Boolean(msg.isPinned);
+                  const reactions = msg.reactions || [];
                   const { isReply, replyTo, replySnippet, body } = parseReplyContent(msg.text);
                   const isMenuOpen = openMenuMessageId === msg.id;
 
+                  const getDateLabel = (iso?: string) => {
+                    if (!iso) return '';
+                    const d = new Date(iso);
+                    if (isNaN(d.getTime())) return '';
+                    const today = new Date();
+                    const yesterday = new Date();
+                    yesterday.setDate(today.getDate() - 1);
+                    if (d.toDateString() === today.toDateString()) return 'Today';
+                    if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+                    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+                  };
+                  const currentDateLabel = getDateLabel(msg.createdAt);
+                  const prevDateLabel = msgIndex > 0 ? getDateLabel(messages[msgIndex - 1].createdAt) : '';
+                  const showDateDivider = Boolean(currentDateLabel && currentDateLabel !== prevDateLabel);
+
                   return (
+                    <React.Fragment key={msg.id}>
+                      {showDateDivider && (
+                        <div className="flex items-center justify-center my-2">
+                          <span className="px-3 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/70 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400">
+                            {currentDateLabel}
+                          </span>
+                        </div>
+                      )}
                     <div
-                      key={msg.id}
                       onClick={() => {
                         if (isSelectionMode) {
                           toggleSelectMessage(msg.id);
                         }
                       }}
-                      className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} group relative ${
+                      className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} group relative animate-in fade-in slide-in-from-bottom-1 duration-150 ${
                         isSelectionMode ? 'cursor-pointer select-none' : ''
                       }`}
                     >
-                      <div className={`flex items-end gap-2 max-w-[85%] sm:max-w-[75%] ${isMine ? 'flex-row-reverse' : 'flex-row'}`}>
+                      <div className={`flex items-end gap-2 max-w-[88%] sm:max-w-[75%] min-w-0 ${isMine ? 'flex-row-reverse' : 'flex-row'}`}>
                         {/* Checkbox for selection mode */}
                         {isSelectionMode && (
                           <div 
@@ -1822,32 +1731,55 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           )}
 
                           {/* Message Text */}
-                          <p className="text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap font-medium">
+                          <p className="text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap break-words font-medium">
                             {body}
                           </p>
 
-                          {/* Interactive Call Invitation Card */}
-                          {msg.callMeetingUrl && (
+                          {/* Direct Call Log Card (WhatsApp / Telegram style) OR Scheduled Meeting Card */}
+                          {(msg.callType === 'audio' || (msg.callType === 'video' && !msg.callMeetingUrl)) ? (
+                            <div className={`mt-1.5 flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl border ${
+                              isMine
+                                ? 'bg-black/15 border-white/15 text-white'
+                                : 'bg-slate-50 dark:bg-slate-900/80 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
+                            }`}>
+                              <div className="flex items-center gap-2 min-w-0">
+                                <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                                  body.toLowerCase().includes('missed') || body.toLowerCase().includes('declined')
+                                    ? 'bg-rose-500/20 text-rose-400'
+                                    : msg.callType === 'audio'
+                                    ? 'bg-emerald-500/20 text-emerald-400'
+                                    : 'bg-sky-500/20 text-sky-400'
+                                }`}>
+                                  {msg.callType === 'audio' ? <Phone className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}
+                                </div>
+                                <span className="text-[11px] font-bold truncate">
+                                  {msg.callType === 'audio' ? 'Direct Voice Call' : 'Direct Video Call'}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={isInCall}
+                                onClick={() => startDirectCall(activeContact, msg.callType === 'audio' ? 'audio' : 'video')}
+                                className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition-all cursor-pointer disabled:opacity-40 shrink-0 ${
+                                  isMine
+                                    ? 'bg-white/20 hover:bg-white/30 text-white'
+                                    : 'bg-sky-600 hover:bg-sky-500 text-white'
+                                }`}
+                              >
+                                Call Back
+                              </button>
+                            </div>
+                          ) : msg.callMeetingUrl ? (
                             <div className="mt-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-sky-500/30 text-slate-900 dark:text-white shadow-sm space-y-2">
                               <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
                                 <div className="flex items-center gap-1.5">
-                                  {msg.callType === 'audio' ? (
-                                    <Phone className="w-4 h-4 text-emerald-500 shrink-0" />
-                                  ) : msg.callType === 'meeting' ? (
-                                    <Calendar className="w-4 h-4 text-sky-500 shrink-0" />
-                                  ) : (
-                                    <Video className="w-4 h-4 text-sky-500 shrink-0" />
-                                  )}
+                                  <Calendar className="w-4 h-4 text-sky-500 shrink-0" />
                                   <span className="text-xs font-bold truncate">
-                                    {msg.callType === 'audio'
-                                      ? 'Instant Voice Call'
-                                      : msg.callType === 'meeting'
-                                      ? 'Scheduled Online Meeting'
-                                      : 'Instant Live Video Room'}
+                                    Scheduled Online Meeting
                                   </span>
                                 </div>
                                 <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                  {msg.callType === 'meeting' ? 'Invite' : 'Live Sync'}
+                                  Invite
                                 </span>
                               </div>
 
@@ -1855,32 +1787,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                 href={msg.callMeetingUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className={`w-full mt-1 py-1.5 px-3 rounded-lg text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer ${
-                                  msg.callType === 'audio'
-                                    ? 'bg-emerald-600 hover:bg-emerald-500'
-                                    : 'bg-sky-600 hover:bg-sky-500'
-                                }`}
+                                className="w-full mt-1 py-1.5 px-3 rounded-lg text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer bg-sky-600 hover:bg-sky-500"
                               >
-                                {msg.callType === 'audio' ? (
-                                  <>
-                                    <Phone className="w-3.5 h-3.5" />
-                                    <span>Join Voice Call</span>
-                                  </>
-                                ) : msg.callType === 'meeting' ? (
-                                  <>
-                                    <Video className="w-3.5 h-3.5" />
-                                    <span>Join Meeting</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Video className="w-3.5 h-3.5" />
-                                    <span>Join Video Call</span>
-                                  </>
-                                )}
+                                <Video className="w-3.5 h-3.5" />
+                                <span>Join Meeting</span>
                                 <ExternalLink className="w-3 h-3 ml-0.5" />
                               </a>
                             </div>
-                          )}
+                          ) : null}
 
                           {/* Attachment preview if any */}
                           {msg.attachmentUrl && (
@@ -1904,10 +1818,16 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           <div className={`flex items-center justify-end gap-1 mt-1 text-[10px] ${
                             isMine ? 'text-sky-100' : 'text-slate-400'
                           }`}>
-                            {isPinned && <Pin className="w-3 h-3 text-amber-300 fill-amber-300 shrink-0" title="Pinned" />}
-                            {isStarred && <Star className="w-3 h-3 text-amber-300 fill-amber-300 shrink-0" title="Starred" />}
+                            {isPinned && <span title="Pinned"><Pin className="w-3 h-3 text-amber-300 fill-amber-300 shrink-0" /></span>}
+                            {isStarred && <span title="Starred"><Star className="w-3 h-3 text-amber-300 fill-amber-300 shrink-0" /></span>}
                             <span>{msg.timestamp}</span>
-                            {isMine && <CheckCheck className="w-3 h-3 text-sky-200" />}
+                            {isMine && (
+                              msg.id < 0
+                                ? <Clock className="w-3 h-3 text-sky-200/80" />
+                                : msg.isRead
+                                ? <CheckCheck className="w-3 h-3 text-sky-100" />
+                                : <Check className="w-3 h-3 text-sky-200/80" />
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1923,6 +1843,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         </div>
                       )}
                     </div>
+                    </React.Fragment>
                   );
                 })
               )}
@@ -1959,7 +1880,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
               {/* Emoji Quick Picker Overlay */}
               {showEmojiPicker && (
-                <div className="absolute bottom-16 left-4 z-20 p-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xl flex items-center gap-1.5 flex-wrap max-w-xs animate-in zoom-in-95">
+                <div className="absolute bottom-16 left-2 right-2 sm:right-auto sm:left-4 z-20 p-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xl flex items-center gap-1.5 flex-wrap sm:max-w-xs animate-in zoom-in-95">
                   {['👍', '❤️', '👏', '😊', '🙌', '💡', '🎉', '🔥', '📚', '❓', '✅'].map(emoji => (
                     <button
                       key={emoji}
@@ -1972,36 +1893,36 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 </div>
               )}
 
-              <form onSubmit={handleSendMessage} data-skip-global-validation="true" className="flex items-center gap-2">
+              <form onSubmit={handleSendMessage} data-skip-global-validation="true" className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                 <button
                   type="button"
                   onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                  className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
                   title="Insert emoji"
                 >
                   <Smile className="w-5 h-5" />
                 </button>
 
                 <input
+                  ref={composeInputRef}
                   type="text"
                   data-skip-global-validation="true"
                   placeholder={`Message ${activeContact.name}...`}
                   value={inputText}
-                  disabled={isSending}
                   onChange={e => setInputText(e.target.value)}
-                  className="flex-1 px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/30"
+                  className="flex-1 min-w-0 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/30 transition-all"
                 />
 
                 <button
                   type="submit"
                   disabled={!inputText.trim() || isSending}
-                  className="p-2.5 rounded-2xl bg-sky-600 hover:bg-sky-500 disabled:opacity-40 disabled:cursor-not-allowed text-white shadow-md shadow-sky-600/30 transition-all cursor-pointer active:scale-95"
+                  className="p-2.5 rounded-2xl bg-sky-600 hover:bg-sky-500 disabled:opacity-40 disabled:cursor-not-allowed text-white shadow-md shadow-sky-600/30 transition-all cursor-pointer active:scale-95 shrink-0"
                 >
                   {isSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                 </button>
               </form>
             </div>
-          </>
+          </div>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400 space-y-3">
             <MessageSquare className="w-12 h-12 text-slate-300 dark:text-slate-600" />
@@ -2019,8 +1940,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
       {/* SCHEDULE MEETING MODAL */}
       {/* ========================================================================= */}
       {isMeetingModalOpen && activeContact && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-6 shadow-2xl space-y-4">
             
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2">
@@ -2087,8 +2008,23 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Date</label>
                   <input
                     type="date"
+                    min={getLocalDateTimeDefaults(0).todayDate}
                     value={meetingDate}
-                    onChange={e => setMeetingDate(e.target.value)}
+                    onChange={e => {
+                      const val = e.target.value;
+                      const { todayDate, nowTime } = getLocalDateTimeDefaults(0);
+                      if (val && val < todayDate) {
+                        addToast('warning', 'Past Date Blocked', 'Please select today or a future date.');
+                        setMeetingDate(todayDate);
+                        return;
+                      }
+                      setMeetingDate(val);
+                      if (val === todayDate && meetingStartTime < nowTime) {
+                        const bumped = getLocalDateTimeDefaults(15);
+                        setMeetingStartTime(bumped.startTime);
+                        setMeetingEndTime(bumped.endTime);
+                      }
+                    }}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs font-bold"
                   />
                 </div>
@@ -2096,12 +2032,26 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Start Time</label>
                   <input
                     type="time"
+                    min={meetingDate === getLocalDateTimeDefaults(0).todayDate ? getLocalDateTimeDefaults(0).nowTime : undefined}
                     value={meetingStartTime}
-                    onChange={e => setMeetingStartTime(e.target.value)}
+                    onChange={e => {
+                      const val = e.target.value;
+                      const { todayDate, nowTime } = getLocalDateTimeDefaults(0);
+                      if (meetingDate === todayDate && val && val < nowTime) {
+                        addToast('warning', 'Past Time Blocked', 'Please choose a present or upcoming time.');
+                        return;
+                      }
+                      setMeetingStartTime(val);
+                    }}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs font-bold"
                   />
                 </div>
               </div>
+              {meetingDate === getLocalDateTimeDefaults(0).todayDate && meetingStartTime < getLocalDateTimeDefaults(0).nowTime && (
+                <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                  Selected time has already passed. Please choose an upcoming time.
+                </p>
+              )}
 
               {meetingMode === 'In-Person' && (
                 <div>
@@ -2110,6 +2060,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     type="text"
                     value={meetingRoomVenue}
                     onChange={e => setMeetingRoomVenue(e.target.value)}
+                    placeholder="e.g. Conference Room 102"
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold"
                   />
                 </div>
@@ -2149,8 +2100,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
       {/* Delete Conversation Confirmation Modal */}
       {isDeleteDialogOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-5 animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 space-y-5 animate-in zoom-in-95 duration-200">
             <div className="flex items-start gap-4">
               <div className="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 border border-rose-200 dark:border-rose-900/50">
                 <Trash2 className="w-6 h-6" />
@@ -2239,8 +2190,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
       {/* Forward Message Modal */}
       {forwardingMessage && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">

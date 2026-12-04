@@ -321,6 +321,49 @@ public class ChatController : ControllerBase
         return ids;
     }
 
+    // Thread-safe dictionary tracking active direct WebRTC calls
+    private sealed class DirectCallSession
+    {
+        public string CallId { get; init; } = string.Empty;
+        public string CallerId { get; init; } = string.Empty;
+        public string CallerName { get; init; } = string.Empty;
+        public string CallerRole { get; init; } = string.Empty;
+        public HashSet<string> CallerIds { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+        public string CalleeId { get; init; } = string.Empty;
+        public string CalleeName { get; init; } = string.Empty;
+        public string CalleeRole { get; init; } = string.Empty;
+        public HashSet<string> CalleeIds { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+        public string CallType { get; init; } = "audio";
+        public string Status { get; set; } = "ringing"; // "ringing" | "accepted" | "declined" | "ended"
+        public string? OfferSdp { get; set; }
+        public string? AnswerSdp { get; set; }
+        public List<string> CallerIceCandidates { get; } = new();
+        public List<string> CalleeIceCandidates { get; } = new();
+        public int? ChatMessageId { get; init; }
+        public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+        public DateTime? AcceptedAt { get; set; }
+        public DateTime? EndedAt { get; set; }
+        public object SyncRoot { get; } = new();
+    }
+
+    private static readonly ConcurrentDictionary<string, DirectCallSession> _callSessions =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private static void PruneExpiredCallSessions()
+    {
+        var now = DateTime.UtcNow;
+        foreach (var kvp in _callSessions)
+        {
+            var s = kvp.Value;
+            bool staleRinging = s.Status == "ringing" && (now - s.CreatedAt).TotalSeconds > 65;
+            bool staleFinished = s.Status != "ringing" && (now - (s.EndedAt ?? s.CreatedAt)).TotalMinutes > 10;
+            if (staleRinging || staleFinished)
+            {
+                _callSessions.TryRemove(kvp.Key, out _);
+            }
+        }
+    }
+
     // Helper to deeply resolve caller identity, database records, and all matching IDs
     private async Task<(string UserId, string UserName, string UserRole, string UserEmail, Staff? StaffUser, Student? StudentUser, HashSet<string> MyIds, string EffectiveId)> ResolveCurrentEntityAsync()
     {
@@ -1236,10 +1279,11 @@ public class ChatController : ControllerBase
     }
 
     // =========================================================
-    // 4. INITIATE DIRECT CALL (VIDEO / AUDIO)
+    // 4. DIRECT IN-APP CALLS (WEBRTC SIGNALING — NO JITSI REDIRECT)
     // Enforces class boundary rule for students
     // =========================================================
     [HttpPost("call")]
+    [HttpPost("call/start")]
     public async Task<IActionResult> InitiateCall([FromBody] InitiateCallDto dto)
     {
         if (dto == null || string.IsNullOrWhiteSpace(dto.ReceiverId))
@@ -1247,7 +1291,9 @@ public class ChatController : ControllerBase
             return BadRequest(new { success = false, message = "Receiver ID is required to initiate call." });
         }
 
-        var (userId, userName, userRole, userEmail, staffUser, studentUser, myIds, effectiveSenderId) = await ResolveCurrentEntityAsync();
+        PruneExpiredCallSessions();
+
+        var (userId, userName, userRole, userEmail, _, studentUser, myIds, effectiveSenderId) = await ResolveCurrentEntityAsync();
         RecordPresence(myIds, effectiveSenderId, userId, userEmail);
         bool isStudent = studentUser != null;
 
@@ -1259,7 +1305,6 @@ public class ChatController : ControllerBase
             senderClassId = studentUser.ClassId;
             senderClassName = studentUser.ClassGrade?.ClassName ?? $"Class {studentUser.ClassId}";
 
-            // CHECK RECEIVER RULE FOR CALLS
             bool isReceiverStudent = dto.ReceiverId.StartsWith("STU-", StringComparison.OrdinalIgnoreCase) ||
                                      string.Equals(dto.ReceiverRole, "Student", StringComparison.OrdinalIgnoreCase);
 
@@ -1277,21 +1322,31 @@ public class ChatController : ControllerBase
                     return StatusCode(StatusCodes.Status403Forbidden, new
                     {
                         success = false,
-                        message = $"Access Denied: You can only video call classmates in your own class ({senderClassName})."
+                        message = $"Access Denied: You can only call classmates in your own class ({senderClassName})."
                     });
                 }
             }
         }
 
-        // Generate clean, secure Jitsi Room Link
-        var roomCode = $"SMS-{Guid.NewGuid():N}";
-        bool isVoice = string.Equals(dto.CallType, "audio", StringComparison.OrdinalIgnoreCase) || 
+        bool isVoice = string.Equals(dto.CallType, "audio", StringComparison.OrdinalIgnoreCase) ||
                        string.Equals(dto.CallType, "voice", StringComparison.OrdinalIgnoreCase);
-        var callMeetingUrl = isVoice
-            ? $"https://meet.jit.si/{roomCode}#config.startAudioOnly=true&config.startWithVideoMuted=true"
-            : $"https://meet.jit.si/{roomCode}";
+        var normalizedType = isVoice ? "audio" : "video";
+        var calleeIds = await ResolveContactIdsAsync(dto.ReceiverId);
 
-        // Save invitation record in chat
+        // End any previous active ringing session involving this caller/callee pair
+        foreach (var existing in _callSessions.Values)
+        {
+            if (existing.Status == "ringing" &&
+                (existing.CallerIds.Overlaps(myIds) || existing.CalleeIds.Overlaps(calleeIds)))
+            {
+                lock (existing.SyncRoot)
+                {
+                    existing.Status = "ended";
+                    existing.EndedAt = DateTime.UtcNow;
+                }
+            }
+        }
+
         var callMessage = new DirectChatMessage
         {
             SenderId = effectiveSenderId,
@@ -1301,11 +1356,9 @@ public class ChatController : ControllerBase
             ReceiverId = dto.ReceiverId,
             ReceiverName = dto.ReceiverName ?? "Contact",
             ReceiverRole = dto.ReceiverRole ?? "User",
-            MessageText = isVoice
-                ? "Started an instant voice call. Click 'Join Voice Call' below to connect."
-                : "Started an instant video call. Click 'Join Video Call' below to connect.",
-            CallType = isVoice ? "audio" : "video",
-            CallMeetingUrl = callMeetingUrl,
+            MessageText = isVoice ? "Voice call" : "Video call",
+            CallType = normalizedType,
+            CallMeetingUrl = null,
             IsRead = false,
             CreatedAt = DateTime.UtcNow
         };
@@ -1313,13 +1366,210 @@ public class ChatController : ControllerBase
         await _context.DirectChatMessages.AddAsync(callMessage);
         await _context.SaveChangesAsync();
 
+        var callId = $"CALL-{Guid.NewGuid():N}";
+        var session = new DirectCallSession
+        {
+            CallId = callId,
+            CallerId = effectiveSenderId,
+            CallerName = userName,
+            CallerRole = userRole,
+            CallerIds = new HashSet<string>(myIds, StringComparer.OrdinalIgnoreCase),
+            CalleeId = dto.ReceiverId,
+            CalleeName = dto.ReceiverName ?? "Contact",
+            CalleeRole = dto.ReceiverRole ?? "User",
+            CalleeIds = calleeIds,
+            CallType = normalizedType,
+            Status = "ringing",
+            OfferSdp = dto.OfferSdp,
+            ChatMessageId = callMessage.MessageId,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _callSessions[callId] = session;
+
         return Ok(new
         {
             success = true,
-            meetingUrl = callMeetingUrl,
-            callType = dto.CallType ?? "video",
-            message = "Call room generated successfully.",
+            callId,
+            callType = normalizedType,
+            status = session.Status,
+            message = "Direct call started.",
             chatMessage = MapToMessageDto(callMessage, true)
+        });
+    }
+
+    [HttpGet("call/incoming")]
+    public async Task<IActionResult> GetIncomingCall()
+    {
+        PruneExpiredCallSessions();
+
+        // Fast zero-DB check when nobody is actively ringing
+        if (!_callSessions.Values.Any(c => c.Status == "ringing"))
+        {
+            return Ok(new { success = true, incomingCall = (object?)null });
+        }
+
+        var (userId, _, _, userEmail, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
+        RecordPresence(myIds, effectiveMyId, userId, userEmail);
+
+        var ringing = _callSessions.Values
+            .Where(c => c.Status == "ringing" &&
+                        c.CalleeIds.Overlaps(myIds) &&
+                        !c.CallerIds.Overlaps(myIds))
+            .OrderByDescending(c => c.CreatedAt)
+            .FirstOrDefault();
+
+        if (ringing == null)
+        {
+            return Ok(new { success = true, incomingCall = (object?)null });
+        }
+
+        return Ok(new
+        {
+            success = true,
+            incomingCall = new
+            {
+                callId = ringing.CallId,
+                callerId = ringing.CallerId,
+                callerName = ringing.CallerName,
+                callerRole = ringing.CallerRole,
+                callType = ringing.CallType,
+                status = ringing.Status,
+                offerSdp = ringing.OfferSdp,
+                createdAt = ringing.CreatedAt
+            }
+        });
+    }
+
+    [HttpGet("call/{callId}")]
+    public async Task<IActionResult> GetCallStatus(string callId, [FromQuery] int afterIceIndex = 0)
+    {
+        PruneExpiredCallSessions();
+
+        if (!_callSessions.TryGetValue(callId, out var session))
+        {
+            return Ok(new { success = true, callId, status = "ended", iceCandidates = Array.Empty<string>(), totalIceCount = 0 });
+        }
+
+        var (_, _, _, _, _, _, myIds, _) = await ResolveCurrentEntityAsync();
+        bool isCaller = session.CallerIds.Overlaps(myIds);
+        bool isCallee = session.CalleeIds.Overlaps(myIds);
+        if (!isCaller && !isCallee) return Forbid();
+
+        lock (session.SyncRoot)
+        {
+            var peerCandidates = isCaller ? session.CalleeIceCandidates : session.CallerIceCandidates;
+            int safeStart = Math.Max(0, Math.Min(afterIceIndex, peerCandidates.Count));
+            var newCandidates = peerCandidates.Skip(safeStart).ToList();
+
+            return Ok(new
+            {
+                success = true,
+                callId = session.CallId,
+                status = session.Status,
+                callType = session.CallType,
+                offerSdp = session.OfferSdp,
+                answerSdp = session.AnswerSdp,
+                iceCandidates = newCandidates,
+                totalIceCount = peerCandidates.Count
+            });
+        }
+    }
+
+    [HttpPost("call/{callId}/signal")]
+    public async Task<IActionResult> SendCallSignal(string callId, [FromBody] CallSignalDto dto)
+    {
+        if (dto == null || string.IsNullOrWhiteSpace(dto.Type))
+        {
+            return BadRequest(new { success = false, message = "Signal type is required." });
+        }
+
+        if (!_callSessions.TryGetValue(callId, out var session))
+        {
+            return Ok(new { success = true, callId, status = "ended" });
+        }
+
+        var (_, _, _, _, _, _, myIds, _) = await ResolveCurrentEntityAsync();
+        bool isCaller = session.CallerIds.Overlaps(myIds);
+        bool isCallee = session.CalleeIds.Overlaps(myIds);
+        if (!isCaller && !isCallee) return Forbid();
+
+        var signalType = dto.Type.Trim().ToLowerInvariant();
+        string? updatedLogText = null;
+
+        lock (session.SyncRoot)
+        {
+            switch (signalType)
+            {
+                case "offer":
+                    if (!string.IsNullOrWhiteSpace(dto.Sdp)) session.OfferSdp = dto.Sdp;
+                    break;
+                case "accept":
+                    if (session.Status == "ringing")
+                    {
+                        session.Status = "accepted";
+                        session.AcceptedAt = DateTime.UtcNow;
+                    }
+                    if (!string.IsNullOrWhiteSpace(dto.Sdp)) session.AnswerSdp = dto.Sdp;
+                    break;
+                case "answer":
+                    if (!string.IsNullOrWhiteSpace(dto.Sdp)) session.AnswerSdp = dto.Sdp;
+                    if (session.Status == "ringing")
+                    {
+                        session.Status = "accepted";
+                        session.AcceptedAt ??= DateTime.UtcNow;
+                    }
+                    break;
+                case "ice":
+                    if (!string.IsNullOrWhiteSpace(dto.Candidate))
+                    {
+                        if (isCaller) session.CallerIceCandidates.Add(dto.Candidate);
+                        else session.CalleeIceCandidates.Add(dto.Candidate);
+                    }
+                    break;
+                case "decline":
+                    session.Status = "declined";
+                    session.EndedAt = DateTime.UtcNow;
+                    updatedLogText = session.CallType == "audio" ? "Voice call declined" : "Video call declined";
+                    break;
+                case "end":
+                    var wasAccepted = session.Status == "accepted" || session.AcceptedAt.HasValue;
+                    session.Status = "ended";
+                    session.EndedAt = DateTime.UtcNow;
+                    if (wasAccepted)
+                    {
+                        var secs = dto.DurationSeconds ?? (int)Math.Max(1, (session.EndedAt.Value - (session.AcceptedAt ?? session.CreatedAt)).TotalSeconds);
+                        var ts = TimeSpan.FromSeconds(secs);
+                        var durLabel = ts.TotalHours >= 1
+                            ? $"{(int)ts.TotalHours}:{ts.Minutes:D2}:{ts.Seconds:D2}"
+                            : $"{ts.Minutes:D2}:{ts.Seconds:D2}";
+                        updatedLogText = session.CallType == "audio"
+                            ? $"Voice call • {durLabel}"
+                            : $"Video call • {durLabel}";
+                    }
+                    else
+                    {
+                        updatedLogText = session.CallType == "audio" ? "Missed voice call" : "Missed video call";
+                    }
+                    break;
+            }
+        }
+
+        if (updatedLogText != null && session.ChatMessageId.HasValue)
+        {
+            var msg = await _context.DirectChatMessages.FirstOrDefaultAsync(m => m.MessageId == session.ChatMessageId.Value);
+            if (msg != null)
+            {
+                msg.MessageText = updatedLogText;
+                await _context.SaveChangesAsync();
+            }
+        }
+
+        return Ok(new
+        {
+            success = true,
+            callId = session.CallId,
+            status = session.Status
         });
     }
 

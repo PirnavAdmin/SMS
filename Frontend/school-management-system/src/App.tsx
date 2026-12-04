@@ -16,6 +16,7 @@ import { HostelProvider } from "./context/HostelContext";
 import { ExaminationProvider } from "./context/ExaminationContext";
 import { HRProvider } from "./context/HRContext";
 import { DataProvider, useData } from "./context/DataContext";
+import { DirectCallProvider } from "./components/modules/School Administration/Communication Hub/DirectCallProvider";
 
 import { createPortal } from "react-dom";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
@@ -368,6 +369,18 @@ const MainLayout: React.FC = () => {
       return "dashboard";
     }
   });
+  const [pendingChatContactId, setPendingChatContactId] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    const handleOpenChatContact = (e: Event) => {
+      const targetId = (e as CustomEvent<string>)?.detail;
+      if (targetId) {
+        setPendingChatContactId(targetId);
+      }
+    };
+    window.addEventListener('open_chat_contact', handleOpenChatContact);
+    return () => window.removeEventListener('open_chat_contact', handleOpenChatContact);
+  }, []);
 
   const setActiveModule = useCallback(
     (mod: string | ((prev: string) => string)) => {
@@ -1377,7 +1390,7 @@ const MainLayout: React.FC = () => {
           <InventoryView />
         );
       case "chat":
-        return <CommunicationView initialTab="chat" />;
+        return <CommunicationView initialTab="chat" preselectedContactId={pendingChatContactId} />;
       case "meetings":
         return <CommunicationView initialTab="meetings" />;
       case "communication":
@@ -1557,7 +1570,9 @@ export function App() {
                 <ExaminationProvider>
                   <HRProvider>
                     <DataProvider>
-                      <MainLayout />
+                      <DirectCallProvider>
+                        <MainLayout />
+                      </DirectCallProvider>
                     </DataProvider>
                   </HRProvider>
                 </ExaminationProvider>

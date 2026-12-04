@@ -875,9 +875,6 @@ export const Header: React.FC<HeaderProps> = ({
                         <div
                           key={`chat-${chat.senderId}-${chat.messageId}`}
                           onClick={() => {
-                            try {
-                              sessionStorage.setItem('sms_pending_chat_contact_id', chat.senderId);
-                            } catch {}
                             window.dispatchEvent(new CustomEvent('open_chat_contact', { detail: chat.senderId }));
                             setShowNotifMenu(false);
                             if (onNavigate) {
