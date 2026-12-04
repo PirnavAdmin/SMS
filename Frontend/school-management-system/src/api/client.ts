@@ -46,6 +46,34 @@ if (typeof window !== 'undefined') {
   window.addEventListener('auth_logout', cancelPendingRequests);
 }
 
+const UNREACHABLE_ORIGIN_COOLDOWN_MS = 60_000;
+const unreachableOriginUntil = new Map<string, number>();
+
+const getCandidateOrigin = (url: string): string => {
+  if (url.startsWith('/')) {
+    return typeof window !== 'undefined' ? window.location.origin : 'same-origin';
+  }
+  try {
+    return new URL(url).origin;
+  } catch {
+    return url;
+  }
+};
+
+const isOriginCoolingDown = (origin: string, now: number): boolean => {
+  const until = unreachableOriginUntil.get(origin);
+  if (!until) return false;
+  if (now >= until) {
+    unreachableOriginUntil.delete(origin);
+    return false;
+  }
+  return true;
+};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => unreachableOriginUntil.clear());
+}
+
 let isHandlingSessionExpiry = false;
 
 export const apiClient = async <T = any>(endpoint: string, options: RequestInit = {}): Promise<T> => {
@@ -186,8 +214,17 @@ export const apiClient = async <T = any>(endpoint: string, options: RequestInit 
     let lastFetchError: any = null;
     let resolvedResponse: Response | null = null;
     const candidateUrls = [primaryUrl, ...fallbackUrls];
+    const now = Date.now();
+    const healthyCandidates = candidateUrls.filter(
+      (url) => !isOriginCoolingDown(getCandidateOrigin(url), now),
+    );
+    const orderedCandidates =
+      healthyCandidates.length > 0
+        ? [...healthyCandidates, ...candidateUrls.filter((u) => !healthyCandidates.includes(u))]
+        : candidateUrls;
 
-    for (const candidateUrl of candidateUrls) {
+    for (const candidateUrl of orderedCandidates) {
+      const origin = getCandidateOrigin(candidateUrl);
       try {
         const res = await fetch(candidateUrl, {
           ...options,
@@ -195,6 +232,7 @@ export const apiClient = async <T = any>(endpoint: string, options: RequestInit 
           signal,
         });
         if (!isGatewayErrorStatus(res.status)) {
+          unreachableOriginUntil.delete(origin);
           resolvedResponse = res;
           break;
         }
@@ -203,6 +241,9 @@ export const apiClient = async <T = any>(endpoint: string, options: RequestInit 
       } catch (fetchError: any) {
         if (fetchError?.name === 'AbortError') {
           throw fetchError;
+        }
+        if (candidateUrls.length > 1) {
+          unreachableOriginUntil.set(origin, Date.now() + UNREACHABLE_ORIGIN_COOLDOWN_MS);
         }
         lastFetchError = fetchError;
       }

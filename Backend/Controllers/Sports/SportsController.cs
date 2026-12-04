@@ -338,6 +338,441 @@ namespace SMS.Api.Controllers.Sports
             return sb == bf || sb == bfBase || sb.Contains(bfBase) || bf.Contains(sb);
         }
 
+        private static SportDto MapSportToDto(Sport s, int registeredCount = 0, int teamCount = 0) => new()
+        {
+            SportId = s.SportId,
+            SportCode = s.SportCode,
+            SportName = s.SportName,
+            SportCategory = s.SportCategory,
+            SportType = s.SportType,
+            Description = s.Description,
+            MinPlayers = s.MinPlayers,
+            MaxPlayers = s.MaxPlayers,
+            GenderEligibility = s.GenderEligibility,
+            AgeGroup = s.AgeGroup,
+            RequiredEquipment = DeserializeList(s.RequiredEquipmentJson),
+            ImageUrl = s.ImageUrl,
+            Status = s.Status,
+            BranchName = s.BranchName,
+            RegisteredCount = registeredCount,
+            TeamCount = teamCount,
+            CreatedAt = s.CreatedAt
+        };
+
+        private static CoachDto MapCoachFromStaff(CoachAssignment c, Staff staff, List<Sport> validSports, List<Models.AcademicManagement.ClassGrade> validClasses) => new()
+        {
+            CoachId = c.CoachId,
+            CoachCode = c.CoachCode,
+            StaffId = c.StaffId,
+            EmployeeId = staff.EmployeeId,
+            CoachName = c.CoachName,
+            Department = c.Department,
+            Designation = c.Designation,
+            SportSpecialization = validSports.Select(s => s.SportName).ToList(),
+            Certifications = c.Certifications,
+            AssignedSportIds = validSports.Select(s => s.SportId).ToList(),
+            Qualification = c.Qualification,
+            Experience = c.Experience,
+            ContactNumber = c.ContactNumber,
+            Email = c.Email,
+            AssignedClassIds = validClasses.Select(cls => cls.ClassId).ToList(),
+            AssignedClasses = validClasses.Where(cls => !string.IsNullOrWhiteSpace(cls.ClassName)).Select(cls => cls.ClassName!.Trim()).ToList(),
+            EmploymentType = c.EmploymentType,
+            EmploymentStatus = staff.IsActive != false ? "Active" : "Inactive",
+            IsStaffActive = staff.IsActive != false,
+            JoiningDate = c.JoiningDate,
+            Status = staff.IsActive != false ? c.Status : "Inactive",
+            BranchName = c.BranchName
+        };
+
+        private static RegistrationDto MapRegistrationToDto(SportsRegistration r, bool canSeeMedical) => new()
+        {
+            RegistrationId = r.RegistrationId,
+            RegistrationCode = r.RegistrationCode,
+            AcademicYear = r.AcademicYear,
+            StudentId = r.StudentId,
+            AdmissionNumber = r.Student?.AdmissionNumber ?? "",
+            StudentName = r.Student?.StudentName ?? "",
+            ClassName = r.Student?.ClassGrade?.ClassName ?? "",
+            SectionName = r.Student?.ClassSection?.SectionName ?? "",
+            Gender = r.Student?.Gender,
+            DateOfBirth = r.Student?.DateOfBirth,
+            SportId = r.SportId,
+            SportName = r.Sport?.SportName ?? "",
+            RegistrationDate = r.RegistrationDate,
+            ParticipationCategory = r.ParticipationCategory,
+            SkillLevel = r.SkillLevel,
+            PreviousExperience = r.PreviousExperience,
+            PreviousAchievements = r.PreviousAchievements,
+            MedicalFitnessStatus = r.MedicalFitnessStatus,
+            MedicalCertificateUrl = canSeeMedical ? r.MedicalCertificateUrl : null,
+            MedicalRestrictions = canSeeMedical ? r.MedicalRestrictions : null,
+            EmergencyContact = canSeeMedical ? r.EmergencyContact : null,
+            FitnessAssessmentDate = canSeeMedical ? r.FitnessAssessmentDate : null,
+            ParentConsent = r.ParentConsent,
+            ConsentStatus = r.ConsentStatus,
+            ConsentDate = r.ConsentDate,
+            ConsentDocumentUrl = r.ConsentDocumentUrl,
+            AssignedCoachId = r.AssignedCoachId,
+            AssignedCoachName = r.AssignedCoach?.CoachName,
+            RegistrationStatus = r.RegistrationStatus,
+            Remarks = r.Remarks,
+            BranchName = r.BranchName
+        };
+
+        private IQueryable<SportsTeam> BuildTeamsQuery() => _context.SportsTeams
+            .AsNoTracking()
+            .Include(t => t.Sport)
+            .Include(t => t.AssignedCoach)
+            .Include(t => t.CaptainStudent)
+            .Include(t => t.ViceCaptainStudent)
+            .Include(t => t.Members.Where(m => !m.IsDeleted))
+                .ThenInclude(m => m.Student).ThenInclude(st => st.ClassGrade)
+            .Include(t => t.Members.Where(m => !m.IsDeleted))
+                .ThenInclude(m => m.Student).ThenInclude(st => st.ClassSection)
+            .Where(t => !t.IsDeleted);
+
+        private static TeamDto MapTeamToDto(SportsTeam t, int achievementsCount = 0) => new()
+        {
+            TeamId = t.TeamId,
+            TeamCode = t.TeamCode,
+            TeamName = t.TeamName,
+            AcademicYear = t.AcademicYear,
+            SportId = t.SportId,
+            SportName = t.Sport?.SportName ?? "",
+            TeamCategory = t.TeamCategory,
+            ClassGroup = t.ClassGroup,
+            Section = t.Section,
+            AgeCategory = t.AgeCategory,
+            CaptainStudentId = t.CaptainStudentId,
+            CaptainName = t.CaptainStudent?.StudentName,
+            ViceCaptainStudentId = t.ViceCaptainStudentId,
+            ViceCaptainName = t.ViceCaptainStudent?.StudentName,
+            AssignedCoachId = t.AssignedCoachId,
+            AssignedCoachName = t.AssignedCoach?.CoachName,
+            MaxTeamSize = t.MaxTeamSize,
+            FormationDate = t.FormationDate,
+            TeamStatus = t.TeamStatus,
+            BranchName = t.BranchName,
+            MembersCount = t.Members.Count,
+            AchievementsCount = achievementsCount,
+            Members = t.Members.Select(m => new TeamMemberDto
+            {
+                TeamMemberId = m.TeamMemberId,
+                StudentId = m.StudentId,
+                AdmissionNumber = m.Student?.AdmissionNumber ?? "",
+                StudentName = m.Student?.StudentName ?? "",
+                ClassName = m.Student?.ClassGrade?.ClassName ?? "",
+                SectionName = m.Student?.ClassSection?.SectionName ?? "",
+                Gender = m.Student?.Gender,
+                Position = m.Position,
+                JerseyNumber = m.JerseyNumber,
+                MemberRole = t.CaptainStudentId == m.StudentId ? "Captain" : t.ViceCaptainStudentId == m.StudentId ? "Vice Captain" : "Player",
+                FitnessStatus = m.FitnessStatus,
+                JoinedDate = m.JoinedDate
+            }).ToList()
+        };
+
+        private static SportsEventDto MapEventToDto(SportsEvent e) => new()
+        {
+            EventId = e.EventId,
+            EventCode = e.EventCode,
+            EventName = e.EventName,
+            AcademicYear = e.AcademicYear,
+            EventType = e.EventType,
+            SportId = e.SportId,
+            SportName = e.Sport?.SportName ?? "",
+            CompetitionLevel = e.CompetitionLevel,
+            EventDate = e.EventDate,
+            StartTime = e.StartTime,
+            EndTime = e.EndTime,
+            Venue = e.Venue,
+            EligibleClasses = DeserializeList(e.EligibleClassesJson),
+            GenderCategory = e.GenderCategory,
+            AgeCategory = e.AgeCategory,
+            MaxParticipants = e.MaxParticipants,
+            RegistrationStartDate = e.RegistrationStartDate,
+            RegistrationDeadline = e.RegistrationDeadline,
+            EventCoordinator = e.EventCoordinator,
+            ParticipatingSchools = DeserializeList(e.ParticipatingSchoolsJson),
+            WinnerName = e.WinnerName,
+            RunnerUpName = e.RunnerUpName,
+            MatchesCount = e.Matches.Count,
+            AssignedCoachId = e.AssignedCoachId,
+            AssignedCoachName = e.AssignedCoach?.CoachName,
+            EventDescription = e.EventDescription,
+            EventStatus = e.EventStatus,
+            BranchName = e.BranchName,
+            ParticipantsCount = e.Participants.Count
+        };
+
+        private static SportsTimetableDto MapTimetableToDto(SportsTimetable t) => new()
+        {
+            TimetableId = t.TimetableId,
+            TimetableCode = t.TimetableCode,
+            AcademicYear = t.AcademicYear,
+            SportId = t.SportId,
+            SportName = t.Sport?.SportName ?? "",
+            ClassId = t.ClassId,
+            ClassName = t.ClassName,
+            SectionId = t.SectionId,
+            SectionName = t.SectionName,
+            CoachId = t.CoachId,
+            CoachName = t.Coach?.CoachName,
+            DayOfWeek = t.DayOfWeek,
+            StartTime = t.StartTime,
+            EndTime = t.EndTime,
+            GroundVenue = t.GroundVenue,
+            SessionType = t.SessionType,
+            MaxStudents = t.MaxStudents,
+            Remarks = t.Remarks,
+            Status = t.Status,
+            BranchName = t.BranchName
+        };
+
+        private static SportsResultDto MapResultToDto(SportsResult r) => new()
+        {
+            ResultId = r.ResultId,
+            ResultCode = r.ResultCode,
+            AcademicYear = r.AcademicYear,
+            EventId = r.EventId,
+            EventName = r.Event?.EventName ?? "",
+            EventStatus = r.Event?.EventStatus ?? "",
+            SportId = r.SportId,
+            SportName = r.Sport?.SportName ?? "",
+            CompetitionLevel = r.CompetitionLevel,
+            CompetitionCategory = r.CompetitionCategory,
+            ParticipantType = r.ParticipantType,
+            StudentId = r.StudentId,
+            StudentName = r.Student?.StudentName,
+            AdmissionNumber = r.Student?.AdmissionNumber,
+            TeamId = r.TeamId,
+            TeamName = r.Team?.TeamName,
+            MatchRound = r.MatchRound,
+            Score = r.Score,
+            Position = r.Position,
+            MedalType = r.MedalType,
+            AchievementTitle = r.AchievementTitle,
+            AchievementDescription = r.AchievementDescription,
+            AchievementDate = r.AchievementDate,
+            CertificateNumber = r.CertificateNumber,
+            CertificateFileUrl = r.CertificateFileUrl,
+            Remarks = r.Remarks
+        };
+
+        private static SportsEquipmentDto MapEquipmentToDto(SportsEquipment e) => new()
+        {
+            EquipmentId = e.EquipmentId,
+            EquipmentCode = e.EquipmentCode,
+            EquipmentName = e.EquipmentName,
+            SportId = e.SportId,
+            SportName = e.Sport?.SportName,
+            SportCategory = e.SportCategory,
+            EquipmentType = e.EquipmentType,
+            TotalQuantity = e.TotalQuantity,
+            AvailableQuantity = e.AvailableQuantity,
+            IssuedQuantity = Math.Max(0, e.TotalQuantity - e.AvailableQuantity - e.DamagedQuantity - e.LostQuantity),
+            DamagedQuantity = e.DamagedQuantity,
+            LostQuantity = e.LostQuantity,
+            PurchaseDate = e.PurchaseDate,
+            PurchaseCost = e.PurchaseCost,
+            SupplierName = e.SupplierName,
+            StorageLocation = e.StorageLocation,
+            EquipmentCondition = e.EquipmentCondition,
+            AssignedCoachId = e.AssignedCoachId,
+            AssignedCoachName = e.AssignedCoach?.CoachName,
+            Status = e.Status,
+            BranchName = e.BranchName
+        };
+
+        private static EquipmentTransactionDto MapEquipmentTransactionToDto(SportsEquipmentTransaction t) => new()
+        {
+            TransactionId = t.TransactionId,
+            TransactionCode = t.TransactionCode,
+            EquipmentId = t.EquipmentId,
+            EquipmentName = t.Equipment?.EquipmentName ?? "",
+            EquipmentCode = t.Equipment?.EquipmentCode ?? "",
+            TransactionType = t.TransactionType,
+            Quantity = t.Quantity,
+            CoachId = t.CoachId,
+            CoachName = t.Coach?.CoachName,
+            IssuedToName = t.IssuedToName,
+            IssuedDate = t.IssuedDate,
+            ExpectedReturnDate = t.ExpectedReturnDate,
+            ReturnedDate = t.ReturnedDate,
+            ConditionOnReturn = t.ConditionOnReturn,
+            ReturnedQuantity = t.ReturnedQuantity,
+            DamagedQuantity = t.DamagedQuantity,
+            LostQuantity = t.LostQuantity,
+            Remarks = t.Remarks,
+            HandledBy = t.HandledBy,
+            Status = t.Status
+        };
+
+        private static SportsIncidentDto MapIncidentToDto(SportsIncident i) => new()
+        {
+            IncidentId = i.IncidentId,
+            IncidentCode = i.IncidentCode,
+            AcademicYear = i.AcademicYear,
+            StudentId = i.StudentId,
+            AdmissionNumber = i.Student?.AdmissionNumber ?? "",
+            StudentName = i.Student?.StudentName ?? "",
+            ClassName = i.Student?.ClassGrade?.ClassName ?? "",
+            SectionName = i.Student?.ClassSection?.SectionName ?? "",
+            SportId = i.SportId,
+            SportName = i.Sport?.SportName ?? "",
+            EventId = i.EventId,
+            EventName = i.Event?.EventName,
+            TimetableId = i.TimetableId,
+            TimetableSummary = i.Timetable != null ? $"{i.Timetable.DayOfWeek} {i.Timetable.StartTime}" : null,
+            IncidentDateTime = i.IncidentDateTime,
+            InjuryDescription = i.InjuryDescription,
+            InjuryType = i.InjuryType,
+            Severity = i.Severity,
+            FirstAidProvided = i.FirstAidProvided,
+            FirstAidDetails = i.FirstAidDetails,
+            HospitalReferral = i.HospitalReferral,
+            HospitalDetails = i.HospitalDetails,
+            ParentNotified = i.ParentNotified,
+            ParentNotifiedAt = i.ParentNotifiedAt,
+            RecoveryStatus = i.RecoveryStatus,
+            FollowUpRemarks = i.FollowUpRemarks,
+            ReportedBy = i.ReportedBy,
+            BranchName = i.BranchName
+        };
+
+        private async Task<Dictionary<int, (string AdmissionNumber, string StudentName, string ClassName, string SectionName, string? Gender)>> LoadStudentInfoMapAsync(IEnumerable<int> studentIds)
+        {
+            var ids = studentIds.Where(id => id > 0).Distinct().ToList();
+            if (ids.Count == 0) return new();
+
+            var students = await _context.Students.AsNoTracking()
+                .Where(s => ids.Contains(s.StudentId))
+                .Select(s => new { s.StudentId, s.AdmissionNumber, s.StudentName, s.Gender, s.ClassId, s.SectionId })
+                .ToListAsync();
+
+            var classIds = students.Select(s => s.ClassId).Where(id => id > 0).Distinct().ToList();
+            var sectionIds = students.Select(s => s.SectionId).Where(id => id > 0).Distinct().ToList();
+
+            var classNames = classIds.Count > 0
+                ? await _context.Classes.AsNoTracking().Where(c => classIds.Contains(c.ClassId)).ToDictionaryAsync(c => c.ClassId, c => c.ClassName ?? "")
+                : new Dictionary<int, string>();
+            var sectionNames = sectionIds.Count > 0
+                ? await _context.ClassSections.AsNoTracking().Where(s => sectionIds.Contains(s.SectionId)).ToDictionaryAsync(s => s.SectionId, s => s.SectionName)
+                : new Dictionary<int, string>();
+
+            return students.ToDictionary(
+                s => s.StudentId,
+                s => (
+                    s.AdmissionNumber,
+                    s.StudentName,
+                    classNames.GetValueOrDefault(s.ClassId, ""),
+                    sectionNames.GetValueOrDefault(s.SectionId, ""),
+                    s.Gender));
+        }
+
+        private async Task<RegistrationDto> BuildRegistrationDtoAsync(SportsRegistration r, bool canSeeMedical)
+        {
+            var studentMap = await LoadStudentInfoMapAsync(new[] { r.StudentId });
+            studentMap.TryGetValue(r.StudentId, out var st);
+            var dob = await _context.Students.AsNoTracking().Where(s => s.StudentId == r.StudentId).Select(s => s.DateOfBirth).FirstOrDefaultAsync();
+            var sportName = await _context.Sports.AsNoTracking().Where(sp => sp.SportId == r.SportId).Select(sp => sp.SportName).FirstOrDefaultAsync() ?? "";
+            var coachName = r.AssignedCoachId.HasValue
+                ? await _context.CoachAssignments.AsNoTracking().Where(c => c.CoachId == r.AssignedCoachId.Value).Select(c => c.CoachName).FirstOrDefaultAsync()
+                : null;
+
+            return new RegistrationDto
+            {
+                RegistrationId = r.RegistrationId,
+                RegistrationCode = r.RegistrationCode,
+                AcademicYear = r.AcademicYear,
+                StudentId = r.StudentId,
+                AdmissionNumber = st.AdmissionNumber ?? "",
+                StudentName = st.StudentName ?? "",
+                ClassName = st.ClassName ?? "",
+                SectionName = st.SectionName ?? "",
+                Gender = st.Gender,
+                DateOfBirth = dob,
+                SportId = r.SportId,
+                SportName = sportName,
+                RegistrationDate = r.RegistrationDate,
+                ParticipationCategory = r.ParticipationCategory,
+                SkillLevel = r.SkillLevel,
+                PreviousExperience = r.PreviousExperience,
+                PreviousAchievements = r.PreviousAchievements,
+                MedicalFitnessStatus = r.MedicalFitnessStatus,
+                MedicalCertificateUrl = canSeeMedical ? r.MedicalCertificateUrl : null,
+                MedicalRestrictions = canSeeMedical ? r.MedicalRestrictions : null,
+                EmergencyContact = canSeeMedical ? r.EmergencyContact : null,
+                FitnessAssessmentDate = canSeeMedical ? r.FitnessAssessmentDate : null,
+                ParentConsent = r.ParentConsent,
+                ConsentStatus = r.ConsentStatus,
+                ConsentDate = r.ConsentDate,
+                ConsentDocumentUrl = r.ConsentDocumentUrl,
+                AssignedCoachId = r.AssignedCoachId,
+                AssignedCoachName = coachName,
+                RegistrationStatus = r.RegistrationStatus,
+                Remarks = r.Remarks,
+                BranchName = r.BranchName
+            };
+        }
+
+        private async Task<TeamDto> BuildTeamDtoAsync(SportsTeam t, List<SportsTeamMember> members, string sportName)
+        {
+            var studentIds = members.Select(m => m.StudentId).ToList();
+            if (t.CaptainStudentId.HasValue) studentIds.Add(t.CaptainStudentId.Value);
+            if (t.ViceCaptainStudentId.HasValue) studentIds.Add(t.ViceCaptainStudentId.Value);
+            var studentMap = await LoadStudentInfoMapAsync(studentIds);
+            var coachName = t.AssignedCoachId.HasValue
+                ? await _context.CoachAssignments.AsNoTracking().Where(c => c.CoachId == t.AssignedCoachId.Value).Select(c => c.CoachName).FirstOrDefaultAsync()
+                : null;
+
+            return new TeamDto
+            {
+                TeamId = t.TeamId,
+                TeamCode = t.TeamCode,
+                TeamName = t.TeamName,
+                AcademicYear = t.AcademicYear,
+                SportId = t.SportId,
+                SportName = sportName,
+                TeamCategory = t.TeamCategory,
+                ClassGroup = t.ClassGroup,
+                Section = t.Section,
+                AgeCategory = t.AgeCategory,
+                CaptainStudentId = t.CaptainStudentId,
+                CaptainName = t.CaptainStudentId.HasValue && studentMap.TryGetValue(t.CaptainStudentId.Value, out var cap) ? cap.StudentName : null,
+                ViceCaptainStudentId = t.ViceCaptainStudentId,
+                ViceCaptainName = t.ViceCaptainStudentId.HasValue && studentMap.TryGetValue(t.ViceCaptainStudentId.Value, out var vc) ? vc.StudentName : null,
+                AssignedCoachId = t.AssignedCoachId,
+                AssignedCoachName = coachName,
+                MaxTeamSize = t.MaxTeamSize,
+                FormationDate = t.FormationDate,
+                TeamStatus = t.TeamStatus,
+                BranchName = t.BranchName,
+                MembersCount = members.Count,
+                AchievementsCount = 0,
+                Members = members.Select(m =>
+                {
+                    studentMap.TryGetValue(m.StudentId, out var st);
+                    return new TeamMemberDto
+                    {
+                        TeamMemberId = m.TeamMemberId,
+                        StudentId = m.StudentId,
+                        AdmissionNumber = st.AdmissionNumber ?? "",
+                        StudentName = st.StudentName ?? "",
+                        ClassName = st.ClassName ?? "",
+                        SectionName = st.SectionName ?? "",
+                        Gender = st.Gender,
+                        Position = m.Position,
+                        JerseyNumber = m.JerseyNumber,
+                        MemberRole = t.CaptainStudentId == m.StudentId ? "Captain" : t.ViceCaptainStudentId == m.StudentId ? "Vice Captain" : "Player",
+                        FitnessStatus = m.FitnessStatus,
+                        JoinedDate = m.JoinedDate
+                    };
+                }).ToList()
+            };
+        }
+
         // =========================================================
         // 1. LOOKUPS & IMAGE/CERTIFICATE UPLOAD
         // =========================================================
@@ -879,26 +1314,10 @@ namespace SMS.Api.Controllers.Sports
                 .Select(g => new { SportId = g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.SportId, x => x.Count);
 
-            var data = list.Select(s => new SportDto
-            {
-                SportId = s.SportId,
-                SportCode = s.SportCode,
-                SportName = s.SportName,
-                SportCategory = s.SportCategory,
-                SportType = s.SportType,
-                Description = s.Description,
-                MinPlayers = s.MinPlayers,
-                MaxPlayers = s.MaxPlayers,
-                GenderEligibility = s.GenderEligibility,
-                AgeGroup = s.AgeGroup,
-                RequiredEquipment = DeserializeList(s.RequiredEquipmentJson),
-                ImageUrl = s.ImageUrl,
-                Status = s.Status,
-                BranchName = s.BranchName,
-                RegisteredCount = regCounts.GetValueOrDefault(s.SportId, 0),
-                TeamCount = teamCounts.GetValueOrDefault(s.SportId, 0),
-                CreatedAt = s.CreatedAt
-            }).ToList();
+            var data = list.Select(s => MapSportToDto(
+                s,
+                regCounts.GetValueOrDefault(s.SportId, 0),
+                teamCounts.GetValueOrDefault(s.SportId, 0))).ToList();
 
             return Ok(new { success = true, data, total });
         }
@@ -980,7 +1399,7 @@ namespace SMS.Api.Controllers.Sports
             };
             _context.Sports.Add(entity);
             await _context.SaveChangesAsync();
-            return Ok(new { success = true, data = entity, message = "Sport created successfully." });
+            return Ok(new { success = true, data = MapSportToDto(entity), message = "Sport created successfully." });
         }
 
         [HttpPut("disciplines/{id:int}")]
@@ -1011,7 +1430,7 @@ namespace SMS.Api.Controllers.Sports
             entity.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
-            return Ok(new { success = true, data = entity, message = "Sport updated successfully." });
+            return Ok(new { success = true, data = MapSportToDto(entity), message = "Sport updated successfully." });
         }
 
         [HttpDelete("disciplines/{id:int}")]
@@ -1329,7 +1748,7 @@ namespace SMS.Api.Controllers.Sports
             };
             _context.CoachAssignments.Add(entity);
             await _context.SaveChangesAsync();
-            return Ok(new { success = true, data = entity, message = "Coach assigned successfully." });
+            return Ok(new { success = true, data = MapCoachFromStaff(entity, staff, validSports, validClasses), message = "Coach assigned successfully." });
         }
 
         [HttpPut("coaches/{id:int}")]
@@ -1368,7 +1787,7 @@ namespace SMS.Api.Controllers.Sports
             entity.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
-            return Ok(new { success = true, data = entity, message = "Coach updated successfully." });
+            return Ok(new { success = true, data = MapCoachFromStaff(entity, staff, validSports, validClasses), message = "Coach updated successfully." });
         }
 
         [HttpDelete("coaches/{id:int}")]
@@ -1453,40 +1872,7 @@ namespace SMS.Api.Controllers.Sports
                 .ToListAsync();
 
             var canSeeMedical = IsAdminOrCoach() || scopedIds != null;
-            var data = list.Select(r => new RegistrationDto
-            {
-                RegistrationId = r.RegistrationId,
-                RegistrationCode = r.RegistrationCode,
-                AcademicYear = r.AcademicYear,
-                StudentId = r.StudentId,
-                AdmissionNumber = r.Student?.AdmissionNumber ?? "",
-                StudentName = r.Student?.StudentName ?? "",
-                ClassName = r.Student?.ClassGrade?.ClassName ?? "",
-                SectionName = r.Student?.ClassSection?.SectionName ?? "",
-                Gender = r.Student?.Gender,
-                DateOfBirth = r.Student?.DateOfBirth,
-                SportId = r.SportId,
-                SportName = r.Sport?.SportName ?? "",
-                RegistrationDate = r.RegistrationDate,
-                ParticipationCategory = r.ParticipationCategory,
-                SkillLevel = r.SkillLevel,
-                PreviousExperience = r.PreviousExperience,
-                PreviousAchievements = r.PreviousAchievements,
-                MedicalFitnessStatus = r.MedicalFitnessStatus,
-                MedicalCertificateUrl = canSeeMedical ? r.MedicalCertificateUrl : null,
-                MedicalRestrictions = canSeeMedical ? r.MedicalRestrictions : null,
-                EmergencyContact = canSeeMedical ? r.EmergencyContact : null,
-                FitnessAssessmentDate = canSeeMedical ? r.FitnessAssessmentDate : null,
-                ParentConsent = r.ParentConsent,
-                ConsentStatus = r.ConsentStatus,
-                ConsentDate = r.ConsentDate,
-                ConsentDocumentUrl = r.ConsentDocumentUrl,
-                AssignedCoachId = r.AssignedCoachId,
-                AssignedCoachName = r.AssignedCoach?.CoachName,
-                RegistrationStatus = r.RegistrationStatus,
-                Remarks = r.Remarks,
-                BranchName = r.BranchName
-            }).ToList();
+            var data = list.Select(r => MapRegistrationToDto(r, canSeeMedical)).ToList();
 
             return Ok(new { success = true, data, total });
         }
@@ -1566,9 +1952,9 @@ namespace SMS.Api.Controllers.Sports
             if (!IsAdminOrCoach() && !IsTeacherRole() && !isStudentOrParent) return Forbid();
             if (!await CanAccessStudentAsync(dto.StudentId)) return Forbid();
 
-            var student = await _context.Students.FirstOrDefaultAsync(s => s.StudentId == dto.StudentId && !s.IsDeleted);
+            var student = await _context.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == dto.StudentId && !s.IsDeleted);
             if (student == null) return BadRequest(new { success = false, message = "Selected student does not exist." });
-            var sport = await _context.Sports.FirstOrDefaultAsync(sp => sp.SportId == dto.SportId && !sp.IsDeleted);
+            var sport = await _context.Sports.AsNoTracking().FirstOrDefaultAsync(sp => sp.SportId == dto.SportId && !sp.IsDeleted);
             if (sport == null) return BadRequest(new { success = false, message = "Selected sport does not exist." });
 
             var duplicate = await _context.SportsRegistrations.AnyAsync(r =>
@@ -1615,7 +2001,7 @@ namespace SMS.Api.Controllers.Sports
             };
             _context.SportsRegistrations.Add(entity);
             await _context.SaveChangesAsync();
-            return Ok(new { success = true, data = entity, message = "Student sports registration submitted." });
+            return Ok(new { success = true, data = await BuildRegistrationDtoAsync(entity, IsAdminOrCoach() || isStudentOrParent), message = "Student sports registration submitted." });
         }
 
         [HttpPut("registrations/{id:int}")]
@@ -1657,7 +2043,7 @@ namespace SMS.Api.Controllers.Sports
             entity.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
-            return Ok(new { success = true, data = entity, message = "Registration updated." });
+            return Ok(new { success = true, data = await BuildRegistrationDtoAsync(entity, canSeeMedical: true), message = "Registration updated." });
         }
 
         [HttpPatch("registrations/{id:int}/status")]
@@ -1731,17 +2117,7 @@ namespace SMS.Api.Controllers.Sports
             var br = ResolveBranch(branch);
             var scopedIds = await GetScopedStudentIdsAsync();
 
-            var query = _context.SportsTeams
-                .AsNoTracking()
-                .Include(t => t.Sport)
-                .Include(t => t.AssignedCoach)
-                .Include(t => t.CaptainStudent)
-                .Include(t => t.ViceCaptainStudent)
-                .Include(t => t.Members.Where(m => !m.IsDeleted))
-                    .ThenInclude(m => m.Student).ThenInclude(st => st.ClassGrade)
-                .Include(t => t.Members.Where(m => !m.IsDeleted))
-                    .ThenInclude(m => m.Student).ThenInclude(st => st.ClassSection)
-                .Where(t => !t.IsDeleted);
+            var query = BuildTeamsQuery();
 
             if (ay != null) query = query.Where(t => t.AcademicYear == ay);
             if (br != null) query = query.Where(t => t.BranchName == null || t.BranchName == br);
@@ -1769,46 +2145,7 @@ namespace SMS.Api.Controllers.Sports
                 .Select(g => new { TeamId = g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.TeamId, x => x.Count);
 
-            var data = list.Select(t => new TeamDto
-            {
-                TeamId = t.TeamId,
-                TeamCode = t.TeamCode,
-                TeamName = t.TeamName,
-                AcademicYear = t.AcademicYear,
-                SportId = t.SportId,
-                SportName = t.Sport?.SportName ?? "",
-                TeamCategory = t.TeamCategory,
-                ClassGroup = t.ClassGroup,
-                Section = t.Section,
-                AgeCategory = t.AgeCategory,
-                CaptainStudentId = t.CaptainStudentId,
-                CaptainName = t.CaptainStudent?.StudentName,
-                ViceCaptainStudentId = t.ViceCaptainStudentId,
-                ViceCaptainName = t.ViceCaptainStudent?.StudentName,
-                AssignedCoachId = t.AssignedCoachId,
-                AssignedCoachName = t.AssignedCoach?.CoachName,
-                MaxTeamSize = t.MaxTeamSize,
-                FormationDate = t.FormationDate,
-                TeamStatus = t.TeamStatus,
-                BranchName = t.BranchName,
-                MembersCount = t.Members.Count,
-                AchievementsCount = achCounts.GetValueOrDefault(t.TeamId, 0),
-                Members = t.Members.Select(m => new TeamMemberDto
-                {
-                    TeamMemberId = m.TeamMemberId,
-                    StudentId = m.StudentId,
-                    AdmissionNumber = m.Student?.AdmissionNumber ?? "",
-                    StudentName = m.Student?.StudentName ?? "",
-                    ClassName = m.Student?.ClassGrade?.ClassName ?? "",
-                    SectionName = m.Student?.ClassSection?.SectionName ?? "",
-                    Gender = m.Student?.Gender,
-                    Position = m.Position,
-                    JerseyNumber = m.JerseyNumber,
-                    MemberRole = t.CaptainStudentId == m.StudentId ? "Captain" : t.ViceCaptainStudentId == m.StudentId ? "Vice Captain" : "Player",
-                    FitnessStatus = m.FitnessStatus,
-                    JoinedDate = m.JoinedDate
-                }).ToList()
-            }).ToList();
+            var data = list.Select(t => MapTeamToDto(t, achCounts.GetValueOrDefault(t.TeamId, 0))).ToList();
 
             return Ok(new { success = true, data, total });
         }
@@ -1819,7 +2156,7 @@ namespace SMS.Api.Controllers.Sports
             if (!IsAdminOrCoach()) return Forbid();
             if (!ModelState.IsValid) return BadRequest(ModelState);
 
-            var sport = await _context.Sports.FirstOrDefaultAsync(s => s.SportId == dto.SportId && !s.IsDeleted);
+            var sport = await _context.Sports.AsNoTracking().FirstOrDefaultAsync(s => s.SportId == dto.SportId && !s.IsDeleted);
             if (sport == null) return BadRequest(new { success = false, message = "Selected sport does not exist." });
 
             if (dto.CaptainStudentId.HasValue && dto.ViceCaptainStudentId.HasValue && dto.CaptainStudentId.Value == dto.ViceCaptainStudentId.Value)
@@ -1874,11 +2211,12 @@ namespace SMS.Api.Controllers.Sports
                 _context.SportsTeams.Add(team);
                 await _context.SaveChangesAsync();
 
+                var createdMembers = new List<SportsTeamMember>();
                 if (distinctMembers.Count > 0)
                 {
                     foreach (var m in distinctMembers)
                     {
-                        _context.SportsTeamMembers.Add(new SportsTeamMember
+                        var member = new SportsTeamMember
                         {
                             TeamId = team.TeamId,
                             StudentId = m.StudentId,
@@ -1888,12 +2226,14 @@ namespace SMS.Api.Controllers.Sports
                             FitnessStatus = m.FitnessStatus,
                             JoinedDate = DateTime.UtcNow,
                             Status = "Active"
-                        });
+                        };
+                        _context.SportsTeamMembers.Add(member);
+                        createdMembers.Add(member);
                     }
                     await _context.SaveChangesAsync();
                 }
 
-                return Ok(new { success = true, data = team, message = "Team created successfully." });
+                return Ok(new { success = true, data = await BuildTeamDtoAsync(team, createdMembers, sport.SportName), message = "Team created successfully." });
             });
         }
 
@@ -2015,38 +2355,7 @@ namespace SMS.Api.Controllers.Sports
                 .Skip(Math.Max(0, (page - 1) * pageSize))
                 .Take(Math.Clamp(pageSize, 1, 200))
                 .ToListAsync();
-            var data = list.Select(e => new SportsEventDto
-            {
-                EventId = e.EventId,
-                EventCode = e.EventCode,
-                EventName = e.EventName,
-                AcademicYear = e.AcademicYear,
-                EventType = e.EventType,
-                SportId = e.SportId,
-                SportName = e.Sport?.SportName ?? "",
-                CompetitionLevel = e.CompetitionLevel,
-                EventDate = e.EventDate,
-                StartTime = e.StartTime,
-                EndTime = e.EndTime,
-                Venue = e.Venue,
-                EligibleClasses = DeserializeList(e.EligibleClassesJson),
-                GenderCategory = e.GenderCategory,
-                AgeCategory = e.AgeCategory,
-                MaxParticipants = e.MaxParticipants,
-                RegistrationStartDate = e.RegistrationStartDate,
-                RegistrationDeadline = e.RegistrationDeadline,
-                EventCoordinator = e.EventCoordinator,
-                ParticipatingSchools = DeserializeList(e.ParticipatingSchoolsJson),
-                WinnerName = e.WinnerName,
-                RunnerUpName = e.RunnerUpName,
-                MatchesCount = e.Matches.Count,
-                AssignedCoachId = e.AssignedCoachId,
-                AssignedCoachName = e.AssignedCoach?.CoachName,
-                EventDescription = e.EventDescription,
-                EventStatus = e.EventStatus,
-                BranchName = e.BranchName,
-                ParticipantsCount = e.Participants.Count
-            }).ToList();
+            var data = list.Select(MapEventToDto).ToList();
 
             return Ok(new { success = true, data, total });
         }
@@ -2096,7 +2405,14 @@ namespace SMS.Api.Controllers.Sports
             };
             _context.SportsEvents.Add(entity);
             await _context.SaveChangesAsync();
-            return Ok(new { success = true, data = entity, message = "Sports event scheduled." });
+            var sportName = await _context.Sports.AsNoTracking().Where(s => s.SportId == entity.SportId).Select(s => s.SportName).FirstOrDefaultAsync() ?? "";
+            var coachName = entity.AssignedCoachId.HasValue
+                ? await _context.CoachAssignments.AsNoTracking().Where(c => c.CoachId == entity.AssignedCoachId.Value).Select(c => c.CoachName).FirstOrDefaultAsync()
+                : null;
+            var createdEventDto = MapEventToDto(entity);
+            createdEventDto.SportName = sportName;
+            createdEventDto.AssignedCoachName = coachName;
+            return Ok(new { success = true, data = createdEventDto, message = "Sports event scheduled." });
         }
 
         [HttpPut("events/{id:int}")]
@@ -2233,7 +2549,38 @@ namespace SMS.Api.Controllers.Sports
             };
             _context.SportsEventParticipants.Add(pEntity);
             await _context.SaveChangesAsync();
-            return Ok(new { success = true, data = pEntity, message = "Participant registered." });
+            string? studentName = null, admissionNumber = null, className = null, teamName = null;
+            if (pEntity.StudentId.HasValue)
+            {
+                var studentMap = await LoadStudentInfoMapAsync(new[] { pEntity.StudentId.Value });
+                if (studentMap.TryGetValue(pEntity.StudentId.Value, out var st))
+                {
+                    studentName = st.StudentName;
+                    admissionNumber = st.AdmissionNumber;
+                    className = st.ClassName;
+                }
+            }
+            if (pEntity.TeamId.HasValue)
+            {
+                teamName = await _context.SportsTeams.AsNoTracking().Where(t => t.TeamId == pEntity.TeamId.Value).Select(t => t.TeamName).FirstOrDefaultAsync();
+            }
+            var createdParticipant = new EventParticipantDto
+            {
+                ParticipantId = pEntity.ParticipantId,
+                EventId = pEntity.EventId,
+                ParticipantType = pEntity.ParticipantType,
+                StudentId = pEntity.StudentId,
+                StudentName = studentName,
+                AdmissionNumber = admissionNumber,
+                ClassName = className,
+                TeamId = pEntity.TeamId,
+                TeamName = teamName,
+                MatchRound = pEntity.MatchRound,
+                RegistrationDate = pEntity.RegistrationDate,
+                AttendanceStatus = pEntity.AttendanceStatus,
+                Remarks = pEntity.Remarks
+            };
+            return Ok(new { success = true, data = createdParticipant, message = "Participant registered." });
         }
 
         [HttpPatch("events/{eventId:int}/participants/{participantId:int}/attendance")]
@@ -2297,7 +2644,7 @@ namespace SMS.Api.Controllers.Sports
         {
             if (!IsAdminOrCoach()) return Forbid();
             if (!ModelState.IsValid) return BadRequest(ModelState);
-            var evt = await _context.SportsEvents.FirstOrDefaultAsync(e => e.EventId == eventId && !e.IsDeleted);
+            var evt = await _context.SportsEvents.AsNoTracking().FirstOrDefaultAsync(e => e.EventId == eventId && !e.IsDeleted);
             if (evt == null) return NotFound();
 
             var entity = new SportsCompetitionMatch
@@ -2323,7 +2670,31 @@ namespace SMS.Api.Controllers.Sports
             };
             _context.SportsCompetitionMatches.Add(entity);
             await _context.SaveChangesAsync();
-            return Ok(new { success = true, data = entity, message = "Match fixture added." });
+            var teamName = entity.TeamId.HasValue
+                ? await _context.SportsTeams.AsNoTracking().Where(t => t.TeamId == entity.TeamId.Value).Select(t => t.TeamName).FirstOrDefaultAsync()
+                : null;
+            var createdMatch = new CompetitionMatchDto
+            {
+                MatchId = entity.MatchId,
+                MatchCode = entity.MatchCode,
+                EventId = entity.EventId,
+                MatchTitle = entity.MatchTitle,
+                MatchRound = entity.MatchRound,
+                OpponentSchool = entity.OpponentSchool,
+                OpponentDetails = entity.OpponentDetails,
+                TeamId = entity.TeamId,
+                TeamName = teamName,
+                MatchDate = entity.MatchDate,
+                MatchTime = entity.MatchTime,
+                Venue = entity.Venue,
+                TeamScore = entity.TeamScore,
+                OpponentScore = entity.OpponentScore,
+                WinnerName = entity.WinnerName,
+                RunnerUpName = entity.RunnerUpName,
+                Status = entity.Status,
+                Remarks = entity.Remarks
+            };
+            return Ok(new { success = true, data = createdMatch, message = "Match fixture added." });
         }
 
         [HttpPut("events/{eventId:int}/matches/{matchId:int}")]
@@ -2393,29 +2764,7 @@ namespace SMS.Api.Controllers.Sports
             if (!string.IsNullOrWhiteSpace(dayOfWeek) && dayOfWeek != "All") query = query.Where(t => t.DayOfWeek == dayOfWeek);
 
             var list = await query.OrderBy(t => t.DayOfWeek).ThenBy(t => t.StartTime).ToListAsync();
-            var data = list.Select(t => new SportsTimetableDto
-            {
-                TimetableId = t.TimetableId,
-                TimetableCode = t.TimetableCode,
-                AcademicYear = t.AcademicYear,
-                SportId = t.SportId,
-                SportName = t.Sport?.SportName ?? "",
-                ClassId = t.ClassId,
-                ClassName = t.ClassName,
-                SectionId = t.SectionId,
-                SectionName = t.SectionName,
-                CoachId = t.CoachId,
-                CoachName = t.Coach?.CoachName,
-                DayOfWeek = t.DayOfWeek,
-                StartTime = t.StartTime,
-                EndTime = t.EndTime,
-                GroundVenue = t.GroundVenue,
-                SessionType = t.SessionType,
-                MaxStudents = t.MaxStudents,
-                Remarks = t.Remarks,
-                Status = t.Status,
-                BranchName = t.BranchName
-            }).ToList();
+            var data = list.Select(MapTimetableToDto).ToList();
 
             return Ok(new { success = true, data });
         }
@@ -2472,7 +2821,12 @@ namespace SMS.Api.Controllers.Sports
             };
             _context.SportsTimetables.Add(entity);
             await _context.SaveChangesAsync();
-            return Ok(new { success = true, data = entity, message = "Timetable slot created." });
+            var slotDto = MapTimetableToDto(entity);
+            slotDto.SportName = await _context.Sports.AsNoTracking().Where(s => s.SportId == entity.SportId).Select(s => s.SportName).FirstOrDefaultAsync() ?? "";
+            slotDto.CoachName = entity.CoachId.HasValue
+                ? await _context.CoachAssignments.AsNoTracking().Where(c => c.CoachId == entity.CoachId.Value).Select(c => c.CoachName).FirstOrDefaultAsync()
+                : null;
+            return Ok(new { success = true, data = slotDto, message = "Timetable slot created." });
         }
 
         [HttpPut("timetable/{id:int}")]
@@ -2846,35 +3200,7 @@ namespace SMS.Api.Controllers.Sports
                 .Skip(Math.Max(0, (page - 1) * pageSize))
                 .Take(Math.Clamp(pageSize, 1, 200))
                 .ToListAsync();
-            var data = list.Select(r => new SportsResultDto
-            {
-                ResultId = r.ResultId,
-                ResultCode = r.ResultCode,
-                AcademicYear = r.AcademicYear,
-                EventId = r.EventId,
-                EventName = r.Event?.EventName ?? "",
-                EventStatus = r.Event?.EventStatus ?? "",
-                SportId = r.SportId,
-                SportName = r.Sport?.SportName ?? "",
-                CompetitionLevel = r.CompetitionLevel,
-                CompetitionCategory = r.CompetitionCategory,
-                ParticipantType = r.ParticipantType,
-                StudentId = r.StudentId,
-                StudentName = r.Student?.StudentName,
-                AdmissionNumber = r.Student?.AdmissionNumber,
-                TeamId = r.TeamId,
-                TeamName = r.Team?.TeamName,
-                MatchRound = r.MatchRound,
-                Score = r.Score,
-                Position = r.Position,
-                MedalType = r.MedalType,
-                AchievementTitle = r.AchievementTitle,
-                AchievementDescription = r.AchievementDescription,
-                AchievementDate = r.AchievementDate,
-                CertificateNumber = r.CertificateNumber,
-                CertificateFileUrl = r.CertificateFileUrl,
-                Remarks = r.Remarks
-            }).ToList();
+            var data = list.Select(MapResultToDto).ToList();
 
             return Ok(new { success = true, data, total });
         }
@@ -2958,7 +3284,7 @@ namespace SMS.Api.Controllers.Sports
             if (!IsAdminOrCoach()) return Forbid();
             if (!ModelState.IsValid) return BadRequest(ModelState);
 
-            var evt = await _context.SportsEvents.FirstOrDefaultAsync(e => e.EventId == dto.EventId && !e.IsDeleted);
+            var evt = await _context.SportsEvents.AsNoTracking().FirstOrDefaultAsync(e => e.EventId == dto.EventId && !e.IsDeleted);
             if (evt == null) return BadRequest(new { success = false, message = "Event not found." });
             if (evt.EventStatus == "Completed" && !IsFullSportsAdmin())
                 return StatusCode(403, new { success = false, message = "Results cannot be modified after event completion without Admin / Sports HOD authorization." });
@@ -3058,7 +3384,21 @@ namespace SMS.Api.Controllers.Sports
                 }
 
                 await _context.SaveChangesAsync();
-                return Ok(new { success = true, data = result, message = "Result & achievements recorded successfully." });
+                var resDto = MapResultToDto(result);
+                resDto.EventName = evt.EventName;
+                resDto.EventStatus = evt.EventStatus;
+                resDto.SportName = await _context.Sports.AsNoTracking().Where(s => s.SportId == result.SportId).Select(s => s.SportName).FirstOrDefaultAsync() ?? "";
+                if (result.StudentId.HasValue)
+                {
+                    var st = await _context.Students.AsNoTracking().Where(s => s.StudentId == result.StudentId.Value).Select(s => new { s.StudentName, s.AdmissionNumber }).FirstOrDefaultAsync();
+                    resDto.StudentName = st?.StudentName;
+                    resDto.AdmissionNumber = st?.AdmissionNumber;
+                }
+                if (result.TeamId.HasValue)
+                {
+                    resDto.TeamName = await _context.SportsTeams.AsNoTracking().Where(t => t.TeamId == result.TeamId.Value).Select(t => t.TeamName).FirstOrDefaultAsync();
+                }
+                return Ok(new { success = true, data = resDto, message = "Result & achievements recorded successfully." });
             });
         }
 
@@ -3145,34 +3485,7 @@ namespace SMS.Api.Controllers.Sports
                 .Skip(Math.Max(0, (page - 1) * pageSize))
                 .Take(Math.Clamp(pageSize, 1, 200))
                 .ToListAsync();
-            var data = list.Select(e =>
-            {
-                var issuedQty = Math.Max(0, e.TotalQuantity - e.AvailableQuantity - e.DamagedQuantity - e.LostQuantity);
-                return new SportsEquipmentDto
-                {
-                    EquipmentId = e.EquipmentId,
-                    EquipmentCode = e.EquipmentCode,
-                    EquipmentName = e.EquipmentName,
-                    SportId = e.SportId,
-                    SportName = e.Sport?.SportName,
-                    SportCategory = e.SportCategory,
-                    EquipmentType = e.EquipmentType,
-                    TotalQuantity = e.TotalQuantity,
-                    AvailableQuantity = e.AvailableQuantity,
-                    IssuedQuantity = issuedQty,
-                    DamagedQuantity = e.DamagedQuantity,
-                    LostQuantity = e.LostQuantity,
-                    PurchaseDate = e.PurchaseDate,
-                    PurchaseCost = e.PurchaseCost,
-                    SupplierName = e.SupplierName,
-                    StorageLocation = e.StorageLocation,
-                    EquipmentCondition = e.EquipmentCondition,
-                    AssignedCoachId = e.AssignedCoachId,
-                    AssignedCoachName = e.AssignedCoach?.CoachName,
-                    Status = e.Status,
-                    BranchName = e.BranchName
-                };
-            }).ToList();
+            var data = list.Select(MapEquipmentToDto).ToList();
 
             return Ok(new { success = true, data, total });
         }
@@ -3219,7 +3532,14 @@ namespace SMS.Api.Controllers.Sports
             };
             _context.SportsEquipments.Add(entity);
             await _context.SaveChangesAsync();
-            return Ok(new { success = true, data = entity, message = "Equipment added." });
+            var eqDto = MapEquipmentToDto(entity);
+            eqDto.SportName = entity.SportId.HasValue
+                ? await _context.Sports.AsNoTracking().Where(s => s.SportId == entity.SportId.Value).Select(s => s.SportName).FirstOrDefaultAsync()
+                : null;
+            eqDto.AssignedCoachName = entity.AssignedCoachId.HasValue
+                ? await _context.CoachAssignments.AsNoTracking().Where(c => c.CoachId == entity.AssignedCoachId.Value).Select(c => c.CoachName).FirstOrDefaultAsync()
+                : null;
+            return Ok(new { success = true, data = eqDto, message = "Equipment added." });
         }
 
         [HttpPut("equipment/{id:int}")]
@@ -3286,29 +3606,7 @@ namespace SMS.Api.Controllers.Sports
                 .Skip(Math.Max(0, (page - 1) * pageSize))
                 .Take(Math.Clamp(pageSize, 1, 200))
                 .ToListAsync();
-            var data = list.Select(t => new EquipmentTransactionDto
-            {
-                TransactionId = t.TransactionId,
-                TransactionCode = t.TransactionCode,
-                EquipmentId = t.EquipmentId,
-                EquipmentName = t.Equipment?.EquipmentName ?? "",
-                EquipmentCode = t.Equipment?.EquipmentCode ?? "",
-                TransactionType = t.TransactionType,
-                Quantity = t.Quantity,
-                CoachId = t.CoachId,
-                CoachName = t.Coach?.CoachName,
-                IssuedToName = t.IssuedToName,
-                IssuedDate = t.IssuedDate,
-                ExpectedReturnDate = t.ExpectedReturnDate,
-                ReturnedDate = t.ReturnedDate,
-                ConditionOnReturn = t.ConditionOnReturn,
-                ReturnedQuantity = t.ReturnedQuantity,
-                DamagedQuantity = t.DamagedQuantity,
-                LostQuantity = t.LostQuantity,
-                Remarks = t.Remarks,
-                HandledBy = t.HandledBy,
-                Status = t.Status
-            }).ToList();
+            var data = list.Select(MapEquipmentTransactionToDto).ToList();
 
             return Ok(new { success = true, data, total });
         }
@@ -3354,7 +3652,13 @@ namespace SMS.Api.Controllers.Sports
                 };
                 _context.SportsEquipmentTransactions.Add(txRec);
                 await _context.SaveChangesAsync();
-                return Ok(new { success = true, data = txRec, message = "Equipment issued." });
+                var txDto = MapEquipmentTransactionToDto(txRec);
+                txDto.EquipmentName = eq.EquipmentName;
+                txDto.EquipmentCode = eq.EquipmentCode;
+                txDto.CoachName = txRec.CoachId.HasValue
+                    ? await _context.CoachAssignments.AsNoTracking().Where(c => c.CoachId == txRec.CoachId.Value).Select(c => c.CoachName).FirstOrDefaultAsync()
+                    : null;
+                return Ok(new { success = true, data = txDto, message = "Equipment issued." });
             });
         }
 
@@ -3450,37 +3754,7 @@ namespace SMS.Api.Controllers.Sports
                 .Take(Math.Clamp(pageSize, 1, 200))
                 .ToListAsync();
 
-            var data = list.Select(i => new SportsIncidentDto
-            {
-                IncidentId = i.IncidentId,
-                IncidentCode = i.IncidentCode,
-                AcademicYear = i.AcademicYear,
-                StudentId = i.StudentId,
-                AdmissionNumber = i.Student?.AdmissionNumber ?? "",
-                StudentName = i.Student?.StudentName ?? "",
-                ClassName = i.Student?.ClassGrade?.ClassName ?? "",
-                SectionName = i.Student?.ClassSection?.SectionName ?? "",
-                SportId = i.SportId,
-                SportName = i.Sport?.SportName ?? "",
-                EventId = i.EventId,
-                EventName = i.Event?.EventName,
-                TimetableId = i.TimetableId,
-                TimetableSummary = i.Timetable != null ? $"{i.Timetable.DayOfWeek} {i.Timetable.StartTime}" : null,
-                IncidentDateTime = i.IncidentDateTime,
-                InjuryDescription = i.InjuryDescription,
-                InjuryType = i.InjuryType,
-                Severity = i.Severity,
-                FirstAidProvided = i.FirstAidProvided,
-                FirstAidDetails = i.FirstAidDetails,
-                HospitalReferral = i.HospitalReferral,
-                HospitalDetails = i.HospitalDetails,
-                ParentNotified = i.ParentNotified,
-                ParentNotifiedAt = i.ParentNotifiedAt,
-                RecoveryStatus = i.RecoveryStatus,
-                FollowUpRemarks = i.FollowUpRemarks,
-                ReportedBy = i.ReportedBy,
-                BranchName = i.BranchName
-            }).ToList();
+            var data = list.Select(MapIncidentToDto).ToList();
 
             return Ok(new { success = true, data, total });
         }
@@ -3521,7 +3795,25 @@ namespace SMS.Api.Controllers.Sports
             };
             _context.SportsIncidents.Add(entity);
             await _context.SaveChangesAsync();
-            return Ok(new { success = true, data = entity, message = "Incident logged successfully." });
+            var incDto = MapIncidentToDto(entity);
+            var incStudentMap = await LoadStudentInfoMapAsync(new[] { entity.StudentId });
+            if (incStudentMap.TryGetValue(entity.StudentId, out var incSt))
+            {
+                incDto.AdmissionNumber = incSt.AdmissionNumber;
+                incDto.StudentName = incSt.StudentName;
+                incDto.ClassName = incSt.ClassName;
+                incDto.SectionName = incSt.SectionName;
+            }
+            incDto.SportName = await _context.Sports.AsNoTracking().Where(s => s.SportId == entity.SportId).Select(s => s.SportName).FirstOrDefaultAsync() ?? "";
+            incDto.EventName = entity.EventId.HasValue
+                ? await _context.SportsEvents.AsNoTracking().Where(e => e.EventId == entity.EventId.Value).Select(e => e.EventName).FirstOrDefaultAsync()
+                : null;
+            if (entity.TimetableId.HasValue)
+            {
+                var tt = await _context.SportsTimetables.AsNoTracking().Where(t => t.TimetableId == entity.TimetableId.Value).Select(t => new { t.DayOfWeek, t.StartTime }).FirstOrDefaultAsync();
+                incDto.TimetableSummary = tt != null ? $"{tt.DayOfWeek} {tt.StartTime}" : null;
+            }
+            return Ok(new { success = true, data = incDto, message = "Incident logged successfully." });
         }
 
         [HttpPut("incidents/{id:int}")]

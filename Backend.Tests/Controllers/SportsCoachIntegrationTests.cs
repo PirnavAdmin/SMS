@@ -399,11 +399,176 @@ namespace Backend.Tests.Controllers
             var ok = Assert.IsType<OkObjectResult>(createRes);
             Assert.NotNull(ok.Value);
 
+            // Must serialize cleanly without ReferenceHandler.IgnoreCycles (regression guard for EF navigation cycles)
+            var serialized = JsonSerializer.Serialize(ok.Value, CamelJson);
+            using var teamDoc = JsonDocument.Parse(serialized);
+            var teamData = teamDoc.RootElement.GetProperty("data");
+            Assert.Equal("Kanyarasi", teamData.GetProperty("teamName").GetString());
+            Assert.Equal("Cricket", teamData.GetProperty("sportName").GetString());
+            Assert.Equal(2, teamData.GetProperty("members").GetArrayLength());
+
             var team = await db.SportsTeams.Include(t => t.Members).SingleAsync(t => t.TeamName == "Kanyarasi");
             Assert.Equal("2026-27", team.AcademicYear);
             Assert.Equal(2, team.Members.Count);
             Assert.Contains(team.Members, m => m.StudentId == 1001 && m.MemberRole == "Captain");
             Assert.Contains(team.Members, m => m.StudentId == 1002 && m.MemberRole == "Vice Captain");
+        }
+
+        [Fact]
+        public async Task SportsWriteEndpoints_SerializeResponsesWithoutObjectCycles()
+        {
+            using var db = CreateDbContext();
+            var (sportsStaff, _, _, _, cricket, _, cls1, _) = await SeedAsync(db);
+            var controller = CreateAdminController(db);
+
+            db.Students.Add(new Student
+            {
+                StudentId = 2001,
+                AdmissionNumber = "ADM-2001",
+                RollNumber = "11",
+                StudentName = "Rohan Das",
+                ClassId = cls1.ClassId,
+                IsDeleted = false
+            });
+            await db.SaveChangesAsync();
+
+            static JsonElement AssertSerializesCleanly(IActionResult actionResult)
+            {
+                var ok = Assert.IsType<OkObjectResult>(actionResult);
+                var json = JsonSerializer.Serialize(ok.Value, CamelJson);
+                return JsonDocument.Parse(json).RootElement.GetProperty("data").Clone();
+            }
+
+            // Discipline create & update
+            var sportData = AssertSerializesCleanly(await controller.CreateDiscipline(new UpsertSportDto
+            {
+                SportCode = "SPT-BDM",
+                SportName = "Badminton",
+                SportCategory = "Individual",
+                SportType = "Indoor",
+                MinPlayers = 1,
+                MaxPlayers = 4
+            }));
+            var newSportId = sportData.GetProperty("sportId").GetInt32();
+            AssertSerializesCleanly(await controller.UpdateDiscipline(newSportId, new UpsertSportDto
+            {
+                SportCode = "SPT-BDM",
+                SportName = "Badminton Updated",
+                SportCategory = "Individual",
+                SportType = "Indoor",
+                MinPlayers = 1,
+                MaxPlayers = 4
+            }));
+
+            // Coach create & update
+            var coachData = AssertSerializesCleanly(await controller.CreateCoach(new UpsertCoachDto
+            {
+                StaffId = sportsStaff.StaffId,
+                AssignedSportIds = new List<int> { cricket.SportId },
+                AssignedClassIds = new List<int> { cls1.ClassId }
+            }));
+            var coachId = coachData.GetProperty("coachId").GetInt32();
+            AssertSerializesCleanly(await controller.UpdateCoach(coachId, new UpsertCoachDto
+            {
+                StaffId = sportsStaff.StaffId,
+                AssignedSportIds = new List<int> { cricket.SportId },
+                AssignedClassIds = new List<int> { cls1.ClassId },
+                Experience = "5 Years"
+            }));
+
+            // Registration create & update (previously tracked Student + Sport entities)
+            var regData = AssertSerializesCleanly(await controller.CreateRegistration(new UpsertRegistrationDto
+            {
+                AcademicYear = "2026-27",
+                StudentId = 2001,
+                SportId = cricket.SportId,
+                ParentConsent = true
+            }));
+            var regId = regData.GetProperty("registrationId").GetInt32();
+            AssertSerializesCleanly(await controller.UpdateRegistration(regId, new UpsertRegistrationDto
+            {
+                AcademicYear = "2026-27",
+                StudentId = 2001,
+                SportId = cricket.SportId,
+                ParentConsent = true,
+                SkillLevel = "Intermediate"
+            }));
+
+            // Event create, participant add, competition match create, result create
+            var eventData = AssertSerializesCleanly(await controller.CreateEvent(new UpsertSportsEventDto
+            {
+                EventName = "Inter-House Cricket Cup",
+                AcademicYear = "2026-27",
+                SportId = cricket.SportId,
+                EventDate = DateTime.UtcNow.AddDays(10),
+                StartTime = "09:00 AM",
+                EndTime = "03:00 PM",
+                Venue = "Main Ground"
+            }));
+            var eventId = eventData.GetProperty("eventId").GetInt32();
+
+            AssertSerializesCleanly(await controller.AddEventParticipant(eventId, new AddEventParticipantDto
+            {
+                ParticipantType = "Individual",
+                StudentId = 2001
+            }));
+
+            AssertSerializesCleanly(await controller.CreateCompetitionMatch(eventId, new UpsertCompetitionMatchDto
+            {
+                MatchTitle = "Semi Final 1",
+                OpponentSchool = "St. Xavier High"
+            }));
+
+            AssertSerializesCleanly(await controller.CreateResult(new UpsertSportsResultDto
+            {
+                AcademicYear = "2026-27",
+                EventId = eventId,
+                SportId = cricket.SportId,
+                ParticipantType = "Individual",
+                StudentId = 2001,
+                Position = "1st",
+                MedalType = "Gold"
+            }));
+
+            // Timetable create
+            AssertSerializesCleanly(await controller.CreateTimetable(new UpsertTimetableDto
+            {
+                AcademicYear = "2026-27",
+                SportId = cricket.SportId,
+                CoachId = coachId,
+                DayOfWeek = "Monday",
+                StartTime = "07:00 AM",
+                EndTime = "08:30 AM",
+                GroundVenue = "Cricket Nets"
+            }));
+
+            // Equipment create & issue (previously tracked Equipment -> Transactions cycle)
+            var eqData = AssertSerializesCleanly(await controller.CreateEquipment(new UpsertEquipmentDto
+            {
+                EquipmentCode = "EQ-CRK-01",
+                EquipmentName = "Cricket Kit",
+                SportId = cricket.SportId,
+                TotalQuantity = 10
+            }));
+            var equipmentId = eqData.GetProperty("equipmentId").GetInt32();
+
+            AssertSerializesCleanly(await controller.IssueEquipment(new IssueEquipmentDto
+            {
+                EquipmentId = equipmentId,
+                Quantity = 2,
+                CoachId = coachId
+            }));
+
+            // Incident create
+            AssertSerializesCleanly(await controller.CreateIncident(new UpsertSportsIncidentDto
+            {
+                AcademicYear = "2026-27",
+                StudentId = 2001,
+                SportId = cricket.SportId,
+                InjuryDescription = "Minor ankle sprain",
+                InjuryType = "Sprain",
+                Severity = "Minor"
+            }));
         }
     }
 }
