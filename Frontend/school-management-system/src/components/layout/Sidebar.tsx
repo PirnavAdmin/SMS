@@ -51,6 +51,7 @@ import {
   ShieldAlert,
   Sparkles,
   Bot,
+  Trophy,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useData } from "../../context/DataContext";
@@ -559,6 +560,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     activeModule === "subjects" ||
     activeModule === "curriculum" ||
     activeModule === "timetable";
+  const isSportsActive =
+    activeModule === "sports" || activeModule.startsWith("sports-");
 
   const [financeExpanded, setFinanceExpanded] = useState(isFinanceActive);
   const [hostelExpanded, setHostelExpanded] = useState(isHostelActive);
@@ -567,6 +570,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [libraryExpanded, setLibraryExpanded] = useState(isLibraryActive);
   const [staffExpanded, setStaffExpanded] = useState(isStaffActive);
   const [academicsExpanded, setAcademicsExpanded] = useState(isAcademicsActive);
+  const [sportsExpanded, setSportsExpanded] = useState(isSportsActive);
 
   const navRef = React.useRef<HTMLDivElement>(null);
 
@@ -579,6 +583,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       setLibraryExpanded(false);
       setStaffExpanded(false);
       setAcademicsExpanded(false);
+      setSportsExpanded(false);
     } else if (isHostelActive) {
       setHostelExpanded(true);
       setFinanceExpanded(false);
@@ -587,6 +592,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       setLibraryExpanded(false);
       setStaffExpanded(false);
       setAcademicsExpanded(false);
+      setSportsExpanded(false);
     } else if (isTransportActive) {
       setTransportExpanded(true);
       setFinanceExpanded(false);
@@ -595,6 +601,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       setLibraryExpanded(false);
       setStaffExpanded(false);
       setAcademicsExpanded(false);
+      setSportsExpanded(false);
     } else if (isUniformActive) {
       setUniformExpanded(true);
       setFinanceExpanded(false);
@@ -603,6 +610,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       setLibraryExpanded(false);
       setStaffExpanded(false);
       setAcademicsExpanded(false);
+      setSportsExpanded(false);
     } else if (isLibraryActive) {
       setLibraryExpanded(true);
       setFinanceExpanded(false);
@@ -611,6 +619,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       setUniformExpanded(false);
       setStaffExpanded(false);
       setAcademicsExpanded(false);
+      setSportsExpanded(false);
     } else if (isStaffActive) {
       setStaffExpanded(true);
       setFinanceExpanded(false);
@@ -619,6 +628,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       setUniformExpanded(false);
       setLibraryExpanded(false);
       setAcademicsExpanded(false);
+      setSportsExpanded(false);
     } else if (isAcademicsActive) {
       setAcademicsExpanded(true);
       setFinanceExpanded(false);
@@ -627,6 +637,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
       setUniformExpanded(false);
       setLibraryExpanded(false);
       setStaffExpanded(false);
+      setSportsExpanded(false);
+    } else if (isSportsActive) {
+      setSportsExpanded(true);
+      setFinanceExpanded(false);
+      setHostelExpanded(false);
+      setTransportExpanded(false);
+      setUniformExpanded(false);
+      setLibraryExpanded(false);
+      setStaffExpanded(false);
+      setAcademicsExpanded(false);
     } else {
       setFinanceExpanded(false);
       setHostelExpanded(false);
@@ -635,6 +655,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       setLibraryExpanded(false);
       setStaffExpanded(false);
       setAcademicsExpanded(false);
+      setSportsExpanded(false);
     }
 
     const timer = setTimeout(() => {
@@ -656,6 +677,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     isLibraryActive,
     isStaffActive,
     isAcademicsActive,
+    isSportsActive,
   ]);
 
   const pendingAdmissions = (admissions || []).filter(
@@ -877,6 +899,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
           { id: "timetable", label: "Time Table", icon: Clock },
         ];
 
+  const sportsSubItems = [
+    { id: "sports-dashboard", label: "Sports Dashboard", icon: LayoutDashboard },
+    { id: "sports-master", label: "Sports Master", icon: Trophy },
+    { id: "sports-registration", label: "Student Registration", icon: UserPlus },
+    { id: "sports-teams", label: "Team Management", icon: Users },
+    { id: "sports-coaches", label: "Coach & Faculty", icon: UserCheck },
+    { id: "sports-events", label: "Sports Events", icon: Calendar },
+    { id: "sports-timetable", label: "Sports Timetable", icon: Clock },
+    { id: "sports-attendance", label: "Sports Attendance", icon: CalendarCheck },
+    { id: "sports-results", label: "Results & Achievements", icon: Award },
+    { id: "sports-equipment", label: "Equipment Management", icon: Package },
+    { id: "sports-reports", label: "Sports Reports", icon: FileSpreadsheet },
+  ].filter((sub) => hasModuleAccess(role || "", sub.id));
+
   const transportSetupModules = [
     "transport-setup",
     "transport-masters",
@@ -1023,6 +1059,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             ]),
             { id: "communication", label: "Communication Hub", icon: Megaphone },
             { id: "events", label: "Events & Holidays", icon: Calendar },
+            { id: "sports", label: "Sports Management", icon: Trophy },
             { id: "reports", label: "School Reports", icon: BarChart3 },
             { id: "settings", label: "Settings", icon: Settings },
           ],
@@ -2232,6 +2269,101 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   );
                 }
 
+                if (item.id === "sports" && hasModuleAccess(role || "", "sports")) {
+                  return (
+                    <div
+                      key={item.id}
+                      className={`space-y-1 ${
+                        effectiveCollapsed ? "w-full flex flex-col items-center" : ""
+                      }`}
+                    >
+                      <button
+                        onClick={() => {
+                          const newExpanded = !sportsExpanded;
+                          setSportsExpanded(newExpanded);
+                          if (newExpanded) {
+                            setStaffExpanded(false);
+                            setFinanceExpanded(false);
+                            setHostelExpanded(false);
+                            setTransportExpanded(false);
+                            setUniformExpanded(false);
+                            setLibraryExpanded(false);
+                            setAcademicsExpanded(false);
+                          }
+                          if (!isSportsActive) {
+                            setActiveModule("sports-dashboard");
+                          }
+                        }}
+                        title={effectiveCollapsed ? "Sports Management" : undefined}
+                        className={`flex items-center transition-all ${
+                          effectiveCollapsed
+                            ? "w-11 h-11 p-0 rounded-2xl justify-center mx-auto"
+                            : "w-full justify-between px-3 py-2 rounded-xl text-xs"
+                        } ${
+                          isSportsActive
+                            ? sportsExpanded && sportsSubItems.length > 0 && !effectiveCollapsed
+                              ? "text-sky-700 dark:text-sky-400 font-bold"
+                              : "btn-glass-primary font-bold"
+                            : "text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white font-semibold"
+                        }`}
+                      >
+                        <div
+                          className={`flex items-center ${
+                            effectiveCollapsed ? "justify-center w-full h-full" : "gap-3 truncate"
+                          }`}
+                        >
+                          <Trophy
+                            className={`${effectiveCollapsed ? "w-5 h-5" : "w-4 h-4"} shrink-0 ${
+                              isSportsActive
+                                ? sportsExpanded && sportsSubItems.length > 0 && !effectiveCollapsed
+                                  ? "text-sky-600 dark:text-sky-400"
+                                  : "text-white"
+                                : "text-amber-500"
+                            }`}
+                          />
+                          {!effectiveCollapsed && (
+                            <span className="font-bold">Sports Management</span>
+                          )}
+                        </div>
+                        {!effectiveCollapsed && sportsSubItems.length > 0 && (
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 transition-transform duration-200 ${sportsExpanded ? "rotate-180" : ""}`}
+                          />
+                        )}
+                      </button>
+
+                      {!effectiveCollapsed && sportsExpanded && (
+                        <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
+                          {sportsSubItems.map((sub) => {
+                            const SubIcon = sub.icon;
+                            const isSubActive =
+                              activeModule === sub.id ||
+                              (sub.id === "sports-dashboard" && activeModule === "sports");
+                            return (
+                              <button
+                                key={sub.id}
+                                data-active={isSubActive ? "true" : undefined}
+                                onClick={() => handleNav(sub.id)}
+                                title={sub.label}
+                                className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                                  isSubActive
+                                    ? "btn-glass-primary font-bold shadow-xs"
+                                    : "text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                                }`}
+                              >
+                                <SubIcon
+                                  className={`w-3.5 h-3.5 shrink-0 ${isSubActive ? "text-white" : "text-slate-400 dark:text-slate-400"}`}
+                                />
+                                <span className="truncate text-left">{sub.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
                 const Icon = item.icon;
                 const isActive =
                   activeModule === item.id ||
@@ -2249,6 +2381,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   (item.id === "inventory" && activeModule === "inventory") ||
                   (item.id === "communication" && ["communication", "chat", "meetings"].includes(activeModule)) ||
                   (item.id === "events" && activeModule === "events") ||
+                  (item.id === "sports" && activeModule === "sports") ||
                   (item.id === "training" && activeModule === "training") ||
                   (item.id === "reports" && activeModule === "reports") ||
                   (item.id === "users" && ["users", "roles"].includes(activeModule)) ||
@@ -2276,6 +2409,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       setTransportExpanded(false);
                       setUniformExpanded(false);
                       setAcademicsExpanded(false);
+                      setSportsExpanded(false);
                     }}
                     title={effectiveCollapsed ? item.label : undefined}
                     className={`flex items-center transition-all active:scale-98 ${

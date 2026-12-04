@@ -5,6 +5,7 @@ using SMS.Api.Models;
 using SMS.Api.Models.AcademicManagement;
 using SMS.Api.Models.Ai;
 using SMS.Api.Models.Examination;
+using SMS.Api.Models.Sports;
 
 namespace SMS.Api.Data
 {
@@ -247,6 +248,23 @@ namespace SMS.Api.Data
         public DbSet<StudentAttendanceSession> StudentAttendanceSessions { get; set; } = null!;
         public DbSet<StudentAttendance> StudentAttendances { get; set; } = null!;
         public DbSet<ParentStudentMapping> ParentStudentMappings { get; set; } = null!;
+
+        // =====================================================
+        // Sports Management Module
+        // =====================================================
+        public DbSet<Sport> Sports { get; set; } = null!;
+        public DbSet<CoachAssignment> CoachAssignments { get; set; } = null!;
+        public DbSet<SportsRegistration> SportsRegistrations { get; set; } = null!;
+        public DbSet<SportsTeam> SportsTeams { get; set; } = null!;
+        public DbSet<SportsTeamMember> SportsTeamMembers { get; set; } = null!;
+        public DbSet<SportsEvent> SportsEvents { get; set; } = null!;
+        public DbSet<SportsEventParticipant> SportsEventParticipants { get; set; } = null!;
+        public DbSet<SportsTimetable> SportsTimetables { get; set; } = null!;
+        public DbSet<SportsAttendance> SportsAttendances { get; set; } = null!;
+        public DbSet<SportsResult> SportsResults { get; set; } = null!;
+        public DbSet<SportsAchievement> SportsAchievements { get; set; } = null!;
+        public DbSet<SportsEquipment> SportsEquipments { get; set; } = null!;
+        public DbSet<SportsEquipmentTransaction> SportsEquipmentTransactions { get; set; } = null!;
         //public DbSet<AdmissionApplication> AdmissionApplications { get; set; } = null!;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -311,6 +329,7 @@ namespace SMS.Api.Data
             ConfigurePlatformCompanyProfile(modelBuilder);
             ConfigureSubscriptionPackage(modelBuilder);
             ConfigureAiEntities(modelBuilder);
+            ConfigureSportsEntities(modelBuilder);
         }
 
         private static void ConfigureSubscriptionPackage(ModelBuilder modelBuilder)
@@ -2407,6 +2426,249 @@ namespace SMS.Api.Data
                 entity.Property(x => x.UnitTitle).HasMaxLength(200).IsRequired();
                 entity.Property(x => x.TargetMonth).HasMaxLength(40);
                 entity.Property(x => x.CompletionStatus).HasMaxLength(30).IsRequired();
+            });
+        }
+
+        private static void ConfigureSportsEntities(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Sport>(entity =>
+            {
+                entity.ToTable("sports_master");
+                entity.HasKey(x => x.SportId);
+                entity.HasIndex(x => x.SportCode);
+                entity.HasIndex(x => x.Status);
+            });
+
+            modelBuilder.Entity<CoachAssignment>(entity =>
+            {
+                entity.ToTable("sports_coaches");
+                entity.HasKey(x => x.CoachId);
+                entity.HasOne(x => x.Staff)
+                    .WithMany()
+                    .HasForeignKey(x => x.StaffId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasIndex(x => x.CoachCode);
+                entity.HasIndex(x => x.StaffId);
+            });
+
+            modelBuilder.Entity<SportsRegistration>(entity =>
+            {
+                entity.ToTable("sports_registrations");
+                entity.HasKey(x => x.RegistrationId);
+                entity.HasOne(x => x.Student)
+                    .WithMany()
+                    .HasForeignKey(x => x.StudentId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Sport)
+                    .WithMany(s => s.Registrations)
+                    .HasForeignKey(x => x.SportId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.AssignedCoach)
+                    .WithMany()
+                    .HasForeignKey(x => x.AssignedCoachId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(x => x.AcademicYearRef)
+                    .WithMany()
+                    .HasForeignKey(x => x.AcademicYearId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasIndex(x => new { x.StudentId, x.SportId, x.AcademicYear });
+                entity.HasIndex(x => x.RegistrationStatus);
+            });
+
+            modelBuilder.Entity<SportsTeam>(entity =>
+            {
+                entity.ToTable("sports_teams");
+                entity.HasKey(x => x.TeamId);
+                entity.HasOne(x => x.Sport)
+                    .WithMany(s => s.Teams)
+                    .HasForeignKey(x => x.SportId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.CaptainStudent)
+                    .WithMany()
+                    .HasForeignKey(x => x.CaptainStudentId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(x => x.ViceCaptainStudent)
+                    .WithMany()
+                    .HasForeignKey(x => x.ViceCaptainStudentId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(x => x.AssignedCoach)
+                    .WithMany()
+                    .HasForeignKey(x => x.AssignedCoachId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasIndex(x => x.SportId);
+                entity.HasIndex(x => x.AcademicYear);
+            });
+
+            modelBuilder.Entity<SportsTeamMember>(entity =>
+            {
+                entity.ToTable("sports_team_members");
+                entity.HasKey(x => x.TeamMemberId);
+                entity.HasOne(x => x.Team)
+                    .WithMany(t => t.Members)
+                    .HasForeignKey(x => x.TeamId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(x => x.Student)
+                    .WithMany()
+                    .HasForeignKey(x => x.StudentId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasIndex(x => new { x.TeamId, x.StudentId });
+            });
+
+            modelBuilder.Entity<SportsEvent>(entity =>
+            {
+                entity.ToTable("sports_events");
+                entity.HasKey(x => x.EventId);
+                entity.HasOne(x => x.Sport)
+                    .WithMany(s => s.Events)
+                    .HasForeignKey(x => x.SportId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.AssignedCoach)
+                    .WithMany()
+                    .HasForeignKey(x => x.AssignedCoachId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasIndex(x => x.EventDate);
+                entity.HasIndex(x => x.EventStatus);
+            });
+
+            modelBuilder.Entity<SportsEventParticipant>(entity =>
+            {
+                entity.ToTable("sports_event_participants");
+                entity.HasKey(x => x.ParticipantId);
+                entity.HasOne(x => x.Event)
+                    .WithMany(e => e.Participants)
+                    .HasForeignKey(x => x.EventId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(x => x.Student)
+                    .WithMany()
+                    .HasForeignKey(x => x.StudentId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Team)
+                    .WithMany()
+                    .HasForeignKey(x => x.TeamId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasIndex(x => x.EventId);
+            });
+
+            modelBuilder.Entity<SportsTimetable>(entity =>
+            {
+                entity.ToTable("sports_timetables");
+                entity.HasKey(x => x.TimetableId);
+                entity.HasOne(x => x.Sport)
+                    .WithMany(s => s.Timetables)
+                    .HasForeignKey(x => x.SportId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Coach)
+                    .WithMany()
+                    .HasForeignKey(x => x.CoachId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasIndex(x => new { x.AcademicYear, x.DayOfWeek });
+            });
+
+            modelBuilder.Entity<SportsAttendance>(entity =>
+            {
+                entity.ToTable("sports_attendances");
+                entity.HasKey(x => x.AttendanceId);
+                entity.HasOne(x => x.Sport)
+                    .WithMany()
+                    .HasForeignKey(x => x.SportId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Student)
+                    .WithMany()
+                    .HasForeignKey(x => x.StudentId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Timetable)
+                    .WithMany()
+                    .HasForeignKey(x => x.TimetableId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(x => x.Event)
+                    .WithMany()
+                    .HasForeignKey(x => x.EventId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(x => x.Coach)
+                    .WithMany()
+                    .HasForeignKey(x => x.CoachId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasIndex(x => new { x.AttendanceDate, x.SportId, x.StudentId });
+            });
+
+            modelBuilder.Entity<SportsResult>(entity =>
+            {
+                entity.ToTable("sports_results");
+                entity.HasKey(x => x.ResultId);
+                entity.HasOne(x => x.Event)
+                    .WithMany()
+                    .HasForeignKey(x => x.EventId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Sport)
+                    .WithMany()
+                    .HasForeignKey(x => x.SportId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Student)
+                    .WithMany()
+                    .HasForeignKey(x => x.StudentId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(x => x.Team)
+                    .WithMany()
+                    .HasForeignKey(x => x.TeamId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasIndex(x => x.EventId);
+            });
+
+            modelBuilder.Entity<SportsAchievement>(entity =>
+            {
+                entity.ToTable("sports_achievements");
+                entity.HasKey(x => x.AchievementId);
+                entity.HasOne(x => x.Result)
+                    .WithMany()
+                    .HasForeignKey(x => x.ResultId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(x => x.Event)
+                    .WithMany()
+                    .HasForeignKey(x => x.EventId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(x => x.Sport)
+                    .WithMany()
+                    .HasForeignKey(x => x.SportId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Student)
+                    .WithMany()
+                    .HasForeignKey(x => x.StudentId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Team)
+                    .WithMany()
+                    .HasForeignKey(x => x.TeamId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasIndex(x => x.StudentId);
+            });
+
+            modelBuilder.Entity<SportsEquipment>(entity =>
+            {
+                entity.ToTable("sports_equipments");
+                entity.HasKey(x => x.EquipmentId);
+                entity.HasOne(x => x.Sport)
+                    .WithMany()
+                    .HasForeignKey(x => x.SportId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(x => x.AssignedCoach)
+                    .WithMany()
+                    .HasForeignKey(x => x.AssignedCoachId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasIndex(x => x.EquipmentCode);
+            });
+
+            modelBuilder.Entity<SportsEquipmentTransaction>(entity =>
+            {
+                entity.ToTable("sports_equipment_transactions");
+                entity.HasKey(x => x.TransactionId);
+                entity.HasOne(x => x.Equipment)
+                    .WithMany(e => e.Transactions)
+                    .HasForeignKey(x => x.EquipmentId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(x => x.Coach)
+                    .WithMany()
+                    .HasForeignKey(x => x.CoachId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasIndex(x => x.EquipmentId);
             });
         }
     }

@@ -40,6 +40,18 @@ export const SCHOOL_MODULES = [
   "inventory",
   "communication",
   "events",
+  "sports",
+  "sports-dashboard",
+  "sports-master",
+  "sports-registration",
+  "sports-teams",
+  "sports-coaches",
+  "sports-events",
+  "sports-timetable",
+  "sports-attendance",
+  "sports-results",
+  "sports-equipment",
+  "sports-reports",
   "reports",
   "users",
   "settings",
@@ -74,6 +86,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "certificates",
     "communication",
     "events",
+    "sports",
     "reports",
     "settings",
     "training",
@@ -91,6 +104,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "homework",
     "communication",
     "events",
+    "sports",
     "staff",
   ],
   HR: ["dashboard", /* "ai-assistant", */ "staff", "communication", "events", "training"],
@@ -143,6 +157,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "library",
     "communication",
     "events",
+    "sports",
     "fees",
     "hostel",
     "staff",
@@ -159,21 +174,59 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "fees",
     "communication",
     "events",
+    "sports",
     "hostel",
     "staff",
     "transport",
   ],
-  Staff: ["dashboard", /* "ai-assistant", */ "staff", "communication", "events", "training"],
+  Staff: ["dashboard", /* "ai-assistant", */ "staff", "communication", "events", "sports", "training"],
+  "Sports HOD": [
+    "dashboard",
+    "students",
+    "staff",
+    "communication",
+    "events",
+    "sports",
+    "sports-dashboard",
+    "sports-master",
+    "sports-registration",
+    "sports-teams",
+    "sports-coaches",
+    "sports-events",
+    "sports-timetable",
+    "sports-attendance",
+    "sports-results",
+    "sports-equipment",
+    "sports-reports",
+    "reports",
+  ],
+  "Sports Coach": [
+    "dashboard",
+    "students",
+    "staff",
+    "communication",
+    "events",
+    "sports",
+    "sports-dashboard",
+    "sports-master",
+    "sports-registration",
+    "sports-teams",
+    "sports-events",
+    "sports-timetable",
+    "sports-attendance",
+    "sports-results",
+    "sports-equipment",
+  ],
 };
 
-const normalizeRoleForRbac = (roleStr: string): Role => {
+export const normalizeRoleForRbac = (roleStr: string): Role => {
   const clean = (roleStr || "")
     .toLowerCase()
     .replace(/[_\s-]+/g, " ")
     .trim();
   if (clean === "superadmin" || clean === "super admin")
     return "Super Admin";
-  if (clean === "admin")
+  if (clean === "admin" || clean === "school admin")
     return "Admin";
   if (clean === "principal") return "Principal";
   if (clean === "teacher" || clean === "faculty" || clean === "class teacher")
@@ -201,6 +254,10 @@ const normalizeRoleForRbac = (roleStr: string): Role => {
   if (clean === "accountant" || clean === "finance") return "Accountant";
   if (clean === "hr") return "HR";
   if (clean === "receptionist") return "Receptionist";
+  if (clean === "sports hod" || clean === "head of physical education")
+    return "Sports HOD";
+  if (clean === "sports coach" || clean === "assistant sports coach" || clean === "athletics coach")
+    return "Sports Coach";
   if (clean === "parent") return "Parent";
   if (clean === "student") return "Student";
   return "Staff";
@@ -226,6 +283,18 @@ export const hasModuleAccess = (
   if (moduleId === "transfer-certificates") moduleId = "certificates";
   if (moduleId === "library-timetable") moduleId = "library";
   if (moduleId === "academic-curriculum") moduleId = "curriculum";
+  if (moduleId.startsWith("sports-")) {
+    if (lookupRole === "Student" || lookupRole === "Parent") {
+      return ["sports-dashboard", "sports-master", "sports-registration", "sports-teams", "sports-events", "sports-timetable", "sports-results"].includes(moduleId);
+    }
+    if (lookupRole === "Teacher") {
+      return ["sports-dashboard", "sports-master", "sports-registration", "sports-teams", "sports-events", "sports-timetable", "sports-attendance", "sports-results"].includes(moduleId);
+    }
+    if (lookupRole === "Sports Coach") {
+      return moduleId !== "sports-coaches" && moduleId !== "sports-reports";
+    }
+    moduleId = "sports";
+  }
   if (moduleId === "teacher-profile" || moduleId === "teacher-my-profile" || moduleId === "staff-my-payslips" || moduleId === "teacher-payslips") moduleId = "staff";
   if (moduleId === "roles") moduleId = "users";
   if (moduleId === "chat" || moduleId === "meetings") moduleId = "communication";

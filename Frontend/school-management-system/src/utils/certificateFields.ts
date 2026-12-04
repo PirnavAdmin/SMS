@@ -137,6 +137,21 @@ export const DEFAULT_CERTIFICATE_FIELDS_MAP: Record<string, CertificateFieldConf
     { key: 'reasonForLeaving', label: 'Reason for Leaving', type: 'text', required: true, displayOrder: 2 },
     { key: 'generalConduct', label: 'General Conduct', type: 'text', required: false, displayOrder: 3 },
     { key: 'remarks', label: 'Remarks', type: 'textarea', required: false, displayOrder: 4 }
+  ],
+  'CT-SPORTS-WINNER': [
+    { key: 'issueDate', label: 'Date of Issue', type: 'date', required: true, displayOrder: 1 },
+    { key: 'sportName', label: 'Sport / Discipline', type: 'text', required: true, displayOrder: 2 },
+    { key: 'eventName', label: 'Tournament / Event', type: 'text', required: true, displayOrder: 3 },
+    { key: 'position', label: 'Position / Medal', type: 'text', required: true, displayOrder: 4 },
+    { key: 'competitionLevel', label: 'Competition Level', type: 'text', required: false, displayOrder: 5 },
+    { key: 'remarks', label: 'Remarks', type: 'textarea', required: false, displayOrder: 6 }
+  ],
+  'CT-SPORTS-PARTICIPATION': [
+    { key: 'issueDate', label: 'Date of Issue', type: 'date', required: true, displayOrder: 1 },
+    { key: 'sportName', label: 'Sport / Discipline', type: 'text', required: true, displayOrder: 2 },
+    { key: 'eventName', label: 'Tournament / Event', type: 'text', required: true, displayOrder: 3 },
+    { key: 'competitionLevel', label: 'Competition Level', type: 'text', required: false, displayOrder: 4 },
+    { key: 'remarks', label: 'Remarks', type: 'textarea', required: false, displayOrder: 5 }
   ]
 };
 

@@ -1,4 +1,11 @@
-import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from "react";
+import React, {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  Suspense,
+  lazy,
+} from "react";
 import { installGlobalInputValidation } from "./utils/validation";
 import { hasModuleAccess } from "./utils/rbac";
 import { TenantProvider } from "./context/TenantContext";
@@ -23,93 +30,316 @@ const lazyNamed = <T extends Record<string, any>, K extends keyof T>(
 ) =>
   lazy(() =>
     loader().then((mod) => ({
-      default: mod[exportName] as (T[K] extends React.ComponentType<any> ? T[K] : React.ComponentType<any>),
+      default: mod[exportName] as T[K] extends React.ComponentType<any>
+        ? T[K]
+        : React.ComponentType<any>,
     })),
   );
 
-const Sidebar = lazyNamed(() => import("./components/layout/Sidebar"), "Sidebar");
+const Sidebar = lazyNamed(
+  () => import("./components/layout/Sidebar"),
+  "Sidebar",
+);
 const Header = lazyNamed(() => import("./components/layout/Header"), "Header");
-const GlobalSearchModal = lazyNamed(() => import("./components/common/GlobalSearchModal"), "GlobalSearchModal");
-const FloatingQuickActionDock = lazyNamed(() => import("./components/common/FloatingQuickActionDock"), "FloatingQuickActionDock");
-const ThemeCustomizer = lazyNamed(() => import("./components/ThemeCustomizer"), "ThemeCustomizer");
-const ProfileCompletionView = lazyNamed(() => import("./components/modules/Auth/ProfileCompletionView"), "ProfileCompletionView");
-const ChangePasswordModal = lazyNamed(() => import("./components/modules/Auth/ChangePasswordModal"), "ChangePasswordModal");
+const GlobalSearchModal = lazyNamed(
+  () => import("./components/common/GlobalSearchModal"),
+  "GlobalSearchModal",
+);
+const FloatingQuickActionDock = lazyNamed(
+  () => import("./components/common/FloatingQuickActionDock"),
+  "FloatingQuickActionDock",
+);
+const ThemeCustomizer = lazyNamed(
+  () => import("./components/ThemeCustomizer"),
+  "ThemeCustomizer",
+);
+const ProfileCompletionView = lazyNamed(
+  () => import("./components/modules/Auth/ProfileCompletionView"),
+  "ProfileCompletionView",
+);
+const ChangePasswordModal = lazyNamed(
+  () => import("./components/modules/Auth/ChangePasswordModal"),
+  "ChangePasswordModal",
+);
 
-const DashboardView = lazyNamed(() => import("./components/modules/Dashboard/DashboardView"), "DashboardView");
-const StudentList = lazyNamed(() => import("./components/modules/Students/StudentList"), "StudentList");
-const StudentPromotionView = lazyNamed(() => import("./components/modules/Students/Student Promotion/StudentPromotionView"), "StudentPromotionView");
-const CertificatesView = lazyNamed(() => import("./components/modules/Certificates/CertificatesView"), "CertificatesView");
-const AlumniView = lazyNamed(() => import("./components/modules/Students/AlumniView"), "AlumniView");
-const StaffList = lazyNamed(() => import("./components/modules/Staff/StaffList"), "StaffList");
-const StaffRequestsView = lazyNamed(() => import("./components/modules/Staff/StaffRequestsView"), "StaffRequestsView");
-const TeacherProfileView = lazyNamed(() => import("./components/modules/Staff/TeacherProfileView"), "TeacherProfileView");
-const StaffRegistrationPage = lazyNamed(() => import("./components/modules/Staff/StaffRegistrationPage"), "StaffRegistrationPage");
-const LeaveManagementView = lazyNamed(() => import("./components/modules/Staff/LeaveManagementView"), "LeaveManagementView");
-const StaffAttendanceView = lazyNamed(() => import("./components/modules/Staff/StaffAttendanceView"), "StaffAttendanceView");
-const PayrollModuleView = lazyNamed(() => import("./components/modules/Staff/PayrollModuleViewSimple"), "PayrollModuleView");
-const TeacherPayslipsView = lazyNamed(() => import("./components/modules/Staff/TeacherPayslipsView"), "TeacherPayslipsView");
-const DriverProfileView = lazyNamed(() => import("./components/modules/Staff/DriverProfileView"), "DriverProfileView");
-const DriverAttendanceView = lazyNamed(() => import("./components/modules/Staff/DriverAttendanceView"), "DriverAttendanceView");
-const DriverLeaveView = lazyNamed(() => import("./components/modules/Staff/DriverLeaveView"), "DriverLeaveView");
-const DriverPayslipsView = lazyNamed(() => import("./components/modules/Staff/DriverPayslipsView"), "DriverPayslipsView");
-const AdmissionsView = lazyNamed(() => import("./components/modules/Admissions/AdmissionsView"), "AdmissionsView");
-const AcademicDashboardView = lazyNamed(() => import("./components/modules/Academics/AcademicDashboardView"), "AcademicDashboardView");
-const ClassManagementWorkspace = lazyNamed(() => import("./components/modules/Academics/ClassManagementWorkspace"), "ClassManagementWorkspace");
-const SubjectsView = lazyNamed(() => import("./components/modules/Academics/SubjectsView"), "SubjectsView");
-const CurriculumSyllabusView = lazyNamed(() => import("./components/modules/Academics/CurriculumSyllabusView"), "CurriculumSyllabusView");
-const AttendanceView = lazyNamed(() => import("./components/modules/Attendance/AttendanceView"), "AttendanceView");
-const TimetableView = lazyNamed(() => import("./components/modules/Timetable/TimetableView"), "TimetableView");
-const ExaminationView = lazyNamed(() => import("./components/modules/Examination/ExaminationView"), "ExaminationView");
-const MarksEntryView = lazyNamed(() => import("./components/modules/Examination/MarksEntryView"), "MarksEntryView");
-const ClassTeacherMarksEntryView = lazyNamed(() => import("./components/modules/Examination/ClassTeacherMarksEntryView"), "ClassTeacherMarksEntryView");
-const GlobalReportCardsView = lazyNamed(() => import("./components/modules/Examination/GlobalReportCardsView"), "GlobalReportCardsView");
-const HomeworkView = lazyNamed(() => import("./components/modules/Homework/HomeworkView"), "HomeworkView");
-const ParentHomeworkView = lazyNamed(() => import("./components/modules/Academics/ParentHomeworkView"), "ParentHomeworkView");
-const ParentTimetableView = lazyNamed(() => import("./components/modules/Academics/ParentTimetableView"), "ParentTimetableView");
-const ParentExaminationView = lazyNamed(() => import("./components/modules/Academics/ParentExaminationView"), "ParentExaminationView");
-const ParentTeacherInfoView = lazyNamed(() => import("./components/modules/Academics/ParentTeacherInfoView"), "ParentTeacherInfoView");
-const ParentBusInfoView = lazyNamed(() => import("./components/modules/Transport/ParentBusInfoView"), "ParentBusInfoView");
-const ParentAttendanceView = lazyNamed(() => import("./components/modules/Attendance/ParentAttendanceView"), "ParentAttendanceView");
-const ParentFinanceView = lazyNamed(() => import("./components/modules/Dashboard/ParentFinanceView"), "ParentFinanceView");
-const ParentHostelView = lazyNamed(() => import("./components/modules/Dashboard/ParentHostelView"), "ParentHostelView");
-const FinanceContainerView = lazyNamed(() => import("./components/modules/Finance/FinanceContainerView"), "FinanceContainerView");
-const UniformContainerView = lazyNamed(() => import("./components/modules/Uniform/UniformContainerView"), "UniformContainerView");
-const LibraryView = lazyNamed(() => import("./components/modules/Library/LibraryView"), "LibraryView");
-const LibrarianAttendanceView = lazyNamed(() => import("./components/modules/Library/LibrarianAttendanceView"), "LibrarianAttendanceView");
-const LibraryTimetableView = lazyNamed(() => import("./components/modules/Library/LibraryTimetableView"), "LibraryTimetableView");
-const TransportView = lazyNamed(() => import("./components/modules/Transport/TransportView"), "TransportView");
-const TransportContainerView = lazyNamed(() => import("./components/modules/Transport/TransportContainerView"), "TransportContainerView");
-const DriverTransportPortalView = lazyNamed(() => import("./components/modules/Transport/DriverTransportPortalView"), "DriverTransportPortalView");
-const HostelView = lazyNamed(() => import("./components/modules/Hostel/HostelView"), "HostelView");
-const HostelContainerView = lazyNamed(() => import("./components/modules/Hostel/HostelContainerView"), "HostelContainerView");
-const InventoryView = lazyNamed(() => import("./components/modules/Inventory/InventoryView"), "InventoryView");
-const CommunicationView = lazyNamed(() => import("./components/modules/School Administration/Communication Hub/CommunicationView"), "CommunicationView");
-const EventsView = lazyNamed(() => import("./components/modules/School Administration/Events & Holidays/EventsView"), "EventsView");
-const ReportsView = lazyNamed(() => import("./components/modules/School Administration/School Reports/ReportsView"), "ReportsView");
-const UserManagementView = lazyNamed(() => import("./components/modules/UserManagement/UserManagementView"), "UserManagementView");
-const SettingsView = lazyNamed(() => import("./components/modules/Settings/SettingsView"), "SettingsView");
-const TrainingContainerView = lazyNamed(() => import("./components/modules/School Administration/Faculty Development & Training/TrainingContainerView"), "TrainingContainerView");
-const StaffLettersManagementView = lazyNamed(() => import("./components/modules/Staff/Letters/StaffLettersManagementView"), "StaffLettersManagementView");
-const SuperAdminDashboardView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminDashboardView"), "SuperAdminDashboardView");
-const SuperAdminSchoolsView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminSchoolsView"), "SuperAdminSchoolsView");
-const SuperAdminPackagesView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminPackagesView"), "SuperAdminPackagesView");
-const SuperAdminDomainsView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminDomainsView"), "SuperAdminDomainsView");
-const SuperAdminTransactionsView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminTransactionsView"), "SuperAdminTransactionsView");
-const SuperAdminMetricsView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminMetricsView"), "SuperAdminMetricsView");
-const SuperAdminTicketsView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminTicketsView"), "SuperAdminTicketsView");
-const SuperAdminAuditView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminAuditView"), "SuperAdminAuditView");
-const SuperAdminProfileView = lazyNamed(() => import("./components/modules/SuperAdmin/SuperAdminProfileView"), "SuperAdminProfileView");
+const DashboardView = lazyNamed(
+  () => import("./components/modules/Dashboard/DashboardView"),
+  "DashboardView",
+);
+const StudentList = lazyNamed(
+  () => import("./components/modules/Students/StudentList"),
+  "StudentList",
+);
+const StudentPromotionView = lazyNamed(
+  () =>
+    import("./components/modules/Students/Student Promotion/StudentPromotionView"),
+  "StudentPromotionView",
+);
+const CertificatesView = lazyNamed(
+  () => import("./components/modules/Certificates/CertificatesView"),
+  "CertificatesView",
+);
+const AlumniView = lazyNamed(
+  () => import("./components/modules/Students/AlumniView"),
+  "AlumniView",
+);
+const StaffList = lazyNamed(
+  () => import("./components/modules/Staff/StaffList"),
+  "StaffList",
+);
+const StaffRequestsView = lazyNamed(
+  () => import("./components/modules/Staff/StaffRequestsView"),
+  "StaffRequestsView",
+);
+const TeacherProfileView = lazyNamed(
+  () => import("./components/modules/Staff/TeacherProfileView"),
+  "TeacherProfileView",
+);
+const StaffRegistrationPage = lazyNamed(
+  () => import("./components/modules/Staff/StaffRegistrationPage"),
+  "StaffRegistrationPage",
+);
+const LeaveManagementView = lazyNamed(
+  () => import("./components/modules/Staff/LeaveManagementView"),
+  "LeaveManagementView",
+);
+const StaffAttendanceView = lazyNamed(
+  () => import("./components/modules/Staff/StaffAttendanceView"),
+  "StaffAttendanceView",
+);
+const PayrollModuleView = lazyNamed(
+  () => import("./components/modules/Staff/PayrollModuleViewSimple"),
+  "PayrollModuleView",
+);
+const TeacherPayslipsView = lazyNamed(
+  () => import("./components/modules/Staff/TeacherPayslipsView"),
+  "TeacherPayslipsView",
+);
+const DriverProfileView = lazyNamed(
+  () => import("./components/modules/Staff/DriverProfileView"),
+  "DriverProfileView",
+);
+const DriverAttendanceView = lazyNamed(
+  () => import("./components/modules/Staff/DriverAttendanceView"),
+  "DriverAttendanceView",
+);
+const DriverLeaveView = lazyNamed(
+  () => import("./components/modules/Staff/DriverLeaveView"),
+  "DriverLeaveView",
+);
+const DriverPayslipsView = lazyNamed(
+  () => import("./components/modules/Staff/DriverPayslipsView"),
+  "DriverPayslipsView",
+);
+const AdmissionsView = lazyNamed(
+  () => import("./components/modules/Admissions/AdmissionsView"),
+  "AdmissionsView",
+);
+const AcademicDashboardView = lazyNamed(
+  () => import("./components/modules/Academics/AcademicDashboardView"),
+  "AcademicDashboardView",
+);
+const ClassManagementWorkspace = lazyNamed(
+  () => import("./components/modules/Academics/ClassManagementWorkspace"),
+  "ClassManagementWorkspace",
+);
+const SubjectsView = lazyNamed(
+  () => import("./components/modules/Academics/SubjectsView"),
+  "SubjectsView",
+);
+const CurriculumSyllabusView = lazyNamed(
+  () => import("./components/modules/Academics/CurriculumSyllabusView"),
+  "CurriculumSyllabusView",
+);
+const AttendanceView = lazyNamed(
+  () => import("./components/modules/Attendance/AttendanceView"),
+  "AttendanceView",
+);
+const TimetableView = lazyNamed(
+  () => import("./components/modules/Timetable/TimetableView"),
+  "TimetableView",
+);
+const ExaminationView = lazyNamed(
+  () => import("./components/modules/Examination/ExaminationView"),
+  "ExaminationView",
+);
+const MarksEntryView = lazyNamed(
+  () => import("./components/modules/Examination/MarksEntryView"),
+  "MarksEntryView",
+);
+const ClassTeacherMarksEntryView = lazyNamed(
+  () => import("./components/modules/Examination/ClassTeacherMarksEntryView"),
+  "ClassTeacherMarksEntryView",
+);
+const GlobalReportCardsView = lazyNamed(
+  () => import("./components/modules/Examination/GlobalReportCardsView"),
+  "GlobalReportCardsView",
+);
+const HomeworkView = lazyNamed(
+  () => import("./components/modules/Homework/HomeworkView"),
+  "HomeworkView",
+);
+const ParentHomeworkView = lazyNamed(
+  () => import("./components/modules/Academics/ParentHomeworkView"),
+  "ParentHomeworkView",
+);
+const ParentTimetableView = lazyNamed(
+  () => import("./components/modules/Academics/ParentTimetableView"),
+  "ParentTimetableView",
+);
+const ParentExaminationView = lazyNamed(
+  () => import("./components/modules/Academics/ParentExaminationView"),
+  "ParentExaminationView",
+);
+const ParentTeacherInfoView = lazyNamed(
+  () => import("./components/modules/Academics/ParentTeacherInfoView"),
+  "ParentTeacherInfoView",
+);
+const ParentBusInfoView = lazyNamed(
+  () => import("./components/modules/Transport/ParentBusInfoView"),
+  "ParentBusInfoView",
+);
+const ParentAttendanceView = lazyNamed(
+  () => import("./components/modules/Attendance/ParentAttendanceView"),
+  "ParentAttendanceView",
+);
+const ParentFinanceView = lazyNamed(
+  () => import("./components/modules/Dashboard/ParentFinanceView"),
+  "ParentFinanceView",
+);
+const ParentHostelView = lazyNamed(
+  () => import("./components/modules/Dashboard/ParentHostelView"),
+  "ParentHostelView",
+);
+const FinanceContainerView = lazyNamed(
+  () => import("./components/modules/Finance/FinanceContainerView"),
+  "FinanceContainerView",
+);
+const UniformContainerView = lazyNamed(
+  () => import("./components/modules/Uniform/UniformContainerView"),
+  "UniformContainerView",
+);
+const LibraryView = lazyNamed(
+  () => import("./components/modules/Library/LibraryView"),
+  "LibraryView",
+);
+const LibrarianAttendanceView = lazyNamed(
+  () => import("./components/modules/Library/LibrarianAttendanceView"),
+  "LibrarianAttendanceView",
+);
+const LibraryTimetableView = lazyNamed(
+  () => import("./components/modules/Library/LibraryTimetableView"),
+  "LibraryTimetableView",
+);
+const TransportView = lazyNamed(
+  () => import("./components/modules/Transport/TransportView"),
+  "TransportView",
+);
+const TransportContainerView = lazyNamed(
+  () => import("./components/modules/Transport/TransportContainerView"),
+  "TransportContainerView",
+);
+const DriverTransportPortalView = lazyNamed(
+  () => import("./components/modules/Transport/DriverTransportPortalView"),
+  "DriverTransportPortalView",
+);
+const HostelView = lazyNamed(
+  () => import("./components/modules/Hostel/HostelView"),
+  "HostelView",
+);
+const HostelContainerView = lazyNamed(
+  () => import("./components/modules/Hostel/HostelContainerView"),
+  "HostelContainerView",
+);
+const InventoryView = lazyNamed(
+  () => import("./components/modules/Inventory/InventoryView"),
+  "InventoryView",
+);
+const CommunicationView = lazyNamed(
+  () =>
+    import("./components/modules/School Administration/Communication Hub/CommunicationView"),
+  "CommunicationView",
+);
+const EventsView = lazyNamed(
+  () =>
+    import("./components/modules/School Administration/Events & Holidays/EventsView"),
+  "EventsView",
+);
+const SportsView = lazyNamed(
+  () => import("./components/modules/Sports/SportsView"),
+  "SportsView",
+);
+const ReportsView = lazyNamed(
+  () =>
+    import("./components/modules/School Administration/School Reports/ReportsView"),
+  "ReportsView",
+);
+const UserManagementView = lazyNamed(
+  () => import("./components/modules/UserManagement/UserManagementView"),
+  "UserManagementView",
+);
+const SettingsView = lazyNamed(
+  () => import("./components/modules/Settings/SettingsView"),
+  "SettingsView",
+);
+const TrainingContainerView = lazyNamed(
+  () =>
+    import("./components/modules/School Administration/Faculty Development & Training/TrainingContainerView"),
+  "TrainingContainerView",
+);
+const StaffLettersManagementView = lazyNamed(
+  () => import("./components/modules/Staff/Letters/StaffLettersManagementView"),
+  "StaffLettersManagementView",
+);
+const SuperAdminDashboardView = lazyNamed(
+  () => import("./components/modules/SuperAdmin/SuperAdminDashboardView"),
+  "SuperAdminDashboardView",
+);
+const SuperAdminSchoolsView = lazyNamed(
+  () => import("./components/modules/SuperAdmin/SuperAdminSchoolsView"),
+  "SuperAdminSchoolsView",
+);
+const SuperAdminPackagesView = lazyNamed(
+  () => import("./components/modules/SuperAdmin/SuperAdminPackagesView"),
+  "SuperAdminPackagesView",
+);
+const SuperAdminDomainsView = lazyNamed(
+  () => import("./components/modules/SuperAdmin/SuperAdminDomainsView"),
+  "SuperAdminDomainsView",
+);
+const SuperAdminTransactionsView = lazyNamed(
+  () => import("./components/modules/SuperAdmin/SuperAdminTransactionsView"),
+  "SuperAdminTransactionsView",
+);
+const SuperAdminMetricsView = lazyNamed(
+  () => import("./components/modules/SuperAdmin/SuperAdminMetricsView"),
+  "SuperAdminMetricsView",
+);
+const SuperAdminTicketsView = lazyNamed(
+  () => import("./components/modules/SuperAdmin/SuperAdminTicketsView"),
+  "SuperAdminTicketsView",
+);
+const SuperAdminAuditView = lazyNamed(
+  () => import("./components/modules/SuperAdmin/SuperAdminAuditView"),
+  "SuperAdminAuditView",
+);
+const SuperAdminProfileView = lazyNamed(
+  () => import("./components/modules/SuperAdmin/SuperAdminProfileView"),
+  "SuperAdminProfileView",
+);
 // import { AiAssistantView } from "./components/modules/AiAssistant/AiAssistantView"; /* Temporarily commented out */
 
 const formatEmailToName = (email?: string): string => {
-  if (!email || !email.includes('@')) return '';
-  const username = email.split('@')[0];
+  if (!email || !email.includes("@")) return "";
+  const username = email.split("@")[0];
   const parts = username.split(/[._-]/);
-  return parts.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
+  return parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" ");
 };
 
 const preloadLoginAssets = () => {
-  void import("./components/modules/Auth/landing/three/LoginEduScene").catch(() => {});
+  void import("./components/modules/Auth/landing/three/LoginEduScene").catch(
+    () => {},
+  );
 };
 
 const MainLayout: React.FC = () => {
@@ -118,8 +348,11 @@ const MainLayout: React.FC = () => {
   const { setIsSuperAdminScreen, setIsLandingPage } = useTheme();
   const [activeModule, setActiveModuleState] = useState<string>(() => {
     try {
-      const isTimeout = localStorage.getItem("session_timeout_occurred") === "true";
-      const resume = isTimeout ? localStorage.getItem("session_resume_module") : null;
+      const isTimeout =
+        localStorage.getItem("session_timeout_occurred") === "true";
+      const resume = isTimeout
+        ? localStorage.getItem("session_resume_module")
+        : null;
       if (resume && resume !== "dashboard") {
         localStorage.setItem("active_module", resume);
         localStorage.removeItem("session_resume_module");
@@ -134,16 +367,19 @@ const MainLayout: React.FC = () => {
     }
   });
 
-  const setActiveModule = useCallback((mod: string | ((prev: string) => string)) => {
-    setActiveModuleState((prev) => {
-      const next = typeof mod === "function" ? mod(prev) : mod;
-      const target = next === "academic-history" ? "students" : next;
-      try {
-        localStorage.setItem("active_module", target);
-      } catch {}
-      return target;
-    });
-  }, []);
+  const setActiveModule = useCallback(
+    (mod: string | ((prev: string) => string)) => {
+      setActiveModuleState((prev) => {
+        const next = typeof mod === "function" ? mod(prev) : mod;
+        const target = next === "academic-history" ? "students" : next;
+        try {
+          localStorage.setItem("active_module", target);
+        } catch {}
+        return target;
+      });
+    },
+    [],
+  );
   const [showLogin, setShowLogin] = useState<boolean>(() => {
     try {
       if (typeof window !== "undefined") {
@@ -154,8 +390,11 @@ const MainLayout: React.FC = () => {
       return false;
     }
   });
-  const [selectedPortalRole, setSelectedPortalRole] = useState<string | undefined>(undefined);
-  const [isAuthTransitioning, setIsAuthTransitioning] = useState<boolean>(false);
+  const [selectedPortalRole, setSelectedPortalRole] = useState<
+    string | undefined
+  >(undefined);
+  const [isAuthTransitioning, setIsAuthTransitioning] =
+    useState<boolean>(false);
   const [authFadeOut, setAuthFadeOut] = useState<boolean>(false);
   const [, setRouteSyncTick] = useState<number>(0);
   const authTransitionLockRef = useRef<boolean>(false);
@@ -200,21 +439,26 @@ const MainLayout: React.FC = () => {
       }
     };
 
-    window.addEventListener('navigate_module', handleModuleNav as EventListener);
-    window.addEventListener('session_expired', handleSessionExpired);
-    window.addEventListener('auth_unauthorized', handleSessionExpired);
-    window.addEventListener('hashchange', syncAuthViewFromUrl);
-    window.addEventListener('popstate', syncAuthViewFromUrl);
+    window.addEventListener(
+      "navigate_module",
+      handleModuleNav as EventListener,
+    );
+    window.addEventListener("session_expired", handleSessionExpired);
+    window.addEventListener("auth_unauthorized", handleSessionExpired);
+    window.addEventListener("hashchange", syncAuthViewFromUrl);
+    window.addEventListener("popstate", syncAuthViewFromUrl);
 
     return () => {
-      window.removeEventListener('navigate_module', handleModuleNav as EventListener);
-      window.removeEventListener('session_expired', handleSessionExpired);
-      window.removeEventListener('auth_unauthorized', handleSessionExpired);
-      window.removeEventListener('hashchange', syncAuthViewFromUrl);
-      window.removeEventListener('popstate', syncAuthViewFromUrl);
+      window.removeEventListener(
+        "navigate_module",
+        handleModuleNav as EventListener,
+      );
+      window.removeEventListener("session_expired", handleSessionExpired);
+      window.removeEventListener("auth_unauthorized", handleSessionExpired);
+      window.removeEventListener("hashchange", syncAuthViewFromUrl);
+      window.removeEventListener("popstate", syncAuthViewFromUrl);
     };
   }, []);
-
 
   const [collapsed, setCollapsedState] = useState<boolean>(() => {
     try {
@@ -291,18 +535,23 @@ const MainLayout: React.FC = () => {
     if (!isAuthenticated) {
       if (prevAuthenticated.current) {
         // User transitioned from authenticated -> logged out or session expired
-        const isTimeout = localStorage.getItem("session_timeout_occurred") === "true";
+        const isTimeout =
+          localStorage.getItem("session_timeout_occurred") === "true";
         setActiveModuleState("dashboard");
         try {
           if (isTimeout) {
-            const resumeMod = localStorage.getItem("session_resume_module") || localStorage.getItem("active_module");
+            const resumeMod =
+              localStorage.getItem("session_resume_module") ||
+              localStorage.getItem("active_module");
             if (resumeMod && resumeMod !== "dashboard") {
               localStorage.setItem("session_resume_module", resumeMod);
             }
           } else {
             localStorage.removeItem("session_resume_module");
             localStorage.removeItem("settings_active_tab");
-            try { sessionStorage.removeItem("settings_active_tab"); } catch {}
+            try {
+              sessionStorage.removeItem("settings_active_tab");
+            } catch {}
           }
           localStorage.setItem("active_module", "dashboard");
           if (window.location.hash !== "#login") {
@@ -313,9 +562,13 @@ const MainLayout: React.FC = () => {
       }
     } else {
       if (!prevAuthenticated.current) {
-        const isTimeout = localStorage.getItem("session_timeout_occurred") === "true";
-        const resumeMod = isTimeout ? localStorage.getItem("session_resume_module") : null;
-        const targetMod = (resumeMod && resumeMod !== "dashboard") ? resumeMod : "dashboard";
+        const isTimeout =
+          localStorage.getItem("session_timeout_occurred") === "true";
+        const resumeMod = isTimeout
+          ? localStorage.getItem("session_resume_module")
+          : null;
+        const targetMod =
+          resumeMod && resumeMod !== "dashboard" ? resumeMod : "dashboard";
         setActiveModuleState(targetMod);
         try {
           localStorage.setItem("active_module", targetMod);
@@ -323,10 +576,16 @@ const MainLayout: React.FC = () => {
           localStorage.removeItem("session_timeout_occurred");
           if (!isTimeout) {
             localStorage.removeItem("settings_active_tab");
-            try { sessionStorage.removeItem("settings_active_tab"); } catch {}
+            try {
+              sessionStorage.removeItem("settings_active_tab");
+            } catch {}
           }
           if (window.location.hash === "#login") {
-            window.history.replaceState(null, "", window.location.pathname + window.location.search);
+            window.history.replaceState(
+              null,
+              "",
+              window.location.pathname + window.location.search,
+            );
           }
         } catch {}
       } else {
@@ -341,7 +600,10 @@ const MainLayout: React.FC = () => {
     prevAuthenticated.current = isAuthenticated;
   }, [isAuthenticated]);
 
-  const isSuperAdmin = userRole.includes("super admin") || userRole.includes("superadmin") || (role || "").toLowerCase().includes("super");
+  const isSuperAdmin =
+    userRole.includes("super admin") ||
+    userRole.includes("superadmin") ||
+    (role || "").toLowerCase().includes("super");
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -352,9 +614,18 @@ const MainLayout: React.FC = () => {
     setIsLandingPage(false);
     const isSuperAdminView =
       activeModule.startsWith("superadmin-") ||
-      (isSuperAdmin && (activeModule === "dashboard" || activeModule === "profile" || activeModule === "my-profile"));
+      (isSuperAdmin &&
+        (activeModule === "dashboard" ||
+          activeModule === "profile" ||
+          activeModule === "my-profile"));
     setIsSuperAdminScreen(isSuperAdminView);
-  }, [isAuthenticated, activeModule, isSuperAdmin, setIsSuperAdminScreen, setIsLandingPage]);
+  }, [
+    isAuthenticated,
+    activeModule,
+    isSuperAdmin,
+    setIsSuperAdminScreen,
+    setIsLandingPage,
+  ]);
 
   useEffect(() => {
     if (isSuperAdmin && isAuthenticated) {
@@ -414,15 +685,21 @@ const MainLayout: React.FC = () => {
       }
     } catch {}
 
-    window.setTimeout(() => {
-      window.scrollTo({ top: 0, behavior: "instant" });
-      setShowLogin(true);
-      setAuthFadeOut(false);
-      setIsAuthTransitioning(false);
-      window.setTimeout(() => {
-        authTransitionLockRef.current = false;
-      }, prefersReduced ? 20 : 280);
-    }, prefersReduced ? 0 : 220);
+    window.setTimeout(
+      () => {
+        window.scrollTo({ top: 0, behavior: "instant" });
+        setShowLogin(true);
+        setAuthFadeOut(false);
+        setIsAuthTransitioning(false);
+        window.setTimeout(
+          () => {
+            authTransitionLockRef.current = false;
+          },
+          prefersReduced ? 20 : 280,
+        );
+      },
+      prefersReduced ? 0 : 220,
+    );
   }, []);
 
   const navigateBackToLanding = useCallback(() => {
@@ -443,19 +720,23 @@ const MainLayout: React.FC = () => {
       localStorage.removeItem("show_login_view");
       const currentUrl = new URL(window.location.href);
       const hadPortalParam =
-        currentUrl.searchParams.has("portal") || currentUrl.searchParams.has("tenant");
+        currentUrl.searchParams.has("portal") ||
+        currentUrl.searchParams.has("tenant");
       currentUrl.searchParams.delete("portal");
       currentUrl.searchParams.delete("tenant");
       currentUrl.hash = "";
 
       if (!hadPortalParam && window.history.state?.view === "login") {
-        window.setTimeout(() => {
-          window.history.back();
-          setAuthFadeOut(false);
-          window.setTimeout(() => {
-            authTransitionLockRef.current = false;
-          }, 260);
-        }, prefersReduced ? 0 : 180);
+        window.setTimeout(
+          () => {
+            window.history.back();
+            setAuthFadeOut(false);
+            window.setTimeout(() => {
+              authTransitionLockRef.current = false;
+            }, 260);
+          },
+          prefersReduced ? 0 : 180,
+        );
         return;
       }
 
@@ -466,21 +747,28 @@ const MainLayout: React.FC = () => {
       );
     } catch {}
 
-    window.setTimeout(() => {
-      window.scrollTo({ top: 0, behavior: "instant" });
-      setShowLogin(false);
-      setAuthFadeOut(false);
-      setRouteSyncTick((n) => n + 1);
-      window.setTimeout(() => {
-        authTransitionLockRef.current = false;
-      }, 260);
-    }, prefersReduced ? 0 : 180);
+    window.setTimeout(
+      () => {
+        window.scrollTo({ top: 0, behavior: "instant" });
+        setShowLogin(false);
+        setAuthFadeOut(false);
+        setRouteSyncTick((n) => n + 1);
+        window.setTimeout(() => {
+          authTransitionLockRef.current = false;
+        }, 260);
+      },
+      prefersReduced ? 0 : 180,
+    );
   }, []);
 
-  const isCustomerPortalRequested = typeof window !== 'undefined' && Boolean(
-    new URLSearchParams(window.location.search).get('portal') === 'customer' ||
-    (new URLSearchParams(window.location.search).get('tenant') && window.location.hash === '#login')
-  );
+  const isCustomerPortalRequested =
+    typeof window !== "undefined" &&
+    Boolean(
+      new URLSearchParams(window.location.search).get("portal") ===
+        "customer" ||
+      (new URLSearchParams(window.location.search).get("tenant") &&
+        window.location.hash === "#login"),
+    );
 
   if (!isAuthenticated || isCustomerPortalRequested) {
     const activeAuthView = showLogin || isCustomerPortalRequested;
@@ -588,7 +876,11 @@ const MainLayout: React.FC = () => {
     }
 
     if (activeModule.startsWith("uniform-")) {
-      if (userRole === "parent" || userRole === "student" || !hasModuleAccess(role || userRole, "uniforms")) {
+      if (
+        userRole === "parent" ||
+        userRole === "student" ||
+        !hasModuleAccess(role || userRole, "uniforms")
+      ) {
         return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
       }
       return (
@@ -602,7 +894,16 @@ const MainLayout: React.FC = () => {
     if (activeModule.startsWith("staff-payroll")) {
       if (userRole === "parent" || userRole === "student")
         return <ParentTeacherInfoView />;
-      if (["teacher", "hostel warden", "warden", "librarian", "driver", "staff"].includes(userRole))
+      if (
+        [
+          "teacher",
+          "hostel warden",
+          "warden",
+          "librarian",
+          "driver",
+          "staff",
+        ].includes(userRole)
+      )
         return <TeacherPayslipsView />;
       return (
         <PayrollModuleView
@@ -616,15 +917,27 @@ const MainLayout: React.FC = () => {
       // case "ai-assistant":
       //   return <AiAssistantView />; /* Temporarily commented out */
       case "dashboard":
-        if (userRole === "super admin" || userRole === "superadmin" || (role || "").toLowerCase() === "super admin") {
-          return <SuperAdminDashboardView onNavigate={(mod) => setActiveModule(mod)} />;
+        if (
+          userRole === "super admin" ||
+          userRole === "superadmin" ||
+          (role || "").toLowerCase() === "super admin"
+        ) {
+          return (
+            <SuperAdminDashboardView
+              onNavigate={(mod) => setActiveModule(mod)}
+            />
+          );
         }
         return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
       case "superadmin-dashboard":
-        return <SuperAdminDashboardView onNavigate={(mod) => setActiveModule(mod)} />;
+        return (
+          <SuperAdminDashboardView onNavigate={(mod) => setActiveModule(mod)} />
+        );
       case "superadmin-schools":
       case "companies":
-        return <SuperAdminSchoolsView onNavigate={(mod) => setActiveModule(mod)} />;
+        return (
+          <SuperAdminSchoolsView onNavigate={(mod) => setActiveModule(mod)} />
+        );
       case "superadmin-packages":
       case "superadmin-subscriptions":
       case "subscriptions":
@@ -645,11 +958,15 @@ const MainLayout: React.FC = () => {
       case "superadmin-audit":
         return <SuperAdminAuditView />;
       case "superadmin-profile":
-        return <SuperAdminProfileView onNavigate={(mod) => setActiveModule(mod)} />;
+        return (
+          <SuperAdminProfileView onNavigate={(mod) => setActiveModule(mod)} />
+        );
       case "profile":
       case "my-profile":
         if (isSuperAdmin) {
-          return <SuperAdminProfileView onNavigate={(mod) => setActiveModule(mod)} />;
+          return (
+            <SuperAdminProfileView onNavigate={(mod) => setActiveModule(mod)} />
+          );
         }
         return !hasModuleAccess(role || userRole, "settings") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
@@ -691,7 +1008,11 @@ const MainLayout: React.FC = () => {
       case "warden-profile":
       case "teacher-profile":
       case "teacher-my-profile":
-        if (userRole === "driver" || userRole.includes("driver") || userRole.includes("attendant")) {
+        if (
+          userRole === "driver" ||
+          userRole.includes("driver") ||
+          userRole.includes("attendant")
+        ) {
           return <DriverProfileView />;
         }
         return <TeacherProfileView />;
@@ -704,22 +1025,66 @@ const MainLayout: React.FC = () => {
       case "staff-directory":
         if (userRole === "parent" || userRole === "student")
           return <ParentTeacherInfoView />;
-        if (userRole === "teacher" || userRole === "hostel warden" || userRole === "warden" || userRole === "accountant" || userRole === "finance" || userRole === "librarian" || userRole === "driver" || userRole === "staff") return <TeacherProfileView />;
+        if (
+          userRole === "teacher" ||
+          userRole === "hostel warden" ||
+          userRole === "warden" ||
+          userRole === "accountant" ||
+          userRole === "finance" ||
+          userRole === "librarian" ||
+          userRole === "driver" ||
+          userRole === "staff"
+        )
+          return <TeacherProfileView />;
         return <StaffList onNavigate={setActiveModule} />;
       case "staff-letters":
         if (userRole === "parent" || userRole === "student")
           return <ParentTeacherInfoView />;
-        if (userRole === "teacher" || userRole === "hostel warden" || userRole === "warden" || userRole === "accountant" || userRole === "finance" || userRole === "librarian" || userRole === "driver" || userRole === "staff") return <TeacherProfileView />;
+        if (
+          userRole === "teacher" ||
+          userRole === "hostel warden" ||
+          userRole === "warden" ||
+          userRole === "accountant" ||
+          userRole === "finance" ||
+          userRole === "librarian" ||
+          userRole === "driver" ||
+          userRole === "staff"
+        )
+          return <TeacherProfileView />;
         return <StaffLettersManagementView onNavigate={setActiveModule} />;
       case "staff-non-teaching":
-        if (["teacher", "librarian", "hostel warden", "warden", "accountant", "finance", "driver", "staff"].includes(userRole)) return <TeacherProfileView />;
+        if (
+          [
+            "teacher",
+            "librarian",
+            "hostel warden",
+            "warden",
+            "accountant",
+            "finance",
+            "driver",
+            "staff",
+          ].includes(userRole)
+        )
+          return <TeacherProfileView />;
         return userRole === "parent" || userRole === "student" ? (
           <ParentTeacherInfoView />
         ) : (
           <StaffList initialCategory="Staff" onNavigate={setActiveModule} />
         );
       case "staff-add":
-        if (["teacher", "librarian", "hostel warden", "warden", "accountant", "finance", "driver", "staff"].includes(userRole)) return <TeacherProfileView />;
+        if (
+          [
+            "teacher",
+            "librarian",
+            "hostel warden",
+            "warden",
+            "accountant",
+            "finance",
+            "driver",
+            "staff",
+          ].includes(userRole)
+        )
+          return <TeacherProfileView />;
         return userRole === "parent" || userRole === "student" ? (
           <ParentTeacherInfoView />
         ) : (
@@ -729,7 +1094,9 @@ const MainLayout: React.FC = () => {
       case "staff-attendance":
         if (userRole === "parent" || userRole === "student")
           return <ParentTeacherInfoView />;
-        return <StaffAttendanceView onNavigate={(mod) => setActiveModule(mod)} />;
+        return (
+          <StaffAttendanceView onNavigate={(mod) => setActiveModule(mod)} />
+        );
       case "driver-leave":
       case "staff-leave":
         if (userRole === "parent" || userRole === "student")
@@ -842,8 +1209,10 @@ const MainLayout: React.FC = () => {
       case "teacher-marks-entry":
       case "examination-marks":
       case "examination-marks-entry":
-        if (userRole === "parent" || userRole === "student") return <ParentExaminationView />;
-        if (!hasModuleAccess(role || userRole, "marks-entry")) return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
+        if (userRole === "parent" || userRole === "student")
+          return <ParentExaminationView />;
+        if (!hasModuleAccess(role || userRole, "marks-entry"))
+          return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
         return <ClassTeacherMarksEntryView onNavigate={setActiveModule} />;
       case "report-cards":
       case "examination-report-cards":
@@ -900,14 +1269,20 @@ const MainLayout: React.FC = () => {
       case "library-issue":
       case "library-return":
       case "library-fines":
-        if (userRole === "parent" || userRole === "student" || !hasModuleAccess(role || userRole, "library")) {
+        if (
+          userRole === "parent" ||
+          userRole === "student" ||
+          !hasModuleAccess(role || userRole, "library")
+        ) {
           return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
         }
-        return activeModule === "library-issue"
-          ? <LibraryView initialPhase="phase2" initialTab="issue" />
-          : activeModule === "library-return"
-          ? <LibraryView initialPhase="phase2" initialTab="return" />
-          : <LibraryView initialPhase="phase3" initialTab="fines" />;
+        return activeModule === "library-issue" ? (
+          <LibraryView initialPhase="phase2" initialTab="issue" />
+        ) : activeModule === "library-return" ? (
+          <LibraryView initialPhase="phase2" initialTab="return" />
+        ) : (
+          <LibraryView initialPhase="phase3" initialTab="fines" />
+        );
       case "librarian-attendance":
       case "library-attendance":
         if (userRole !== "librarian") {
@@ -915,7 +1290,10 @@ const MainLayout: React.FC = () => {
         }
         return <LibrarianAttendanceView />;
       case "library-timetable":
-        if (userRole === "parent" || !hasModuleAccess(role || userRole, "library")) {
+        if (
+          userRole === "parent" ||
+          !hasModuleAccess(role || userRole, "library")
+        ) {
           return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
         }
         return <LibraryTimetableView />;
@@ -977,6 +1355,23 @@ const MainLayout: React.FC = () => {
         return <CommunicationView />;
       case "events":
         return <EventsView />;
+      case "sports":
+      case "sports-dashboard":
+      case "sports-master":
+      case "sports-registration":
+      case "sports-teams":
+      case "sports-coaches":
+      case "sports-events":
+      case "sports-timetable":
+      case "sports-attendance":
+      case "sports-results":
+      case "sports-equipment":
+      case "sports-reports":
+        return !hasModuleAccess(role || userRole, activeModule) ? (
+          <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
+        ) : (
+          <SportsView initialTab={activeModule} onTabChange={setActiveModule} />
+        );
       case "training":
         return !hasModuleAccess(role || userRole, "training") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
@@ -998,7 +1393,9 @@ const MainLayout: React.FC = () => {
         );
       case "settings":
         if (isSuperAdmin) {
-          return <SuperAdminProfileView onNavigate={(mod) => setActiveModule(mod)} />;
+          return (
+            <SuperAdminProfileView onNavigate={(mod) => setActiveModule(mod)} />
+          );
         }
         return !hasModuleAccess(role || userRole, "settings") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
@@ -1008,7 +1405,9 @@ const MainLayout: React.FC = () => {
       case "profile-completion":
       case "edit-profile":
         if (isSuperAdmin) {
-          return <SuperAdminProfileView onNavigate={(mod) => setActiveModule(mod)} />;
+          return (
+            <SuperAdminProfileView onNavigate={(mod) => setActiveModule(mod)} />
+          );
         }
         return (
           <ProfileCompletionView
@@ -1053,7 +1452,8 @@ const MainLayout: React.FC = () => {
           <ErrorBoundary key={activeModule}>
             <Suspense
               fallback={
-                activeModule === "dashboard" || activeModule === "superadmin-dashboard" ? (
+                activeModule === "dashboard" ||
+                activeModule === "superadmin-dashboard" ? (
                   <DashboardShimmer />
                 ) : (
                   <LoadingSpinner fullPage text="Loading..." />
@@ -1083,28 +1483,30 @@ const MainLayout: React.FC = () => {
           />
         </Suspense>
 
-        {themeStudioOpen && typeof document !== "undefined" && createPortal(
-          <div
-            className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-950/50 backdrop-blur-md animate-in fade-in"
-            onClick={() => setThemeStudioOpen(false)}
-          >
+        {themeStudioOpen &&
+          typeof document !== "undefined" &&
+          createPortal(
             <div
-              className="glass-surface rounded-2xl sm:rounded-3xl max-w-xl w-full shadow-2xl border border-white/60 dark:border-white/10 relative my-auto overflow-hidden"
-              onClick={(e) => e.stopPropagation()}
+              className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-950/50 backdrop-blur-md animate-in fade-in"
+              onClick={() => setThemeStudioOpen(false)}
             >
-              <Suspense
-                fallback={
-                  <div className="p-12 flex items-center justify-center">
-                    <LoadingSpinner text="Loading..." />
-                  </div>
-                }
+              <div
+                className="glass-surface rounded-2xl sm:rounded-3xl max-w-xl w-full shadow-2xl border border-white/60 dark:border-white/10 relative my-auto overflow-hidden"
+                onClick={(e) => e.stopPropagation()}
               >
-                <ThemeCustomizer onClose={() => setThemeStudioOpen(false)} />
-              </Suspense>
-            </div>
-          </div>,
-          document.body
-        )}
+                <Suspense
+                  fallback={
+                    <div className="p-12 flex items-center justify-center">
+                      <LoadingSpinner text="Loading..." />
+                    </div>
+                  }
+                >
+                  <ThemeCustomizer onClose={() => setThemeStudioOpen(false)} />
+                </Suspense>
+              </div>
+            </div>,
+            document.body,
+          )}
       </Suspense>
     </div>
   );

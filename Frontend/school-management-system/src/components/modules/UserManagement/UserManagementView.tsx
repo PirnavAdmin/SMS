@@ -13,14 +13,14 @@ export const UserManagementView: React.FC = () => {
   const { addToast } = useToast();
 
   const defaultRoles: UserRole[] = [
-    'Super Admin', 'Admin', 'Principal', 'HR', 'Accountant',
+    'Super Admin', 'Admin', 'Principal', 'Sports HOD', 'Sports Coach', 'HR', 'Accountant',
     'Teacher', 'Librarian', 'Transport Manager', 'Hostel Warden', 'Receptionist'
   ];
 
   const modulesList = [
     'Student Management', 'Faculty & Staff', 'Admissions', 'Academics & Timetable',
     'Examination & Marks', 'Homework & Assignments', 'Fee Management', 'Library',
-    'Transport', 'Hostel', 'Uniform Store', 'System Settings'
+    'Transport', 'Hostel', 'Uniform Store', 'Sports Management', 'System Settings'
   ];
 
   const [selectedRole, setSelectedRole] = useState<string | null>(null);
