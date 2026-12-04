@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { LifeBuoy, Search, X, AlertCircle, SearchX } from 'lucide-react';
+import { LifeBuoy, Search, X, AlertCircle, SearchX, Eye } from 'lucide-react';
 import { useToast } from '../../../context/ToastContext';
 import { validateSearchQuery } from '../../../utils/validation';
 import { fetchDemoRequestsApi, updateDemoRequestStatusApi, DemoRequestItem } from '../../../api/superadmin';
+import { Pagination } from '../../common/Pagination';
 
 interface Ticket {
   id: string;
@@ -47,6 +48,7 @@ export const SuperAdminTicketsView: React.FC = () => {
   const [searchError, setSearchError] = useState<string | undefined>(undefined);
   const [statusFilter, setStatusFilter] = useState('All');
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
+  const [subjectPopupTicket, setSubjectPopupTicket] = useState<Ticket | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
 
@@ -110,8 +112,6 @@ export const SuperAdminTicketsView: React.FC = () => {
     });
   }, [tickets, searchTerm, searchError, statusFilter]);
 
-  const totalPages = Math.ceil(filteredTickets.length / rowsPerPage) || 1;
-
   const paginatedTickets = useMemo(() => {
     const start = (currentPage - 1) * rowsPerPage;
     return filteredTickets.slice(start, start + rowsPerPage);
@@ -126,11 +126,10 @@ export const SuperAdminTicketsView: React.FC = () => {
           <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
             <span>Super Admin</span>
             <span>&gt;</span>
-            <span className="font-semibold text-slate-800 dark:text-slate-200">Support Tickets</span>
+            <span className="font-semibold text-slate-800 dark:text-slate-200">Support & Demo Requests</span>
           </div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <span>Tenant Support & Helpdesk Tickets</span>
-            <span className="px-2 py-0.5 text-xs font-black bg-rose-600 text-white rounded-md">LIVE</span>
+            <span>Demo Requests & Tenant Support Tickets</span>
           </h1>
         </div>
       </div>
@@ -197,22 +196,21 @@ export const SuperAdminTicketsView: React.FC = () => {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[750px] text-center border-collapse text-xs table-fixed">
+          <table className="w-full min-w-[700px] text-center border-collapse text-xs table-fixed">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                <th className="p-3 text-center w-[12%]">Ticket #</th>
+                <th className="p-3 text-center w-[13%]">Ticket #</th>
                 <th className="p-3 text-center w-[20%]">School</th>
-                <th className="p-3 text-center w-[24%]">Subject</th>
-                <th className="p-3 text-center w-[11%]">Priority</th>
-                <th className="p-3 text-center w-[13%]">Created Date</th>
-                <th className="p-3 text-center w-[10%]">Status</th>
+                <th className="p-3 text-center w-[31%]">Subject</th>
+                <th className="p-3 text-center w-[14%]">Created Date</th>
+                <th className="p-3 text-center w-[12%]">Status</th>
                 <th className="p-3 text-center w-[10%]">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
               {searchError || paginatedTickets.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-12 text-center text-slate-400">
+                  <td colSpan={6} className="p-12 text-center text-slate-400">
                     <div className="flex flex-col items-center justify-center gap-2 max-w-sm mx-auto">
                       {searchTerm ? (
                         <>
@@ -239,44 +237,56 @@ export const SuperAdminTicketsView: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                paginatedTickets.map(t => (
-                  <tr key={t.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                    <td className="p-3 text-center font-mono font-bold text-sky-600 truncate" title={t.ticketNo}>{t.ticketNo}</td>
-                    <td className="p-3 text-center font-bold text-slate-900 dark:text-white truncate" title={t.schoolName}>{t.schoolName}</td>
-                    <td className="p-3 text-center truncate font-medium text-slate-800 dark:text-slate-200" title={t.subject}>
-                      {t.subject}
-                    </td>
-                    <td className="p-3 text-center">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        t.priority === 'Critical' ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60' :
-                        t.priority === 'High' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60' :
-                        'bg-slate-100 text-slate-700 dark:bg-slate-800'
-                      }`}>
-                        {t.priority}
-                      </span>
-                    </td>
-                    <td className="p-3 text-center text-slate-400 truncate" title={t.createdAt}>{t.createdAt}</td>
-                    <td className="p-3 text-center">
-                      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                        t.status === 'Resolved' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60' :
-                        t.status === 'In Progress' ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60' :
-                        'bg-amber-50 text-amber-700 dark:bg-amber-950/60'
-                      }`}>
-                        {t.status}
-                      </span>
-                    </td>
-                    <td className="p-3 text-center">
-                      <div className="flex items-center justify-center">
-                        <button
-                          onClick={() => setSelectedTicket(t)}
-                          className="px-3 py-1.5 text-xs font-bold rounded-xl btn-glass-secondary text-sky-600 hover:text-sky-700 active:scale-95 transition-all cursor-pointer shadow-xs"
-                        >
-                          View Thread
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                paginatedTickets.map(t => {
+                  const isLongSubject = t.subject.length > 30;
+                  const shortSubject = isLongSubject ? `${t.subject.slice(0, 30)}...` : t.subject;
+
+                  return (
+                    <tr key={t.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                      <td className="p-3 text-center font-mono font-bold text-sky-600 truncate" title={t.ticketNo}>{t.ticketNo}</td>
+                      <td className="p-3 text-center font-bold text-slate-900 dark:text-white truncate" title={t.schoolName}>{t.schoolName}</td>
+                      <td className="p-3 text-center font-medium text-slate-800 dark:text-slate-200">
+                        {isLongSubject ? (
+                          <button
+                            type="button"
+                            onClick={() => setSubjectPopupTicket(t)}
+                            title="Click to view full subject"
+                            className="inline-flex max-w-full items-center justify-center text-center font-medium text-slate-800 dark:text-slate-200 hover:text-sky-600 dark:hover:text-sky-400 underline decoration-dotted underline-offset-2 cursor-pointer"
+                          >
+                            {shortSubject}
+                          </button>
+                        ) : (
+                          <span>{t.subject}</span>
+                        )}
+                      </td>
+                      <td className="p-3 text-center text-slate-400 truncate" title={t.createdAt}>{t.createdAt}</td>
+                      <td className="p-3 text-center">
+                        <div className="flex items-center justify-center">
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                            t.status === 'Resolved' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60' :
+                            t.status === 'In Progress' ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60' :
+                            'bg-amber-50 text-amber-700 dark:bg-amber-950/60'
+                          }`}>
+                            {t.status}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="p-3 text-center">
+                        <div className="flex items-center justify-center">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedTicket(t)}
+                            title="View Ticket Details"
+                            aria-label={`View details for ${t.ticketNo}`}
+                            className="inline-flex items-center justify-center p-2 rounded-xl btn-glass-secondary text-sky-600 hover:text-sky-700 active:scale-95 transition-all cursor-pointer shadow-xs"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -284,13 +294,9 @@ export const SuperAdminTicketsView: React.FC = () => {
 
         {/* Pagination Footer */}
         {filteredTickets.length > 0 && (
-          <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-            <span>
-              Showing {(currentPage - 1) * rowsPerPage + 1} to{' '}
-              {Math.min(currentPage * rowsPerPage, filteredTickets.length)} of {filteredTickets.length} entries
-            </span>
-            <div className="flex items-center gap-4">
-              <div className="flex items-center gap-1.5">
+          <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs text-slate-500">
                 <span className="text-xs text-slate-400">Rows per page:</span>
                 <select
                   value={rowsPerPage}
@@ -305,30 +311,72 @@ export const SuperAdminTicketsView: React.FC = () => {
                   <option value={50}>50</option>
                 </select>
               </div>
-
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors cursor-pointer"
-                >
-                  Previous
-                </button>
-                <span className="px-3 py-1.5 font-bold text-slate-900 dark:text-white">
-                  {currentPage} / {totalPages}
-                </span>
-                <button
-                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                  disabled={currentPage === totalPages}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors cursor-pointer"
-                >
-                  Next
-                </button>
+              <div className="flex-1 min-w-[260px]">
+                <Pagination
+                  currentPage={currentPage}
+                  totalItems={filteredTickets.length}
+                  itemsPerPage={rowsPerPage}
+                  onPageChange={setCurrentPage}
+                  label="entries"
+                  showBorder={false}
+                  className="pt-0 pb-0"
+                />
               </div>
             </div>
           </div>
         )}
       </div>
+
+      {/* Subject Full-Text Popup */}
+      {subjectPopupTicket && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in"
+          onClick={() => setSubjectPopupTicket(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+              <div>
+                <span className="text-xs font-mono font-bold text-sky-600">{subjectPopupTicket.ticketNo}</span>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Full Subject</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSubjectPopupTicket(null)}
+                aria-label="Close subject popup"
+                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200 leading-relaxed break-words">
+              {subjectPopupTicket.subject}
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = subjectPopupTicket;
+                  setSubjectPopupTicket(null);
+                  setSelectedTicket(target);
+                }}
+                className="px-3.5 py-1.5 text-xs font-bold rounded-xl btn-glass-primary text-white cursor-pointer"
+              >
+                View Full Ticket
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubjectPopupTicket(null)}
+                className="px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Ticket Details Modal */}
       {selectedTicket && (

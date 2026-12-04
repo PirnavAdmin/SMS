@@ -28,10 +28,6 @@ export const ModuleExplorer: React.FC<ModuleExplorerProps> = memo(() => {
     <div ref={containerRef} className="relative overflow-hidden mx-auto max-w-[1440px] px-3 py-5 sm:px-5 sm:py-6 lg:px-6">
       {/* Section header */}
       <div className="module-header pirnav-reveal relative z-10 mx-auto max-w-3xl text-center">
-        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#d9e7f0] bg-[#e5f5fc] px-4 py-1.5 text-xs font-semibold text-[#087bae]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#087bae]" />
-          Complete Platform
-        </div>
         <h2 className="text-3xl font-bold tracking-tight text-[#172334] sm:text-4xl">
           Every module.{' '}
           <span className="bg-gradient-to-r from-[#087bae] to-[#18bcef] bg-clip-text text-transparent">

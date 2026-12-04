@@ -1,4 +1,5 @@
 import React, { useState, useEffect, memo } from 'react';
+import { createPortal } from 'react-dom';
 import { Menu, X, LogIn } from 'lucide-react';
 import { subscribeScrollProgress } from '../hooks/useScrollProgress';
 import pirnavLogo from '../../../../../assets/pirnav-school-logo.png';
@@ -38,6 +39,29 @@ export const FloatingNav: React.FC<FloatingNavProps> = memo(({
       setScrolled((prev) => (prev === next ? prev : next));
     });
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    const onResize = () => {
+      if (window.innerWidth >= 1024) setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [open]);
 
   const scrollToSection = (id: string) => {
     setOpen(false);
@@ -131,40 +155,48 @@ export const FloatingNav: React.FC<FloatingNavProps> = memo(({
         </nav>
       </header>
 
-      {open && (
-        <div className="fixed inset-0 z-[55] flex flex-col items-center justify-center gap-4 overflow-y-auto bg-[#f5f9fc]/98 px-6 pt-20 pb-8 backdrop-blur-md lg:hidden">
-          {LINKS.map((l) => (
-            <button
-              key={l.id}
-              type="button"
-              className="text-base font-semibold text-[#172334] transition-colors hover:text-[#087bae] cursor-pointer sm:text-lg"
-              onClick={() => scrollToSection(l.id)}
-            >
-              {l.label}
-            </button>
-          ))}
-          <div className="mt-3 flex w-full max-w-xs flex-col gap-3">
-            <button
-              type="button"
-              disabled={isNavigatingToLogin}
-              className="flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-base font-semibold text-white shadow-[0_4px_12px_rgba(8,123,174,0.22)] transition-[transform,box-shadow,filter,opacity] duration-200 ease-out hover:brightness-105 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-80 cursor-pointer"
-              style={{ background: 'linear-gradient(135deg, #087bae 0%, #18bcef 100%)' }}
-              onMouseEnter={() => onPreloadLogin?.()}
-              onClick={() => {
-                setOpen(false);
-                onLoginClick();
-              }}
-            >
-              {isNavigatingToLogin ? (
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/35 border-t-white" />
-              ) : (
-                <LogIn className="h-4 w-4" />
-              )}
-              <span>Login</span>
-            </button>
-          </div>
-        </div>
-      )}
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            data-lenis-prevent
+            className="fixed inset-0 z-[55] flex flex-col overflow-y-auto overscroll-contain bg-[#f5f9fc]/98 px-6 pt-20 pb-8 backdrop-blur-md lg:hidden"
+          >
+            <div className="my-auto flex w-full max-w-xs flex-col items-center gap-3 self-center">
+              {LINKS.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  className="w-full rounded-xl py-1.5 text-center text-base font-semibold text-[#172334] transition-colors hover:bg-[#e5f5fc]/70 hover:text-[#087bae] cursor-pointer sm:text-lg"
+                  onClick={() => scrollToSection(l.id)}
+                >
+                  {l.label}
+                </button>
+              ))}
+              <div className="mt-2 flex w-full flex-col gap-3">
+                <button
+                  type="button"
+                  disabled={isNavigatingToLogin}
+                  className="flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-base font-semibold text-white shadow-[0_4px_12px_rgba(8,123,174,0.22)] transition-[transform,box-shadow,filter,opacity] duration-200 ease-out hover:brightness-105 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-80 cursor-pointer"
+                  style={{ background: 'linear-gradient(135deg, #087bae 0%, #18bcef 100%)' }}
+                  onMouseEnter={() => onPreloadLogin?.()}
+                  onClick={() => {
+                    setOpen(false);
+                    onLoginClick();
+                  }}
+                >
+                  {isNavigatingToLogin ? (
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/35 border-t-white" />
+                  ) : (
+                    <LogIn className="h-4 w-4" />
+                  )}
+                  <span>Login</span>
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </>
   );
 });

@@ -803,13 +803,21 @@ export const updateDemoRequestStatusApi = async (
 
   if (typeof id === 'number' || /^\d+$/.test(String(id))) {
     try {
-      return await apiClient<DemoRequestItem>(`/api/superadmin/demo-requests/${id}/status`, {
+      const updated = await apiClient<DemoRequestItem>(`/api/superadmin/demo-requests/${id}/status`, {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       });
+      try {
+        window.dispatchEvent(new CustomEvent('demo_requests_updated', { detail: updated }));
+      } catch {}
+      return updated;
     } catch {
       return null;
     }
   }
-  return updatedCached.find((item) => String(item.id) === String(id)) || null;
+  const fallbackUpdated = updatedCached.find((item) => String(item.id) === String(id)) || null;
+  try {
+    window.dispatchEvent(new CustomEvent('demo_requests_updated', { detail: fallbackUpdated }));
+  } catch {}
+  return fallbackUpdated;
 };

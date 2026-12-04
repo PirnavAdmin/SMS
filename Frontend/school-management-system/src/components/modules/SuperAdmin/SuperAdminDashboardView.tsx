@@ -9,14 +9,24 @@ import {
   CreditCard,
   TrendingUp,
   Bell,
+  CalendarCheck,
+  Mail,
+  Phone,
+  Clock,
+  X,
+  Eye,
 } from 'lucide-react';
+import { Pagination } from '../../common/Pagination';
 import {
   SuperAdminDashboardSummary,
   fetchSuperAdminDashboardApi,
   fetchSchoolsApi,
   fetchPackagesApi,
+  fetchDemoRequestsApi,
+  updateDemoRequestStatusApi,
   PackagePlan,
   SchoolItem,
+  DemoRequestItem,
 } from '../../../api/superadmin';
 import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
@@ -55,6 +65,11 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
   const [summary, setSummary] = useState<SuperAdminDashboardSummary | null>(null);
   const [schools, setSchools] = useState<SchoolItem[]>([]);
   const [packages, setPackages] = useState<PackagePlan[]>([]);
+  const [demoRequests, setDemoRequests] = useState<DemoRequestItem[]>([]);
+  const [demoStatusFilter, setDemoStatusFilter] = useState<'All' | DemoRequestItem['status']>('All');
+  const [demoPage, setDemoPage] = useState(1);
+  const [demoRowsPerPage, setDemoRowsPerPage] = useState(10);
+  const [selectedDemo, setSelectedDemo] = useState<DemoRequestItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -62,14 +77,16 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     try {
-      const [dashData, schoolsData, pkgsData] = await Promise.all([
+      const [dashData, schoolsData, pkgsData, demosData] = await Promise.all([
         fetchSuperAdminDashboardApi().catch(() => null),
         fetchSchoolsApi().catch(() => []),
         fetchPackagesApi().catch(() => []),
+        fetchDemoRequestsApi().catch(() => []),
       ]);
       if (dashData) setSummary(dashData);
       if (schoolsData) setSchools(schoolsData);
       if (pkgsData) setPackages(pkgsData);
+      if (demosData) setDemoRequests(demosData);
     } catch (err) {
       console.error('Failed to load superadmin dashboard data', err);
     } finally {
@@ -80,6 +97,13 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
 
   useEffect(() => {
     loadData();
+    const syncDemoRequests = () => {
+      fetchDemoRequestsApi()
+        .then((items) => setDemoRequests(items))
+        .catch(() => {});
+    };
+    window.addEventListener('demo_requests_updated', syncDemoRequests);
+    return () => window.removeEventListener('demo_requests_updated', syncDemoRequests);
   }, []);
 
   // 1. Primary Metrics
@@ -257,6 +281,41 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
     addToast('success', 'Reminder Dispatched', `Subscription notification sent to ${schoolName}.`);
   };
 
+  // 7. Booked Demo Requests
+  const openDemoCount = useMemo(
+    () => demoRequests.filter((d) => (d.status || 'Open') === 'Open').length,
+    [demoRequests],
+  );
+
+  const filteredDemoRequests = useMemo(() => {
+    if (demoStatusFilter === 'All') return demoRequests;
+    return demoRequests.filter((d) => (d.status || 'Open') === demoStatusFilter);
+  }, [demoRequests, demoStatusFilter]);
+
+  const paginatedDemoRequests = useMemo(() => {
+    const start = (demoPage - 1) * demoRowsPerPage;
+    return filteredDemoRequests.slice(start, start + demoRowsPerPage);
+  }, [filteredDemoRequests, demoPage, demoRowsPerPage]);
+
+  const handleUpdateDemoStatus = async (
+    demo: DemoRequestItem,
+    nextStatus: DemoRequestItem['status'],
+  ) => {
+    await updateDemoRequestStatusApi(demo.id, nextStatus);
+    setDemoRequests((prev) =>
+      prev.map((item) => (String(item.id) === String(demo.id) ? { ...item, status: nextStatus } : item)),
+    );
+    if (selectedDemo && String(selectedDemo.id) === String(demo.id)) {
+      setSelectedDemo({ ...selectedDemo, status: nextStatus });
+    }
+    addToast('success', 'Demo Status Updated', `${demo.schoolName} (${demo.referenceNo}) marked as ${nextStatus}.`);
+  };
+
+  const scrollToDemoRequests = () => {
+    const el = document.getElementById('demo-requests-panel');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   if (loading) {
     return <DashboardShimmer />;
   }
@@ -298,6 +357,19 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
             >
               <Building2 className="h-3.5 w-3.5" />
               <span>Schools</span>
+            </button>
+            <button
+              type="button"
+              onClick={scrollToDemoRequests}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/30 bg-slate-900/25 px-3.5 py-1.5 text-xs font-bold text-white backdrop-blur-sm transition-all hover:bg-slate-900/35 active:scale-95 cursor-pointer"
+            >
+              <CalendarCheck className="h-3.5 w-3.5" />
+              <span>Demo Requests</span>
+              {openDemoCount > 0 && (
+                <span className="ml-0.5 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-black leading-none text-slate-950">
+                  {openDemoCount}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -725,6 +797,293 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
           </div>
         </div>
       </div>
+
+      {/* Booked Demo Requests Section */}
+      <div
+        id="demo-requests-panel"
+        className="scroll-mt-20 rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="mb-3 flex flex-col gap-2.5 border-b border-slate-100 pb-3 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-[#087bae] dark:bg-sky-950/50 dark:text-sky-400">
+              <CalendarCheck className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Booked Demo Requests
+                </h3>
+                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                  {openDemoCount} Open
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Walkthroughs scheduled from the landing page Book a Demo form
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800">
+              {(['All', 'Open', 'In Progress', 'Resolved'] as const).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => {
+                    setDemoStatusFilter(status);
+                    setDemoPage(1);
+                  }}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    demoStatusFilter === status
+                      ? 'bg-[#087bae] text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('superadmin-tickets')}
+              className="rounded-xl border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-[#087bae] hover:bg-sky-50 dark:border-slate-700 dark:text-sky-400 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              Open in Tickets
+            </button>
+          </div>
+        </div>
+
+        {filteredDemoRequests.length === 0 ? (
+          <div className="py-8 text-center text-xs text-slate-400">
+            {demoRequests.length === 0
+              ? 'No demo requests booked yet. Submissions from the landing page Book a Demo form will appear here.'
+              : `No ${demoStatusFilter.toLowerCase()} demo requests found.`}
+          </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-center border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:border-slate-800">
+                    <th className="py-2.5 px-3 text-center">Ref #</th>
+                    <th className="py-2.5 px-3 text-center">School / Institution</th>
+                    <th className="py-2.5 px-3 text-center">Requester</th>
+                    <th className="py-2.5 px-3 text-center">Contact</th>
+                    <th className="py-2.5 px-3 text-center">Preferred Slot</th>
+                    <th className="py-2.5 px-3 text-center">Status</th>
+                    <th className="py-2.5 px-3 text-center">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {paginatedDemoRequests.map((demo) => {
+                    const status = demo.status || 'Open';
+                    const statusBadge =
+                      status === 'Resolved' || status === 'Closed'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : status === 'In Progress'
+                          ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
+                          : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300';
+                    const isLongNotes = Boolean(demo.notes && demo.notes.length > 30);
+                    const displayNotes = demo.notes
+                      ? isLongNotes
+                        ? `${demo.notes.slice(0, 30)}...`
+                        : demo.notes
+                      : '';
+
+                    return (
+                      <tr
+                        key={demo.id}
+                        className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                      >
+                        <td className="py-2.5 px-3 text-center font-mono font-bold text-[#087bae] dark:text-sky-400 whitespace-nowrap">
+                          {demo.referenceNo}
+                        </td>
+                        <td className="py-2.5 px-3 text-center">
+                          <p className="font-bold text-slate-900 dark:text-white">{demo.schoolName}</p>
+                          {displayNotes && (
+                            isLongNotes ? (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedDemo(demo)}
+                                title="Click to view full details"
+                                className="mx-auto block text-[10.5px] text-slate-400 hover:text-sky-600 underline decoration-dotted cursor-pointer"
+                              >
+                                {displayNotes}
+                              </button>
+                            ) : (
+                              <p className="text-[10.5px] text-slate-400">{displayNotes}</p>
+                            )
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-center">
+                          <p className="font-semibold text-slate-800 dark:text-slate-200">{demo.fullName}</p>
+                          <p className="text-[10.5px] text-slate-400">{demo.userRole}</p>
+                        </td>
+                        <td className="py-2.5 px-3 text-center text-[11px] text-slate-600 dark:text-slate-300">
+                          <div className="flex items-center justify-center gap-1">
+                            <Mail className="h-3 w-3 shrink-0 text-slate-400" />
+                            <span className="truncate max-w-[160px]">{demo.email}</span>
+                          </div>
+                          <div className="mt-0.5 flex items-center justify-center gap-1 text-slate-500">
+                            <Phone className="h-3 w-3 shrink-0 text-slate-400" />
+                            <span>{demo.phone}</span>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-center text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                          <div className="font-semibold text-slate-800 dark:text-slate-200">
+                            {demo.preferredDate || 'Flexible Date'}
+                          </div>
+                          <div className="mt-0.5 flex items-center justify-center gap-1 text-[10.5px] text-slate-400">
+                            <Clock className="h-3 w-3 shrink-0" />
+                            <span>{demo.preferredTimeSlot || 'Morning (9 AM - 12 PM)'}</span>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          <div className="flex items-center justify-center">
+                            <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold ${statusBadge}`}>
+                              {status}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          <div className="inline-flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedDemo(demo)}
+                              title="View Demo Details"
+                              aria-label={`View details for ${demo.referenceNo}`}
+                              className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-1.5 text-sky-600 hover:bg-sky-50 dark:border-slate-700 dark:text-sky-400 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                            </button>
+                            {status !== 'Resolved' && status !== 'Closed' && (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateDemoStatus(demo, 'Resolved')}
+                                title="Mark as Resolved"
+                                aria-label={`Mark ${demo.referenceNo} as resolved`}
+                                className="inline-flex items-center justify-center rounded-lg bg-emerald-600 p-1.5 text-white hover:bg-emerald-700 cursor-pointer"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs text-slate-500">
+                <span className="text-xs text-slate-400">Rows per page:</span>
+                <select
+                  value={demoRowsPerPage}
+                  onChange={(e) => {
+                    setDemoRowsPerPage(Number(e.target.value));
+                    setDemoPage(1);
+                  }}
+                  className="px-2 py-1 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none dark:text-white font-medium cursor-pointer"
+                >
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                </select>
+              </div>
+              <div className="flex-1 min-w-[260px]">
+                <Pagination
+                  currentPage={demoPage}
+                  totalItems={filteredDemoRequests.length}
+                  itemsPerPage={demoRowsPerPage}
+                  onPageChange={setDemoPage}
+                  label="entries"
+                  showBorder={false}
+                  className="pt-0 pb-0"
+                />
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Demo Request Details Modal */}
+      {selectedDemo && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm animate-in fade-in"
+          onClick={() => setSelectedDemo(null)}
+        >
+          <div
+            className="w-full max-w-lg space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
+              <div>
+                <span className="font-mono text-xs font-bold text-[#087bae] dark:text-sky-400">
+                  {selectedDemo.referenceNo}
+                </span>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  {selectedDemo.schoolName}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Requested by {selectedDemo.fullName} ({selectedDemo.userRole})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedDemo(null)}
+                aria-label="Close demo details"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2 rounded-xl bg-slate-50 p-3.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <p><strong>Email:</strong> {selectedDemo.email}</p>
+              <p><strong>Phone:</strong> {selectedDemo.phone}</p>
+              <p>
+                <strong>Preferred Slot:</strong>{' '}
+                {selectedDemo.preferredDate || 'Flexible Date'} ({selectedDemo.preferredTimeSlot || 'Morning (9 AM - 12 PM)'})
+              </p>
+              <p><strong>Status:</strong> {selectedDemo.status || 'Open'}</p>
+              <p><strong>Submitted On:</strong> {selectedDemo.createdAt ? new Date(selectedDemo.createdAt).toLocaleString() : '-'}</p>
+              <p><strong>Notes / Requirements:</strong> {selectedDemo.notes || 'None provided'}</p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+              <a
+                href={`mailto:${selectedDemo.email}?subject=${encodeURIComponent(`Your Pirnav SMS Live Demo (${selectedDemo.referenceNo})`)}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-[#087bae] hover:bg-sky-50 dark:border-slate-700 dark:text-sky-400 dark:hover:bg-slate-800"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                <span>Email Requester</span>
+              </a>
+              <div className="flex items-center gap-2">
+                {selectedDemo.status === 'Open' && (
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateDemoStatus(selectedDemo, 'In Progress')}
+                    className="rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-bold text-[#087bae] hover:bg-sky-100 cursor-pointer dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
+                  >
+                    Mark In Progress
+                  </button>
+                )}
+                {selectedDemo.status !== 'Resolved' && selectedDemo.status !== 'Closed' && (
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateDemoStatus(selectedDemo, 'Resolved')}
+                    className="rounded-xl bg-[#087bae] px-4 py-2 text-xs font-bold text-white hover:bg-[#076996] cursor-pointer"
+                  >
+                    Mark Resolved
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

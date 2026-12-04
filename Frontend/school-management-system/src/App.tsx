@@ -778,9 +778,9 @@ const MainLayout: React.FC = () => {
         <div
           key={activeAuthView ? "login-view" : "landing-view"}
           className={`min-h-screen w-full transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            authFadeOut ? "opacity-0 scale-[0.988]" : "opacity-100 scale-100"
+            authFadeOut ? "opacity-0 scale-[0.988]" : "opacity-100"
           }`}
-          style={{ willChange: "opacity, transform" }}
+          style={authFadeOut ? { willChange: "opacity, transform" } : undefined}
         >
           {activeAuthView ? (
             <LoginView

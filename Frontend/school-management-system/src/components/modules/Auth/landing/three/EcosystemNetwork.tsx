@@ -162,13 +162,14 @@ const ModuleNode: React.FC<{
           distanceFactor={8}
           style={{ pointerEvents: 'none' }}
         >
-          <div className="whitespace-nowrap rounded-xl bg-white/95 px-3 py-1.5 text-center border border-[#dceaf2] shadow-[0_4px_12px_rgba(15,23,42,0.08)]">
+          <div
+            className={`whitespace-nowrap rounded-xl bg-white/95 px-3 py-1.5 text-center border transition-shadow ${
+              isHovered
+                ? 'border-[#087bae]/50 shadow-[0_6px_16px_rgba(8,123,174,0.16)]'
+                : 'border-[#dceaf2] shadow-[0_4px_12px_rgba(15,23,42,0.08)]'
+            }`}
+          >
             <div className="text-xs font-semibold text-[#172334]">{mod.name}</div>
-            {isHovered && (
-              <div className="mt-0.5 text-[10px] text-[#64748b] max-w-[180px]">
-                {mod.description.slice(0, 60)}…
-              </div>
-            )}
           </div>
         </Html>
       )}
