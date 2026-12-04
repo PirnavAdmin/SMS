@@ -1,8 +1,7 @@
 import React, { useState, useEffect, memo } from 'react';
 import { createPortal } from 'react-dom';
-import { Menu, X, LogIn } from 'lucide-react';
+import { Menu, X, LogIn, Building2 } from 'lucide-react';
 import { subscribeScrollProgress } from '../hooks/useScrollProgress';
-import pirnavLogo from '../../../../../assets/pirnav-school-logo.png';
 
 interface FloatingNavProps {
   onLoginClick: (role?: string) => void;
@@ -71,7 +70,7 @@ export const FloatingNav: React.FC<FloatingNavProps> = memo(({
     }
   };
 
-  const displayLogo = logoUrl || pirnavLogo;
+  const displayLogo = (logoUrl || '').trim();
 
   return (
     <>
@@ -83,7 +82,7 @@ export const FloatingNav: React.FC<FloatingNavProps> = memo(({
         }`}
       >
         <nav className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-3 py-2 sm:gap-4 sm:px-5 sm:py-2.5 lg:px-6">
-          {/* Pirnav Logo */}
+          {/* Dynamic Platform Company Logo & Name */}
           <a
             href="#hero"
             onClick={(e) => {
@@ -92,20 +91,30 @@ export const FloatingNav: React.FC<FloatingNavProps> = memo(({
             }}
             className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3 lg:flex-initial group"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-[0_1px_2px_rgba(15,23,42,0.06)] border border-[#dceaf2] transition-transform duration-300 group-hover:scale-105 sm:h-10 sm:w-10">
-              <img
-                src={displayLogo}
-                alt={companyName || 'Pirnav Schools'}
-                className="h-full w-full object-contain"
-              />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-[0_1px_2px_rgba(15,23,42,0.06)] border border-[#dceaf2] transition-transform duration-300 group-hover:scale-105 sm:h-10 sm:w-10 overflow-hidden">
+              {displayLogo ? (
+                <img
+                  src={displayLogo}
+                  alt={companyName || 'Platform Logo'}
+                  className="h-full w-full object-contain"
+                />
+              ) : (
+                <Building2 className="h-5 w-5 text-[#087bae]" />
+              )}
             </div>
             <div className="flex min-w-0 flex-col">
-              <span className="truncate text-sm font-bold tracking-tight text-[#172334] sm:text-base">
-                {companyName || 'Pirnav SMS'}
-              </span>
-              <span className="truncate text-[10px] font-semibold uppercase tracking-wider text-[#087bae]">
-                {tagline || 'School Management'}
-              </span>
+              {companyName ? (
+                <span className="truncate text-sm font-bold tracking-tight text-[#172334] sm:text-base">
+                  {companyName}
+                </span>
+              ) : (
+                <span className="h-4 w-36 animate-pulse rounded bg-[#dceaf2]/80" />
+              )}
+              {tagline && (
+                <span className="truncate text-[10px] font-semibold uppercase tracking-wider text-[#087bae]">
+                  {tagline}
+                </span>
+              )}
             </div>
           </a>
 

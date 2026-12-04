@@ -22,6 +22,7 @@ import {
   uploadCompanyLogoFileApi,
 } from '../../../api/superadmin';
 import { createOptimizedLogoDataUrl, resolveMediaUrl } from '../../../utils/mediaUtils';
+import { applyPlatformBranding } from '../../../utils/brandingUtils';
 import {
   validateEmail,
   validateFullName,
@@ -48,32 +49,15 @@ export const SuperAdminProfileView: React.FC<SuperAdminProfileViewProps> = ({ on
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Company / Platform Branding State (Direct API & DB driven - Instant cache backed)
-  const [companyBranding, setCompanyBranding] = useState(() => {
-    try {
-      const cached = localStorage.getItem('superadmin_company_profile');
-      if (cached) {
-        const p = JSON.parse(cached);
-        return {
-          name: p.companyName || p.name || '',
-          logo: p.logoUrl || p.logo || '',
-          tagline: p.tagline || '',
-          address: p.address || '',
-          supportEmail: p.supportEmail || user?.email || '',
-          supportPhone: p.supportPhone || user?.phone || '',
-          websiteUrl: p.websiteUrl || '',
-        };
-      }
-    } catch { }
-    return {
-      name: '',
-      logo: '',
-      tagline: '',
-      address: '',
-      supportEmail: user?.email || '',
-      supportPhone: user?.phone || '',
-      websiteUrl: '',
-    };
+  // Company / Platform Branding State (Direct API & DB driven - no localStorage)
+  const [companyBranding, setCompanyBranding] = useState({
+    name: '',
+    logo: '',
+    tagline: '',
+    address: '',
+    supportEmail: user?.email || '',
+    supportPhone: user?.phone || '',
+    websiteUrl: '',
   });
   const [logoSourceMode, setLogoSourceMode] = useState<'upload' | 'url'>('upload');
   const [logoUrlInput, setLogoUrlInput] = useState('');
@@ -196,26 +180,26 @@ export const SuperAdminProfileView: React.FC<SuperAdminProfileViewProps> = ({ on
 
     // Listen to profile updates to maintain immediate synchronization across admin sections
     const handleSync = () => {
-      try {
-        const cached = localStorage.getItem('superadmin_company_profile');
-        if (cached) {
-          const p = JSON.parse(cached);
-          setCompanyBranding(prev => ({
-            ...prev,
-            name: p.companyName || p.name || prev.name,
-            logo: p.logoUrl || p.logo || prev.logo,
-            tagline: p.tagline !== undefined ? p.tagline : prev.tagline,
-            address: p.address || prev.address,
-            supportEmail: p.supportEmail || prev.supportEmail,
-            supportPhone: p.supportPhone || prev.supportPhone,
-            websiteUrl: p.websiteUrl || prev.websiteUrl,
-          }));
-          setProfileForm(prev => ({
-            ...prev,
-            organization: p.companyName || p.name || prev.organization,
-          }));
-        }
-      } catch { }
+      fetchCompanyProfileApi()
+        .then((p) => {
+          if (isMounted && p) {
+            setCompanyBranding(prev => ({
+              ...prev,
+              name: p.companyName || prev.name,
+              logo: p.logoUrl !== undefined ? p.logoUrl : prev.logo,
+              tagline: p.tagline !== undefined ? p.tagline : prev.tagline,
+              address: p.address || prev.address,
+              supportEmail: p.supportEmail || prev.supportEmail,
+              supportPhone: p.supportPhone || prev.supportPhone,
+              websiteUrl: p.websiteUrl || prev.websiteUrl,
+            }));
+            setProfileForm(prev => ({
+              ...prev,
+              organization: p.companyName || prev.organization,
+            }));
+          }
+        })
+        .catch(() => {});
     };
 
     window.addEventListener('superadmin_profile_updated', handleSync);
@@ -344,6 +328,7 @@ export const SuperAdminProfileView: React.FC<SuperAdminProfileViewProps> = ({ on
       }
     }
 
+    applyPlatformBranding(companyBranding.name.trim(), '');
     window.dispatchEvent(new Event('superadmin_profile_updated'));
     addToast('info', 'Logo Removed', 'Custom platform logo deleted. Reverted to empty icon.');
   };
@@ -485,9 +470,12 @@ export const SuperAdminProfileView: React.FC<SuperAdminProfileViewProps> = ({ on
         } catch { }
       }
 
+      const resolvedCompanyName = updatedProfile?.companyName || finalCompanyName;
+      const resolvedCompanyLogo = updatedProfile?.logoUrl !== undefined ? updatedProfile.logoUrl : finalLogo;
+
       setCompanyBranding({
-        name: updatedProfile?.companyName || finalCompanyName,
-        logo: updatedProfile?.logoUrl || finalLogo,
+        name: resolvedCompanyName,
+        logo: resolvedCompanyLogo,
         tagline: updatedProfile?.tagline !== undefined ? updatedProfile.tagline : companyBranding.tagline.trim(),
         address: updatedProfile?.address || companyBranding.address.trim(),
         supportEmail: updatedProfile?.supportEmail || companyBranding.supportEmail.trim(),
@@ -505,11 +493,11 @@ export const SuperAdminProfileView: React.FC<SuperAdminProfileViewProps> = ({ on
       setBrandingErrors({});
       setIsEditing(false);
 
+      applyPlatformBranding(resolvedCompanyName, resolvedCompanyLogo);
       window.dispatchEvent(new Event('superadmin_profile_updated'));
       window.dispatchEvent(new Event('company_profile_updated'));
       window.dispatchEvent(new Event('platform_branding_updated'));
       window.dispatchEvent(new Event('user_profile_updated'));
-      window.dispatchEvent(new StorageEvent('storage', { key: 'superadmin_company_profile' }));
       window.dispatchEvent(new StorageEvent('storage', { key: 'auth_user' }));
 
       addToast('success', 'Changes Saved', 'Company profile and branding saved to database successfully.');

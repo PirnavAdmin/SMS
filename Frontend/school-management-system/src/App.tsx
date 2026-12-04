@@ -23,6 +23,8 @@ import { LoadingSpinner } from "./components/common/LoadingSpinner";
 import { DashboardShimmer } from "./components/common/DashboardShimmer";
 import { LandingExperience } from "./components/modules/Auth/LandingExperience";
 import { LoginView } from "./components/modules/Auth/LoginView";
+import { fetchCompanyProfileApi } from "./api/superadmin";
+import { applyPlatformBranding } from "./utils/brandingUtils";
 
 const lazyNamed = <T extends Record<string, any>, K extends keyof T>(
   loader: () => Promise<T>,
@@ -640,6 +642,33 @@ const MainLayout: React.FC = () => {
       }
     }
   }, [isSuperAdmin, isAuthenticated, activeModule, setActiveModule]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !isSuperAdmin) return;
+    let mounted = true;
+
+    const syncSuperAdminBranding = () => {
+      fetchCompanyProfileApi()
+        .then((p) => {
+          if (mounted && p) {
+            applyPlatformBranding(p.companyName, p.logoUrl);
+          }
+        })
+        .catch(() => {});
+    };
+
+    syncSuperAdminBranding();
+    window.addEventListener("superadmin_profile_updated", syncSuperAdminBranding);
+    window.addEventListener("company_profile_updated", syncSuperAdminBranding);
+    window.addEventListener("platform_branding_updated", syncSuperAdminBranding);
+
+    return () => {
+      mounted = false;
+      window.removeEventListener("superadmin_profile_updated", syncSuperAdminBranding);
+      window.removeEventListener("company_profile_updated", syncSuperAdminBranding);
+      window.removeEventListener("platform_branding_updated", syncSuperAdminBranding);
+    };
+  }, [isAuthenticated, isSuperAdmin]);
 
   useEffect(() => {
     setMobileOpen(false);

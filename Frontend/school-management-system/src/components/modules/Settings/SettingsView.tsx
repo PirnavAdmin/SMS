@@ -1248,18 +1248,6 @@ export const SettingsView: React.FC = () => {
       // 3. Dynamically update browser tab title, favicon, and global branding
       applySchoolBranding(profileForm.name, profileForm.logoUrl);
 
-      // 4. Update tenant cache & storage
-      try {
-        localStorage.setItem("edu_db_profile", JSON.stringify(profileForm));
-        localStorage.setItem("profile", JSON.stringify(profileForm));
-        localStorage.setItem("school_name", profileForm.name.trim());
-        const logoVal = profileForm.logoUrl ?? "";
-        localStorage.setItem("tenant_school_logo", logoVal);
-        localStorage.setItem("school_logo", logoVal);
-        localStorage.setItem("logoUrl", logoVal);
-        localStorage.setItem("schoolLogo", logoVal);
-      } catch (err) { }
-
       if (refreshTenant) {
         await refreshTenant();
       }

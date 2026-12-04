@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { getSubdomain, setActiveTenantIdentifier, clearActiveTenantIdentifier, detectTenant } from '../utils/subdomain';
+import { setActiveTenantIdentifier, clearActiveTenantIdentifier, detectTenant } from '../utils/subdomain';
 import { apiClient } from '../api/client';
 import { AlertTriangle, Building2, ShieldAlert } from 'lucide-react';
 import { applySchoolBranding } from '../utils/brandingUtils';
@@ -54,11 +54,33 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isResolved, setIsResolved] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
+  const shouldApplyTenantDocumentBranding = (source: 'subdomain' | 'query' | 'storage' | 'none'): boolean => {
+    try {
+      const token = localStorage.getItem('auth_token');
+      const hasToken = Boolean(token && token !== 'null' && token !== 'undefined' && token !== 'offline-bypass-dev-token');
+      if (hasToken) {
+        const rawUser = localStorage.getItem('auth_user') || localStorage.getItem('user');
+        if (rawUser) {
+          const parsed = JSON.parse(rawUser);
+          if (String(parsed?.role || '').toLowerCase().includes('super')) {
+            return false;
+          }
+        }
+        return true;
+      }
+      return source !== 'none';
+    } catch {
+      return false;
+    }
+  };
+
   const loadTenant = useCallback(async (customIdentifier?: string) => {
     setIsLoading(true);
     setError(null);
 
-    const identifier = customIdentifier || getSubdomain();
+    const detected = detectTenant();
+    const identifier = customIdentifier || detected.identifier;
+    const applyDocBranding = shouldApplyTenantDocumentBranding(customIdentifier ? 'query' : detected.source);
 
     if (!identifier) {
       setTenant(null);
@@ -74,15 +96,8 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
 
       if (data && data.isResolved) {
-        const customSchoolName = localStorage.getItem('school_name');
-        const resolvedName = (customSchoolName && !customSchoolName.toLowerCase().includes('pirnav'))
-          ? customSchoolName
-          : (data.companyName && !data.companyName.toLowerCase().includes('pirnav') ? data.companyName : (customSchoolName || 'Campus Portal'));
-
-        const customLogo = localStorage.getItem('tenant_school_logo') || localStorage.getItem('school_logo');
-        const resolvedLogo = customLogo !== null && customLogo !== undefined
-          ? customLogo
-          : (data.logoUrl && !data.logoUrl.toLowerCase().includes('pirnav') ? data.logoUrl : '');
+        const resolvedName = data.companyName || '';
+        const resolvedLogo = data.logoUrl || '';
 
         const tenantData: TenantInfo = {
           id: data.id,
@@ -99,29 +114,27 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         // 1. Apply Dynamic CSS Primary Color
         applyTenantBranding(tenantData.primaryColor);
 
-        // 2. Set dynamic document title and favicon
-        applySchoolBranding(resolvedName, resolvedLogo);
+        // 2. Set dynamic document title and favicon only for active school-tenant contexts
+        if (applyDocBranding) {
+          applySchoolBranding(resolvedName, resolvedLogo);
+        }
       } else {
         setTenant(null);
         setIsResolved(false);
       }
     } catch (err: any) {
       console.warn('[TenantProvider] Could not load tenant info:', err?.message || err);
-      // Fallback: create client representation with cached school name
-      const cachedName = localStorage.getItem('school_name') || (identifier === 'default' ? 'Campus Portal' : identifier);
-      const cachedLogo = localStorage.getItem('tenant_school_logo') || localStorage.getItem('school_logo') || '';
       const fallbackTenant: TenantInfo = {
         id: identifier,
         identifier: identifier,
-        companyName: cachedName,
+        companyName: '',
         primaryColor: '#0284c7',
-        logoUrl: cachedLogo,
+        logoUrl: '',
         isActive: true
       };
       setTenant(fallbackTenant);
       setIsResolved(true);
       applyTenantBranding(fallbackTenant.primaryColor);
-      applySchoolBranding(cachedName, cachedLogo);
     } finally {
       setIsLoading(false);
     }

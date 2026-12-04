@@ -5,7 +5,7 @@ import { fetchUserProfileApi, getLocalUserProfile, saveLocalUserProfile, getActi
 import { DEFAULT_USER_AVATAR } from '../utils/mediaUtils';
 import { fetchBranchesApi, fetchAcademicYearsApi } from '../api/settings';
 import { setActiveBranchHeader, setActiveAcademicYearHeader, cancelPendingRequests } from '../api/client';
-import { readFiltersFromUrl } from '../hooks/useGlobalFilters';
+import { readFiltersFromUrl, clearFilterParamsFromUrl } from '../hooks/useGlobalFilters';
 import { setActiveTenantIdentifier, clearActiveTenantIdentifier } from '../utils/subdomain';
 
 interface AuthContextType {
@@ -263,8 +263,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return t || null;
   });
 
-  // State strictly initialized and derived from URL query parameters (no localStorage)
-  const initialUrlFilters = readFiltersFromUrl();
+  // State strictly initialized and derived from URL query parameters only when authenticated
+  const initialHasValidSession = isTokenValid();
+  const initialUrlFilters = initialHasValidSession ? readFiltersFromUrl() : { branchId: '', branchName: '', academicYearId: '', academicYearName: '' };
   const [selectedBranch, setSelectedBranchState] = useState<string>(() => initialUrlFilters.branchName || initialUrlFilters.branchId || '');
   const [selectedAcademicYear, setSelectedAcademicYearState] = useState<string>(() => initialUrlFilters.academicYearName || initialUrlFilters.academicYearId || '');
 
@@ -288,6 +289,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     if (!token || !user) {
+      clearFilterParamsFromUrl();
+      setSelectedBranchState('');
+      setSelectedAcademicYearState('');
+      setActiveBranchHeader('');
+      setActiveAcademicYearHeader('');
       return;
     }
 
@@ -478,6 +484,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {}
     setSelectedBranchState('');
     setSelectedAcademicYearState('');
+    setActiveBranchHeader('');
+    setActiveAcademicYearHeader('');
+    clearFilterParamsFromUrl();
     try {
       const isTimeout = localStorage.getItem('session_timeout_occurred') === 'true';
       if (!isTimeout) {

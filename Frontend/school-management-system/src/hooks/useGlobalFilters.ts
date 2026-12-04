@@ -16,6 +16,28 @@ export interface DefaultContextResponse {
 }
 
 /**
+ * Removes branch and academic year filter query parameters from the browser URL
+ * without discarding other parameters (e.g., ?tenant= or #login).
+ */
+export function clearFilterParamsFromUrl(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const url = new URL(window.location.href);
+    const filterKeys = ['branch', 'branchName', 'branchId', 'academicYear', 'academicYearName', 'academicYearId'];
+    let changed = false;
+    for (const key of filterKeys) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) {
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    }
+  } catch {}
+}
+
+/**
  * Reads global filter state strictly from current URL query parameters.
  * Does NOT use localStorage or sessionStorage.
  */

@@ -173,7 +173,7 @@ export const RequestModal: React.FC<RequestModalProps> = ({
               </h3>
               <p className="text-xs text-[#64748b]">
                 {submittedRecord
-                  ? `${companyName || 'Pirnav SMS'} • Reference ${submittedRecord.referenceNo}`
+                  ? `${companyName ? `${companyName} • ` : ''}Reference ${submittedRecord.referenceNo}`
                   : 'Schedule a live walkthrough tailored for your school.'}
               </p>
             </div>

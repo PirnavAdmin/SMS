@@ -1,9 +1,8 @@
 import React, { useRef, useEffect, useState, memo } from 'react';
 import { createPortal } from 'react-dom';
 import { MagneticButton } from '../components/MagneticButton';
-import { ArrowRight, MapPin, Phone, Mail, Globe, ShieldCheck, X } from 'lucide-react';
+import { ArrowRight, MapPin, Phone, Mail, Globe, ShieldCheck, X, Building2 } from 'lucide-react';
 import { useRevealOnScroll } from '../hooks/useRevealOnScroll';
-import pirnavLogo from '../../../../../assets/pirnav-school-logo.png';
 
 interface ConvergenceProps {
   onLoginClick: (role?: string) => void;
@@ -148,20 +147,28 @@ export const Convergence: React.FC<ConvergenceProps> = memo(({
             {/* Company Branding & Contact Details */}
             <div className="col-span-2 space-y-4 md:col-span-6 lg:col-span-5">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#dceaf2] bg-[#f5f9fc] p-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.05)]">
-                  <img
-                    src={logoUrl || pirnavLogo}
-                    alt={companyName || 'Pirnav SMS'}
-                    className="h-full w-full object-contain"
-                  />
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#dceaf2] bg-[#f5f9fc] p-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.05)] overflow-hidden">
+                  {logoUrl ? (
+                    <img
+                      src={logoUrl}
+                      alt={companyName || 'Platform Logo'}
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <Building2 className="h-5 w-5 text-[#087bae]" />
+                  )}
                 </div>
                 <div className="min-w-0">
-                  <div className="break-words text-base font-bold tracking-tight text-[#172334]">
-                    {companyName || 'Pirnav SMS'}
-                  </div>
-                  <div className="break-words text-xs font-medium text-[#087bae]">
-                    {tagline || 'Enterprise School Management System'}
-                  </div>
+                  {companyName && (
+                    <div className="break-words text-base font-bold tracking-tight text-[#172334]">
+                      {companyName}
+                    </div>
+                  )}
+                  {tagline && (
+                    <div className="break-words text-xs font-medium text-[#087bae]">
+                      {tagline}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -269,7 +276,7 @@ export const Convergence: React.FC<ConvergenceProps> = memo(({
 
           <div className="mt-8 border-t border-[#eef4f8] pt-6 flex flex-col items-center justify-between gap-3 text-xs text-[#94a3b8] sm:flex-row">
             <p className="text-center sm:text-left">
-              © {new Date().getFullYear()} {companyName || 'Pirnav SMS'}. All rights reserved.
+              © {new Date().getFullYear()} {companyName ? `${companyName}. ` : ''}All rights reserved.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-5 text-xs">
               <button

@@ -29,8 +29,8 @@ const ORBIT_ICONS = [
   { id: 'award', Icon: Award, color: '#10b981', angle: (6 / 7) * Math.PI * 2 },
 ];
 
-const ORBIT_RADIUS_X = 2.04;
-const ORBIT_RADIUS_Z = 2.04;
+const ORBIT_RADIUS_X = 2.38;
+const ORBIT_RADIUS_Z = 1.56;
 const FINAL_ROOT_Y = -0.28;
 const START_ROOT_Y = 0.08;
 const ENTER_DURATION_SEC = 0.8;
@@ -273,6 +273,17 @@ const SceneContent: React.FC<SceneContentProps> = memo(({
     sceneTimeRef.current += dt;
     const t = sceneTimeRef.current;
 
+    const aspect = size.width / Math.max(1, size.height);
+    const targetCamZ =
+      aspect < 1.72
+        ? Math.min(8.6, 5.5 * (1.72 / Math.max(aspect, 0.9)))
+        : 5.5;
+    if (Math.abs(camera.position.z - targetCamZ) > 0.01) {
+      camera.position.z = targetCamZ;
+      camera.updateProjectionMatrix();
+    }
+    const viewportBadgeFactor = Math.min(1, Math.max(0.72, size.width / 460));
+
     // Progressive Stage 3 -> Stage 4 ramps within a single coordinated loop:
     // 0.00s - 0.80s: cap & books glide down into place
     // 0.10s - 0.55s: orbital ring & icon badges fade in synchronously
@@ -320,20 +331,30 @@ const SceneContent: React.FC<SceneContentProps> = memo(({
     flashUniforms.uTime.value = t;
     flashUniforms.uOpacity.value = orbitVisibility;
 
-    const orbitRotY = prefersReducedMotion ? 0 : t * 0.28;
-    const orbitRotX = prefersReducedMotion ? 0.56 : 0.56 + Math.sin(t * 0.35) * 0.2;
-    const orbitRotZ = prefersReducedMotion ? -0.32 : -0.32 + Math.cos(t * 0.28) * 0.16;
-    const orbitPosY = prefersReducedMotion ? 0.52 : 0.52 + Math.sin(t * 1.2) * 0.03;
+    const orbitSpinY = prefersReducedMotion ? 0 : t * 0.28;
+    const orbitRotX = prefersReducedMotion ? 1.02 : 1.02 + Math.sin(t * 0.35) * 0.06;
+    const orbitRotZ = prefersReducedMotion ? -0.14 : -0.14 + Math.cos(t * 0.28) * 0.05;
+    const orbitPosY = prefersReducedMotion ? 0.24 : 0.24 + Math.sin(t * 1.2) * 0.03;
 
     if (orbitRef.current) {
-      orbitRef.current.rotation.set(orbitRotX, orbitRotY, orbitRotZ);
+      orbitRef.current.rotation.set(orbitRotX, 0, orbitRotZ);
       orbitRef.current.position.y = orbitPosY;
-      orbitRef.current.updateWorldMatrix(true, true);
 
       const opacityStr = orbitVisibility >= 0.999 ? '1' : orbitVisibility.toFixed(2);
       const icons = iconRefs.current;
       const doms = iconDomRefs.current;
       const cache = prevBadgeStateRef.current;
+
+      for (let idx = 0; idx < icons.length; idx++) {
+        const iconEl = icons[idx];
+        const domEl = doms[idx];
+        if (!iconEl || !domEl) continue;
+
+        const a = ORBIT_ICONS[idx].angle + orbitSpinY;
+        iconEl.position.set(Math.cos(a) * ORBIT_RADIUS_X, 0, Math.sin(a) * ORBIT_RADIUS_Z);
+      }
+
+      orbitRef.current.updateWorldMatrix(true, true);
 
       for (let idx = 0; idx < icons.length; idx++) {
         const iconEl = icons[idx];
@@ -346,7 +367,7 @@ const SceneContent: React.FC<SceneContentProps> = memo(({
 
         const px = (tempIconWorldVec.x * 0.5 + 0.5) * size.width;
         const py = (-tempIconWorldVec.y * 0.5 + 0.5) * size.height;
-        const scale = Math.max(0.82, Math.min(1.6, 6.4 / Math.max(dist, 2.2)));
+        const scale = Math.max(0.84, Math.min(1.08, 5.5 / Math.max(dist, 2.5))) * viewportBadgeFactor;
         const rotDeg = prefersReducedMotion ? 0 : Math.sin(t * 1.4 + idx * 1.3) * 2.3;
         const zOrder = Math.round((12 - dist) * 10);
 
@@ -420,7 +441,7 @@ const SceneContent: React.FC<SceneContentProps> = memo(({
       booksRef.current.position.y = -0.44 + Math.sin(t * 0.9 + 1.0) * 0.02;
     }
     if (orb1Ref.current && !prefersReducedMotion) {
-      orb1Ref.current.position.y = -0.75 + Math.sin(t * 1.1) * 0.09;
+      orb1Ref.current.position.y = -0.95 + Math.sin(t * 1.1) * 0.09;
     }
     if (orb2Ref.current && !prefersReducedMotion) {
       orb2Ref.current.position.y = 1.25 + Math.cos(t * 0.95) * 0.08;
@@ -428,7 +449,7 @@ const SceneContent: React.FC<SceneContentProps> = memo(({
   });
 
   const initialRootPos = useMemo<[number, number, number]>(
-    () => [-0.22, prefersReducedMotion ? FINAL_ROOT_Y : START_ROOT_Y, 0],
+    () => [-0.08, prefersReducedMotion ? FINAL_ROOT_Y : START_ROOT_Y, 0],
     [prefersReducedMotion],
   );
 
@@ -470,7 +491,7 @@ const SceneContent: React.FC<SceneContentProps> = memo(({
         </group>
 
         {/* 2. WHITE FLASH ORBITAL RING */}
-        <group ref={orbitRef} position={[0, 0.52, -0.22]} rotation={[0.56, 0, -0.32]}>
+        <group ref={orbitRef} position={[0, 0.24, -0.05]} rotation={[1.02, 0, -0.14]}>
           <mesh geometry={ORBIT_TUBE_GEO} material={flashShaderMat} />
           <mesh geometry={ORBIT_GLOW_GEO} material={ORBIT_GLOW_MAT} />
 
@@ -523,8 +544,8 @@ const SceneContent: React.FC<SceneContentProps> = memo(({
           ))}
         </group>
 
-        <mesh ref={orb1Ref} geometry={ORB1_GEO} material={ORB1_MAT} position={[-2.25, -0.75, 0.4]} />
-        <mesh ref={orb2Ref} geometry={ORB2_GEO} material={ORB2_MAT} position={[2.1, 1.25, -0.4]} />
+        <mesh ref={orb1Ref} geometry={ORB1_GEO} material={ORB1_MAT} position={[-2.55, -0.95, 0.4]} />
+        <mesh ref={orb2Ref} geometry={ORB2_GEO} material={ORB2_MAT} position={[2.45, 1.25, -0.4]} />
       </group>
     </>
   );
@@ -569,7 +590,7 @@ export const LoginEduScene: React.FC = memo(() => {
   const maxDpr = IS_LOW_TIER ? 1.25 : 1.5;
 
   return (
-    <div ref={wrapperRef} className="relative h-[250px] sm:h-[280px] lg:h-[300px] w-full" style={{ contain: 'layout style paint' }}>
+    <div ref={wrapperRef} className="relative h-[210px] sm:h-[260px] md:h-[280px] lg:h-[300px] xl:h-[320px] w-full" style={{ contain: 'layout style paint' }}>
       <div
         className={`pointer-events-none absolute bottom-1 left-1/2 h-10 w-64 -translate-x-1/2 rounded-full transition-opacity duration-500 ${
           canvasReady ? 'opacity-100' : 'opacity-0'
@@ -610,10 +631,10 @@ export const LoginEduScene: React.FC = memo(() => {
             ref={(el) => {
               iconDomRefs.current[idx] = el;
             }}
-            className="absolute left-0 top-0 flex h-11 w-11 items-center justify-center rounded-2xl border border-white/95 bg-white/88 shadow-[0_6px_18px_rgba(8,123,174,0.13),0_0_0_1px_rgba(255,255,255,0.7)_inset]"
+            className="absolute left-0 top-0 flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-2xl border border-white/95 bg-white/88 shadow-[0_6px_18px_rgba(8,123,174,0.13),0_0_0_1px_rgba(255,255,255,0.7)_inset]"
             style={{ color, opacity: 0, willChange: 'transform, opacity' }}
           >
-            <Icon className="h-5 w-5" />
+            <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
           </div>
         ))}
       </div>

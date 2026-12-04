@@ -25,7 +25,7 @@ import { useToast } from '../../../context/ToastContext';
 import { fetchSchoolSettingsApi } from '../../../api/settings';
 import { getSuperAdminSetupStatusApi, setupInitialSuperAdminApi, fetchCompanyProfileApi } from '../../../api/superadmin';
 import { useTenant } from '../../../context/TenantContext';
-import { applySchoolBranding } from '../../../utils/brandingUtils';
+import { applySchoolBranding, applyPlatformBranding } from '../../../utils/brandingUtils';
 import { resolveMediaUrl } from '../../../utils/mediaUtils';
 
 const LOGIN_SPARKLES = [
@@ -245,10 +245,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
     websiteUrl: '',
   });
 
-  const getTenantLogo = () => {
-    return localStorage.getItem('tenant_school_logo') || localStorage.getItem('school_logo') || '';
-  };
-
   const [brandingLoaded, setBrandingLoaded] = useState(false);
 
   const [schoolProfile, setSchoolProfile] = useState<{
@@ -261,28 +257,16 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
     website: string;
     boardType: string;
     principalName: string;
-  }>(() => {
-    let savedProfile: any = null;
-    try {
-      const raw = localStorage.getItem('edu_db_profile') || localStorage.getItem('profile');
-      if (raw) savedProfile = JSON.parse(raw);
-    } catch {}
-
-    const localLogo = getTenantLogo();
-    const tLogo = tenant?.logoUrl || '';
-    const cleanTLogo = !tLogo.includes('pirnav-school-logo') ? tLogo : '';
-
-    return {
-      schoolName: savedProfile?.name || savedProfile?.schoolName || localStorage.getItem('school_name') || tenant?.companyName || '',
-      logoUrl: savedProfile?.logoUrl || localLogo || cleanTLogo || '',
-      tagline: savedProfile?.tagline || localStorage.getItem('school_tagline') || '',
-      address: savedProfile?.address || localStorage.getItem('school_address') || '',
-      phone: savedProfile?.phone || localStorage.getItem('school_phone') || '',
-      email: savedProfile?.email || localStorage.getItem('school_email') || '',
-      website: savedProfile?.website || localStorage.getItem('school_website') || '',
-      boardType: savedProfile?.boardType || '',
-      principalName: savedProfile?.principalName || '',
-    };
+  }>({
+    schoolName: '',
+    logoUrl: '',
+    tagline: '',
+    address: '',
+    phone: '',
+    email: '',
+    website: '',
+    boardType: '',
+    principalName: '',
   });
 
   // 1. Fetch Super Admin profile when logging in as Super Admin
@@ -301,6 +285,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
               supportPhone: p.supportPhone || '',
               websiteUrl: p.websiteUrl || '',
             });
+            applyPlatformBranding(p.companyName, p.logoUrl);
           }
         })
         .catch(() => {})
@@ -348,23 +333,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
           applySchoolBranding(sName, sLogo);
         }
       } catch {
-        try {
-          const raw = localStorage.getItem('edu_db_profile') || localStorage.getItem('profile');
-          if (raw && isMounted) {
-            const parsed = JSON.parse(raw);
-            setSchoolProfile(prev => ({
-              ...prev,
-              schoolName: parsed.name || parsed.schoolName || prev.schoolName,
-              logoUrl: parsed.logoUrl ?? prev.logoUrl,
-              tagline: parsed.tagline || prev.tagline,
-              address: parsed.address || prev.address,
-              phone: parsed.phone || prev.phone,
-              email: parsed.email || prev.email,
-              website: parsed.website || prev.website,
-              boardType: parsed.boardType || prev.boardType,
-            }));
-          }
-        } catch {}
       } finally {
         if (isMounted) setBrandingLoaded(true);
       }
@@ -647,12 +615,13 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
     return '';
   };
 
-  const getForgotIdentifierError = () => {
+  const getForgotIdentifierError = (forceShow = false) => {
     const clean = forgotIdentifier.trim();
+    const shouldShow = forceShow || forgotIdentifierTouched || forgotSubmitted;
     if (!clean) {
-      return (forgotIdentifierTouched || forgotSubmitted) ? 'Email or mobile number is required' : '';
+      return shouldShow ? 'Email or mobile number is required' : '';
     }
-    if (!(forgotIdentifierTouched || forgotSubmitted)) {
+    if (!shouldShow) {
       return '';
     }
     if (clean.includes('@')) {
@@ -674,6 +643,31 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
       return '';
     }
     return 'Please enter a valid email address or 10-digit mobile number';
+  };
+
+  const getOtpError = (forceShow = false) => {
+    const clean = otp.trim();
+    const shouldShow = forceShow || otpTouched || otpSubmitted;
+    if (!shouldShow) return '';
+    if (!clean) return 'Verification code is required';
+    if (clean.length < 6) return 'Verification code must be exactly 6 digits';
+    return '';
+  };
+
+  const getNewPasswordError = (forceShow = false) => {
+    const shouldShow = forceShow || newPasswordTouched || resetSubmitted;
+    if (!shouldShow) return '';
+    if (!newPassword) return 'New password is required';
+    if (newPassword.length < 6) return 'Password must be at least 6 characters';
+    return '';
+  };
+
+  const getConfirmNewPasswordError = (forceShow = false) => {
+    const shouldShow = forceShow || confirmNewPasswordTouched || resetSubmitted;
+    if (!shouldShow) return '';
+    if (!confirmNewPassword) return 'Please confirm your password';
+    if (newPassword !== confirmNewPassword) return 'Passwords do not match';
+    return '';
   };
 
   const handleLoginSubmit = async (e: React.SyntheticEvent) => {
@@ -758,16 +752,17 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
     e.preventDefault();
     setForgotSubmitted(true);
     setForgotIdentifierTouched(true);
-    const forgotErr = getForgotIdentifierError();
+    setError('');
+    const forgotErr = getForgotIdentifierError(true);
     if (forgotErr || !forgotIdentifier.trim()) {
-      setError(forgotErr || 'Please enter a valid email or mobile number.');
       return;
     }
-    setError('');
     setLoading(true);
     try {
       await sendOtp(forgotIdentifier.trim());
       addToast('info', 'OTP Sent', `Verification code sent to ${forgotIdentifier.trim()}.`);
+      setOtpSubmitted(false);
+      setOtpTouched(false);
       setMode('verify-otp');
     } catch (err: any) {
       const msg = err?.message || 'Failed to send OTP';
@@ -796,19 +791,18 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
     e.preventDefault();
     setOtpSubmitted(true);
     setOtpTouched(true);
-    if (!otp.trim()) {
-      setError('Please enter the 6-digit verification code.');
-      return;
-    }
-    if (otp.trim().length < 6) {
-      setError('Verification code must be exactly 6 digits.');
-      return;
-    }
     setError('');
+    const otpErr = getOtpError(true);
+    if (otpErr) {
+      return;
+    }
     setLoading(true);
     try {
       await verifyOtp(forgotIdentifier.trim(), otp.trim());
       addToast('success', 'OTP Verified', 'Please set your new password.');
+      setResetSubmitted(false);
+      setNewPasswordTouched(false);
+      setConfirmNewPasswordTouched(false);
       setMode('reset-password');
       setError('');
     } catch (err: any) {
@@ -830,16 +824,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
   const handleResetPasswordSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
     setResetSubmitted(true);
-    if (!newPassword || !confirmNewPassword) return;
-    if (newPassword.length < 6) {
-      setError('Password must be at least 6 characters');
-      return;
-    }
-    if (newPassword !== confirmNewPassword) {
-      setError('Passwords do not match');
-      return;
-    }
+    setNewPasswordTouched(true);
+    setConfirmNewPasswordTouched(true);
     setError('');
+    if (getNewPasswordError(true) || getConfirmNewPasswordError(true)) {
+      return;
+    }
     setLoading(true);
     try {
       await resetPasswordWithOtp(forgotIdentifier.trim(), otp.trim(), newPassword);
@@ -896,17 +886,20 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
   const identifierError = getIdentifierError();
   const passwordError = getPasswordError();
   const forgotError = getForgotIdentifierError();
+  const otpError = getOtpError();
+  const newPasswordError = getNewPasswordError();
+  const confirmNewPasswordError = getConfirmNewPasswordError();
 
   return (
     <div
-      className="relative min-h-screen w-full flex flex-col justify-center overflow-hidden bg-gradient-to-br from-[#eef7fe] via-[#e2f2fd] to-[#f4faff] text-[#172334] selection:bg-[#087bae]/20"
+      className="relative min-h-[100dvh] w-full flex flex-col overflow-x-hidden bg-gradient-to-br from-[#eef7fe] via-[#e2f2fd] to-[#f4faff] text-[#172334] selection:bg-[#087bae]/20"
       style={{ fontFamily: "'Poppins', 'Plus Jakarta Sans', system-ui, sans-serif" }}
     >
       <LoginBackdrop ready={bgReady} parallaxEnabled={sceneReady} />
 
-      {/* Minimal Back Control (only when navigated from landing) */}
+      {/* Minimal Back Control (flow-aware so it never overlaps form content on any screen size) */}
       {onBack && (
-        <div className="fixed left-4 top-4 z-30 sm:left-6 sm:top-6">
+        <div className="relative z-30 mx-auto w-full max-w-7xl px-3 pt-3 sm:px-6 sm:pt-5">
           <button
             type="button"
             onClick={onBack}
@@ -919,18 +912,19 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
       )}
 
       {/* 2-Column Layout: Left 3D Educational Scene + Right Frosted Glassmorphism Login Card */}
-      <main className="relative z-20 mx-auto grid w-full max-w-7xl grid-cols-1 items-center gap-6 px-4 pt-20 pb-8 lg:grid-cols-12 lg:gap-10 lg:py-8">
+      <div className="relative z-20 flex flex-1 items-center justify-center w-full">
+      <main className="mx-auto grid w-full max-w-7xl grid-cols-1 items-center gap-5 px-3 py-4 sm:gap-8 sm:px-6 sm:py-6 lg:grid-cols-12 lg:gap-8 xl:gap-12 lg:py-8">
         {/* LEFT: Coordinated 3D Educational Illustration + SaaS Hero Headline & Subtext */}
-        <div className="order-2 lg:order-1 lg:col-span-6 flex flex-col items-center justify-center text-center lg:pt-8 lg:-translate-x-14 xl:-translate-x-20">
+        <div className="order-1 lg:col-span-6 min-w-0 flex flex-col items-center justify-center text-center">
           {sceneReady ? (
-            <Suspense fallback={<div className="h-[250px] sm:h-[280px] lg:h-[300px] w-full" />}>
+            <Suspense fallback={<div className="h-[210px] sm:h-[260px] md:h-[280px] lg:h-[300px] xl:h-[320px] w-full" />}>
               <LoginEduScene />
             </Suspense>
           ) : (
-            <div className="h-[250px] sm:h-[280px] lg:h-[300px] w-full" />
+            <div className="h-[210px] sm:h-[260px] md:h-[280px] lg:h-[300px] xl:h-[320px] w-full" />
           )}
-          <div className="max-w-md px-4 space-y-2">
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0f2942]">
+          <div className="max-w-md px-3 sm:px-4 space-y-1.5 sm:space-y-2">
+            <h2 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-[#0f2942]">
               Empowering Smart Campus Management
             </h2>
             <p className="text-xs sm:text-sm leading-relaxed text-[#4b6584]">
@@ -939,14 +933,14 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
           </div>
         </div>
 
-        {/* RIGHT: Borderless, Cardless Native Login Form directly on the Unified Backdrop */}
-        <div className="order-1 lg:order-2 lg:col-span-6 mx-auto w-full max-w-[27rem]">
+        {/* RIGHT: Frosted Glassmorphism Login Card Container */}
+        <div className="order-2 lg:col-span-6 mx-auto w-full max-w-[23.5rem] sm:max-w-[24.5rem] min-w-0">
           <div className="login-card-enter w-full">
 
-          <div className="p-6 sm:p-8">
+          <div className="rounded-2xl sm:rounded-3xl border border-white/80 bg-white/50 p-4 shadow-[0_20px_50px_-12px_rgba(8,123,174,0.18),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-[#bae6fd]/45 backdrop-blur-xl sm:p-5 md:p-6">
             {/* Dynamic Organization Logo & Heading */}
-            <div className="mb-6 flex flex-col items-center text-center space-y-2.5">
-              <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl border border-[#dceaf2] bg-white p-1.5 shadow-sm">
+            <div className="mb-4 flex flex-col items-center text-center space-y-1.5 sm:space-y-2">
+              <div className="flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center overflow-hidden rounded-2xl border border-[#dceaf2] bg-white p-1.5 shadow-sm">
                 {effectiveLogo ? (
                   <img
                     src={resolveMediaUrl(effectiveLogo)}
@@ -961,18 +955,18 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
                     }}
                   />
                 ) : isSuperAdminLogin ? (
-                  <ShieldCheck className="h-7 w-7 text-[#087bae]" />
+                  <ShieldCheck className="h-6 w-6 sm:h-7 sm:w-7 text-[#087bae]" />
                 ) : (
-                  <GraduationCap className="h-7 w-7 text-[#087bae]" />
+                  <GraduationCap className="h-6 w-6 sm:h-7 sm:w-7 text-[#087bae]" />
                 )}
               </div>
-              <div>
+              <div className="w-full min-w-0 px-1">
                 {effectiveName ? (
-                  <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#172334]">
+                  <h1 className="text-base sm:text-lg md:text-xl font-bold tracking-tight text-[#172334] break-words">
                     {effectiveName}
                   </h1>
                 ) : (
-                  <div className="mx-auto h-6 w-48 animate-pulse rounded-lg bg-[#d9e7f0]/70" />
+                  <div className="mx-auto h-6 w-44 sm:w-48 animate-pulse rounded-lg bg-[#d9e7f0]/70" />
                 )}
                 {mode !== 'login' && (
                   <p className="mt-1 text-xs font-medium text-[#64748b]">
@@ -994,7 +988,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
 
             {/* MODE 1: SIGN IN */}
             {mode === 'login' && (
-              <form key="mode-login" onSubmit={handleLoginSubmit} noValidate className="login-card-enter space-y-3.5">
+              <form key="mode-login" onSubmit={handleLoginSubmit} noValidate className="login-card-enter space-y-2.5">
                 {initialRole && (
                   <div className="flex items-center justify-center gap-1.5 rounded-full border border-[#d9e7f0] bg-[#e5f5fc] px-3 py-1 text-xs font-semibold text-[#087bae]">
                     {initialRole === 'Super Admin' ? (
@@ -1093,7 +1087,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-0.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                   <label className="group flex cursor-pointer select-none items-center gap-2">
                     <input
                       type="checkbox"
@@ -1110,6 +1104,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
                     type="button"
                     onClick={() => {
                       setError('');
+                      setForgotSubmitted(false);
+                      setForgotIdentifierTouched(false);
                       setMode('forgot');
                     }}
                     className="rounded-md px-1 py-0.5 text-xs font-semibold text-[#087bae] transition-[color,transform] duration-150 hover:text-[#075b86] hover:underline active:scale-[0.97] cursor-pointer"
@@ -1391,19 +1387,19 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
                     onBlur={() => setOtpTouched(true)}
                     placeholder="123456"
                     maxLength={6}
-                    className={`w-full rounded-xl border bg-[#fafcfe] px-4 py-3 text-center text-2xl font-bold tracking-[0.4em] text-[#172334] placeholder-[#cbd5e1] transition-[border-color,background-color,box-shadow] duration-200 ease-out focus:outline-none focus:ring-4 ${
-                      (!otp.trim() && (otpTouched || otpSubmitted)) || (error && mode === 'verify-otp')
+                    className={`w-full rounded-xl border bg-[#fafcfe] px-3 sm:px-4 py-2.5 sm:py-3 text-center text-xl sm:text-2xl font-bold tracking-[0.25em] sm:tracking-[0.4em] text-[#172334] placeholder-[#cbd5e1] transition-[border-color,background-color,box-shadow] duration-200 ease-out focus:outline-none focus:ring-4 ${
+                      otpError || (error && mode === 'verify-otp')
                         ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/15'
                         : 'border-[#d9e7f0] hover:border-[#b5d4e6] hover:bg-white focus:border-[#087bae] focus:bg-white focus:ring-[#087bae]/15'
                     }`}
                   />
-                  {!otp.trim() && (otpTouched || otpSubmitted) && (
+                  {otpError && (
                     <div className="flex items-center justify-center gap-1 text-xs font-medium text-rose-600">
                       <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                      <span>Verification code is required</span>
+                      <span>{otpError}</span>
                     </div>
                   )}
-                  <div className="flex items-center justify-between px-1 pt-1 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 px-1 pt-1 text-xs">
                     <span className="text-[#64748b]">Didn&apos;t receive code?</span>
                     <button
                       type="button"
@@ -1447,6 +1443,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
                     type="button"
                     onClick={() => {
                       setError('');
+                      setForgotSubmitted(false);
+                      setForgotIdentifierTouched(false);
                       setMode('forgot');
                     }}
                     className="w-full rounded-xl border border-[#d9e7f0] bg-[#e5f5fc] py-2.5 text-xs font-semibold text-[#087bae] transition-[transform,background-color,border-color] duration-200 hover:border-[#b7dcf0] hover:bg-[#d7effa] active:scale-[0.98] cursor-pointer"
@@ -1476,15 +1474,15 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
                     onBlur={() => setNewPasswordTouched(true)}
                     placeholder="Min. 6 characters"
                     className={`w-full rounded-xl border bg-[#fafcfe] px-3.5 py-2.5 text-sm font-medium text-[#172334] placeholder-[#94a3b8] transition-[border-color,background-color,box-shadow] duration-200 ease-out focus:outline-none focus:ring-4 ${
-                      !newPassword && (newPasswordTouched || resetSubmitted)
+                      newPasswordError
                         ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/15'
                         : 'border-[#d9e7f0] hover:border-[#b5d4e6] hover:bg-white focus:border-[#087bae] focus:bg-white focus:ring-[#087bae]/15'
                     }`}
                   />
-                  {!newPassword && (newPasswordTouched || resetSubmitted) && (
+                  {newPasswordError && (
                     <div className="flex items-center gap-1 text-xs font-medium text-rose-600">
                       <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                      <span>New password is required</span>
+                      <span>{newPasswordError}</span>
                     </div>
                   )}
                 </div>
@@ -1505,15 +1503,15 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
                     onBlur={() => setConfirmNewPasswordTouched(true)}
                     placeholder="Re-type new password"
                     className={`w-full rounded-xl border bg-[#fafcfe] px-3.5 py-2.5 text-sm font-medium text-[#172334] placeholder-[#94a3b8] transition-[border-color,background-color,box-shadow] duration-200 ease-out focus:outline-none focus:ring-4 ${
-                      !confirmNewPassword && (confirmNewPasswordTouched || resetSubmitted)
+                      confirmNewPasswordError
                         ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/15'
                         : 'border-[#d9e7f0] hover:border-[#b5d4e6] hover:bg-white focus:border-[#087bae] focus:bg-white focus:ring-[#087bae]/15'
                     }`}
                   />
-                  {!confirmNewPassword && (confirmNewPasswordTouched || resetSubmitted) && (
+                  {confirmNewPasswordError && (
                     <div className="flex items-center gap-1 text-xs font-medium text-rose-600">
                       <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                      <span>Please confirm your password</span>
+                      <span>{confirmNewPasswordError}</span>
                     </div>
                   )}
                 </div>
@@ -1539,6 +1537,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
         </div>
         </div>
       </main>
+      </div>
     </div>
   );
 };

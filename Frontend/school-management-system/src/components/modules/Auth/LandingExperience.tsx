@@ -3,6 +3,7 @@ import { ArrowRight, CalendarCheck, ShieldCheck } from 'lucide-react';
 import { DEFAULT_THEME, applyThemeToDocument } from '../../../context/ThemeContext';
 import { fetchCompanyProfileApi } from '../../../api/superadmin';
 import { resolveMediaUrl } from '../../../utils/mediaUtils';
+import { applyPlatformBranding } from '../../../utils/brandingUtils';
 import { useSmoothScroll } from './landing/hooks/useSmoothScroll';
 import { useReducedMotion } from './landing/hooks/useReducedMotion';
 import { useScrollProgressRef } from './landing/hooks/useScrollProgress';
@@ -89,6 +90,7 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
 
   useEffect(() => {
     let mounted = true;
+
     const loadProfile = () => {
       fetchCompanyProfileApi()
         .then((data) => {
@@ -102,6 +104,7 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
               supportPhone: data.supportPhone || '',
               websiteUrl: data.websiteUrl || '',
             });
+            applyPlatformBranding(data.companyName, data.logoUrl);
           }
         })
         .catch(() => {});
@@ -110,10 +113,12 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
     loadProfile();
     window.addEventListener('superadmin_profile_updated', loadProfile);
     window.addEventListener('company_profile_updated', loadProfile);
+    window.addEventListener('platform_branding_updated', loadProfile);
     return () => {
       mounted = false;
       window.removeEventListener('superadmin_profile_updated', loadProfile);
       window.removeEventListener('company_profile_updated', loadProfile);
+      window.removeEventListener('platform_branding_updated', loadProfile);
     };
   }, []);
 

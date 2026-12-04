@@ -45,6 +45,7 @@ import {
 } from '../../../api/superadmin';
 import { useTheme, DEFAULT_THEME, applyThemeToDocument } from '../../../context/ThemeContext';
 import { resolveMediaUrl } from '../../../utils/mediaUtils';
+import { applyPlatformBranding } from '../../../utils/brandingUtils';
 
 interface LandingViewProps {
   onLoginClick: (role?: string) => void;
@@ -200,6 +201,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onLoginClick }) => {
             websiteUrl: data.websiteUrl || '',
             primaryColor: data.primaryColor || '#0284c7',
           });
+          applyPlatformBranding(data.companyName, data.logoUrl);
         }
       } catch (err) {
         console.warn('Could not fetch Super Admin company profile for landing view:', err);

@@ -164,16 +164,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       return superAdminLogo || "";
     }
     // For School Admin, Teacher, Student, Parent, Staff:
-    // Strictly return the school/tenant logo, NEVER the superadmin platform logo!
-    const tenantUploadedLogo =
-      localStorage.getItem("tenant_school_logo") ||
-      localStorage.getItem("school_logo") ||
-      localStorage.getItem("logoUrl") ||
-      "";
-
-    const profileLogo = schoolProfile?.logoUrl || "";
-
-    return profileLogo || tenantUploadedLogo || "";
+    // Strictly return the school/tenant logo from DB state, NEVER localStorage or superadmin logo!
+    return schoolProfile?.logoUrl || "";
   };
 
   const [currentLogoUrl, setCurrentLogoUrl] = useState<string>(() => resolveActiveLogo());

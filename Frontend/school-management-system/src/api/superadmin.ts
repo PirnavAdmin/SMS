@@ -504,9 +504,6 @@ export const fetchCompanyProfileApi = async (): Promise<PlatformCompanyProfile> 
       };
 
       if (profile.companyName || profile.tagline || profile.logoUrl || profile.address) {
-        try {
-          localStorage.setItem('superadmin_company_profile', JSON.stringify(profile));
-        } catch { }
         return profile;
       }
     }
@@ -514,29 +511,7 @@ export const fetchCompanyProfileApi = async (): Promise<PlatformCompanyProfile> 
     console.warn('Super Admin company profile fetch note:', err);
   }
 
-  // Fallback to local superadmin cache if backend returned empty (NEVER fallback to /api/Settings!)
-  try {
-    const cached = localStorage.getItem('superadmin_company_profile');
-    if (cached) {
-      const parsed = JSON.parse(cached);
-      if (parsed && (parsed.companyName || parsed.tagline || parsed.logoUrl || parsed.address)) {
-        return {
-          id: parsed.id || 1,
-          companyName: parsed.companyName || '',
-          tagline: parsed.tagline || '',
-          logoUrl: parsed.logoUrl || '',
-          address: parsed.address || '',
-          supportEmail: parsed.supportEmail || '',
-          supportPhone: parsed.supportPhone || '',
-          websiteUrl: parsed.websiteUrl || '',
-          primaryColor: parsed.primaryColor || '#0284c7',
-          updatedAt: parsed.updatedAt,
-        };
-      }
-    }
-  } catch { }
-
-  // STRICT ISOLATION: NEVER fallback to /api/Settings (Tenant School Settings)
+  // STRICT ISOLATION: NEVER fallback to localStorage or /api/Settings (Tenant School Settings)
   return {
     id: 1,
     companyName: '',
@@ -565,11 +540,6 @@ export const updateCompanyProfileApi = async (
     primaryColor: payload.primaryColor || '#0284c7',
   };
 
-  // Immediate local cache update so client always retains user's entered data
-  try {
-    localStorage.setItem('superadmin_company_profile', JSON.stringify(savedProfile));
-  } catch { }
-
   let lastError: any = null;
 
   // 1. Try dedicated endpoint /api/superadmin/company-profile with PUT
@@ -584,7 +554,7 @@ export const updateCompanyProfileApi = async (
         id: res.id || res.Id || savedProfile.id,
         companyName: res.companyName || res.CompanyName || savedProfile.companyName,
         tagline: res.tagline || res.Tagline || savedProfile.tagline,
-        logoUrl: res.logoUrl || res.LogoUrl || savedProfile.logoUrl,
+        logoUrl: res.logoUrl ?? res.LogoUrl ?? savedProfile.logoUrl,
         address: res.address || res.Address || savedProfile.address,
         supportEmail: res.supportEmail || res.SupportEmail || savedProfile.supportEmail,
         supportPhone: res.supportPhone || res.SupportPhone || savedProfile.supportPhone,
@@ -592,9 +562,6 @@ export const updateCompanyProfileApi = async (
         primaryColor: res.primaryColor || res.PrimaryColor || savedProfile.primaryColor,
         updatedAt: res.updatedAt || res.UpdatedAt,
       };
-      try {
-        localStorage.setItem('superadmin_company_profile', JSON.stringify(savedProfile));
-      } catch { }
       return savedProfile;
     }
   } catch (err: any) {
@@ -613,7 +580,7 @@ export const updateCompanyProfileApi = async (
         id: res.id || res.Id || savedProfile.id,
         companyName: res.companyName || res.CompanyName || savedProfile.companyName,
         tagline: res.tagline || res.Tagline || savedProfile.tagline,
-        logoUrl: res.logoUrl || res.LogoUrl || savedProfile.logoUrl,
+        logoUrl: res.logoUrl ?? res.LogoUrl ?? savedProfile.logoUrl,
         address: res.address || res.Address || savedProfile.address,
         supportEmail: res.supportEmail || res.SupportEmail || savedProfile.supportEmail,
         supportPhone: res.supportPhone || res.SupportPhone || savedProfile.supportPhone,
@@ -621,9 +588,6 @@ export const updateCompanyProfileApi = async (
         primaryColor: res.primaryColor || res.PrimaryColor || savedProfile.primaryColor,
         updatedAt: res.updatedAt || res.UpdatedAt,
       };
-      try {
-        localStorage.setItem('superadmin_company_profile', JSON.stringify(savedProfile));
-      } catch { }
       return savedProfile;
     }
   } catch (err: any) {

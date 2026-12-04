@@ -1579,23 +1579,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch {}
   }, []);
 
-  const [schoolProfile, setSchoolProfile] = useState<SchoolProfile>(() => {
-    const profile = getStored("profile", initialSchoolProfile);
-    const storedTenantLogo = localStorage.getItem("tenant_school_logo");
-    const storedLogo =
-      storedTenantLogo ??
-      localStorage.getItem("school_logo") ??
-      localStorage.getItem("logoUrl") ??
-      localStorage.getItem("schoolLogo");
-    const base = { ...profile };
-    if (base.boardType === "CBSE" && !localStorage.getItem("edu_db_profile_board_saved")) {
-      base.boardType = "";
-    }
-    if (storedLogo !== null && storedLogo !== undefined) {
-      return { ...base, logoUrl: storedLogo };
-    }
-    return base;
-  });
+  const [schoolProfile, setSchoolProfile] = useState<SchoolProfile>(initialSchoolProfile);
   const [academicYears, setAcademicYears] = useState<AcademicYearMaster[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
   const [certificateTemplates, setCertificateTemplates] = useState<
@@ -7050,18 +7034,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   const updateSchoolProfile = (profile: Partial<SchoolProfile>) => {
     setSchoolProfile((prev) => {
       const next = { ...prev, ...profile };
-      try {
-        localStorage.setItem("edu_db_profile", JSON.stringify(next));
-        localStorage.setItem("profile", JSON.stringify(next));
-        const logoVal = next.logoUrl ?? "";
-        localStorage.setItem("tenant_school_logo", logoVal);
-        localStorage.setItem("school_logo", logoVal);
-        localStorage.setItem("logoUrl", logoVal);
-        localStorage.setItem("schoolLogo", logoVal);
-      } catch (e) {}
 
       // Asynchronously persist to database table
-      if (next.boardType) { try { localStorage.setItem("edu_db_profile_board_saved", "true"); } catch(e){} }
       updateSchoolSettingsApi({
         schoolName: next.name,
         tagline: next.tagline,
@@ -7193,6 +7167,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
   useEffect(() => {
     if (!isAuthenticated || !token) return;
+    const isSuperAdminUser = (role || user?.role || "")
+      .toLowerCase()
+      .includes("super");
     const loadSchoolSettingsFromDb = async () => {
       try {
         const res: any = await fetchSchoolSettingsApi();
@@ -7203,18 +7180,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             data.logoUrl !== undefined ||
             data.address !== undefined)
         ) {
-          const localLogoRaw =
-            localStorage.getItem("school_logo") ??
-            localStorage.getItem("logoUrl") ??
-            localStorage.getItem("schoolLogo");
-
           const currentProfile = schoolProfile || initialSchoolProfile;
-          let effectiveLogo = currentProfile.logoUrl ?? "";
-          if (data.logoUrl !== undefined && data.logoUrl !== null) {
-            effectiveLogo = data.logoUrl;
-          } else if (localLogoRaw !== null) {
-            effectiveLogo = localLogoRaw;
-          }
+          const effectiveLogo =
+            data.logoUrl !== undefined && data.logoUrl !== null
+              ? data.logoUrl
+              : (currentProfile.logoUrl ?? "");
 
           const next: SchoolProfile = {
             ...initialSchoolProfile,
@@ -7255,15 +7225,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
                 : "",
             logoUrl: effectiveLogo,
           };
-          try {
-            localStorage.setItem("edu_db_profile", JSON.stringify(next));
-            localStorage.setItem("profile", JSON.stringify(next));
-            localStorage.setItem("school_name", next.name || "");
-            localStorage.setItem("tenant_school_logo", next.logoUrl || "");
-            localStorage.setItem("school_logo", next.logoUrl || "");
-            localStorage.setItem("logoUrl", next.logoUrl || "");
-            localStorage.setItem("schoolLogo", next.logoUrl || "");
-          } catch (e) {}
 
           setSchoolProfile((prev) => {
             const base = prev || currentProfile;
@@ -7280,7 +7241,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             if (isSame) return prev;
             return next;
           });
-          applySchoolBranding(next.name, next.logoUrl);
+          if (!isSuperAdminUser) {
+            applySchoolBranding(next.name, next.logoUrl);
+          }
 
           // Sync Certificate Templates, Types, Issued Certificates & Alumni from DB
           const rawCertSettings = data.certificateTemplates;
