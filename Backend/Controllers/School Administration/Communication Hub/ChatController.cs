@@ -161,78 +161,418 @@ public class ChatController : ControllerBase
         return false;
     }
 
+    private static bool IsAdminRoleName(string? role) =>
+        !string.IsNullOrWhiteSpace(role) &&
+        (role.Contains("Admin", StringComparison.OrdinalIgnoreCase) ||
+         role.Contains("Principal", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsParentRoleName(string? role) =>
+        !string.IsNullOrWhiteSpace(role) &&
+        (role.Contains("Parent", StringComparison.OrdinalIgnoreCase) ||
+         role.Contains("Guardian", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsStudentRoleName(string? role) =>
+        string.Equals(role?.Trim(), "Student", StringComparison.OrdinalIgnoreCase);
+
+    private static void AddIfNotBlank(HashSet<string> set, params string?[] values)
+    {
+        foreach (var v in values)
+        {
+            if (!string.IsNullOrWhiteSpace(v))
+            {
+                set.Add(v.Trim());
+            }
+        }
+    }
+
+    private string? GetClaimValue(params string[] claimTypes)
+    {
+        foreach (var claimType in claimTypes)
+        {
+            var val = User.FindFirst(claimType)?.Value;
+            if (!string.IsNullOrWhiteSpace(val))
+            {
+                return val.Trim();
+            }
+        }
+        return null;
+    }
+
+    // Helper to resolve all known chat message IDs for a target contactId
+    private async Task<HashSet<string>> ResolveContactIdsAsync(string contactId)
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(contactId)) return ids;
+
+        var trimmed = contactId.Trim();
+        ids.Add(trimmed);
+
+        if (trimmed.StartsWith("ADMIN-", StringComparison.OrdinalIgnoreCase) &&
+            int.TryParse(trimmed.Substring(6), out int adminId) && adminId > 0)
+        {
+            ids.Add(adminId.ToString());
+            var admin = await _context.Admins.AsNoTracking().FirstOrDefaultAsync(a => a.AdminId == adminId);
+            if (admin != null)
+            {
+                AddIfNotBlank(ids, admin.Email, admin.MobileNumber);
+                if (!string.IsNullOrWhiteSpace(admin.Email))
+                {
+                    var linkedUser = await _context.Users.AsNoTracking()
+                        .FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == admin.Email.ToLower());
+                    if (linkedUser != null) ids.Add($"USR-{linkedUser.UserId}");
+                }
+            }
+        }
+        else if (trimmed.StartsWith("USR-", StringComparison.OrdinalIgnoreCase) &&
+                 int.TryParse(trimmed.Substring(4), out int usrId) && usrId > 0)
+        {
+            var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == usrId);
+            if (user != null)
+            {
+                AddIfNotBlank(ids, user.Email, user.MobileNumber);
+                if (IsAdminRoleName(user.Role))
+                {
+                    ids.Add(usrId.ToString());
+                    if (!string.IsNullOrWhiteSpace(user.Email))
+                    {
+                        var admin = await _context.Admins.AsNoTracking()
+                            .FirstOrDefaultAsync(a => a.Email != null && a.Email.ToLower() == user.Email.ToLower());
+                        if (admin != null)
+                        {
+                            ids.Add($"ADMIN-{admin.AdminId}");
+                            ids.Add(admin.AdminId.ToString());
+                        }
+                    }
+                }
+            }
+        }
+        else if (trimmed.StartsWith("TEA-", StringComparison.OrdinalIgnoreCase) &&
+                 int.TryParse(trimmed.Substring(4), out int staffId) && staffId > 0)
+        {
+            var staff = await _context.Staff.AsNoTracking().FirstOrDefaultAsync(s => s.StaffId == staffId);
+            if (staff != null)
+            {
+                AddIfNotBlank(ids, staff.EmployeeId, staff.Email, staff.Phone);
+                if (!string.IsNullOrWhiteSpace(staff.Email))
+                {
+                    var linkedUser = await _context.Users.AsNoTracking()
+                        .FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == staff.Email.ToLower());
+                    if (linkedUser != null) ids.Add($"USR-{linkedUser.UserId}");
+                }
+            }
+        }
+        else if (trimmed.StartsWith("DRV-", StringComparison.OrdinalIgnoreCase) &&
+                 long.TryParse(trimmed.Substring(4), out long driverId) && driverId > 0)
+        {
+            var drv = await _context.TransportDrivers.AsNoTracking().FirstOrDefaultAsync(d => d.DriverId == driverId);
+            if (drv != null)
+            {
+                AddIfNotBlank(ids, drv.EmployeeId, drv.Email, drv.MobileNumber);
+            }
+        }
+        else if (trimmed.StartsWith("STU-", StringComparison.OrdinalIgnoreCase) &&
+                 int.TryParse(trimmed.Substring(4), out int stuId) && stuId > 0)
+        {
+            var stu = await _context.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == stuId);
+            if (stu != null)
+            {
+                AddIfNotBlank(ids, stu.AdmissionNumber, stu.RollNumber, stu.Email, stu.MobileNumber);
+            }
+        }
+        else if (trimmed.StartsWith("PAR-ADM-", StringComparison.OrdinalIgnoreCase) &&
+                 int.TryParse(trimmed.Substring(8), out int parAdmId) && parAdmId > 0)
+        {
+            var adm = await _context.Admissions.AsNoTracking().FirstOrDefaultAsync(a => a.AdmissionId == parAdmId);
+            if (adm != null)
+            {
+                AddIfNotBlank(ids, adm.FatherMobile);
+            }
+        }
+        else if (trimmed.StartsWith("PAR-", StringComparison.OrdinalIgnoreCase) &&
+                 int.TryParse(trimmed.Substring(4), out int parStuId) && parStuId > 0)
+        {
+            var mappings = await _context.ParentStudentMappings.AsNoTracking()
+                .Where(m => m.StudentId == parStuId)
+                .Select(m => m.ParentUserId)
+                .ToListAsync();
+            foreach (var pUid in mappings)
+            {
+                ids.Add($"USR-{pUid}");
+            }
+        }
+
+        return ids;
+    }
+
     // Helper to deeply resolve caller identity, database records, and all matching IDs
     private async Task<(string UserId, string UserName, string UserRole, string UserEmail, Staff? StaffUser, Student? StudentUser, HashSet<string> MyIds, string EffectiveId)> ResolveCurrentEntityAsync()
     {
         var (userId, userName, userRole, userEmail) = GetCurrentUserInfo();
         int.TryParse(userId, out int parsedUserId);
 
+        var userPhone = GetClaimValue(ClaimTypes.MobilePhone, "phone", "mobile", "MobileNumber");
+        var claimStaffId = GetClaimValue("StaffId", "staff_id");
+        var claimEmployeeId = GetClaimValue("EmployeeId", "employee_id");
+        var claimStudentId = GetClaimValue("StudentId", "student_id");
+        var claimAdmissionNo = GetClaimValue("AdmissionNumber", "admissionNumber");
+
         var myIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (!string.IsNullOrEmpty(userId)) myIds.Add(userId);
-        if (!string.IsNullOrEmpty(userEmail)) myIds.Add(userEmail);
+        AddIfNotBlank(myIds, userEmail, userPhone);
 
-        // 1. Look up Staff table (by staffId, employeeId, email, or full name)
+        bool isAdmin = IsAdminRoleName(userRole) || User.IsInRole("Admin") || User.IsInRole("SuperAdmin") || User.IsInRole("Principal");
+        bool isParent = !isAdmin && (IsParentRoleName(userRole) || User.IsInRole("Parent"));
+        bool isExplicitStudent = !isAdmin && !isParent && (IsStudentRoleName(userRole) || User.IsInRole("Student"));
+        bool isDriverRole = !isAdmin && !isParent && !isExplicitStudent &&
+                            (userRole.Contains("Driver", StringComparison.OrdinalIgnoreCase) || User.IsInRole("Driver"));
+
+        // 1. ADMIN / SUPERADMIN / PRINCIPAL RESOLUTION (must run before StaffId==parsedUserId checks)
+        if (isAdmin)
+        {
+            Admin? adminUser = null;
+            if (!string.IsNullOrEmpty(userEmail))
+            {
+                adminUser = await _context.Admins.AsNoTracking()
+                    .FirstOrDefaultAsync(a => a.Email != null && a.Email.ToLower() == userEmail.ToLower());
+            }
+            if (adminUser == null && !string.IsNullOrEmpty(userPhone))
+            {
+                adminUser = await _context.Admins.AsNoTracking()
+                    .FirstOrDefaultAsync(a => a.MobileNumber == userPhone);
+            }
+
+            User? adminAccountUser = null;
+            if (!string.IsNullOrEmpty(userEmail))
+            {
+                adminAccountUser = await _context.Users.AsNoTracking()
+                    .FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == userEmail.ToLower());
+            }
+            else if (parsedUserId > 0)
+            {
+                adminAccountUser = await _context.Users.AsNoTracking()
+                    .FirstOrDefaultAsync(u => u.UserId == parsedUserId && IsAdminRoleName(u.Role));
+            }
+
+            if (adminUser == null && parsedUserId > 0 && adminAccountUser == null)
+            {
+                adminUser = await _context.Admins.AsNoTracking()
+                    .FirstOrDefaultAsync(a => a.AdminId == parsedUserId);
+            }
+
+            if (adminUser != null)
+            {
+                var adminEffectiveId = $"ADMIN-{adminUser.AdminId}";
+                AddIfNotBlank(myIds, adminEffectiveId, adminUser.AdminId.ToString(), adminUser.Email, adminUser.MobileNumber, userId);
+                if (adminAccountUser != null) AddIfNotBlank(myIds, $"USR-{adminAccountUser.UserId}");
+                var resolvedAdminName = !string.IsNullOrWhiteSpace(adminUser.FullName) ? adminUser.FullName : userName;
+                return (userId, resolvedAdminName, "admin", adminUser.Email ?? userEmail, null, null, myIds, adminEffectiveId);
+            }
+
+            // Principal/Admin logging in via Staff or Users table
+            Staff? adminStaff = null;
+            if (int.TryParse(claimStaffId, out int cAdminStaffId) && cAdminStaffId > 0)
+            {
+                adminStaff = await _context.Staff.AsNoTracking().FirstOrDefaultAsync(s => s.StaffId == cAdminStaffId);
+            }
+            if (adminStaff == null && !string.IsNullOrEmpty(userEmail))
+            {
+                adminStaff = await _context.Staff.AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.Email != null && s.Email.ToLower() == userEmail.ToLower());
+            }
+            if (adminStaff != null && adminAccountUser == null)
+            {
+                var staffEffectiveId = $"TEA-{adminStaff.StaffId}";
+                AddIfNotBlank(myIds, staffEffectiveId, adminStaff.EmployeeId, adminStaff.Phone, adminStaff.Email, userId);
+                var sName = $"{adminStaff.FirstName} {adminStaff.LastName}".Trim();
+                return (userId, !string.IsNullOrWhiteSpace(sName) ? sName : userName, "admin", adminStaff.Email ?? userEmail, adminStaff, null, myIds, staffEffectiveId);
+            }
+
+            var fallbackUserId = adminAccountUser != null ? $"USR-{adminAccountUser.UserId}" : (parsedUserId > 0 ? $"ADMIN-{userId}" : userId);
+            AddIfNotBlank(myIds, fallbackUserId, userId, adminAccountUser?.Email, adminAccountUser?.MobileNumber);
+            var fallbackName = !string.IsNullOrWhiteSpace(adminAccountUser?.FullName) ? adminAccountUser.FullName : userName;
+            return (userId, fallbackName, "admin", adminAccountUser?.Email ?? userEmail, null, null, myIds, fallbackUserId);
+        }
+
+        // Lookup Users record if caller authenticated via Users table (Student/Parent/Teacher/Staff)
+        User? callerUser = null;
+        if (!string.IsNullOrEmpty(userEmail))
+        {
+            callerUser = await _context.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == userEmail.ToLower());
+        }
+        if (callerUser == null && parsedUserId > 0)
+        {
+            callerUser = await _context.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.UserId == parsedUserId &&
+                    (string.IsNullOrEmpty(userRole) || (u.Role != null && u.Role.ToLower() == userRole.ToLower())));
+        }
+
+        var effectiveEmail = !string.IsNullOrEmpty(userEmail) ? userEmail : (callerUser?.Email ?? string.Empty);
+        var effectivePhone = !string.IsNullOrEmpty(userPhone) ? userPhone : callerUser?.MobileNumber;
+        var effectiveName = (!string.IsNullOrEmpty(userName) && userName != "User") ? userName : (callerUser?.FullName ?? "User");
+        AddIfNotBlank(myIds, effectiveEmail, effectivePhone, callerUser != null ? $"USR-{callerUser.UserId}" : null);
+
+        // 2. PARENT RESOLUTION (collect all child PAR-{StudentId} and PAR-ADM-{AdmissionId} aliases)
+        if (isParent)
+        {
+            var parentChildIds = new List<string>();
+            int parentUserLookupId = callerUser?.UserId ?? parsedUserId;
+            if (parentUserLookupId > 0)
+            {
+                var mappedStuIds = await _context.ParentStudentMappings.AsNoTracking()
+                    .Where(m => m.ParentUserId == parentUserLookupId && m.Status != "Inactive")
+                    .Select(m => m.StudentId)
+                    .ToListAsync();
+                foreach (var sid in mappedStuIds)
+                {
+                    parentChildIds.Add($"PAR-{sid}");
+                }
+            }
+
+            if (!string.IsNullOrEmpty(effectivePhone) || !string.IsNullOrEmpty(effectiveEmail))
+            {
+                var matchingStudents = await _context.Students.AsNoTracking()
+                    .Where(s => !s.IsDeleted &&
+                        ((!string.IsNullOrEmpty(effectivePhone) && (s.FatherMobile == effectivePhone || s.MotherMobile == effectivePhone || s.MobileNumber == effectivePhone)) ||
+                         (!string.IsNullOrEmpty(effectiveEmail) && s.Email != null && s.Email.ToLower() == effectiveEmail.ToLower())))
+                    .Select(s => s.StudentId)
+                    .ToListAsync();
+                foreach (var sid in matchingStudents)
+                {
+                    var pid = $"PAR-{sid}";
+                    if (!parentChildIds.Contains(pid)) parentChildIds.Add(pid);
+                }
+
+                if (!string.IsNullOrEmpty(effectivePhone))
+                {
+                    var matchingAdmissions = await _context.Admissions.AsNoTracking()
+                        .Where(a => !a.IsDeleted && a.FatherMobile == effectivePhone)
+                        .Select(a => a.AdmissionId)
+                        .ToListAsync();
+                    foreach (var aid in matchingAdmissions)
+                    {
+                        var paid = $"PAR-ADM-{aid}";
+                        if (!parentChildIds.Contains(paid)) parentChildIds.Add(paid);
+                    }
+                }
+            }
+
+            foreach (var pid in parentChildIds) myIds.Add(pid);
+            string parentEffectiveId = parentChildIds.FirstOrDefault() ?? (callerUser != null ? $"USR-{callerUser.UserId}" : userId);
+            AddIfNotBlank(myIds, parentEffectiveId);
+            return (userId, effectiveName, "parent", effectiveEmail, null, null, myIds, parentEffectiveId);
+        }
+
+        // 3. STUDENT RESOLUTION
+        if (isExplicitStudent)
+        {
+            Student? studentUser = null;
+            if (int.TryParse(claimStudentId, out int cStudentId) && cStudentId > 0)
+            {
+                studentUser = await _context.Students
+                    .Include(s => s.ClassGrade).Include(s => s.ClassSection).AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.StudentId == cStudentId);
+            }
+            if (studentUser == null && (!string.IsNullOrEmpty(effectiveEmail) || !string.IsNullOrEmpty(userId) || !string.IsNullOrEmpty(effectivePhone) || (!string.IsNullOrEmpty(effectiveName) && effectiveName != "User")))
+            {
+                studentUser = await _context.Students
+                    .Include(s => s.ClassGrade).Include(s => s.ClassSection).AsNoTracking()
+                    .FirstOrDefaultAsync(s =>
+                        (!string.IsNullOrEmpty(effectiveEmail) && s.Email != null && s.Email.ToLower() == effectiveEmail.ToLower()) ||
+                        (!string.IsNullOrEmpty(claimAdmissionNo) && s.AdmissionNumber.ToLower() == claimAdmissionNo.ToLower()) ||
+                        (!string.IsNullOrEmpty(userId) && (s.AdmissionNumber.ToLower() == userId.ToLower() || (s.RollNumber != null && s.RollNumber.ToLower() == userId.ToLower()))) ||
+                        (!string.IsNullOrEmpty(effectivePhone) && (s.MobileNumber == effectivePhone || s.FatherMobile == effectivePhone || s.MotherMobile == effectivePhone)) ||
+                        (!string.IsNullOrEmpty(effectiveName) && effectiveName != "User" && s.StudentName.ToLower() == effectiveName.ToLower()));
+            }
+            // Only fall back to StudentId == parsedUserId if the token did not come from Users table
+            if (studentUser == null && callerUser == null && parsedUserId > 0)
+            {
+                studentUser = await _context.Students
+                    .Include(s => s.ClassGrade).Include(s => s.ClassSection).AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.StudentId == parsedUserId);
+            }
+
+            if (studentUser != null)
+            {
+                var stuEffectiveId = $"STU-{studentUser.StudentId}";
+                AddIfNotBlank(myIds, stuEffectiveId, studentUser.AdmissionNumber, studentUser.RollNumber, studentUser.Email, studentUser.MobileNumber);
+                return (userId, studentUser.StudentName, "student", studentUser.Email ?? effectiveEmail, null, studentUser, myIds, stuEffectiveId);
+            }
+
+            // Fallback: check Admissions table if student hasn't been synced into Students yet
+            var admStudent = await _context.Admissions.AsNoTracking()
+                .FirstOrDefaultAsync(a => !a.IsDeleted &&
+                    ((!string.IsNullOrEmpty(userId) && (a.ApplicationNo == userId || a.RollNo == userId)) ||
+                     (!string.IsNullOrEmpty(effectivePhone) && a.FatherMobile == effectivePhone) ||
+                     (!string.IsNullOrEmpty(effectiveName) && effectiveName != "User" && a.StudentName != null && a.StudentName.ToLower() == effectiveName.ToLower())));
+
+            if (admStudent != null)
+            {
+                var admEffectiveId = $"ADM-{admStudent.AdmissionId}";
+                AddIfNotBlank(myIds, admEffectiveId, admStudent.ApplicationNo, admStudent.RollNo, admStudent.FatherMobile);
+                return (userId, admStudent.StudentName ?? effectiveName, "student", effectiveEmail, null, null, myIds, admEffectiveId);
+            }
+
+            var fallbackStuId = callerUser != null ? $"USR-{callerUser.UserId}" : userId;
+            AddIfNotBlank(myIds, fallbackStuId);
+            return (userId, effectiveName, "student", effectiveEmail, null, null, myIds, fallbackStuId);
+        }
+
+        // 4. STAFF / TEACHER / DRIVER / NON-TEACHING STAFF RESOLUTION
+        TransportDriver? driverRecord = null;
+        if (isDriverRole)
+        {
+            driverRecord = await _context.TransportDrivers.AsNoTracking()
+                .FirstOrDefaultAsync(d => !d.IsDeleted &&
+                    ((!string.IsNullOrEmpty(effectiveEmail) && d.Email != null && d.Email.ToLower() == effectiveEmail.ToLower()) ||
+                     (!string.IsNullOrEmpty(effectivePhone) && d.MobileNumber == effectivePhone) ||
+                     (!string.IsNullOrEmpty(claimEmployeeId) && d.EmployeeId != null && d.EmployeeId.ToLower() == claimEmployeeId.ToLower()) ||
+                     (!string.IsNullOrEmpty(userId) && d.EmployeeId != null && d.EmployeeId.ToLower() == userId.ToLower()) ||
+                     (!string.IsNullOrEmpty(effectiveName) && effectiveName != "User" && d.DriverName != null && d.DriverName.ToLower() == effectiveName.ToLower()) ||
+                     (callerUser == null && parsedUserId > 0 && d.DriverId == parsedUserId)));
+        }
+
+        var matchEmpId = claimEmployeeId ?? driverRecord?.EmployeeId ?? userId;
+        var matchEmail = !string.IsNullOrEmpty(effectiveEmail) ? effectiveEmail : driverRecord?.Email;
+        var matchPhone = !string.IsNullOrEmpty(effectivePhone) ? effectivePhone : driverRecord?.MobileNumber;
+        var matchName = (!string.IsNullOrEmpty(effectiveName) && effectiveName != "User") ? effectiveName : driverRecord?.DriverName;
+
         Staff? staffUser = null;
-        if (parsedUserId > 0 || !string.IsNullOrEmpty(userEmail) || (!string.IsNullOrEmpty(userName) && userName != "User"))
+        if (int.TryParse(claimStaffId, out int cStaffId) && cStaffId > 0)
         {
-            staffUser = await _context.Staff.AsNoTracking().FirstOrDefaultAsync(s => 
-                (parsedUserId > 0 && s.StaffId == parsedUserId) ||
-                (!string.IsNullOrEmpty(userEmail) && s.Email != null && s.Email.ToLower() == userEmail.ToLower()) ||
-                (!string.IsNullOrEmpty(userId) && s.EmployeeId != null && s.EmployeeId.ToLower() == userId.ToLower()) ||
-                (!string.IsNullOrEmpty(userName) && userName != "User" && (s.FirstName + " " + s.LastName).Trim().ToLower() == userName.ToLower()));
+            staffUser = await _context.Staff.AsNoTracking().FirstOrDefaultAsync(s => s.StaffId == cStaffId);
         }
-
-        // 2. Check Admin role
-        bool isAdmin = userRole.Contains("Admin", StringComparison.OrdinalIgnoreCase) || 
-                      User.IsInRole("Admin") || 
-                      User.IsInRole("SuperAdmin");
-
-        // 3. Look up Student if explicitly indicated or not staff/admin
-        bool isExplicitStudent = string.Equals(userRole, "Student", StringComparison.OrdinalIgnoreCase) || User.IsInRole("Student");
-        Student? studentUser = null;
-
-        if ((isExplicitStudent || (staffUser == null && !isAdmin)) && staffUser == null)
+        if (staffUser == null && (!string.IsNullOrEmpty(matchEmail) || !string.IsNullOrEmpty(matchEmpId) || !string.IsNullOrEmpty(matchPhone) || (!string.IsNullOrEmpty(matchName) && matchName != "User")))
         {
-            studentUser = await _context.Students
-                .Include(s => s.ClassGrade)
-                .Include(s => s.ClassSection)
-                .AsNoTracking()
-                .FirstOrDefaultAsync(s => 
-                    (parsedUserId > 0 && s.StudentId == parsedUserId) ||
-                    (!string.IsNullOrEmpty(userEmail) && s.Email != null && s.Email.ToLower() == userEmail.ToLower()) ||
-                    (!string.IsNullOrEmpty(userId) && s.AdmissionNumber.ToLower() == userId.ToLower()) ||
-                    (!string.IsNullOrEmpty(userName) && userName != "User" && s.StudentName.ToLower() == userName.ToLower()));
+            staffUser = await _context.Staff.AsNoTracking().FirstOrDefaultAsync(s =>
+                (!string.IsNullOrEmpty(matchEmail) && s.Email != null && s.Email.ToLower() == matchEmail.ToLower()) ||
+                (!string.IsNullOrEmpty(matchEmpId) && s.EmployeeId != null && s.EmployeeId.ToLower() == matchEmpId.ToLower()) ||
+                (!string.IsNullOrEmpty(matchPhone) && s.Phone != null && s.Phone == matchPhone) ||
+                (!string.IsNullOrEmpty(matchName) && matchName != "User" && (s.FirstName + " " + s.LastName).Trim().ToLower() == matchName.ToLower()));
         }
-
-        string effectiveId = userId;
-        string resolvedRole = userRole;
+        // Only fall back to StaffId == parsedUserId when token did NOT come from Users/Driver table
+        if (staffUser == null && callerUser == null && !isDriverRole && parsedUserId > 0)
+        {
+            staffUser = await _context.Staff.AsNoTracking().FirstOrDefaultAsync(s => s.StaffId == parsedUserId);
+        }
 
         if (staffUser != null)
         {
-            effectiveId = $"TEA-{staffUser.StaffId}";
-            myIds.Add(effectiveId);
-            myIds.Add(staffUser.StaffId.ToString());
-            if (!string.IsNullOrEmpty(staffUser.EmployeeId)) myIds.Add(staffUser.EmployeeId);
-            if (!string.IsNullOrEmpty(staffUser.Phone)) myIds.Add(staffUser.Phone);
-            userName = $"{staffUser.FirstName} {staffUser.LastName}".Trim();
-            resolvedRole = "teacher";
-        }
-        else if (studentUser != null)
-        {
-            effectiveId = $"STU-{studentUser.StudentId}";
-            myIds.Add(effectiveId);
-            myIds.Add(studentUser.StudentId.ToString());
-            if (!string.IsNullOrEmpty(studentUser.AdmissionNumber)) myIds.Add(studentUser.AdmissionNumber);
-            if (!string.IsNullOrEmpty(studentUser.RollNumber)) myIds.Add(studentUser.RollNumber);
-            userName = studentUser.StudentName;
-            resolvedRole = "student";
-        }
-        else if (isAdmin)
-        {
-            resolvedRole = "admin";
+            var staffEffectiveId = $"TEA-{staffUser.StaffId}";
+            AddIfNotBlank(myIds, staffEffectiveId, staffUser.EmployeeId, staffUser.Phone, staffUser.Email, driverRecord != null ? $"DRV-{driverRecord.DriverId}" : null);
+            var staffFullName = $"{staffUser.FirstName} {staffUser.LastName}".Trim();
+            return (userId, !string.IsNullOrWhiteSpace(staffFullName) ? staffFullName : effectiveName, "teacher", staffUser.Email ?? effectiveEmail, staffUser, null, myIds, staffEffectiveId);
         }
 
-        return (userId, userName, resolvedRole, userEmail, staffUser, studentUser, myIds, effectiveId);
+        if (driverRecord != null)
+        {
+            var drvEffectiveId = $"DRV-{driverRecord.DriverId}";
+            AddIfNotBlank(myIds, drvEffectiveId, driverRecord.EmployeeId, driverRecord.Email, driverRecord.MobileNumber);
+            return (userId, driverRecord.DriverName ?? effectiveName, "teacher", driverRecord.Email ?? effectiveEmail, null, null, myIds, drvEffectiveId);
+        }
+
+        var fallbackEffectiveId = callerUser != null ? $"USR-{callerUser.UserId}" : userId;
+        AddIfNotBlank(myIds, fallbackEffectiveId, userId);
+        return (userId, effectiveName, string.IsNullOrWhiteSpace(userRole) ? "teacher" : userRole.ToLower(), effectiveEmail, null, null, myIds, fallbackEffectiveId);
     }
 
     // =========================================================
@@ -249,6 +589,18 @@ public class ChatController : ControllerBase
         bool isStudent = studentUser != null || (string.Equals(userRole, "student", StringComparison.OrdinalIgnoreCase) && staffUser == null);
 
         var contacts = new List<ChatContactDto>();
+        var contactAliases = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+
+        void RegisterAliases(string contactId, params string?[] aliases)
+        {
+            if (!contactAliases.TryGetValue(contactId, out var set))
+            {
+                set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                contactAliases[contactId] = set;
+            }
+            set.Add(contactId);
+            AddIfNotBlank(set, aliases);
+        }
 
         // Load class dictionary for quick lookup of class names by ID
         var classLookup = await _context.Classes.AsNoTracking()
@@ -264,14 +616,110 @@ public class ChatController : ControllerBase
             .Distinct()
             .ToListAsync();
 
+        // Track emails/phones/employeeIds already represented in contacts to prevent duplicates
+        var seenStaffKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // 0. ADMINISTRATORS & PRINCIPALS (available to all logins except themselves)
+        bool includeAdmins = string.IsNullOrWhiteSpace(staffCategory) ||
+                             staffCategory.Equals("all", StringComparison.OrdinalIgnoreCase) ||
+                             staffCategory.Contains("Admin", StringComparison.OrdinalIgnoreCase) ||
+                             staffCategory.Contains("Non-Teaching", StringComparison.OrdinalIgnoreCase);
+
+        if (includeAdmins)
+        {
+            var adminList = await _context.Admins.AsNoTracking().Take(50).ToListAsync();
+            foreach (var a in adminList)
+            {
+                var adminContactId = $"ADMIN-{a.AdminId}";
+                if (myIds.Contains(adminContactId) ||
+                    (!string.IsNullOrEmpty(a.Email) && myIds.Contains(a.Email)) ||
+                    (!string.IsNullOrEmpty(a.MobileNumber) && myIds.Contains(a.MobileNumber)))
+                {
+                    continue;
+                }
+
+                AddIfNotBlank(seenStaffKeys, a.Email, a.MobileNumber);
+                var adminDisplayName = !string.IsNullOrWhiteSpace(a.FullName) ? a.FullName.Trim() : "School Admin";
+                contacts.Add(new ChatContactDto
+                {
+                    Id = adminContactId,
+                    Name = adminDisplayName,
+                    Role = "admin",
+                    StaffCategory = "Administration",
+                    EmployeeId = adminContactId,
+                    Department = "Administration",
+                    Email = a.Email,
+                    Phone = a.MobileNumber,
+                    Avatar = a.Avatar,
+                    Subject = "Administration",
+                    Designation = !string.IsNullOrWhiteSpace(a.Role) ? a.Role : "Administrator",
+                    IsOnline = IsEntityOnline(adminContactId, a.AdminId.ToString(), a.Email, a.MobileNumber)
+                });
+                RegisterAliases(adminContactId, a.AdminId.ToString(), a.Email, a.MobileNumber);
+            }
+
+            // Include Admin/Principal accounts from Users table if not already added via Admins table
+            var adminUsers = await _context.Users.AsNoTracking()
+                .Where(u => u.Role != null &&
+                            (u.Role.ToLower().Contains("admin") || u.Role.ToLower().Contains("principal")))
+                .Take(50)
+                .ToListAsync();
+
+            foreach (var au in adminUsers)
+            {
+                var usrContactId = $"USR-{au.UserId}";
+                if (myIds.Contains(usrContactId) ||
+                    (!string.IsNullOrEmpty(au.Email) && (myIds.Contains(au.Email) || seenStaffKeys.Contains(au.Email))) ||
+                    (!string.IsNullOrEmpty(au.MobileNumber) && (myIds.Contains(au.MobileNumber) || seenStaffKeys.Contains(au.MobileNumber))))
+                {
+                    // If this User corresponds to an existing Admin contact by email/phone, register USR-{UserId} alias on that Admin contact
+                    var matchedAdmin = contacts.FirstOrDefault(c =>
+                        c.Role == "admin" &&
+                        ((!string.IsNullOrEmpty(au.Email) && string.Equals(c.Email, au.Email, StringComparison.OrdinalIgnoreCase)) ||
+                         (!string.IsNullOrEmpty(au.MobileNumber) && c.Phone == au.MobileNumber)));
+                    if (matchedAdmin != null)
+                    {
+                        RegisterAliases(matchedAdmin.Id, usrContactId, au.UserId.ToString());
+                    }
+                    continue;
+                }
+
+                AddIfNotBlank(seenStaffKeys, au.Email, au.MobileNumber);
+                contacts.Add(new ChatContactDto
+                {
+                    Id = usrContactId,
+                    Name = !string.IsNullOrWhiteSpace(au.FullName) ? au.FullName.Trim() : "School Admin",
+                    Role = "admin",
+                    StaffCategory = "Administration",
+                    EmployeeId = usrContactId,
+                    Department = "Administration",
+                    Email = au.Email,
+                    Phone = au.MobileNumber,
+                    Avatar = au.Avatar,
+                    Subject = "Administration",
+                    Designation = !string.IsNullOrWhiteSpace(au.Role) ? au.Role : "Administrator",
+                    IsOnline = IsEntityOnline(usrContactId, au.UserId.ToString(), au.Email, au.MobileNumber)
+                });
+                RegisterAliases(usrContactId, au.UserId.ToString(), au.Email, au.MobileNumber);
+            }
+        }
+
         // 1. TEACHERS & STAFF (available to ANY student, parent, or colleague)
         var staffQuery = _context.Staff.AsNoTracking().Where(s => s.IsActive != false);
         var staffList = await staffQuery.Take(250).ToListAsync();
         foreach (var t in staffList)
         {
+            var staffContactId = $"TEA-{t.StaffId}";
             // Do not show the current user to themselves
             if (staffUser != null && t.StaffId == staffUser.StaffId) continue;
-            if (myIds.Contains(t.StaffId.ToString()) || (!string.IsNullOrEmpty(t.EmployeeId) && myIds.Contains(t.EmployeeId))) continue;
+            if (myIds.Contains(staffContactId) ||
+                (!string.IsNullOrEmpty(t.EmployeeId) && myIds.Contains(t.EmployeeId)) ||
+                (!string.IsNullOrEmpty(t.Email) && myIds.Contains(t.Email)))
+            {
+                continue;
+            }
+
+            AddIfNotBlank(seenStaffKeys, t.EmployeeId, t.Email, t.Phone, $"{t.FirstName} {t.LastName}".Trim());
 
             string resolvedStaffCategory = "Teaching Staff";
             if (!string.IsNullOrWhiteSpace(t.EmployeeCategory))
@@ -317,7 +765,7 @@ public class ChatController : ControllerBase
 
             contacts.Add(new ChatContactDto
             {
-                Id = $"TEA-{t.StaffId}",
+                Id = staffContactId,
                 Name = $"{t.FirstName} {t.LastName}".Trim(),
                 Role = "teacher",
                 StaffCategory = resolvedStaffCategory,
@@ -327,8 +775,51 @@ public class ChatController : ControllerBase
                 Phone = t.Phone,
                 Subject = t.PrimarySubject ?? t.Department ?? (resolvedStaffCategory == "Teaching Staff" ? "Academics" : "Administration"),
                 Designation = t.Designation ?? (t.SystemRole ?? (resolvedStaffCategory == "Teaching Staff" ? "Faculty Teacher" : "Staff Member")),
-                IsOnline = IsEntityOnline($"TEA-{t.StaffId}", t.StaffId.ToString(), t.EmployeeId, resolvedEmpId, t.Email, t.Phone)
+                IsOnline = IsEntityOnline(staffContactId, t.EmployeeId, resolvedEmpId, t.Email, t.Phone)
             });
+            RegisterAliases(staffContactId, t.EmployeeId, resolvedEmpId, t.Email, t.Phone);
+        }
+
+        // 1B. TRANSPORT DRIVERS not already represented in Staff
+        if (string.IsNullOrWhiteSpace(staffCategory) ||
+            staffCategory.Equals("all", StringComparison.OrdinalIgnoreCase) ||
+            staffCategory.Contains("Non-Teaching", StringComparison.OrdinalIgnoreCase))
+        {
+            var driverList = await _context.TransportDrivers.AsNoTracking()
+                .Where(d => !d.IsDeleted && d.Status)
+                .Take(100)
+                .ToListAsync();
+
+            foreach (var d in driverList)
+            {
+                var drvContactId = $"DRV-{d.DriverId}";
+                if (myIds.Contains(drvContactId) ||
+                    (!string.IsNullOrEmpty(d.EmployeeId) && (myIds.Contains(d.EmployeeId) || seenStaffKeys.Contains(d.EmployeeId))) ||
+                    (!string.IsNullOrEmpty(d.Email) && (myIds.Contains(d.Email) || seenStaffKeys.Contains(d.Email))) ||
+                    (!string.IsNullOrEmpty(d.MobileNumber) && (myIds.Contains(d.MobileNumber) || seenStaffKeys.Contains(d.MobileNumber))) ||
+                    (!string.IsNullOrEmpty(d.DriverName) && seenStaffKeys.Contains(d.DriverName.Trim())))
+                {
+                    continue;
+                }
+
+                AddIfNotBlank(seenStaffKeys, d.EmployeeId, d.Email, d.MobileNumber, d.DriverName);
+                var drvEmpId = !string.IsNullOrWhiteSpace(d.EmployeeId) ? d.EmployeeId.Trim() : $"DRV-{d.DriverId}";
+                contacts.Add(new ChatContactDto
+                {
+                    Id = drvContactId,
+                    Name = !string.IsNullOrWhiteSpace(d.DriverName) ? d.DriverName.Trim() : "Transport Driver",
+                    Role = "teacher",
+                    StaffCategory = "Non-Teaching Staff",
+                    EmployeeId = drvEmpId,
+                    Department = "Transport",
+                    Email = d.Email,
+                    Phone = d.MobileNumber,
+                    Subject = "Transport",
+                    Designation = "Driver",
+                    IsOnline = IsEntityOnline(drvContactId, d.EmployeeId, d.Email, d.MobileNumber)
+                });
+                RegisterAliases(drvContactId, d.EmployeeId, drvEmpId, d.Email, d.MobileNumber);
+            }
         }
 
         // 2. CLASSMATES FOR STUDENTS
@@ -360,9 +851,10 @@ public class ChatController : ControllerBase
             {
                 var cleanClass = c.ClassGrade?.ClassName ?? studentClassName ?? "Class";
                 var cleanSec = c.ClassSection?.SectionName ?? c.RollNumber ?? string.Empty;
+                var stuContactId = $"STU-{c.StudentId}";
                 contacts.Add(new ChatContactDto
                 {
-                    Id = $"STU-{c.StudentId}",
+                    Id = stuContactId,
                     Name = c.StudentName,
                     Role = "student",
                     ClassName = cleanClass,
@@ -370,8 +862,9 @@ public class ChatController : ControllerBase
                     AdmissionNo = c.AdmissionNumber,
                     StudentId = ResolveStudentIdNumber(c.RollNumber, c.AdmissionNumber, c.StudentId),
                     RollNo = c.RollNumber,
-                    IsOnline = IsEntityOnline($"STU-{c.StudentId}", c.StudentId.ToString(), c.AdmissionNumber, c.RollNumber, c.Email, c.MobileNumber)
+                    IsOnline = IsEntityOnline(stuContactId, c.AdmissionNumber, c.RollNumber, c.Email, c.MobileNumber)
                 });
+                RegisterAliases(stuContactId, c.AdmissionNumber, c.RollNumber, c.Email, c.MobileNumber);
             }
         }
         else
@@ -398,9 +891,10 @@ public class ChatController : ControllerBase
             {
                 var cleanClass = s.ClassGrade?.ClassName ?? (s.ClassId > 0 && classLookup.TryGetValue(s.ClassId, out var cn) ? cn : $"Class {s.ClassId}");
                 var cleanSec = s.ClassSection?.SectionName ?? "";
+                var stuContactId = $"STU-{s.StudentId}";
                 contacts.Add(new ChatContactDto
                 {
-                    Id = $"STU-{s.StudentId}",
+                    Id = stuContactId,
                     Name = s.StudentName,
                     Role = "student",
                     ClassName = cleanClass,
@@ -410,8 +904,9 @@ public class ChatController : ControllerBase
                     RollNo = s.RollNumber,
                     Phone = s.MobileNumber,
                     Email = s.Email,
-                    IsOnline = IsEntityOnline($"STU-{s.StudentId}", s.StudentId.ToString(), s.AdmissionNumber, s.RollNumber, s.Email, s.MobileNumber)
+                    IsOnline = IsEntityOnline(stuContactId, s.AdmissionNumber, s.RollNumber, s.Email, s.MobileNumber)
                 });
+                RegisterAliases(stuContactId, s.AdmissionNumber, s.RollNumber, s.Email, s.MobileNumber);
 
                 if (!string.IsNullOrEmpty(s.AdmissionNumber))
                 {
@@ -419,10 +914,11 @@ public class ChatController : ControllerBase
                 }
 
                 // Add parent contact option
+                var parContactId = $"PAR-{s.StudentId}";
                 var pName = !string.IsNullOrWhiteSpace(s.FatherName) ? s.FatherName : (!string.IsNullOrWhiteSpace(s.MotherName) ? s.MotherName : $"{s.StudentName}'s Parent");
                 contacts.Add(new ChatContactDto
                 {
-                    Id = $"PAR-{s.StudentId}",
+                    Id = parContactId,
                     Name = $"{pName} (Parent of {s.StudentName})",
                     Role = "parent",
                     ClassName = cleanClass,
@@ -431,8 +927,9 @@ public class ChatController : ControllerBase
                     StudentId = ResolveStudentIdNumber(s.RollNumber, s.AdmissionNumber, s.StudentId),
                     RollNo = s.RollNumber,
                     Phone = s.FatherMobile ?? s.MotherMobile ?? s.MobileNumber,
-                    IsOnline = IsEntityOnline($"PAR-{s.StudentId}", s.FatherMobile, s.MotherMobile, s.MobileNumber)
+                    IsOnline = IsEntityOnline(parContactId, s.FatherMobile, s.MotherMobile, s.MobileNumber)
                 });
+                RegisterAliases(parContactId, s.FatherMobile, s.MotherMobile);
             }
 
             // Also include students from Admissions table if not already represented
@@ -459,10 +956,11 @@ public class ChatController : ControllerBase
                     }
                 }
 
+                var admContactId = $"ADM-{a.AdmissionId}";
                 var sName = a.StudentName ?? "Student";
                 contacts.Add(new ChatContactDto
                 {
-                    Id = $"ADM-{a.AdmissionId}",
+                    Id = admContactId,
                     Name = sName,
                     Role = "student",
                     ClassName = cleanClass,
@@ -471,36 +969,44 @@ public class ChatController : ControllerBase
                     StudentId = ResolveStudentIdNumber(a.RollNo, admNo, a.AdmissionId),
                     RollNo = a.RollNo,
                     Phone = a.FatherMobile,
-                    IsOnline = IsEntityOnline($"ADM-{a.AdmissionId}", admNo, a.RollNo, a.FatherMobile)
+                    IsOnline = IsEntityOnline(admContactId, admNo, a.RollNo, a.FatherMobile)
                 });
+                RegisterAliases(admContactId, admNo, a.RollNo, a.FatherMobile);
 
+                var parAdmContactId = $"PAR-ADM-{a.AdmissionId}";
                 var pName = !string.IsNullOrWhiteSpace(a.FatherName) ? a.FatherName : $"{sName}'s Parent";
                 contacts.Add(new ChatContactDto
                 {
-                    Id = $"PAR-ADM-{a.AdmissionId}",
+                    Id = parAdmContactId,
                     Name = $"{pName} (Parent of {sName})",
                     Role = "parent",
                     ClassName = cleanClass,
                     Section = a.SectionLetter ?? "",
                     AdmissionNo = admNo,
                     Phone = a.FatherMobile,
-                    IsOnline = IsEntityOnline($"PAR-ADM-{a.AdmissionId}", a.FatherMobile)
+                    IsOnline = IsEntityOnline(parAdmContactId, a.FatherMobile)
                 });
+                RegisterAliases(parAdmContactId, a.FatherMobile);
             }
         }
 
         // 4. Populate latest messages and unread counts for each contact
+        var myIdsList = myIds.ToList();
         var messageHistory = await _context.DirectChatMessages
             .AsNoTracking()
-            .Where(m => myIds.Contains(m.SenderId) || myIds.Contains(m.ReceiverId))
+            .Where(m => myIdsList.Contains(m.SenderId) || myIdsList.Contains(m.ReceiverId))
             .OrderByDescending(m => m.CreatedAt)
             .ToListAsync();
 
         foreach (var contact in contacts)
         {
-            var lastMsg = messageHistory.FirstOrDefault(m => 
-                (m.SenderId == contact.Id && myIds.Contains(m.ReceiverId)) ||
-                (m.ReceiverId == contact.Id && myIds.Contains(m.SenderId)));
+            var aliases = contactAliases.TryGetValue(contact.Id, out var aliasSet)
+                ? aliasSet
+                : new HashSet<string>(StringComparer.OrdinalIgnoreCase) { contact.Id };
+
+            var lastMsg = messageHistory.FirstOrDefault(m =>
+                (aliases.Contains(m.SenderId) && myIds.Contains(m.ReceiverId)) ||
+                (aliases.Contains(m.ReceiverId) && myIds.Contains(m.SenderId)));
 
             if (lastMsg != null)
             {
@@ -508,9 +1014,9 @@ public class ChatController : ControllerBase
                 contact.LastMessageTime = lastMsg.CreatedAt.ToLocalTime().ToString("hh:mm tt");
             }
 
-            contact.UnreadCount = messageHistory.Count(m => 
-                m.SenderId == contact.Id && 
-                myIds.Contains(m.ReceiverId) && 
+            contact.UnreadCount = messageHistory.Count(m =>
+                aliases.Contains(m.SenderId) &&
+                myIds.Contains(m.ReceiverId) &&
                 !m.IsRead);
         }
 
@@ -547,18 +1053,16 @@ public class ChatController : ControllerBase
         var (userId, userName, _, userEmail, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
         RecordPresence(myIds, effectiveMyId, userId, userEmail);
 
-        string rawContactId = contactId
-            .Replace("STU-", "", StringComparison.OrdinalIgnoreCase)
-            .Replace("TEA-", "", StringComparison.OrdinalIgnoreCase)
-            .Replace("ADM-", "", StringComparison.OrdinalIgnoreCase)
-            .Replace("PAR-", "", StringComparison.OrdinalIgnoreCase);
+        var contactIds = await ResolveContactIdsAsync(contactId);
+        var myIdsList = myIds.ToList();
+        var contactIdsList = contactIds.ToList();
 
-        bool isContactOnline = IsEntityOnline(contactId, rawContactId);
+        bool isContactOnline = IsEntityOnline(contactIds.ToArray());
 
         var query = _context.DirectChatMessages
-            .Where(m => 
-                (myIds.Contains(m.SenderId) && m.ReceiverId == contactId) ||
-                (m.SenderId == contactId && myIds.Contains(m.ReceiverId)));
+            .Where(m =>
+                (myIdsList.Contains(m.SenderId) && contactIdsList.Contains(m.ReceiverId)) ||
+                (contactIdsList.Contains(m.SenderId) && myIdsList.Contains(m.ReceiverId)));
 
         var rawList = await query.OrderBy(m => m.CreatedAt).ToListAsync();
 
@@ -827,8 +1331,9 @@ public class ChatController : ControllerBase
         var (userId, _, _, userEmail, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
         RecordPresence(myIds, effectiveMyId, userId, userEmail);
 
+        var myIdsList = myIds.ToList();
         var count = await _context.DirectChatMessages
-            .CountAsync(m => myIds.Contains(m.ReceiverId) && !m.IsRead);
+            .CountAsync(m => myIdsList.Contains(m.ReceiverId) && !m.IsRead);
 
         return Ok(new
         {
@@ -862,10 +1367,14 @@ public class ChatController : ControllerBase
         var (userId, _, _, userEmail, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
         RecordPresence(myIds, effectiveMyId, userId, userEmail);
 
+        var contactIds = await ResolveContactIdsAsync(contactId);
+        var myIdsList = myIds.ToList();
+        var contactIdsList = contactIds.ToList();
+
         var messagesToDelete = await _context.DirectChatMessages
-            .Where(m => 
-                (myIds.Contains(m.SenderId) && m.ReceiverId == contactId) ||
-                (m.SenderId == contactId && myIds.Contains(m.ReceiverId)))
+            .Where(m =>
+                (myIdsList.Contains(m.SenderId) && contactIdsList.Contains(m.ReceiverId)) ||
+                (contactIdsList.Contains(m.SenderId) && myIdsList.Contains(m.ReceiverId)))
             .ToListAsync();
 
         if (messagesToDelete.Any())
@@ -897,8 +1406,9 @@ public class ChatController : ControllerBase
         var (userId, _, _, userEmail, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
         RecordPresence(myIds, effectiveMyId, userId, userEmail);
 
+        var myIdsList = myIds.ToList();
         var messagesToDelete = await _context.DirectChatMessages
-            .Where(m => dto.MessageIds.Contains(m.MessageId) && (myIds.Contains(m.SenderId) || myIds.Contains(m.ReceiverId)))
+            .Where(m => dto.MessageIds.Contains(m.MessageId) && (myIdsList.Contains(m.SenderId) || myIdsList.Contains(m.ReceiverId)))
             .ToListAsync();
 
         if (messagesToDelete.Any())
