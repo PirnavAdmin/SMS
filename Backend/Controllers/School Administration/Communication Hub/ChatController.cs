@@ -12,6 +12,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Claims;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 [ApiController]
@@ -57,9 +58,25 @@ public class ChatController : ControllerBase
                         `call_type` varchar(30) NULL,
                         `call_meeting_url` varchar(500) NULL,
                         `is_read` tinyint(1) NOT NULL DEFAULT 0,
+                        `is_pinned` tinyint(1) NOT NULL DEFAULT 0,
+                        `is_starred` tinyint(1) NOT NULL DEFAULT 0,
+                        `reactions_json` text NULL,
                         `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
                         PRIMARY KEY (`message_id`)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+
+                // Upgrade existing direct_chat_messages table if new columns are missing
+                var alterStatements = new[]
+                {
+                    "ALTER TABLE `direct_chat_messages` ADD COLUMN `is_pinned` tinyint(1) NOT NULL DEFAULT 0;",
+                    "ALTER TABLE `direct_chat_messages` ADD COLUMN `is_starred` tinyint(1) NOT NULL DEFAULT 0;",
+                    "ALTER TABLE `direct_chat_messages` ADD COLUMN `reactions_json` text NULL;"
+                };
+                foreach (var sql in alterStatements)
+                {
+                    try { _context.Database.ExecuteSqlRaw(sql); } catch { }
+                }
+
                 _tableEnsured = true;
             }
             catch (Exception ex)
@@ -1082,28 +1099,7 @@ public class ChatController : ControllerBase
             await _context.SaveChangesAsync();
         }
 
-        var dtoList = rawList.Select(m => new ChatMessageDto
-        {
-            Id = m.MessageId,
-            SenderId = m.SenderId,
-            SenderName = m.SenderName,
-            SenderRole = m.SenderRole,
-            SenderClass = m.SenderClass,
-            ReceiverId = m.ReceiverId,
-            ReceiverName = m.ReceiverName,
-            ReceiverRole = m.ReceiverRole,
-            ReceiverClass = m.ReceiverClass,
-            Text = m.MessageText,
-            Timestamp = m.CreatedAt.ToLocalTime().ToString("hh:mm tt"),
-            CreatedAt = m.CreatedAt,
-            IsRead = m.IsRead,
-            AttachmentUrl = m.AttachmentUrl,
-            AttachmentName = m.AttachmentName,
-            AttachmentType = m.AttachmentType,
-            CallType = m.CallType,
-            CallMeetingUrl = m.CallMeetingUrl,
-            IsOutgoing = myIds.Contains(m.SenderId)
-        }).ToList();
+        var dtoList = rawList.Select(m => MapToMessageDto(m, myIds.Contains(m.SenderId))).ToList();
 
         return Ok(new
         {
@@ -1113,6 +1109,45 @@ public class ChatController : ControllerBase
             data = dtoList
         });
     }
+
+    private static List<string> ParseReactions(string? reactionsJson)
+    {
+        if (string.IsNullOrWhiteSpace(reactionsJson)) return new List<string>();
+        try
+        {
+            return JsonSerializer.Deserialize<List<string>>(reactionsJson) ?? new List<string>();
+        }
+        catch
+        {
+            return new List<string>();
+        }
+    }
+
+    private static ChatMessageDto MapToMessageDto(DirectChatMessage m, bool isOutgoing) => new()
+    {
+        Id = m.MessageId,
+        SenderId = m.SenderId,
+        SenderName = m.SenderName,
+        SenderRole = m.SenderRole,
+        SenderClass = m.SenderClass,
+        ReceiverId = m.ReceiverId,
+        ReceiverName = m.ReceiverName,
+        ReceiverRole = m.ReceiverRole,
+        ReceiverClass = m.ReceiverClass,
+        Text = m.MessageText,
+        Timestamp = m.CreatedAt.ToLocalTime().ToString("hh:mm tt"),
+        CreatedAt = m.CreatedAt,
+        IsRead = m.IsRead,
+        AttachmentUrl = m.AttachmentUrl,
+        AttachmentName = m.AttachmentName,
+        AttachmentType = m.AttachmentType,
+        CallType = m.CallType,
+        CallMeetingUrl = m.CallMeetingUrl,
+        IsOutgoing = isOutgoing,
+        IsPinned = m.IsPinned,
+        IsStarred = m.IsStarred,
+        Reactions = ParseReactions(m.ReactionsJson)
+    };
 
     // =========================================================
     // 3. SEND DIRECT MESSAGE
@@ -1190,28 +1225,7 @@ public class ChatController : ControllerBase
         await _context.DirectChatMessages.AddAsync(message);
         await _context.SaveChangesAsync();
 
-        var responseDto = new ChatMessageDto
-        {
-            Id = message.MessageId,
-            SenderId = message.SenderId,
-            SenderName = message.SenderName,
-            SenderRole = message.SenderRole,
-            SenderClass = message.SenderClass,
-            ReceiverId = message.ReceiverId,
-            ReceiverName = message.ReceiverName,
-            ReceiverRole = message.ReceiverRole,
-            ReceiverClass = message.ReceiverClass,
-            Text = message.MessageText,
-            Timestamp = message.CreatedAt.ToLocalTime().ToString("hh:mm tt"),
-            CreatedAt = message.CreatedAt,
-            IsRead = message.IsRead,
-            AttachmentUrl = message.AttachmentUrl,
-            AttachmentName = message.AttachmentName,
-            AttachmentType = message.AttachmentType,
-            CallType = message.CallType,
-            CallMeetingUrl = message.CallMeetingUrl,
-            IsOutgoing = true
-        };
+        var responseDto = MapToMessageDto(message, true);
 
         return Ok(new
         {
@@ -1305,22 +1319,7 @@ public class ChatController : ControllerBase
             meetingUrl = callMeetingUrl,
             callType = dto.CallType ?? "video",
             message = "Call room generated successfully.",
-            chatMessage = new ChatMessageDto
-            {
-                Id = callMessage.MessageId,
-                SenderId = callMessage.SenderId,
-                SenderName = callMessage.SenderName,
-                SenderRole = callMessage.SenderRole,
-                ReceiverId = callMessage.ReceiverId,
-                ReceiverName = callMessage.ReceiverName,
-                ReceiverRole = callMessage.ReceiverRole,
-                Text = callMessage.MessageText,
-                CallType = callMessage.CallType,
-                CallMeetingUrl = callMessage.CallMeetingUrl,
-                Timestamp = callMessage.CreatedAt.ToLocalTime().ToString("hh:mm tt"),
-                CreatedAt = callMessage.CreatedAt,
-                IsOutgoing = true
-            }
+            chatMessage = MapToMessageDto(callMessage, true)
         });
     }
 
@@ -1456,5 +1455,72 @@ public class ChatController : ControllerBase
             deletedCount = messagesToDelete.Count,
             message = "Selected messages deleted successfully."
         });
+    }
+
+    // =========================================================
+    // 9. PIN / STAR / REACT ON A MESSAGE (DB-PERSISTED)
+    // =========================================================
+    [HttpPost("messages/{messageId:int}/pin")]
+    public async Task<IActionResult> TogglePinMessage(int messageId)
+    {
+        var (userId, _, _, userEmail, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
+        RecordPresence(myIds, effectiveMyId, userId, userEmail);
+
+        var msg = await _context.DirectChatMessages.FirstOrDefaultAsync(m => m.MessageId == messageId);
+        if (msg == null) return NotFound(new { success = false, message = "Message not found." });
+        if (!myIds.Contains(msg.SenderId) && !myIds.Contains(msg.ReceiverId)) return Forbid();
+
+        msg.IsPinned = !msg.IsPinned;
+        await _context.SaveChangesAsync();
+
+        return Ok(new { success = true, messageId, isPinned = msg.IsPinned });
+    }
+
+    [HttpPost("messages/{messageId:int}/star")]
+    public async Task<IActionResult> ToggleStarMessage(int messageId)
+    {
+        var (userId, _, _, userEmail, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
+        RecordPresence(myIds, effectiveMyId, userId, userEmail);
+
+        var msg = await _context.DirectChatMessages.FirstOrDefaultAsync(m => m.MessageId == messageId);
+        if (msg == null) return NotFound(new { success = false, message = "Message not found." });
+        if (!myIds.Contains(msg.SenderId) && !myIds.Contains(msg.ReceiverId)) return Forbid();
+
+        msg.IsStarred = !msg.IsStarred;
+        await _context.SaveChangesAsync();
+
+        return Ok(new { success = true, messageId, isStarred = msg.IsStarred });
+    }
+
+    [HttpPost("messages/{messageId:int}/react")]
+    public async Task<IActionResult> ToggleReactMessage(int messageId, [FromBody] MessageReactionDto dto)
+    {
+        if (dto == null || string.IsNullOrWhiteSpace(dto.Emoji))
+        {
+            return BadRequest(new { success = false, message = "Emoji is required." });
+        }
+
+        var (userId, _, _, userEmail, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
+        RecordPresence(myIds, effectiveMyId, userId, userEmail);
+
+        var msg = await _context.DirectChatMessages.FirstOrDefaultAsync(m => m.MessageId == messageId);
+        if (msg == null) return NotFound(new { success = false, message = "Message not found." });
+        if (!myIds.Contains(msg.SenderId) && !myIds.Contains(msg.ReceiverId)) return Forbid();
+
+        var reactions = ParseReactions(msg.ReactionsJson);
+        var emoji = dto.Emoji.Trim();
+        if (reactions.Contains(emoji))
+        {
+            reactions.Remove(emoji);
+        }
+        else
+        {
+            reactions.Add(emoji);
+        }
+
+        msg.ReactionsJson = JsonSerializer.Serialize(reactions);
+        await _context.SaveChangesAsync();
+
+        return Ok(new { success = true, messageId, reactions });
     }
 }

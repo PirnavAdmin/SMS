@@ -78,6 +78,15 @@ public class DirectChatMessage
     [Column("is_read")]
     public bool IsRead { get; set; } = false;
 
+    [Column("is_pinned")]
+    public bool IsPinned { get; set; } = false;
+
+    [Column("is_starred")]
+    public bool IsStarred { get; set; } = false;
+
+    [Column("reactions_json", TypeName = "text")]
+    public string? ReactionsJson { get; set; }
+
     [Column("created_at")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

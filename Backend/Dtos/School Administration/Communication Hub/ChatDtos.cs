@@ -47,6 +47,14 @@ public class ChatMessageDto
     public string? CallType { get; set; }
     public string? CallMeetingUrl { get; set; }
     public bool IsOutgoing { get; set; }
+    public bool IsPinned { get; set; }
+    public bool IsStarred { get; set; }
+    public System.Collections.Generic.List<string> Reactions { get; set; } = new();
+}
+
+public class MessageReactionDto
+{
+    public string Emoji { get; set; } = string.Empty;
 }
 
 public class SendMessageDto
