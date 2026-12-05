@@ -844,7 +844,7 @@ export const MeetingsView: React.FC = () => {
       </div>
 
       {/* Filter Bar */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-sky-400 dark:border-sky-500 shadow-xs grid grid-cols-2 md:grid-cols-5 gap-3 text-xs font-semibold items-center">
+      <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-sky-400 dark:border-sky-500 shadow-xs grid grid-cols-1 sm:grid-cols-3 md:grid-cols-5 gap-2.5 sm:gap-3 text-xs font-semibold items-center">
         <div>
           <select
             value={filterAudience}
@@ -884,7 +884,7 @@ export const MeetingsView: React.FC = () => {
           </select>
         </div>
 
-        <div className="col-span-2">
+        <div className="sm:col-span-3 md:col-span-2">
           <div className="relative">
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             <input
@@ -1036,11 +1036,15 @@ export const MeetingsView: React.FC = () => {
                     </div>
 
                     {/* Date & Time */}
-                    <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
-                      <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="font-mono text-xs">{meeting.meetingDate}</span>
-                      <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-2" />
-                      <span className="font-mono text-xs">{formatTo12Hour(meeting.startTime)} - {formatTo12Hour(meeting.endTime)}</span>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600 dark:text-slate-300">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="font-mono text-xs">{meeting.meetingDate}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="font-mono text-xs">{formatTo12Hour(meeting.startTime)} - {formatTo12Hour(meeting.endTime)}</span>
+                      </span>
                     </div>
 
                     {/* Venue / Link */}

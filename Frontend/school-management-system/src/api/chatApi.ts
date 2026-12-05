@@ -170,7 +170,7 @@ export const initiateDirectCallApi = async (payload: InitiateCallPayload): Promi
   callType: 'video' | 'audio';
   status: string;
   message: string;
-  chatMessage: ChatMessage;
+  chatMessage?: ChatMessage | null;
 }> => {
   return apiClient('/api/chat/call/start', {
     method: 'POST',

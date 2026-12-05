@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Search, Sun, Moon, Palette, Bell, Shield, LogOut, Key, Calendar, CheckCircle2,
-  Megaphone, Building2, Plus, Edit, Trash2, ChevronDown, X, Menu, User, Sparkles, MessageSquare
+  Megaphone, Building2, Plus, Edit, Trash2, ChevronDown, X, Menu, User, Sparkles, MessageSquare, Phone, Video
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -871,7 +871,11 @@ export const Header: React.FC<HeaderProps> = ({
                     </div>
                   ) : (
                     <>
-                      {unreadChatSenders.map((chat) => (
+                      {unreadChatSenders.map((chat) => {
+                        const lowerText = (chat.text || '').toLowerCase();
+                        const isCallLog = lowerText.includes('voice call') || lowerText.includes('video call');
+                        const isVideoCallLog = lowerText.includes('video call');
+                        return (
                         <div
                           key={`chat-${chat.senderId}-${chat.messageId}`}
                           onClick={() => {
@@ -881,18 +885,34 @@ export const Header: React.FC<HeaderProps> = ({
                               onNavigate('chat');
                             }
                           }}
-                          className="p-3 rounded-2xl border bg-indigo-500/10 border-indigo-500/25 hover:bg-indigo-500/15 shadow-2xs transition-all cursor-pointer"
+                          className={`p-3 rounded-2xl border shadow-2xs transition-all cursor-pointer ${
+                            isCallLog
+                              ? 'bg-emerald-500/10 border-emerald-500/25 hover:bg-emerald-500/15'
+                              : 'bg-indigo-500/10 border-indigo-500/25 hover:bg-indigo-500/15'
+                          }`}
                         >
                           <div className="flex items-center justify-between gap-1.5 mb-1">
                             <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0" />
-                              <MessageSquare className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isCallLog ? 'bg-emerald-500' : 'bg-indigo-500'}`} />
+                              {isCallLog ? (
+                                isVideoCallLog ? (
+                                  <Video className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                                ) : (
+                                  <Phone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                )
+                              ) : (
+                                <MessageSquare className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                              )}
                               <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
                                 {chat.senderName}
                               </span>
                             </div>
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-600 text-white shrink-0 tracking-wide uppercase">
-                              {chat.unreadCount > 1 ? `${chat.unreadCount} Messages` : 'Message'}
+                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md text-white shrink-0 tracking-wide uppercase ${
+                              isCallLog ? 'bg-emerald-600' : 'bg-indigo-600'
+                            }`}>
+                              {isCallLog
+                                ? (lowerText.includes('missed') ? 'Missed Call' : 'Call')
+                                : (chat.unreadCount > 1 ? `${chat.unreadCount} Messages` : 'Message')}
                             </span>
                           </div>
                           {chat.text && (
@@ -905,7 +925,8 @@ export const Header: React.FC<HeaderProps> = ({
                             <span>{chat.timestamp}</span>
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
 
                       {userNotifications.map((ann) => {
                       const isUnread = !(readNotifIds || []).includes(ann.id);

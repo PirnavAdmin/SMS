@@ -593,20 +593,20 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
 
         {/* Action Buttons Aligned Cleanly on Right */}
         {canModify && activeTab === 'notifications' && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={handleOpenEmergencyModal}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 text-rose-700 dark:text-rose-300 font-bold text-xs border border-rose-200 dark:border-rose-800 shadow-2xs transition-all cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 text-rose-700 dark:text-rose-300 font-bold text-[11px] sm:text-xs border border-rose-200 dark:border-rose-800 shadow-2xs transition-all cursor-pointer whitespace-nowrap"
             >
-              <ShieldAlert className="w-3.5 h-3.5 text-rose-600" />
+              <ShieldAlert className="w-3.5 h-3.5 text-rose-600 shrink-0" />
               Emergency Trigger
             </button>
 
             <button
               onClick={() => handleOpenCompose()}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs shadow-xs transition-all cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] sm:text-xs shadow-xs transition-all cursor-pointer whitespace-nowrap"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5 shrink-0" />
               Compose Broadcast
             </button>
           </div>
@@ -652,10 +652,10 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
         </div>
 
         {activeTab === 'notifications' && (
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 self-start sm:self-auto">
+          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 self-start sm:self-auto max-w-full overflow-x-auto no-scrollbar">
             <button
               onClick={() => setDateFilter('active')}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 dateFilter === 'active'
                   ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -665,7 +665,7 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
             </button>
             <button
               onClick={() => setDateFilter('past')}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 dateFilter === 'past'
                   ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -675,7 +675,7 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
             </button>
             <button
               onClick={() => setDateFilter('all')}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 dateFilter === 'all'
                   ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -717,7 +717,7 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
                 } hover:border-slate-300 dark:hover:border-slate-700 transition-colors space-y-2 shadow-2xs`}
               >
                 {/* Header Row */}
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 font-bold text-[10px] tracking-wide uppercase border border-sky-200/60 dark:border-sky-800/60">
                       {a.category} • {a.targetAudience.replace(/\s+ONLY$/i, '')}
@@ -783,7 +783,7 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
                 </p>
 
                 {/* Card Footer Line */}
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 text-[11px]">
                   <div className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>
@@ -804,7 +804,7 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
 
           {/* Footer Pagination Control */}
           <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-medium text-slate-600 dark:text-slate-400">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <span>
                 Showing <strong className="text-slate-900 dark:text-white">{totalItems === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1}</strong> to <strong className="text-slate-900 dark:text-white">{Math.min(currentPage * rowsPerPage, totalItems)}</strong> of <strong className="text-slate-900 dark:text-white">{totalItems}</strong> circulars
               </span>
@@ -823,7 +823,7 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               <button
                 disabled={currentPage === 1}
                 onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
@@ -860,10 +860,10 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
 
       {/* Emergency Broadcast Trigger Modal with Date & Time Picker */}
       {isEmergencyModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
-          <div className="glass-card max-w-lg w-full p-8 rounded-[32px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-5 shadow-2xl overflow-y-auto max-h-[90vh] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
+          <div className="glass-card max-w-lg w-full p-4 sm:p-8 rounded-2xl sm:rounded-[32px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-5 shadow-2xl overflow-y-auto max-h-[90vh] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <div className="p-3 bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 rounded-2xl border border-rose-200 dark:border-rose-800 shrink-0">
                   <ShieldAlert className="w-6 h-6" />
                 </div>
@@ -886,7 +886,7 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
             <div className="p-4 rounded-2xl bg-rose-50/70 dark:bg-slate-800/60 border border-rose-200 dark:border-slate-700 space-y-2">
               <label className="block text-xs font-black uppercase text-rose-900 dark:text-rose-300">
                 📅 Broadcast Dispatch Date & Time <span className="text-rose-500 font-bold ml-0.5">*</span></label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-0.5">Date</label>
                   <input
@@ -920,7 +920,7 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
                 onClick={() => handleTriggerEmergency('weather')}
                 className="p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 hover:border-rose-400 transition-all flex items-center justify-between cursor-pointer group shadow-xs"
               >
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                   <span className="text-lg">☔</span>
                   <div>
                     <span className="font-black text-xs sm:text-sm text-rose-700 dark:text-rose-300 block">
@@ -937,7 +937,7 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
                 onClick={() => handleTriggerEmergency('bandh')}
                 className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 hover:border-amber-400 transition-all flex items-center justify-between cursor-pointer group shadow-xs"
               >
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                   <span className="text-lg">🚩</span>
                   <div>
                     <span className="font-black text-xs sm:text-sm text-amber-800 dark:text-amber-300 block">
@@ -954,7 +954,7 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
                 onClick={() => handleTriggerEmergency('bereavement')}
                 className="p-4 rounded-2xl bg-purple-50/70 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 hover:border-purple-400 transition-all flex items-center justify-between cursor-pointer group shadow-xs"
               >
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                   <span className="text-lg">🕊️</span>
                   <div>
                     <span className="font-black text-xs sm:text-sm text-purple-800 dark:text-purple-300 block">
@@ -971,7 +971,7 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
                 onClick={() => handleTriggerEmergency('safety_drill')}
                 className="p-4 rounded-2xl bg-sky-50/70 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 hover:border-sky-400 transition-all flex items-center justify-between cursor-pointer group shadow-xs"
               >
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                   <span className="text-lg">🛡️</span>
                   <div>
                     <span className="font-black text-xs sm:text-sm text-sky-700 dark:text-sky-300 block">
@@ -1045,8 +1045,8 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
 
       {/* Compose Broadcast Circular Modal with Date & Time Inputs */}
       {isComposeModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
-          <div className="glass-card max-w-xl w-full p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xl overflow-y-auto max-h-[90vh] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
+          <div className="glass-card max-w-xl w-full p-4 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xl overflow-y-auto max-h-[90vh] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
                 <div className="p-2 bg-sky-100 dark:bg-sky-900/50 rounded-xl text-sky-600 dark:text-sky-400">

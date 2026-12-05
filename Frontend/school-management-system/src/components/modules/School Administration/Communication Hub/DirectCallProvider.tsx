@@ -287,6 +287,7 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       try {
         await sendCallSignalApi(activeId, { type: 'end', durationSeconds: secs });
         window.dispatchEvent(new Event('chat_call_updated'));
+        window.dispatchEvent(new Event('chat_unread_updated'));
       } catch {}
     }
   }, [cleanupMediaAndPeer]);
@@ -396,6 +397,7 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       try {
         await sendCallSignalApi(activeId, { type: 'decline' });
         window.dispatchEvent(new Event('chat_call_updated'));
+        window.dispatchEvent(new Event('chat_unread_updated'));
       } catch {}
     }
   };
@@ -430,7 +432,8 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
     };
 
-    const timer = window.setInterval(pollIncoming, 1800);
+    pollIncoming();
+    const timer = window.setInterval(pollIncoming, 1500);
     return () => {
       mounted = false;
       window.clearInterval(timer);
@@ -460,11 +463,13 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (res.status === 'declined') {
           addToast('info', 'Call Declined', `${activeCall.peerName} declined the call.`);
           cleanupMediaAndPeer();
+          window.dispatchEvent(new Event('chat_unread_updated'));
           return;
         }
         if (res.status === 'ended') {
           addToast('info', 'Call Ended', `Call with ${activeCall.peerName} ended.`);
           cleanupMediaAndPeer();
+          window.dispatchEvent(new Event('chat_unread_updated'));
           return;
         }
 

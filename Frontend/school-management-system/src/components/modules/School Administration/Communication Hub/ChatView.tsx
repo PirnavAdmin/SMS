@@ -971,8 +971,16 @@ export const ChatView: React.FC<ChatViewProps> = ({
     setInputText(prev => prev + emoji);
   };
 
+  // Notify FloatingQuickActionDock to hide on mobile while ChatView is active so it doesn't cover the Send button
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('chat_view_active', { detail: true }));
+    return () => {
+      window.dispatchEvent(new CustomEvent('chat_view_active', { detail: false }));
+    };
+  }, []);
+
   return (
-    <div className="h-[calc(100dvh-230px)] sm:h-[calc(100dvh-195px)] lg:h-[calc(100vh-175px)] min-h-[420px] sm:min-h-[500px] flex flex-col lg:flex-row rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden backdrop-blur-xl animate-in fade-in">
+    <div className="h-[calc(100dvh-225px)] sm:h-[calc(100dvh-195px)] lg:h-[calc(100vh-175px)] min-h-[260px] sm:min-h-[440px] lg:min-h-[500px] flex flex-col lg:flex-row rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden backdrop-blur-xl animate-in fade-in">
       
       {/* ========================================================================= */}
       {/* LEFT SIDEBAR: CONTACTS & CHAT DIRECTORY */}
@@ -980,7 +988,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       <div className={`${mobileShowThread ? 'hidden lg:flex' : 'flex'} w-full lg:w-80 xl:w-96 flex-1 lg:flex-none flex-col border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 shrink-0 min-h-0`}>
         
         {/* Header & Role Badge */}
-        <div className="p-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div className="p-3 sm:p-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-sky-500/20">
               <MessageSquare className="w-4 h-4" />
@@ -1035,9 +1043,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </div>
 
           {/* Filters Bar: Role/Category Dropdown & Class Dropdown */}
-          <div className="mt-2.5 flex items-center gap-2">
+          <div className="mt-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2">
             {/* Category / Role Filter Dropdown */}
-            <div className="relative flex-1 min-w-0">
+            <div className="relative flex-1 min-w-[115px]">
               <Users className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <select
                 value={contactFilter}
@@ -1062,7 +1070,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
             {/* Dynamic Class Filter Bar: Available ONLY when Student or Parent is selected in dropdown */}
             {safeRole !== 'student' && (contactFilter === 'students' || contactFilter === 'parents') && (
-              <div className="relative flex-1 min-w-0">
+              <div className="relative flex-1 min-w-[115px]">
                 <GraduationCap className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 <select
                   value={selectedClassFilter}
@@ -1185,7 +1193,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       {/* Employee ID displayed below staff/admin name */}
                       {(isTeacherContact || isAdminContact) && (
                         <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 -mt-0.5 mb-1 flex items-center gap-1 truncate">
-                          <span className="font-semibold text-slate-400 dark:text-slate-500">Employee ID:</span>
                           <span className={`font-bold ${
                             isAdminContact
                               ? 'text-indigo-600 dark:text-indigo-400'
@@ -1198,32 +1205,32 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         </div>
                       )}
 
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className={`px-1.5 py-0.2 rounded-md text-[9px] font-black uppercase tracking-wider ${
-                          isAdminContact
-                            ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80'
-                            : isNonTeachingContact
-                            ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200/80'
-                            : isTeacherContact
-                            ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/80'
-                            : isStudentContact
-                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80'
-                            : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/80'
-                        }`}>
-                          {isAdminContact ? 'Admin' : isNonTeachingContact ? 'Non-Teaching' : isTeacherContact ? 'Teaching' : isStudentContact ? 'Classmate' : 'Parent'}
-                        </span>
+                      {!isStudentContact && (
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`px-1.5 py-0.2 rounded-md text-[9px] font-black uppercase tracking-wider ${
+                            isAdminContact
+                              ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80'
+                              : isNonTeachingContact
+                              ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200/80'
+                              : isTeacherContact
+                              ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/80'
+                              : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/80'
+                          }`}>
+                            {isAdminContact ? 'Admin' : isNonTeachingContact ? 'Non-Teaching' : isTeacherContact ? 'Teaching' : 'Parent'}
+                          </span>
 
-                        {(isTeacherContact || isAdminContact) && (contact.department || contact.subject) && (
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold truncate max-w-[140px]">
-                            {contact.department || contact.subject}
-                          </span>
-                        )}
-                        {contact.className && (
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold truncate">
-                            {contact.className}{contact.section ? `-${contact.section}` : ''}
-                          </span>
-                        )}
-                      </div>
+                          {(isTeacherContact || isAdminContact) && (contact.department || contact.subject) && (
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold truncate max-w-[140px]">
+                              {contact.department || contact.subject}
+                            </span>
+                          )}
+                          {contact.className && (
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold truncate">
+                              {contact.className}{contact.section ? `-${contact.section}` : ''}
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       {contact.lastMessage && (
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-1">
@@ -1246,7 +1253,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         setContactToDelete(contact);
                         setIsDeleteDialogOpen(true);
                       }}
-                      className="opacity-0 group-hover:opacity-100 p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-all cursor-pointer"
+                      className="opacity-70 sm:opacity-0 sm:group-hover:opacity-100 p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-all cursor-pointer"
                       title={`Delete conversation with ${contact.name}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1267,7 +1274,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         {activeContact ? (
           <div key={activeContact.id} className="flex-1 flex flex-col min-h-0 animate-in fade-in duration-150">
             {/* Chat Top Banner */}
-            <div className="p-2.5 sm:p-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 sm:gap-3 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md">
+            <div className="p-2.5 sm:p-4 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md">
               <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
                 <button
                   type="button"
@@ -1296,45 +1303,45 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   )}
                 </div>
 
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-wrap">
+                    <h3 className="text-[13px] sm:text-sm font-extrabold text-slate-900 dark:text-white truncate max-w-full">
                       {activeContact.name}
                     </h3>
-                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border ${
-                      activeContact.role === 'admin'
-                        ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
-                        : activeContact.role === 'teacher' && activeContact.staffCategory?.toLowerCase().includes('non-teaching')
-                        ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800'
-                        : activeContact.role === 'teacher'
-                        ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800'
-                        : activeContact.role === 'student'
-                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                        : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
-                    }`}>
-                      {activeContact.role === 'admin'
-                        ? 'Admin'
-                        : activeContact.role === 'teacher' && activeContact.staffCategory?.toLowerCase().includes('non-teaching')
-                        ? 'Non-Teaching Staff'
-                        : activeContact.role === 'teacher'
-                        ? 'Teaching Staff'
-                        : activeContact.role === 'student'
-                        ? 'Enrolled Classmate'
-                        : 'Parent'}
-                    </span>
+                    {activeContact.role !== 'student' && (
+                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border shrink-0 ${
+                        activeContact.role === 'admin'
+                          ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
+                          : activeContact.role === 'teacher' && activeContact.staffCategory?.toLowerCase().includes('non-teaching')
+                          ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800'
+                          : activeContact.role === 'teacher'
+                          ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800'
+                          : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                      }`}>
+                        {activeContact.role === 'admin'
+                          ? 'Admin'
+                          : activeContact.role === 'teacher' && activeContact.staffCategory?.toLowerCase().includes('non-teaching')
+                          ? 'Non-Teaching Staff'
+                          : activeContact.role === 'teacher'
+                          ? 'Teaching Staff'
+                          : 'Parent'}
+                      </span>
+                    )}
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium flex flex-wrap items-center gap-x-1.5">
+                  <p className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-medium leading-snug mt-0.5 break-words">
                     {(() => {
                       const details: string[] = [];
                       if (activeContact.role === 'teacher' || activeContact.role === 'admin') {
                         const empId = getDisplayStaffId(activeContact) || activeContact.employeeId || activeContact.id;
                         if (empId) {
-                          details.push(`Employee ID: ${empId}`);
+                          details.push(empId);
                         }
                         const dept = activeContact.department || activeContact.subject;
                         if (dept) {
-                          details.push(`Department: ${dept}`);
+                          details.push(dept);
                         }
+                      } else if (activeContact.role === 'student') {
+                        details.push(`ID: ${getDisplayStudentId(activeContact) || activeContact.id}`);
                       } else {
                         if (activeContact.className) {
                           const rawClass = activeContact.className.trim();
@@ -1344,9 +1351,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           const sec = activeContact.section ? `-${activeContact.section}` : '';
                           details.push(`${cleanClass}${sec}`);
                         }
-                        if (activeContact.role === 'student') {
-                          details.push(`Student ID: ${getDisplayStudentId(activeContact) || activeContact.id}`);
-                        } else if (activeContact.admissionNo) {
+                        if (activeContact.admissionNo) {
                           details.push(`Adm: ${activeContact.admissionNo}`);
                         }
                       }
@@ -1357,30 +1362,33 @@ export const ChatView: React.FC<ChatViewProps> = ({
               </div>
 
               {/* Quick Actions in Header */}
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 sm:border-t-0 sm:pt-0 sm:flex sm:items-center sm:gap-2 shrink-0">
                 <button
                   onClick={openScheduleMeetingModal}
-                  className="w-8 h-8 sm:w-auto sm:px-3 sm:py-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/25 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95 shrink-0"
+                  className="h-8 px-2 sm:w-auto sm:px-3 sm:py-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/25 text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95 shrink-0"
                   title="Schedule a formal meeting with this person"
                 >
                   <Calendar className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                  <span className="sm:hidden truncate">Meeting</span>
                   <span className="hidden sm:inline">Schedule Meeting</span>
                 </button>
 
                 <button
                   onClick={handleLaunchInstantVoiceCall}
-                  className="w-8 h-8 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white flex items-center justify-center shadow-md shadow-emerald-500/20 transition-all cursor-pointer active:scale-95 shrink-0"
+                  className="h-8 px-2 sm:w-8 sm:px-0 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 shadow-md shadow-emerald-500/20 transition-all cursor-pointer active:scale-95 shrink-0"
                   title="Start instant voice call"
                 >
-                  <Phone className="w-4 h-4" />
+                  <Phone className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                  <span className="sm:hidden truncate">Voice</span>
                 </button>
 
                 <button
                   onClick={handleLaunchInstantVideoCall}
-                  className="w-8 h-8 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white flex items-center justify-center shadow-md shadow-sky-500/20 transition-all cursor-pointer active:scale-95 shrink-0"
+                  className="h-8 px-2 sm:w-8 sm:px-0 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 shadow-md shadow-sky-500/20 transition-all cursor-pointer active:scale-95 shrink-0"
                   title="Start instant video call"
                 >
-                  <Video className="w-4 h-4" />
+                  <Video className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                  <span className="sm:hidden truncate">Video</span>
                 </button>
               </div>
             </div>
@@ -1388,12 +1396,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
             {/* Messages Stream Area */}
             <div
               ref={messagesScrollContainerRef}
-              className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-slate-50/50 dark:bg-slate-950/30 scroll-smooth"
+              className="flex-1 overflow-y-auto p-3 sm:p-5 space-y-3 bg-slate-50/50 dark:bg-slate-950/30 scroll-smooth flex flex-col"
             >
               
               {/* Channel Header Banner */}
-              <div className="flex items-center justify-center my-2">
-                <span className="px-3 py-1 rounded-full text-[10px] font-bold bg-slate-200/80 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-300/50 dark:border-slate-700/50 text-center max-w-full leading-snug">
+              <div className="flex items-center justify-center my-1 sm:my-2 shrink-0">
+                <span className="px-3 py-1 rounded-2xl sm:rounded-full text-[10px] font-bold bg-slate-200/80 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-300/50 dark:border-slate-700/50 text-center max-w-full leading-snug">
                   Official School Communication Channel • Secure Database Persistence
                 </span>
               </div>
@@ -1420,8 +1428,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
               {/* Sticky Selection Action Bar */}
               {isSelectionMode && (
-                <div className="sticky top-0 z-20 px-3.5 py-2.5 bg-rose-50/95 dark:bg-rose-950/90 border border-rose-200 dark:border-rose-900/60 rounded-2xl shadow-sm flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2 backdrop-blur-xs mb-3">
-                  <div className="flex items-center gap-2.5">
+                <div className="sticky top-0 z-20 px-2.5 sm:px-3.5 py-2 sm:py-2.5 bg-rose-50/95 dark:bg-rose-950/90 border border-rose-200 dark:border-rose-900/60 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-2 animate-in fade-in slide-in-from-top-2 backdrop-blur-xs mb-3">
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={toggleSelectAllMessages}
@@ -1439,7 +1447,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         </>
                       )}
                     </button>
-                    <span className="text-xs text-rose-600/80 dark:text-rose-400 font-semibold border-l border-rose-200 dark:border-rose-800 pl-2.5">
+                    <span className="text-xs text-rose-600/80 dark:text-rose-400 font-semibold border-l border-rose-200 dark:border-rose-800 pl-2">
                       <strong className="font-extrabold text-rose-700 dark:text-rose-300">{selectedMessageIds.size}</strong> selected
                     </span>
                   </div>
@@ -1459,7 +1467,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       type="button"
                       disabled={selectedMessageIds.size === 0 || isDeletingSelected}
                       onClick={handleDeleteSelectedMessages}
-                      className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold shadow-sm flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
+                      className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold shadow-sm flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
                     >
                       {isDeletingSelected ? (
                         <>
@@ -1469,7 +1477,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       ) : (
                         <>
                           <Trash2 className="w-3.5 h-3.5" />
-                          <span>Delete Selected ({selectedMessageIds.size})</span>
+                          <span className="sm:hidden">Delete ({selectedMessageIds.size})</span>
+                          <span className="hidden sm:inline">Delete Selected ({selectedMessageIds.size})</span>
                         </>
                       )}
                     </button>
@@ -1478,11 +1487,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
               )}
 
               {loadingMessages ? (
-                <div className="p-8 min-h-[240px] text-center text-slate-400 flex flex-col items-center justify-center gap-2">
+                <div className="p-6 sm:p-8 min-h-[180px] sm:min-h-[240px] my-auto text-center text-slate-400 flex flex-col items-center justify-center gap-2">
                   <LoadingSpinner size="sm" text="Loading..." />
                 </div>
               ) : messages.length === 0 ? (
-                <div className="p-12 text-center text-slate-400 space-y-2 animate-in fade-in duration-200">
+                <div className="p-5 sm:p-12 my-auto text-center text-slate-400 space-y-2 animate-in fade-in duration-200">
                   <div className="w-12 h-12 rounded-2xl bg-sky-50 dark:bg-sky-950/60 border border-sky-100 dark:border-sky-900 flex items-center justify-center mx-auto">
                     <MessageSquare className="w-6 h-6 text-sky-500" />
                   </div>
@@ -1585,7 +1594,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                               className={`absolute top-2 right-2 p-1 rounded-lg transition-all cursor-pointer z-10 ${
                                 isMenuOpen
                                   ? 'opacity-100 bg-black/20 dark:bg-white/20'
-                                  : 'opacity-0 group-hover:opacity-100 hover:bg-black/15 dark:hover:bg-white/15'
+                                  : 'opacity-70 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-black/15 dark:hover:bg-white/15'
                               } ${isMine ? 'text-white' : 'text-slate-500 dark:text-slate-300'}`}
                               title="Message options"
                             >
@@ -1605,7 +1614,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                               />
                               <div
                                 onClick={(e) => e.stopPropagation()}
-                                className={`absolute z-40 mt-1 min-w-[210px] p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700/90 shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95 duration-150 ${
+                                className={`absolute z-40 mt-1 min-w-[195px] sm:min-w-[210px] max-w-[calc(100vw-3rem)] p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700/90 shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95 duration-150 ${
                                   isMine ? 'right-0 top-full' : 'left-0 top-full'
                                 }`}
                               >
@@ -1730,14 +1739,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
                             </div>
                           )}
 
-                          {/* Message Text */}
-                          <p className="text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap break-words font-medium">
-                            {body}
-                          </p>
-
                           {/* Direct Call Log Card (WhatsApp / Telegram style) OR Scheduled Meeting Card */}
                           {(msg.callType === 'audio' || (msg.callType === 'video' && !msg.callMeetingUrl)) ? (
-                            <div className={`mt-1.5 flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl border ${
+                            <div className={`flex items-center justify-between gap-2 sm:gap-3 px-2.5 sm:px-3 py-2 rounded-xl border ${
                               isMine
                                 ? 'bg-black/15 border-white/15 text-white'
                                 : 'bg-slate-50 dark:bg-slate-900/80 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
@@ -1752,9 +1756,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                 }`}>
                                   {msg.callType === 'audio' ? <Phone className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}
                                 </div>
-                                <span className="text-[11px] font-bold truncate">
-                                  {msg.callType === 'audio' ? 'Direct Voice Call' : 'Direct Video Call'}
-                                </span>
+                                <div className="min-w-0">
+                                  <div className="text-[11px] font-bold truncate">
+                                    {body && body.trim() ? body : (msg.callType === 'audio' ? 'Voice call' : 'Video call')}
+                                  </div>
+                                  <div className={`text-[9.5px] font-medium truncate ${isMine ? 'text-sky-100/80' : 'text-slate-400'}`}>
+                                    {msg.callType === 'audio' ? 'Direct Voice Call' : 'Direct Video Call'}
+                                  </div>
+                                </div>
                               </div>
                               <button
                                 type="button"
@@ -1769,32 +1778,41 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                 Call Back
                               </button>
                             </div>
-                          ) : msg.callMeetingUrl ? (
-                            <div className="mt-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-sky-500/30 text-slate-900 dark:text-white shadow-sm space-y-2">
-                              <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
-                                <div className="flex items-center gap-1.5">
-                                  <Calendar className="w-4 h-4 text-sky-500 shrink-0" />
-                                  <span className="text-xs font-bold truncate">
-                                    Scheduled Online Meeting
-                                  </span>
-                                </div>
-                                <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                  Invite
-                                </span>
-                              </div>
+                          ) : (
+                            <>
+                              {/* Message Text */}
+                              <p className="text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap break-words font-medium">
+                                {body}
+                              </p>
 
-                              <a
-                                href={msg.callMeetingUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="w-full mt-1 py-1.5 px-3 rounded-lg text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer bg-sky-600 hover:bg-sky-500"
-                              >
-                                <Video className="w-3.5 h-3.5" />
-                                <span>Join Meeting</span>
-                                <ExternalLink className="w-3 h-3 ml-0.5" />
-                              </a>
-                            </div>
-                          ) : null}
+                              {msg.callMeetingUrl ? (
+                                <div className="mt-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-sky-500/30 text-slate-900 dark:text-white shadow-sm space-y-2">
+                                  <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+                                    <div className="flex items-center gap-1.5">
+                                      <Calendar className="w-4 h-4 text-sky-500 shrink-0" />
+                                      <span className="text-xs font-bold truncate">
+                                        Scheduled Online Meeting
+                                      </span>
+                                    </div>
+                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                      Invite
+                                    </span>
+                                  </div>
+
+                                  <a
+                                    href={msg.callMeetingUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="w-full mt-1 py-1.5 px-3 rounded-lg text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer bg-sky-600 hover:bg-sky-500"
+                                  >
+                                    <Video className="w-3.5 h-3.5" />
+                                    <span>Join Meeting</span>
+                                    <ExternalLink className="w-3 h-3 ml-0.5" />
+                                  </a>
+                                </div>
+                              ) : null}
+                            </>
+                          )}
 
                           {/* Attachment preview if any */}
                           {msg.attachmentUrl && (
@@ -1851,7 +1869,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </div>
 
             {/* Message Input Compose Bar */}
-            <div className="p-3 sm:p-4 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 relative">
+            <div className="p-2.5 sm:p-4 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 relative">
               
               {/* Active Replying Quoted Preview Bar */}
               {replyingToMessage && (
@@ -1975,7 +1993,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Meeting Mode
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-2">
                   <button
                     type="button"
                     onClick={() => setMeetingMode('Online')}
@@ -2003,7 +2021,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-2">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Date</label>
                   <input

@@ -232,12 +232,11 @@ public class ChatController : ControllerBase
             if (admin != null)
             {
                 AddIfNotBlank(ids, admin.Email, admin.MobileNumber);
-                if (!string.IsNullOrWhiteSpace(admin.Email))
-                {
-                    var linkedUser = await _context.Users.AsNoTracking()
-                        .FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == admin.Email.ToLower());
-                    if (linkedUser != null) ids.Add($"USR-{linkedUser.UserId}");
-                }
+                var linkedUser = await _context.Users.AsNoTracking()
+                    .FirstOrDefaultAsync(u =>
+                        (!string.IsNullOrEmpty(admin.Email) && u.Email != null && u.Email.ToLower() == admin.Email.ToLower()) ||
+                        (!string.IsNullOrEmpty(admin.MobileNumber) && u.MobileNumber == admin.MobileNumber));
+                if (linkedUser != null) ids.Add($"USR-{linkedUser.UserId}");
             }
         }
         else if (trimmed.StartsWith("USR-", StringComparison.OrdinalIgnoreCase) &&
@@ -250,15 +249,47 @@ public class ChatController : ControllerBase
                 if (IsAdminRoleName(user.Role))
                 {
                     ids.Add(usrId.ToString());
-                    if (!string.IsNullOrWhiteSpace(user.Email))
+                    var admin = await _context.Admins.AsNoTracking()
+                        .FirstOrDefaultAsync(a =>
+                            (!string.IsNullOrEmpty(user.Email) && a.Email != null && a.Email.ToLower() == user.Email.ToLower()) ||
+                            (!string.IsNullOrEmpty(user.MobileNumber) && a.MobileNumber == user.MobileNumber));
+                    if (admin != null)
                     {
-                        var admin = await _context.Admins.AsNoTracking()
-                            .FirstOrDefaultAsync(a => a.Email != null && a.Email.ToLower() == user.Email.ToLower());
-                        if (admin != null)
-                        {
-                            ids.Add($"ADMIN-{admin.AdminId}");
-                            ids.Add(admin.AdminId.ToString());
-                        }
+                        ids.Add($"ADMIN-{admin.AdminId}");
+                        ids.Add(admin.AdminId.ToString());
+                    }
+                }
+                else if (IsStudentRoleName(user.Role))
+                {
+                    var stu = await _context.Students.AsNoTracking()
+                        .FirstOrDefaultAsync(s => !s.IsDeleted &&
+                            ((!string.IsNullOrEmpty(user.Email) && s.Email != null && s.Email.ToLower() == user.Email.ToLower()) ||
+                             (!string.IsNullOrEmpty(user.MobileNumber) && s.MobileNumber == user.MobileNumber)));
+                    if (stu != null)
+                    {
+                        ids.Add($"STU-{stu.StudentId}");
+                        AddIfNotBlank(ids, stu.AdmissionNumber, stu.RollNumber);
+                    }
+                }
+                else
+                {
+                    var staff = await _context.Staff.AsNoTracking()
+                        .FirstOrDefaultAsync(s =>
+                            (!string.IsNullOrEmpty(user.Email) && s.Email != null && s.Email.ToLower() == user.Email.ToLower()) ||
+                            (!string.IsNullOrEmpty(user.MobileNumber) && s.Phone == user.MobileNumber));
+                    if (staff != null)
+                    {
+                        ids.Add($"TEA-{staff.StaffId}");
+                        AddIfNotBlank(ids, staff.EmployeeId, staff.Phone);
+                    }
+                    var drv = await _context.TransportDrivers.AsNoTracking()
+                        .FirstOrDefaultAsync(d => !d.IsDeleted &&
+                            ((!string.IsNullOrEmpty(user.Email) && d.Email != null && d.Email.ToLower() == user.Email.ToLower()) ||
+                             (!string.IsNullOrEmpty(user.MobileNumber) && d.MobileNumber == user.MobileNumber)));
+                    if (drv != null)
+                    {
+                        ids.Add($"DRV-{drv.DriverId}");
+                        AddIfNotBlank(ids, drv.EmployeeId);
                     }
                 }
             }
@@ -270,12 +301,11 @@ public class ChatController : ControllerBase
             if (staff != null)
             {
                 AddIfNotBlank(ids, staff.EmployeeId, staff.Email, staff.Phone);
-                if (!string.IsNullOrWhiteSpace(staff.Email))
-                {
-                    var linkedUser = await _context.Users.AsNoTracking()
-                        .FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == staff.Email.ToLower());
-                    if (linkedUser != null) ids.Add($"USR-{linkedUser.UserId}");
-                }
+                var linkedUser = await _context.Users.AsNoTracking()
+                    .FirstOrDefaultAsync(u =>
+                        (!string.IsNullOrEmpty(staff.Email) && u.Email != null && u.Email.ToLower() == staff.Email.ToLower()) ||
+                        (!string.IsNullOrEmpty(staff.Phone) && u.MobileNumber == staff.Phone));
+                if (linkedUser != null) ids.Add($"USR-{linkedUser.UserId}");
             }
         }
         else if (trimmed.StartsWith("DRV-", StringComparison.OrdinalIgnoreCase) &&
@@ -285,6 +315,11 @@ public class ChatController : ControllerBase
             if (drv != null)
             {
                 AddIfNotBlank(ids, drv.EmployeeId, drv.Email, drv.MobileNumber);
+                var linkedUser = await _context.Users.AsNoTracking()
+                    .FirstOrDefaultAsync(u =>
+                        (!string.IsNullOrEmpty(drv.Email) && u.Email != null && u.Email.ToLower() == drv.Email.ToLower()) ||
+                        (!string.IsNullOrEmpty(drv.MobileNumber) && u.MobileNumber == drv.MobileNumber));
+                if (linkedUser != null) ids.Add($"USR-{linkedUser.UserId}");
             }
         }
         else if (trimmed.StartsWith("STU-", StringComparison.OrdinalIgnoreCase) &&
@@ -294,6 +329,20 @@ public class ChatController : ControllerBase
             if (stu != null)
             {
                 AddIfNotBlank(ids, stu.AdmissionNumber, stu.RollNumber, stu.Email, stu.MobileNumber);
+                var linkedUser = await _context.Users.AsNoTracking()
+                    .FirstOrDefaultAsync(u =>
+                        (!string.IsNullOrEmpty(stu.Email) && u.Email != null && u.Email.ToLower() == stu.Email.ToLower()) ||
+                        (!string.IsNullOrEmpty(stu.MobileNumber) && u.MobileNumber == stu.MobileNumber));
+                if (linkedUser != null) ids.Add($"USR-{linkedUser.UserId}");
+            }
+        }
+        else if (trimmed.StartsWith("ADM-", StringComparison.OrdinalIgnoreCase) &&
+                 int.TryParse(trimmed.Substring(4), out int admStuId) && admStuId > 0)
+        {
+            var adm = await _context.Admissions.AsNoTracking().FirstOrDefaultAsync(a => a.AdmissionId == admStuId);
+            if (adm != null)
+            {
+                AddIfNotBlank(ids, adm.ApplicationNo, adm.RollNo, adm.FatherMobile);
             }
         }
         else if (trimmed.StartsWith("PAR-ADM-", StringComparison.OrdinalIgnoreCase) &&
@@ -303,6 +352,12 @@ public class ChatController : ControllerBase
             if (adm != null)
             {
                 AddIfNotBlank(ids, adm.FatherMobile);
+                if (!string.IsNullOrEmpty(adm.FatherMobile))
+                {
+                    var linkedUser = await _context.Users.AsNoTracking()
+                        .FirstOrDefaultAsync(u => u.MobileNumber == adm.FatherMobile);
+                    if (linkedUser != null) ids.Add($"USR-{linkedUser.UserId}");
+                }
             }
         }
         else if (trimmed.StartsWith("PAR-", StringComparison.OrdinalIgnoreCase) &&
@@ -316,9 +371,58 @@ public class ChatController : ControllerBase
             {
                 ids.Add($"USR-{pUid}");
             }
+
+            var stu = await _context.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == parStuId);
+            if (stu != null)
+            {
+                AddIfNotBlank(ids, stu.FatherMobile, stu.MotherMobile);
+                var phones = new[] { stu.FatherMobile, stu.MotherMobile }
+                    .Where(p => !string.IsNullOrWhiteSpace(p))
+                    .Distinct()
+                    .ToList();
+                if (phones.Any())
+                {
+                    var linkedParents = await _context.Users.AsNoTracking()
+                        .Where(u => u.MobileNumber != null && phones.Contains(u.MobileNumber))
+                        .Select(u => u.UserId)
+                        .ToListAsync();
+                    foreach (var pUid in linkedParents)
+                    {
+                        ids.Add($"USR-{pUid}");
+                    }
+                }
+            }
         }
 
         return ids;
+    }
+
+    private static HashSet<string> ExtractUniqueCallIdentityKeys(IEnumerable<string> ids, string? effectiveId)
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(effectiveId))
+        {
+            keys.Add(effectiveId.Trim());
+        }
+        foreach (var raw in ids)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            var val = raw.Trim();
+            // Only use strongly-typed prefixed IDs or email addresses for caller exclusion so
+            // bare numeric DB PKs ("1", "6") or shared family phone numbers never collide.
+            if (val.Contains('@') ||
+                val.StartsWith("ADMIN-", StringComparison.OrdinalIgnoreCase) ||
+                val.StartsWith("USR-", StringComparison.OrdinalIgnoreCase) ||
+                val.StartsWith("TEA-", StringComparison.OrdinalIgnoreCase) ||
+                val.StartsWith("STU-", StringComparison.OrdinalIgnoreCase) ||
+                val.StartsWith("PAR-", StringComparison.OrdinalIgnoreCase) ||
+                val.StartsWith("DRV-", StringComparison.OrdinalIgnoreCase) ||
+                val.StartsWith("ADM-", StringComparison.OrdinalIgnoreCase))
+            {
+                keys.Add(val);
+            }
+        }
+        return keys;
     }
 
     // Thread-safe dictionary tracking active direct WebRTC calls
@@ -328,6 +432,7 @@ public class ChatController : ControllerBase
         public string CallerId { get; init; } = string.Empty;
         public string CallerName { get; init; } = string.Empty;
         public string CallerRole { get; init; } = string.Empty;
+        public string? SenderClass { get; init; }
         public HashSet<string> CallerIds { get; init; } = new(StringComparer.OrdinalIgnoreCase);
         public string CalleeId { get; init; } = string.Empty;
         public string CalleeName { get; init; } = string.Empty;
@@ -339,7 +444,8 @@ public class ChatController : ControllerBase
         public string? AnswerSdp { get; set; }
         public List<string> CallerIceCandidates { get; } = new();
         public List<string> CalleeIceCandidates { get; } = new();
-        public int? ChatMessageId { get; init; }
+        public int? ChatMessageId { get; set; }
+        public bool CallLogSaved { get; set; }
         public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
         public DateTime? AcceptedAt { get; set; }
         public DateTime? EndedAt { get; set; }
@@ -1334,10 +1440,12 @@ public class ChatController : ControllerBase
         var calleeIds = await ResolveContactIdsAsync(dto.ReceiverId);
 
         // End any previous active ringing session involving this caller/callee pair
+        var callerUniqueKeys = ExtractUniqueCallIdentityKeys(myIds, effectiveSenderId);
         foreach (var existing in _callSessions.Values)
         {
             if (existing.Status == "ringing" &&
-                (existing.CallerIds.Overlaps(myIds) || existing.CalleeIds.Overlaps(calleeIds)))
+                (ExtractUniqueCallIdentityKeys(existing.CallerIds, existing.CallerId).Overlaps(callerUniqueKeys) ||
+                 existing.CalleeIds.Overlaps(calleeIds)))
             {
                 lock (existing.SyncRoot)
                 {
@@ -1347,25 +1455,9 @@ public class ChatController : ControllerBase
             }
         }
 
-        var callMessage = new DirectChatMessage
-        {
-            SenderId = effectiveSenderId,
-            SenderName = userName,
-            SenderRole = userRole,
-            SenderClass = senderClassName,
-            ReceiverId = dto.ReceiverId,
-            ReceiverName = dto.ReceiverName ?? "Contact",
-            ReceiverRole = dto.ReceiverRole ?? "User",
-            MessageText = isVoice ? "Voice call" : "Video call",
-            CallType = normalizedType,
-            CallMeetingUrl = null,
-            IsRead = false,
-            CreatedAt = DateTime.UtcNow
-        };
-
-        await _context.DirectChatMessages.AddAsync(callMessage);
-        await _context.SaveChangesAsync();
-
+        // Do NOT create a chat message while the call is still ringing — the callee should receive
+        // the real-time incoming call popup instead of an unread "Voice call" chat message.
+        // The call log entry (duration / missed / declined) is saved once the call finishes.
         var callId = $"CALL-{Guid.NewGuid():N}";
         var session = new DirectCallSession
         {
@@ -1373,6 +1465,7 @@ public class ChatController : ControllerBase
             CallerId = effectiveSenderId,
             CallerName = userName,
             CallerRole = userRole,
+            SenderClass = senderClassName,
             CallerIds = new HashSet<string>(myIds, StringComparer.OrdinalIgnoreCase),
             CalleeId = dto.ReceiverId,
             CalleeName = dto.ReceiverName ?? "Contact",
@@ -1381,7 +1474,8 @@ public class ChatController : ControllerBase
             CallType = normalizedType,
             Status = "ringing",
             OfferSdp = dto.OfferSdp,
-            ChatMessageId = callMessage.MessageId,
+            ChatMessageId = null,
+            CallLogSaved = false,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -1394,7 +1488,7 @@ public class ChatController : ControllerBase
             callType = normalizedType,
             status = session.Status,
             message = "Direct call started.",
-            chatMessage = MapToMessageDto(callMessage, true)
+            chatMessage = (ChatMessageDto?)null
         });
     }
 
@@ -1412,10 +1506,13 @@ public class ChatController : ControllerBase
         var (userId, _, _, userEmail, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
         RecordPresence(myIds, effectiveMyId, userId, userEmail);
 
+        var myUniqueKeys = ExtractUniqueCallIdentityKeys(myIds, effectiveMyId);
         var ringing = _callSessions.Values
             .Where(c => c.Status == "ringing" &&
-                        c.CalleeIds.Overlaps(myIds) &&
-                        !c.CallerIds.Overlaps(myIds))
+                        (string.Equals(c.CalleeId, effectiveMyId, StringComparison.OrdinalIgnoreCase) ||
+                         c.CalleeIds.Overlaps(myIds)) &&
+                        !string.Equals(c.CallerId, effectiveMyId, StringComparison.OrdinalIgnoreCase) &&
+                        !ExtractUniqueCallIdentityKeys(c.CallerIds, c.CallerId).Overlaps(myUniqueKeys))
             .OrderByDescending(c => c.CreatedAt)
             .FirstOrDefault();
 
@@ -1451,9 +1548,12 @@ public class ChatController : ControllerBase
             return Ok(new { success = true, callId, status = "ended", iceCandidates = Array.Empty<string>(), totalIceCount = 0 });
         }
 
-        var (_, _, _, _, _, _, myIds, _) = await ResolveCurrentEntityAsync();
-        bool isCaller = session.CallerIds.Overlaps(myIds);
-        bool isCallee = session.CalleeIds.Overlaps(myIds);
+        var (_, _, _, _, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
+        var myUniqueKeys = ExtractUniqueCallIdentityKeys(myIds, effectiveMyId);
+        bool isCaller = string.Equals(session.CallerId, effectiveMyId, StringComparison.OrdinalIgnoreCase) ||
+                        ExtractUniqueCallIdentityKeys(session.CallerIds, session.CallerId).Overlaps(myUniqueKeys);
+        bool isCallee = string.Equals(session.CalleeId, effectiveMyId, StringComparison.OrdinalIgnoreCase) ||
+                        session.CalleeIds.Overlaps(myIds);
         if (!isCaller && !isCallee) return Forbid();
 
         lock (session.SyncRoot)
@@ -1489,13 +1589,18 @@ public class ChatController : ControllerBase
             return Ok(new { success = true, callId, status = "ended" });
         }
 
-        var (_, _, _, _, _, _, myIds, _) = await ResolveCurrentEntityAsync();
-        bool isCaller = session.CallerIds.Overlaps(myIds);
-        bool isCallee = session.CalleeIds.Overlaps(myIds);
+        var (_, _, _, _, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
+        var myUniqueKeys = ExtractUniqueCallIdentityKeys(myIds, effectiveMyId);
+        bool isCaller = string.Equals(session.CallerId, effectiveMyId, StringComparison.OrdinalIgnoreCase) ||
+                        ExtractUniqueCallIdentityKeys(session.CallerIds, session.CallerId).Overlaps(myUniqueKeys);
+        bool isCallee = string.Equals(session.CalleeId, effectiveMyId, StringComparison.OrdinalIgnoreCase) ||
+                        session.CalleeIds.Overlaps(myIds);
         if (!isCaller && !isCallee) return Forbid();
 
         var signalType = dto.Type.Trim().ToLowerInvariant();
         string? updatedLogText = null;
+        bool shouldSaveNewCallLog = false;
+        bool logAsUnread = false;
 
         lock (session.SyncRoot)
         {
@@ -1531,6 +1636,12 @@ public class ChatController : ControllerBase
                     session.Status = "declined";
                     session.EndedAt = DateTime.UtcNow;
                     updatedLogText = session.CallType == "audio" ? "Voice call declined" : "Video call declined";
+                    if (!session.CallLogSaved)
+                    {
+                        session.CallLogSaved = true;
+                        shouldSaveNewCallLog = true;
+                        logAsUnread = false;
+                    }
                     break;
                 case "end":
                     var wasAccepted = session.Status == "accepted" || session.AcceptedAt.HasValue;
@@ -1546,22 +1657,53 @@ public class ChatController : ControllerBase
                         updatedLogText = session.CallType == "audio"
                             ? $"Voice call • {durLabel}"
                             : $"Video call • {durLabel}";
+                        logAsUnread = false;
                     }
                     else
                     {
                         updatedLogText = session.CallType == "audio" ? "Missed voice call" : "Missed video call";
+                        logAsUnread = true;
+                    }
+                    if (!session.CallLogSaved)
+                    {
+                        session.CallLogSaved = true;
+                        shouldSaveNewCallLog = true;
                     }
                     break;
             }
         }
 
-        if (updatedLogText != null && session.ChatMessageId.HasValue)
+        if (updatedLogText != null)
         {
-            var msg = await _context.DirectChatMessages.FirstOrDefaultAsync(m => m.MessageId == session.ChatMessageId.Value);
-            if (msg != null)
+            if (session.ChatMessageId.HasValue)
             {
-                msg.MessageText = updatedLogText;
+                var msg = await _context.DirectChatMessages.FirstOrDefaultAsync(m => m.MessageId == session.ChatMessageId.Value);
+                if (msg != null)
+                {
+                    msg.MessageText = updatedLogText;
+                    await _context.SaveChangesAsync();
+                }
+            }
+            else if (shouldSaveNewCallLog)
+            {
+                var logMsg = new DirectChatMessage
+                {
+                    SenderId = session.CallerId,
+                    SenderName = session.CallerName,
+                    SenderRole = session.CallerRole,
+                    SenderClass = session.SenderClass,
+                    ReceiverId = session.CalleeId,
+                    ReceiverName = session.CalleeName,
+                    ReceiverRole = session.CalleeRole,
+                    MessageText = updatedLogText,
+                    CallType = session.CallType,
+                    CallMeetingUrl = null,
+                    IsRead = !logAsUnread,
+                    CreatedAt = DateTime.UtcNow
+                };
+                await _context.DirectChatMessages.AddAsync(logMsg);
                 await _context.SaveChangesAsync();
+                session.ChatMessageId = logMsg.MessageId;
             }
         }
 

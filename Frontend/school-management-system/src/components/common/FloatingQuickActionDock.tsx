@@ -13,8 +13,18 @@ export const FloatingQuickActionDock: React.FC<FloatingQuickActionDockProps> = (
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [isChatViewActive, setIsChatViewActive] = useState(false);
   const { isDarkMode, toggleDarkMode } = useTheme();
   const dockRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleChatActive = (e: Event) => {
+      const detail = (e as CustomEvent<boolean>).detail;
+      setIsChatViewActive(Boolean(detail));
+    };
+    window.addEventListener('chat_view_active', handleChatActive);
+    return () => window.removeEventListener('chat_view_active', handleChatActive);
+  }, []);
 
   // Monitor scroll depth to show / emphasize scroll-to-top
   useEffect(() => {
@@ -53,7 +63,9 @@ export const FloatingQuickActionDock: React.FC<FloatingQuickActionDockProps> = (
   return (
     <div
       ref={dockRef}
-      className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end gap-2 print:hidden select-none"
+      className={`fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 ${
+        isChatViewActive ? 'hidden sm:flex' : 'flex'
+      } flex-col items-end gap-2 print:hidden select-none`}
     >
       {/* Rolled out Speed Dial Stack */}
       {isOpen && (
