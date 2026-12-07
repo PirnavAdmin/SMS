@@ -234,7 +234,9 @@ export const StudentList: React.FC<{ onNavigate?: (module: string) => void }> = 
         const st = (app.status || '').toLowerCase().trim();
         if (st !== 'admitted' && st !== 'enrolled' && st !== 'active') return false;
 
-        if (selectedBranch && selectedBranch !== 'All' && selectedBranch !== 'All Branches') {
+        if (!selectedBranch || !selectedBranch.trim()) return false;
+
+        if (selectedBranch !== 'All' && selectedBranch !== 'All Branches') {
           const appBranch = normalizeKey(app.branch || (app as any).branchName);
           const selBranch = normalizeKey(selectedBranch);
           if (

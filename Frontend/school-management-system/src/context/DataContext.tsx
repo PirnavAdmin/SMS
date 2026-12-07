@@ -812,6 +812,7 @@ interface DataContextType {
   fetchSalaryAssignments: () => Promise<void>;
   fetchBranches: () => Promise<void>;
   branches: any[];
+  branchesLoaded: boolean;
 
   academicClasses: AcademicClass[];
   rawClasses: any[];
@@ -1582,6 +1583,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   const [schoolProfile, setSchoolProfile] = useState<SchoolProfile>(initialSchoolProfile);
   const [academicYears, setAcademicYears] = useState<AcademicYearMaster[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
+  const [branchesLoaded, setBranchesLoaded] = useState<boolean>(false);
   const [certificateTemplates, setCertificateTemplates] = useState<
     CertificateTemplateConfig[]
   >([]);
@@ -4224,7 +4226,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     })();
     activeRequests.current["classes"] = promise;
-  }, []);
+  }, [isAuthenticated, token, selectedAcademicYear, selectedBranch]);
 
   const fetchSubjects = useCallback(async () => {
     if (!isAuthenticated || !token) return;
@@ -4248,7 +4250,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err: any) {
       console.warn("Error fetching subjects", err);
     }
-  }, []);
+  }, [isAuthenticated, token]);
 
   const fetchPeriods = useCallback(async () => {
     if (!isAuthenticated || !token) return;
@@ -4314,7 +4316,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err: any) {
       console.warn("Error fetching periods", err);
     }
-  }, []);
+  }, [isAuthenticated, token]);
 
   const fetchTimetables = useCallback(
     async (force: boolean = false) => {
@@ -4364,7 +4366,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         console.warn("Failed to fetch all timetables from backend", err);
       }
     },
-    [selectedAcademicYear, selectedBranch],
+    [isAuthenticated, token, selectedAcademicYear, selectedBranch],
   );
 
   const getPersistedOptionalFees = (
@@ -4739,7 +4741,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.warn("Failed to fetch departments", err);
     }
-  }, []);
+  }, [isAuthenticated, token]);
 
   const fetchDesignations = useCallback(async () => {
     if (!isAuthenticated || !token) return;
@@ -4763,7 +4765,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.warn("Failed to fetch designations", err);
     }
-  }, []);
+  }, [isAuthenticated, token]);
 
   const fetchBranches = useCallback(async () => {
     if (!isAuthenticated || !token) return;
@@ -4780,8 +4782,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     } catch (err) {
       console.warn("Failed to fetch branches from API", err);
+    } finally {
+      setBranchesLoaded(true);
     }
-  }, []);
+  }, [isAuthenticated, token]);
 
   useEffect(() => {
     if (!isAuthenticated || !token) return;
@@ -5052,7 +5056,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     })();
     activeRequests.current["staff"] = promise;
     return promise;
-  }, []);
+  }, [isAuthenticated, token]);
 
   // =========================================================
   // FETCH FUNCTIONS — REAL API REPLACEMENTS FOR MOCK DATA
@@ -5080,7 +5084,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           response?.data?.totalRecords ??
           response?.data?.TotalRecords ??
           items.length;
-        setTotalStudentCount(totalRecs);
+        setTotalStudentCount(selectedBranch && selectedBranch.trim() ? totalRecs : 0);
         if (Array.isArray(items)) {
           const mapped = items.map((s: any) => {
             const nameParts = (s.studentName || s.name || "")
@@ -5313,7 +5317,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     })();
     activeRequests.current["students"] = promise;
     return promise;
-  }, []);
+  }, [isAuthenticated, token, selectedBranch]);
 
   const fetchBooks = useCallback(async () => {
     try {
@@ -5433,7 +5437,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.warn("Failed to fetch homework from API", err);
     }
-  }, []);
+  }, [isAuthenticated, token]);
 
   const fetchInventoryData = useCallback(async (force = false) => {
     if (!isAuthenticated || !token) return;
@@ -5522,7 +5526,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
     activeRequests.current[reqKey] = promise;
     return promise;
-  }, []);
+  }, [isAuthenticated, token]);
 
   const fetchGradingScaleRules = useCallback(
     async (examType: string = "All") => {
@@ -5570,7 +5574,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         );
       }
     },
-    [],
+    [isAuthenticated, token],
   );
 
   const fetchUniformData = useCallback(async () => {
@@ -5750,7 +5754,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     })();
     activeRequests.current["uniform-data"] = promise;
     return promise;
-  }, [selectedBranch, selectedAcademicYear]);
+  }, [isAuthenticated, token, selectedBranch, selectedAcademicYear]);
 
   const fetchSchoolEventsData = useCallback(async () => {
     if (!isAuthenticated || !token) return;
@@ -5786,7 +5790,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.warn("Failed to fetch school events from API", err);
     }
-  }, []);
+  }, [isAuthenticated, token]);
 
   const fetchHolidaysData = useCallback(async () => {
     if (!isAuthenticated || !token) return;
@@ -5830,7 +5834,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.warn("Failed to fetch holidays from API", err);
     }
-  }, []);
+  }, [isAuthenticated, token]);
 
   const fetchAnnouncementsData = useCallback(async () => {
     if (!isAuthenticated || !token) return;
@@ -5876,7 +5880,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.warn("Failed to fetch announcements from API", err);
     }
-  }, []);
+  }, [isAuthenticated, token]);
 
   useEffect(() => {
     if (!isAuthenticated || !token) return;
@@ -6961,6 +6965,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       initializedSessionRef.current = null;
       activeRequests.current = {};
       lastFetchedAt.current = {};
+      setBranches([]);
+      setBranchesLoaded(false);
       setStudents([]);
       setStaff([]);
       setAcademicClasses([]);
@@ -7167,7 +7173,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.warn("Initial released exam results load note:", err);
     }
-  }, [exams]);
+  }, [isAuthenticated, token, exams]);
 
   useEffect(() => {
     if (!isAuthenticated || !token) return;
@@ -22607,7 +22613,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         console.error("Error fetching staff attendance:", err);
       }
     },
-    [],
+    [isAuthenticated, token],
   );
 
   const fetchMonthlyAttendance = useCallback(
@@ -25273,7 +25279,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     })();
     activeRequests.current["leave-applications"] = promise;
     return promise;
-  }, [selectedBranch]);
+  }, [isAuthenticated, token, selectedBranch]);
 
   const fetchLeaveBalances = useCallback(async () => {
     if (!isAuthenticated || !token) return;
@@ -25302,7 +25308,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.warn("Failed to fetch leave balances from API", err);
     }
-  }, []);
+  }, [isAuthenticated, token]);
 
   const fetchSalaryStructures = useCallback(async () => {
     try {
@@ -25336,7 +25342,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.warn("Failed to fetch payroll configurations from API", err);
     }
-  }, []);
+  }, [isAuthenticated, token]);
 
   const fetchPayrollComponents = useCallback(async () => {
     if (!isAuthenticated || !token) return;
@@ -25348,7 +25354,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.warn("Failed to fetch payroll components from API", err);
     }
-  }, []);
+  }, [isAuthenticated, token]);
 
   const fetchPayrollRuns = useCallback(async () => {
     if (!isAuthenticated || !token) return;
@@ -25360,7 +25366,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.warn("Failed to fetch payroll runs from API", err);
     }
-  }, []);
+  }, [isAuthenticated, token]);
 
   const fetchPayslips = useCallback(async (month?: string, year?: number) => {
     if (!isAuthenticated || !token) return;
@@ -25377,7 +25383,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.warn("Failed to fetch payslips from API", err);
     }
-  }, []);
+  }, [isAuthenticated, token]);
 
   // Leave Types CRUD
   const addLeaveType = async (tData: Omit<LeaveType, "id">) => {
@@ -26586,6 +26592,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const filterByBranch = <T,>(items: T[]): T[] => {
     if (!items || !Array.isArray(items)) return [];
+    if (!selectedBranch || !selectedBranch.trim()) return [];
     return items.filter((item) => {
       const anyItem = item as any;
 
@@ -26871,6 +26878,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     [leaveApplications, selectedBranch, selectedAcademicYear],
   );
   const filteredHolidays = useMemo(() => {
+    if (!selectedBranch || !selectedBranch.trim()) return [];
     return (holidays || []).filter((h) => {
       if (!h) return false;
       const b = (h.branch || "").toLowerCase().trim();
@@ -26917,8 +26925,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     [payrollRuns, selectedBranch, selectedAcademicYear],
   );
   const filteredAlumniRecords = useMemo(() => {
+    if (!selectedBranch || !selectedBranch.trim()) return [];
     if (
-      !selectedBranch ||
       selectedBranch === "All Branches" ||
       selectedBranch === "All"
     ) {
@@ -26949,6 +26957,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const filteredAttendance = useMemo(() => {
+    if (!selectedBranch || !selectedBranch.trim()) return [];
     const ayRange = selectedAcademicYear
       ? parseAcademicYearRange(selectedAcademicYear, academicYears)
       : null;
@@ -27532,6 +27541,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         updateSchoolProfile,
         academicYears,
         branches,
+        branchesLoaded,
         fetchBranches,
         addAcademicYear,
         updateAcademicYear,
@@ -27930,7 +27940,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         deleteFinancialBudget,
 
         // ACADEMIC CALENDAR & SCHOOL EVENTS MAPPINGS
-        schoolEvents,
+        schoolEvents: filterByBranch(schoolEvents),
         fetchSchoolEvents: fetchSchoolEventsData,
         fetchHolidays: fetchHolidaysData,
         addSchoolEvent,

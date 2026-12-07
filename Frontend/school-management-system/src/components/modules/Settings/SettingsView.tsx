@@ -1058,7 +1058,7 @@ export const SettingsView: React.FC = () => {
   const [campuses, setCampuses] = useState<CampusItem[]>([]);
 
   useEffect(() => {
-    if (branches && branches.length > 0) {
+    if (Array.isArray(branches)) {
       setCampuses(branches.map((b: any) => ({
         id: typeof b === 'object' && (b.id || b.Id) ? (b.id || b.Id) : `CMP-${(typeof b === 'object' && (b.branchId || b.BranchId)) || 1}`,
         name: typeof b === 'string' ? b : (b.name || b.Name || b.branchName || b.BranchName || ''),

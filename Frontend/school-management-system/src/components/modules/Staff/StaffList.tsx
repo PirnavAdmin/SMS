@@ -934,7 +934,8 @@ export const StaffList: React.FC<{
             count: (staff || []).filter(
               (s) => {
                 if (getStaffCategory(s) !== "Teaching Staff") return false;
-                if (!selectedBranch || selectedBranch === "All" || selectedBranch === "All Branches" || selectedBranch === "All Campuses") return true;
+                if (!selectedBranch || !selectedBranch.trim()) return false;
+                if (selectedBranch === "All" || selectedBranch === "All Branches" || selectedBranch === "All Campuses") return true;
                 const selB = selectedBranch.trim().toLowerCase();
                 const selBBase = selB.replace(/ branch| campus/gi, "").trim();
                 const sB = (s.branch || "").trim().toLowerCase();
@@ -949,7 +950,8 @@ export const StaffList: React.FC<{
             count: (staff || []).filter(
               (s) => {
                 if (getStaffCategory(s) !== "Non-Teaching Staff") return false;
-                if (!selectedBranch || selectedBranch === "All" || selectedBranch === "All Branches" || selectedBranch === "All Campuses") return true;
+                if (!selectedBranch || !selectedBranch.trim()) return false;
+                if (selectedBranch === "All" || selectedBranch === "All Branches" || selectedBranch === "All Campuses") return true;
                 const selB = selectedBranch.trim().toLowerCase();
                 const selBBase = selB.replace(/ branch| campus/gi, "").trim();
                 const sB = (s.branch || "").trim().toLowerCase();

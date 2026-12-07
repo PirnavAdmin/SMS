@@ -227,15 +227,18 @@ const PremiumDonutChart: React.FC<{
 };
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
-  const { user, selectedAcademicYear, selectedBranch } = useAuth();
+  const { user, role, selectedAcademicYear, selectedBranch } = useAuth();
   const {
     students = [], staff = [], announcements = [], holidays = [], schoolEvents = [],
     schoolProfile, admissions = [], leaveApplications = [], attendance = [],
     academicClasses = [], departments = [], birthdays = [], exams = [],
+    branches = [], branchesLoaded = false,
     fetchStudents, fetchAdmissions, fetchAcademicClasses,
     totalStudentCount, todayStudentAttendanceSummary, fetchTodayStudentAttendanceSummary
   } = useData();
   const fetchStaff = (useData() as any).fetchStaff || (async () => {});
+  const hasSelectedBranch = Boolean(selectedBranch && selectedBranch.trim());
+  const canManageCampus = ['admin'].includes((role || user?.role || '').toLowerCase());
 
   const userRole = user?.role?.toLowerCase() || '';
   const hasRoleSpecificDashboard =
@@ -255,10 +258,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
   const loadSummaryData = async (branch?: string, ay?: string) => {
+    const targetBranch = branch !== undefined ? branch : selectedBranch;
+    if (!targetBranch || !targetBranch.trim()) {
+      setSummaryData(null);
+      setSummaryError(null);
+      setSummaryLoading(false);
+      return;
+    }
     try {
       setSummaryLoading(true);
       setSummaryError(null);
-      const targetBranch = branch !== undefined ? branch : selectedBranch;
       const targetAY = ay !== undefined ? ay : selectedAcademicYear;
       const res = await fetchDashboardSummaryApi(targetBranch, targetAY);
       if (res && res.success && res.data) {
@@ -281,6 +290,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   useEffect(() => {
     const isParentOrStudent = ['parent', 'student'].includes(userRole);
     if (isParentOrStudent) {
+      setLoading(false);
+      return;
+    }
+
+    if (!hasSelectedBranch) {
+      setSummaryData(null);
+      setSummaryError(null);
       setLoading(false);
       return;
     }
@@ -353,7 +369,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   
   const isBranchMatch = useMemo(() => {
     return (s: any) => {
-      if (!selectedBranch || selectedBranch === 'All' || selectedBranch === 'All Branches' || selectedBranch === 'All Campuses') return true;
+      if (!selectedBranch || !selectedBranch.trim()) return false;
+      if (selectedBranch === 'All' || selectedBranch === 'All Branches' || selectedBranch === 'All Campuses') return true;
       const sBranch = (s.branch || s.branchName || s.campus || s.campusLocation || '').trim().toLowerCase();
       const selBranch = selectedBranch.trim().toLowerCase();
       if (!sBranch) return true;
@@ -369,7 +386,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   }, [selectedBranch]);
 
   useEffect(() => {
-    if (hasRoleSpecificDashboard) return;
+    if (hasRoleSpecificDashboard || !hasSelectedBranch) return;
 
     const handleLiveSync = () => {
       if (typeof fetchStudents === 'function') fetchStudents();
@@ -384,9 +401,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       window.removeEventListener('students_updated', handleLiveSync);
       window.removeEventListener('admissions_updated', handleLiveSync);
     };
-  }, [hasRoleSpecificDashboard, selectedBranch, selectedAcademicYear]);
+  }, [hasRoleSpecificDashboard, hasSelectedBranch, selectedBranch, selectedAcademicYear]);
 
   const displayTotalStudents = useMemo(() => {
+    if (!hasSelectedBranch) return 0;
     if (summaryData?.totalStudents !== undefined) {
       return summaryData.totalStudents;
     }
@@ -415,7 +433,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     if (liveEnrolledCount > 0) return liveEnrolledCount;
     if (summaryData?.enrolledAdmissions !== undefined && summaryData.enrolledAdmissions > 0) return summaryData.enrolledAdmissions;
     return totalStudentCount || enrolledStudents.length || 0;
-  }, [students, admissions, isBranchMatch, summaryData, totalStudentCount]);
+  }, [students, admissions, isBranchMatch, summaryData, totalStudentCount, hasSelectedBranch]);
 
   const teachingStaff = useMemo(() => (staff || []).filter(s => {
     const isTeacher = s.employeeCategory === 'Teacher' || s.role === 'Teacher' || s.designation?.toLowerCase().includes('teacher') || s.department?.toLowerCase() === 'academic';
@@ -428,26 +446,35 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   }), [staff, isBranchMatch]);
 
   const displayTeachingStaff = useMemo(() => {
+    if (!hasSelectedBranch) return 0;
     if (summaryData?.teachingStaff !== undefined && summaryData.teachingStaff > 0) {
       return summaryData.teachingStaff;
     }
     return teachingStaff.length;
-  }, [summaryData, teachingStaff]);
+  }, [summaryData, teachingStaff, hasSelectedBranch]);
 
   const displayNonTeachingStaff = useMemo(() => {
+    if (!hasSelectedBranch) return 0;
     if (summaryData?.nonTeachingStaff !== undefined && summaryData.nonTeachingStaff > 0) {
       return summaryData.nonTeachingStaff;
     }
     return nonTeachingStaff.length;
-  }, [summaryData, nonTeachingStaff]);
+  }, [summaryData, nonTeachingStaff, hasSelectedBranch]);
 
   // Real-Time Student Attendance from Backend Summary
   const attendanceStats = useMemo(() => {
+    if (!hasSelectedBranch) {
+      return {
+        present: 0, absent: 0, late: 0, halfDay: 0, total: 0,
+        presentPct: 0, latePct: 0, halfDayPct: 0, absentPct: 0,
+        pEnd: 0, lEnd: 0, hdEnd: 0
+      };
+    }
     let present = 0;
     let absent = 0;
     let late = 0;
     let halfDay = 0;
-    let total = displayTotalStudents || summaryData?.totalStudents || students.length || 0;
+    let total = displayTotalStudents || summaryData?.totalStudents || students.filter(isBranchMatch).length || 0;
 
     if (summaryData?.studentAttendance && summaryData.studentAttendance.total > 0) {
       present = summaryData.studentAttendance.present || 0;
@@ -485,12 +512,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       presentPct, latePct, halfDayPct, absentPct,
       pEnd: presentPct, lEnd: presentPct + latePct, hdEnd: presentPct + latePct + halfDayPct
     };
-  }, [summaryData, todayStudentAttendanceSummary, students.length, displayTotalStudents]);
+  }, [summaryData, todayStudentAttendanceSummary, students, isBranchMatch, displayTotalStudents, hasSelectedBranch]);
 
   // Pie chart calculation (Teaching & Non-Teaching Staff Attendance)
   const [staffAttendanceTab, setStaffAttendanceTab] = useState<'Teaching' | 'Non-Teaching'>('Teaching');
   
   const teacherAttendanceStats = useMemo(() => {
+    if (!hasSelectedBranch) {
+      return {
+        present: 0, absent: 0, late: 0, halfDay: 0, total: 0,
+        presentPct: 0, latePct: 0, halfDayPct: 0, absentPct: 0,
+        pEnd: 0, lEnd: 0, hdEnd: 0
+      };
+    }
     let present = 0;
     let absent = 0;
     let late = 0;
@@ -583,10 +617,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       presentPct, latePct, halfDayPct, absentPct,
       pEnd: presentPct, lEnd: presentPct + latePct, hdEnd: presentPct + latePct + halfDayPct
     };
-  }, [attendance, teachingStaff, leaveApplications, user, summaryData]);
+  }, [attendance, teachingStaff, leaveApplications, user, summaryData, hasSelectedBranch]);
 
   // Section 2: Non-Teaching Staff Attendance calculation
   const nonTeachingAttendanceStats = useMemo(() => {
+    if (!hasSelectedBranch) {
+      return {
+        present: 0, absent: 0, late: 0, halfDay: 0, total: 0,
+        presentPct: 0, latePct: 0, halfDayPct: 0, absentPct: 0,
+        pEnd: 0, lEnd: 0, hdEnd: 0
+      };
+    }
     let present = 0;
     let absent = 0;
     let late = 0;
@@ -662,7 +703,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       presentPct, latePct, halfDayPct, absentPct,
       pEnd: presentPct, lEnd: presentPct + latePct, hdEnd: presentPct + latePct + halfDayPct
     };
-  }, [attendance, nonTeachingStaff, leaveApplications, summaryData]);
+  }, [attendance, nonTeachingStaff, leaveApplications, summaryData, hasSelectedBranch]);
 
   const activeStaffStats = staffAttendanceTab === 'Teaching' ? teacherAttendanceStats : nonTeachingAttendanceStats;
 
@@ -775,6 +816,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
 
   // Class wise strength calculation
   const classCounts = useMemo(() => {
+    if (!hasSelectedBranch) return {};
     const counts: { [key: string]: number } = {};
     if (summaryData?.classWiseStrength && summaryData.classWiseStrength.length > 0) {
       summaryData.classWiseStrength.forEach(item => {
@@ -805,7 +847,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       }
     });
     return counts;
-  }, [summaryData, academicClasses, students, admissions, isBranchMatch]);
+  }, [summaryData, academicClasses, students, admissions, isBranchMatch, hasSelectedBranch]);
 
   const sortedClasses = Object.entries(classCounts).sort((a, b) => {
     const numA = parseInt(a[0].replace(/\D/g, '')) || 0;
@@ -815,12 +857,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const maxStrength = Math.max(...Object.values(classCounts), 1);
 
   // Pending Approvals
-  const pendingLeaves = leaveApplications?.filter(l => l.status === 'Pending') || [];
-  const pendingAdmissions = admissions?.filter(a => a.status === 'Pending') || [];
+  const pendingLeaves = useMemo(
+    () => (hasSelectedBranch ? (leaveApplications || []).filter(l => l.status === 'Pending' && isBranchMatch(l)) : []),
+    [leaveApplications, hasSelectedBranch, isBranchMatch]
+  );
+  const pendingAdmissions = useMemo(
+    () => (hasSelectedBranch ? (admissions || []).filter(a => a.status === 'Pending' && isBranchMatch(a)) : []),
+    [admissions, hasSelectedBranch, isBranchMatch]
+  );
 
   const [pendingStaffRequestsCount, setPendingStaffRequestsCount] = useState<number>(0);
 
   useEffect(() => {
+    if (!hasSelectedBranch) {
+      setPendingStaffRequestsCount(0);
+      return;
+    }
     let active = true;
     const fetchPendingRequests = async () => {
       try {
@@ -838,9 +890,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       active = false;
       window.removeEventListener('staff_requests_updated', fetchPendingRequests);
     };
-  }, []);
+  }, [hasSelectedBranch]);
 
   const upcomingEventsAndHolidays = useMemo(() => {
+    if (!hasSelectedBranch) return [];
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -886,10 +939,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     });
 
     return deduplicated.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()).slice(0, 8);
-  }, [schoolEvents, announcements, holidays]);
+  }, [schoolEvents, announcements, holidays, hasSelectedBranch]);
 
   // Valid examinations (upcoming or ongoing, sorted by date)
   const validExams = useMemo(() => {
+    if (!hasSelectedBranch) return [];
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -906,7 +960,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         if (!b.startDate) return -1;
         return new Date(a.startDate).getTime() - new Date(b.startDate).getTime();
       });
-  }, [exams]);
+  }, [exams, hasSelectedBranch]);
 
   // Upcoming Teacher Birthdays (within the next 30 days)
   const upcomingBirthdays = useMemo(() => {
@@ -1119,6 +1173,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         </div>
       </div>
 
+      {!hasSelectedBranch && branchesLoaded && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3.5 rounded-2xl bg-sky-50/90 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/60 text-sky-900 dark:text-sky-200 text-xs">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+              <Building className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="font-bold text-slate-900 dark:text-white">No Campus Selected</p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                {(branches || []).filter((b: any) => b && b.status !== 'Inactive').length === 0
+                  ? 'Add a campus in Settings or from the header to view campus data.'
+                  : 'Select a campus from the header dropdown to view campus data.'}
+              </p>
+            </div>
+          </div>
+          {canManageCampus && (
+            <button
+              type="button"
+              onClick={() => {
+                window.dispatchEvent(new CustomEvent('settings_tab_change', { detail: { tab: 'campus' } }));
+                onNavigate('settings');
+              }}
+              className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs shrink-0 cursor-pointer transition-colors self-start sm:self-auto"
+            >
+              Manage Campuses
+            </button>
+          )}
+        </div>
+      )}
+
       {summaryError && (
         <div className="flex items-center justify-between p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 text-amber-800 dark:text-amber-300 text-xs">
           <div className="flex items-center gap-2">
@@ -1188,7 +1272,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           <div className="space-y-0.5 text-left">
             <span className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-400 tracking-wider">Total Classes</span>
             <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
-              <AnimatedCounter value={summaryData ? summaryData.totalClasses : academicClasses.length} duration={1400} />
+              <AnimatedCounter value={hasSelectedBranch ? (summaryData ? summaryData.totalClasses : academicClasses.filter(isBranchMatch).length) : 0} duration={1400} />
             </p>
           </div>
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 group-hover:bg-amber-600 group-hover:text-white transition-all duration-300 border border-amber-500/20 shadow-xs flex items-center justify-center shrink-0">
@@ -1315,10 +1399,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           <div className="lg:col-span-6">
             <PendingApprovalsCard
               onNavigate={onNavigate}
-              admissionsCount={summaryData ? summaryData.pendingAdmissions : pendingAdmissions.length}
-              staffCount={((staff || []).filter(s => s.profileStatus === 'Incomplete').length) + pendingStaffRequestsCount}
+              admissionsCount={hasSelectedBranch ? (summaryData ? summaryData.pendingAdmissions : pendingAdmissions.length) : 0}
+              staffCount={hasSelectedBranch ? (((staff || []).filter(s => s.profileStatus === 'Incomplete' && isBranchMatch(s)).length) + pendingStaffRequestsCount) : 0}
               leavesCount={pendingLeaves.length}
-              feeCount={summaryData?.pendingFeeConcessions ?? 0}
+              feeCount={hasSelectedBranch ? (summaryData?.pendingFeeConcessions ?? 0) : 0}
               isLibrarian={isLibrarian}
               className="h-[280px]"
             />

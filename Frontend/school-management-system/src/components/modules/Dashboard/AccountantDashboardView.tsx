@@ -59,6 +59,12 @@ export const AccountantDashboardView: React.FC<AccountantDashboardViewProps> = (
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
 
   const loadDashboardData = useCallback(async (isManual = false) => {
+    if (!selectedBranch || !selectedBranch.trim()) {
+      setApiStats(null);
+      setApiError(null);
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     setApiError(null);
     try {
