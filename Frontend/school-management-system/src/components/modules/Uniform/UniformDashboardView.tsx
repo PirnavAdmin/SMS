@@ -285,76 +285,76 @@ export const UniformDashboardView: React.FC<UniformDashboardViewProps> = ({ onNa
         {/* Card 1: Total Items */}
         <div 
           onClick={() => onNavigate?.('masters', 'items')}
-          className="glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between shadow-xs cursor-pointer hover:border-sky-400 dark:hover:border-sky-600 hover:shadow-sm transition-all group"
+          className="p-4 rounded-2xl bg-gradient-to-br from-sky-50/95 via-sky-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-sky-100/80 dark:border-slate-800 flex items-center justify-between gap-2 shadow-sm cursor-pointer hover:shadow-md transition-all group"
           title="Click to view uniform items"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">Total Items</span>
-            <div className="w-8 h-8 rounded-xl bg-sky-50 dark:bg-sky-950/40 text-sky-500 flex items-center justify-center group-hover:bg-sky-500 group-hover:text-white transition-all">
-              <Shirt className="w-4 h-4" />
-            </div>
+          <div>
+            <span className="text-[10px] uppercase font-extrabold text-slate-500 tracking-wider">Total Items</span>
+            <h3 className="text-xl font-extrabold text-[#172334] dark:text-white mt-1">{totalItemsCount}</h3>
           </div>
-          <h3 className="text-lg font-black text-slate-900 dark:text-white mt-3">{totalItemsCount}</h3>
+          <div className="w-10 h-10 rounded-2xl bg-[#087bae] text-white shadow-md shadow-sky-500/20 flex items-center justify-center shrink-0">
+            <Shirt className="w-4 h-4" />
+          </div>
         </div>
 
         {/* Card 2: Available Stock */}
         <div 
           onClick={() => onNavigate?.('masters', 'inventory', undefined, 'All')}
-          className="glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between shadow-xs cursor-pointer hover:border-emerald-400 dark:hover:border-emerald-600 hover:shadow-sm transition-all group"
+          className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50/95 via-emerald-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-emerald-100/80 dark:border-slate-800 flex items-center justify-between gap-2 shadow-sm cursor-pointer hover:shadow-md transition-all group"
           title="Click to view uniform inventory stock"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">Stock Available</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-500 flex items-center justify-center group-hover:bg-emerald-500 group-hover:text-white transition-all">
-              <Package className="w-4 h-4" />
-            </div>
+          <div>
+            <span className="text-[10px] uppercase font-extrabold text-slate-500 tracking-wider">Stock Available</span>
+            <h3 className="text-xl font-extrabold text-[#172334] dark:text-white mt-1">{availableStockCount} Units</h3>
           </div>
-          <h3 className="text-lg font-black text-slate-900 dark:text-white mt-3">{availableStockCount} Units</h3>
+          <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-500/20 flex items-center justify-center shrink-0">
+            <Package className="w-4 h-4" />
+          </div>
         </div>
 
         {/* Card 3: Issued Units */}
         <div 
           onClick={() => onNavigate?.('student-uniform', undefined, undefined, 'Issued')}
-          className="glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between shadow-xs cursor-pointer hover:border-blue-400 dark:hover:border-blue-600 hover:shadow-sm transition-all group"
+          className="p-4 rounded-2xl bg-gradient-to-br from-cyan-50/95 via-cyan-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-cyan-100/80 dark:border-slate-800 flex items-center justify-between gap-2 shadow-sm cursor-pointer hover:shadow-md transition-all group"
           title="Click to view uniform distribution"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">Issued Units</span>
-            <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-500 flex items-center justify-center group-hover:bg-blue-500 group-hover:text-white transition-all">
-              <UserCheck className="w-4 h-4" />
-            </div>
+          <div>
+            <span className="text-[10px] uppercase font-extrabold text-slate-500 tracking-wider">Issued Units</span>
+            <h3 className="text-xl font-extrabold text-[#172334] dark:text-white mt-1">{issuedUnitsCount} Units</h3>
           </div>
-          <h3 className="text-lg font-black text-slate-900 dark:text-white mt-3">{issuedUnitsCount} Units</h3>
+          <div className="w-10 h-10 rounded-2xl bg-cyan-500 text-white shadow-md shadow-cyan-500/20 flex items-center justify-center shrink-0">
+            <UserCheck className="w-4 h-4" />
+          </div>
         </div>
 
         {/* Card 4: Returned Items */}
         <div 
           onClick={() => onNavigate?.('student-uniform', undefined, undefined, 'Returned')}
-          className="glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between shadow-xs cursor-pointer hover:border-indigo-400 dark:hover:border-indigo-600 hover:shadow-sm transition-all group"
+          className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50/95 via-indigo-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-indigo-100/80 dark:border-slate-800 flex items-center justify-between gap-2 shadow-sm cursor-pointer hover:shadow-md transition-all group"
           title="Click to view returned items"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">Returned Items</span>
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-500 flex items-center justify-center group-hover:bg-indigo-500 group-hover:text-white transition-all">
-              <RotateCcw className="w-4 h-4" />
-            </div>
+          <div>
+            <span className="text-[10px] uppercase font-extrabold text-slate-500 tracking-wider">Returned Items</span>
+            <h3 className="text-xl font-extrabold text-[#172334] dark:text-white mt-1">{returnedItemsCount} Items</h3>
           </div>
-          <h3 className="text-lg font-black text-slate-900 dark:text-white mt-3">{returnedItemsCount} Items</h3>
+          <div className="w-10 h-10 rounded-2xl bg-indigo-500 text-white shadow-md shadow-indigo-500/20 flex items-center justify-center shrink-0">
+            <RotateCcw className="w-4 h-4" />
+          </div>
         </div>
 
         {/* Card 5: Low Stock */}
         <div 
           onClick={() => onNavigate?.('masters', 'inventory', undefined, 'Low Stock')}
-          className="glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between shadow-xs cursor-pointer hover:border-amber-400 dark:hover:border-amber-600 hover:shadow-sm transition-all group"
+          className="p-4 rounded-2xl bg-gradient-to-br from-amber-50/95 via-amber-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-amber-100/80 dark:border-slate-800 flex items-center justify-between gap-2 shadow-sm cursor-pointer hover:shadow-md transition-all group"
           title="Click to view low stock inventory"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">Low Stock</span>
-            <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-500 flex items-center justify-center group-hover:bg-amber-500 group-hover:text-white transition-all">
-              <AlertTriangle className="w-4 h-4" />
-            </div>
+          <div>
+            <span className="text-[10px] uppercase font-extrabold text-slate-500 tracking-wider">Low Stock</span>
+            <h3 className="text-xl font-extrabold text-[#172334] dark:text-white mt-1">{lowStockCount} Items</h3>
           </div>
-          <h3 className="text-lg font-black text-slate-900 dark:text-white mt-3">{lowStockCount} Items</h3>
+          <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white shadow-md shadow-amber-500/20 flex items-center justify-center shrink-0">
+            <AlertTriangle className="w-4 h-4" />
+          </div>
         </div>
       </div>
 

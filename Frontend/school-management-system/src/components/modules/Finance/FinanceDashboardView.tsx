@@ -541,7 +541,7 @@ export const FinanceDashboardView: React.FC<FinanceDashboardViewProps> = ({ onNa
       </div>
 
       {/* Primary KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
         {primaryKpiCards.map((card) => {
           const formatted = formatCurrency(card.value);
           const IconComponent = card.Icon;
@@ -549,24 +549,24 @@ export const FinanceDashboardView: React.FC<FinanceDashboardViewProps> = ({ onNa
             <div
               key={card.label}
               onClick={() => handleCardClick(card.targetTab)}
-              className="glass-card p-3.5 sm:p-4 rounded-2xl flex flex-col justify-between h-full min-w-0 overflow-hidden gap-2 border border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/45 hover:border-[var(--primary-color)] bg-white/80 dark:bg-slate-900/80 backdrop-blur-md cursor-pointer transition-all duration-200 hover:scale-[1.01] hover:shadow-lg group"
+              className="glass-card p-2.5 sm:p-3 rounded-xl flex flex-col justify-between h-full min-w-0 overflow-hidden gap-1.5 border border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/45 hover:border-[var(--primary-color)] bg-white/80 dark:bg-slate-900/80 backdrop-blur-md cursor-pointer transition-all duration-200 hover:scale-[1.01] hover:shadow-lg group"
             >
               <div className="flex items-start justify-between gap-2 min-w-0">
-                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wide leading-snug">
+                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide leading-snug">
                   {card.label}
                 </span>
-                <div className="p-2 rounded-xl shrink-0 text-[var(--primary-color)] bg-[var(--primary-color)]/10 dark:bg-[var(--primary-color)]/20 group-hover:bg-[var(--primary-color)] group-hover:text-white transition-all">
-                  <IconComponent className="w-4 h-4" />
+                <div className="p-1.5 rounded-lg shrink-0 text-[var(--primary-color)] bg-[var(--primary-color)]/10 dark:bg-[var(--primary-color)]/20 group-hover:bg-[var(--primary-color)] group-hover:text-white transition-all">
+                  <IconComponent className="w-3.5 h-3.5" />
                 </div>
               </div>
               <h3
                 title={formatted}
-                className={`text-lg font-black tabular-nums leading-tight truncate ${card.valueClass}`}
+                className={`text-base font-black tabular-nums leading-tight truncate ${card.valueClass}`}
               >
                 {formatted}
               </h3>
               {card.sublines && card.sublines.length > 0 && (
-                <div className="flex flex-col gap-0.5 text-[11px] text-slate-500 dark:text-slate-400 min-w-0">
+                <div className="flex flex-col gap-0.5 text-[10px] text-slate-500 dark:text-slate-400 min-w-0">
                   {card.sublines.map((sub) => {
                     const subFormatted = formatCurrency(sub.amount);
                     return (
@@ -580,9 +580,9 @@ export const FinanceDashboardView: React.FC<FinanceDashboardViewProps> = ({ onNa
                   })}
                 </div>
               )}
-              <div className="flex items-center justify-end mt-auto pt-1">
-                <span className="text-[11px] font-bold text-[var(--primary-color)] flex items-center gap-0.5 group-hover:underline">
-                  {card.linkText} <ArrowUpRight className="w-3.5 h-3.5" />
+              <div className="flex items-center justify-end mt-auto pt-0.5">
+                <span className="text-[10px] font-bold text-[var(--primary-color)] flex items-center gap-0.5 group-hover:underline">
+                  {card.linkText} <ArrowUpRight className="w-3 h-3" />
                 </span>
               </div>
             </div>
@@ -591,34 +591,42 @@ export const FinanceDashboardView: React.FC<FinanceDashboardViewProps> = ({ onNa
       </div>
 
       {/* Module-Wise Functional KPI Cards Grid (Hostel, Transport, Uniform, Fines, Scholarships) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
-        {secondaryKpiCards.map((card) => {
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
+        {secondaryKpiCards.map((card, idx) => {
           const formatted = formatCurrency(card.value);
           const IconComponent = card.Icon;
+          const pastelTones = [
+            { card: 'from-sky-50/95 via-sky-50/60 to-white border-sky-100/80', badge: 'bg-[#087bae] shadow-sky-500/20' },
+            { card: 'from-emerald-50/95 via-emerald-50/60 to-white border-emerald-100/80', badge: 'bg-emerald-600 shadow-emerald-500/20' },
+            { card: 'from-amber-50/95 via-amber-50/60 to-white border-amber-100/80', badge: 'bg-amber-500 shadow-amber-500/20' },
+            { card: 'from-rose-50/95 via-rose-50/60 to-white border-rose-100/80', badge: 'bg-rose-500 shadow-rose-500/20' },
+            { card: 'from-indigo-50/95 via-indigo-50/60 to-white border-indigo-100/80', badge: 'bg-indigo-500 shadow-indigo-500/20' },
+          ];
+          const tone = pastelTones[idx % pastelTones.length];
           return (
             <div
               key={card.label}
               onClick={() => handleCardClick(card.targetTab)}
-              className="glass-card p-3.5 sm:p-4 rounded-2xl flex flex-col justify-between h-full min-w-0 overflow-hidden gap-2 cursor-pointer border border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/45 hover:border-[var(--primary-color)] bg-white/80 dark:bg-slate-900/80 backdrop-blur-md transition-all hover:scale-[1.01] hover:shadow-lg group"
+              className={`p-2.5 sm:p-3 rounded-xl flex flex-col justify-between h-full min-w-0 overflow-hidden gap-1.5 cursor-pointer border bg-gradient-to-br ${tone.card} dark:from-slate-900 dark:to-slate-900 dark:border-slate-800 transition-all hover:scale-[1.01] hover:shadow-md group shadow-sm`}
             >
               <div className="flex items-center justify-between gap-2 min-w-0">
-                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1 truncate">
+                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1 truncate">
                   {card.label}{" "}
                   <ArrowUpRight className="w-3 h-3 shrink-0 text-[var(--primary-color)] opacity-0 group-hover:opacity-100 transition-opacity" />
                 </p>
-                <div className="p-2 rounded-xl shrink-0 text-[var(--primary-color)] bg-[var(--primary-color)]/10 dark:bg-[var(--primary-color)]/20 group-hover:bg-[var(--primary-color)] group-hover:text-white transition-all">
-                  <IconComponent className="w-4 h-4" />
+                <div className={`w-8 h-8 rounded-xl shrink-0 text-white shadow-md flex items-center justify-center ${tone.badge}`}>
+                  <IconComponent className="w-3.5 h-3.5" />
                 </div>
               </div>
               <div className="min-w-0">
                 <h4
                   title={formatted}
-                  className="text-lg font-black tabular-nums leading-tight truncate text-slate-900 dark:text-white"
+                  className="text-base font-black tabular-nums leading-tight truncate text-slate-900 dark:text-white"
                 >
                   {formatted}
                 </h4>
                 {card.sublines.length > 0 && (
-                  <div className="flex flex-col gap-0.5 mt-1 text-[11px] text-slate-500 dark:text-slate-400 font-medium min-w-0">
+                  <div className="flex flex-col gap-0.5 mt-0.5 text-[10px] text-slate-500 dark:text-slate-400 font-medium min-w-0">
                     {card.sublines.map((sub) => {
                       const subFormatted = formatCurrency(sub.amount);
                       return (

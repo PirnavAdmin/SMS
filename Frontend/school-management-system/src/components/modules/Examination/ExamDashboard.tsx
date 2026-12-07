@@ -172,53 +172,53 @@ export const ExamDashboard: React.FC<ExamDashboardProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <button
               onClick={() => onNavigate('schedule')}
-              className="p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-sky-500 rounded-2xl text-left space-y-2 transition-all duration-200 hover:shadow-xs group cursor-pointer"
+              className="p-4 bg-gradient-to-br from-indigo-50/95 via-indigo-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-indigo-100/80 dark:border-slate-800 rounded-2xl text-left flex items-center justify-between gap-2 transition-all duration-200 shadow-sm hover:shadow-md group cursor-pointer"
             >
-              <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-100 dark:border-indigo-900/60 group-hover:scale-105 transition-transform">
-                <Calendar className="w-4 h-4" />
-              </div>
               <div>
-                <span className="block text-xs font-black text-slate-900 dark:text-white">Exam Timetable</span>
-                <span className="text-[10px] text-slate-400 font-medium">Dates & Hall assignment</span>
+                <span className="block text-xs font-extrabold text-[#172334] dark:text-white">Exam Timetable</span>
+                <span className="text-[10px] text-slate-500 font-medium">Dates &amp; Hall assignment</span>
+              </div>
+              <div className="w-10 h-10 rounded-2xl bg-indigo-500 text-white shadow-md shadow-indigo-500/20 flex items-center justify-center shrink-0">
+                <Calendar className="w-4 h-4" />
               </div>
             </button>
 
             <button
               onClick={() => onNavigate('evaluation')}
-              className="p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-sky-500 rounded-2xl text-left space-y-2 transition-all duration-200 hover:shadow-xs group cursor-pointer"
+              className="p-4 bg-gradient-to-br from-amber-50/95 via-amber-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-amber-100/80 dark:border-slate-800 rounded-2xl text-left flex items-center justify-between gap-2 transition-all duration-200 shadow-sm hover:shadow-md group cursor-pointer"
             >
-              <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-100 dark:border-amber-900/60 group-hover:scale-105 transition-transform">
-                <Edit className="w-4 h-4" />
-              </div>
               <div>
-                <span className="block text-xs font-black text-slate-900 dark:text-white">Marks Entry</span>
-                <span className="text-[10px] text-slate-400 font-medium">Theory & practical scores</span>
+                <span className="block text-xs font-extrabold text-[#172334] dark:text-white">Marks Entry</span>
+                <span className="text-[10px] text-slate-500 font-medium">Theory &amp; practical scores</span>
+              </div>
+              <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white shadow-md shadow-amber-500/20 flex items-center justify-center shrink-0">
+                <Edit className="w-4 h-4" />
               </div>
             </button>
 
             <button
               onClick={() => onNavigate('results')}
-              className="p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-sky-500 rounded-2xl text-left space-y-2 transition-all duration-200 hover:shadow-xs group cursor-pointer"
+              className="p-4 bg-gradient-to-br from-emerald-50/95 via-emerald-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-emerald-100/80 dark:border-slate-800 rounded-2xl text-left flex items-center justify-between gap-2 transition-all duration-200 shadow-sm hover:shadow-md group cursor-pointer"
             >
-              <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-100 dark:border-emerald-900/60 group-hover:scale-105 transition-transform">
-                <BarChart3 className="w-4 h-4" />
-              </div>
               <div>
-                <span className="block text-xs font-black text-slate-900 dark:text-white">Results & Ranking</span>
-                <span className="text-[10px] text-slate-400 font-medium">Calculate CGPA & grades</span>
+                <span className="block text-xs font-extrabold text-[#172334] dark:text-white">Results &amp; Ranking</span>
+                <span className="text-[10px] text-slate-500 font-medium">Calculate CGPA &amp; grades</span>
+              </div>
+              <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-500/20 flex items-center justify-center shrink-0">
+                <BarChart3 className="w-4 h-4" />
               </div>
             </button>
 
             <button
               onClick={() => onNavigate('report-cards')}
-              className="p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-sky-500 rounded-2xl text-left space-y-2 transition-all duration-200 hover:shadow-xs group cursor-pointer"
+              className="p-4 bg-gradient-to-br from-sky-50/95 via-sky-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-sky-100/80 dark:border-slate-800 rounded-2xl text-left flex items-center justify-between gap-2 transition-all duration-200 shadow-sm hover:shadow-md group cursor-pointer"
             >
-              <div className="w-9 h-9 rounded-xl bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400 flex items-center justify-center border border-sky-100 dark:border-sky-900/60 group-hover:scale-105 transition-transform">
-                <FileSpreadsheet className="w-4 h-4" />
-              </div>
               <div>
-                <span className="block text-xs font-black text-slate-900 dark:text-white">Report Cards</span>
-                <span className="text-[10px] text-slate-400 font-medium">Official student cards</span>
+                <span className="block text-xs font-extrabold text-[#172334] dark:text-white">Report Cards</span>
+                <span className="text-[10px] text-slate-500 font-medium">Official student cards</span>
+              </div>
+              <div className="w-10 h-10 rounded-2xl bg-[#087bae] text-white shadow-md shadow-sky-500/20 flex items-center justify-center shrink-0">
+                <FileSpreadsheet className="w-4 h-4" />
               </div>
             </button>
           </div>

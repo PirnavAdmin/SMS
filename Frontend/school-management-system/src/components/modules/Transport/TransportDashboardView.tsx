@@ -264,75 +264,93 @@ export const TransportDashboardView: React.FC<TransportDashboardViewProps> = ({ 
       {/* 8 EXACT ENTERPRISE SUMMARY CARDS GRID */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Total Vehicles */}
-        <div className="glass-card p-5 rounded-3xl space-y-2 border border-slate-200/80 dark:border-slate-800 border-l-4 border-l-sky-500 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase">Total Vehicles</span>
-            <Bus className="w-5 h-5 text-sky-500" />
+        <div className="p-4 rounded-2xl bg-gradient-to-br from-sky-50/95 via-sky-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-sky-100/80 dark:border-slate-800 flex items-center justify-between shadow-sm">
+          <div>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Vehicles</span>
+            <h3 className="text-2xl font-extrabold text-[#172334] dark:text-white mt-1">{totalVehicles}</h3>
+            <span className="text-[11px] font-semibold text-emerald-600">{activeVehicles} Active</span>
           </div>
-          <h3 className="text-2xl font-black text-slate-900 dark:text-white">{totalVehicles} <span className="text-xs font-semibold text-emerald-500">({activeVehicles} Active)</span></h3>
+          <div className="w-11 h-11 rounded-2xl bg-[#087bae] text-white shadow-md shadow-sky-500/20 flex items-center justify-center shrink-0">
+            <Bus className="w-5 h-5" />
+          </div>
         </div>
 
         {/* Card 2: Active Routes */}
-        <div className="glass-card p-5 rounded-3xl space-y-2 border border-slate-200/80 dark:border-slate-800 border-l-4 border-l-emerald-500 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase">Active Routes</span>
-            <RouteIcon className="w-5 h-5 text-emerald-500" />
+        <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50/95 via-emerald-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-emerald-100/80 dark:border-slate-800 flex items-center justify-between shadow-sm">
+          <div>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Active Routes</span>
+            <h3 className="text-2xl font-extrabold text-[#172334] dark:text-white mt-1">{activeRoutes}</h3>
           </div>
-          <h3 className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{activeRoutes}</h3>
+          <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-500/20 flex items-center justify-center shrink-0">
+            <RouteIcon className="w-5 h-5" />
+          </div>
         </div>
 
         {/* Card 3: Total Drivers */}
-        <div className="glass-card p-5 rounded-3xl space-y-2 border border-slate-200/80 dark:border-slate-800 border-l-4 border-l-sky-500 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase">Total Drivers</span>
-            <Users className="w-5 h-5 text-sky-500" />
+        <div className="p-4 rounded-2xl bg-gradient-to-br from-cyan-50/95 via-cyan-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-cyan-100/80 dark:border-slate-800 flex items-center justify-between shadow-sm">
+          <div>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Drivers</span>
+            <h3 className="text-2xl font-extrabold text-[#172334] dark:text-white mt-1">{totalDrivers}</h3>
+            <span className="text-[11px] font-semibold text-cyan-700">{activeDrivers} Active</span>
           </div>
-          <h3 className="text-2xl font-black text-sky-600 dark:text-sky-400">{totalDrivers} <span className="text-xs font-semibold text-sky-500">({activeDrivers} Active)</span></h3>
+          <div className="w-11 h-11 rounded-2xl bg-cyan-500 text-white shadow-md shadow-cyan-500/20 flex items-center justify-center shrink-0">
+            <Users className="w-5 h-5" />
+          </div>
         </div>
 
         {/* Card 4: Total Bus Attendants */}
-        <div className="glass-card p-5 rounded-3xl space-y-2 border border-slate-200/80 dark:border-slate-800 border-l-4 border-l-sky-500 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase">Total Bus Attendants</span>
-            <UserCheck className="w-5 h-5 text-sky-500" />
+        <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50/95 via-indigo-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-indigo-100/80 dark:border-slate-800 flex items-center justify-between shadow-sm">
+          <div>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Bus Attendants</span>
+            <h3 className="text-2xl font-extrabold text-[#172334] dark:text-white mt-1">{totalBusAttendants}</h3>
           </div>
-          <h3 className="text-2xl font-black text-sky-600 dark:text-sky-400">{totalBusAttendants}</h3>
+          <div className="w-11 h-11 rounded-2xl bg-indigo-500 text-white shadow-md shadow-indigo-500/20 flex items-center justify-center shrink-0">
+            <UserCheck className="w-5 h-5" />
+          </div>
         </div>
 
         {/* Card 5: Students Using Transport */}
-        <div className="glass-card p-5 rounded-3xl space-y-2 border border-slate-200/80 dark:border-slate-800 border-l-4 border-l-sky-600 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase">Students Using Transport</span>
-            <CheckCircle className="w-5 h-5 text-sky-600" />
+        <div className="p-4 rounded-2xl bg-gradient-to-br from-teal-50/95 via-teal-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-teal-100/80 dark:border-slate-800 flex items-center justify-between shadow-sm">
+          <div>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Transport Students</span>
+            <h3 className="text-2xl font-extrabold text-[#172334] dark:text-white mt-1">{totalTransportStudents}</h3>
           </div>
-          <h3 className="text-2xl font-black text-sky-700 dark:text-sky-300">{totalTransportStudents}</h3>
+          <div className="w-11 h-11 rounded-2xl bg-teal-600 text-white shadow-md shadow-teal-500/20 flex items-center justify-center shrink-0">
+            <CheckCircle className="w-5 h-5" />
+          </div>
         </div>
 
         {/* Card 6: Vehicles Under Maintenance */}
-        <div className="glass-card p-5 rounded-3xl space-y-2 border border-slate-200/80 dark:border-slate-800 border-l-4 border-l-amber-500 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase">Vehicles Under Maintenance</span>
-            <Wrench className="w-5 h-5 text-amber-500" />
+        <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50/95 via-amber-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-amber-100/80 dark:border-slate-800 flex items-center justify-between shadow-sm">
+          <div>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Under Maintenance</span>
+            <h3 className="text-2xl font-extrabold text-[#172334] dark:text-white mt-1">{vehiclesUnderMaintenance}</h3>
           </div>
-          <h3 className="text-2xl font-black text-amber-600 dark:text-amber-400">{vehiclesUnderMaintenance}</h3>
+          <div className="w-11 h-11 rounded-2xl bg-amber-500 text-white shadow-md shadow-amber-500/20 flex items-center justify-center shrink-0">
+            <Wrench className="w-5 h-5" />
+          </div>
         </div>
 
         {/* Card 7: Expiring Vehicle Documents */}
-        <div className="glass-card p-5 rounded-3xl space-y-2 border border-slate-200/80 dark:border-slate-800 border-l-4 border-l-rose-500 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase">Expiring Vehicle Documents</span>
-            <FileText className="w-5 h-5 text-rose-500" />
+        <div className="p-4 rounded-2xl bg-gradient-to-br from-rose-50/95 via-rose-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-rose-100/80 dark:border-slate-800 flex items-center justify-between shadow-sm">
+          <div>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Expiring Vehicle Docs</span>
+            <h3 className="text-2xl font-extrabold text-[#172334] dark:text-white mt-1">{expiringVehicleDocs}</h3>
           </div>
-          <h3 className="text-2xl font-black text-rose-600 dark:text-rose-400">{expiringVehicleDocs}</h3>
+          <div className="w-11 h-11 rounded-2xl bg-rose-500 text-white shadow-md shadow-rose-500/20 flex items-center justify-center shrink-0">
+            <FileText className="w-5 h-5" />
+          </div>
         </div>
 
         {/* Card 8: Expiring Driver Licenses */}
-        <div className="glass-card p-5 rounded-3xl space-y-2 border border-slate-200/80 dark:border-slate-800 border-l-4 border-l-rose-600 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase">Expiring Driver Licenses</span>
-            <AlertCircle className="w-5 h-5 text-rose-600" />
+        <div className="p-4 rounded-2xl bg-gradient-to-br from-violet-50/95 via-violet-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-violet-100/80 dark:border-slate-800 flex items-center justify-between shadow-sm">
+          <div>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Expiring Licenses</span>
+            <h3 className="text-2xl font-extrabold text-[#172334] dark:text-white mt-1">{expiringDriverLicenses}</h3>
           </div>
-          <h3 className="text-2xl font-black text-rose-700 dark:text-rose-300">{expiringDriverLicenses}</h3>
+          <div className="w-11 h-11 rounded-2xl bg-violet-500 text-white shadow-md shadow-violet-500/20 flex items-center justify-center shrink-0">
+            <AlertCircle className="w-5 h-5" />
+          </div>
         </div>
       </div>
 

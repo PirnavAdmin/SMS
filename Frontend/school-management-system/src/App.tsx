@@ -272,6 +272,22 @@ const SportsView = lazyNamed(
   () => import("./components/modules/Sports/SportsView"),
   "SportsView",
 );
+const HealthContainerView = lazyNamed(
+  () => import("./components/modules/Health/HealthContainerView"),
+  "HealthContainerView",
+);
+const StudentHealthPortalView = lazyNamed(
+  () => import("./components/modules/Health/HealthPortalViews"),
+  "StudentHealthPortalView",
+);
+const ParentHealthPortalView = lazyNamed(
+  () => import("./components/modules/Health/HealthPortalViews"),
+  "ParentHealthPortalView",
+);
+const StaffHealthPortalView = lazyNamed(
+  () => import("./components/modules/Health/HealthPortalViews"),
+  "StaffHealthPortalView",
+);
 const ReportsView = lazyNamed(
   () =>
     import("./components/modules/School Administration/School Reports/ReportsView"),
@@ -896,6 +912,22 @@ const MainLayout: React.FC = () => {
       }
       return (
         <TransportContainerView
+          initialTab={activeModule}
+          onTabChange={setActiveModule}
+        />
+      );
+    }
+
+    if (activeModule === "health" || activeModule.startsWith("health-")) {
+      if (userRole === "student") return <StudentHealthPortalView />;
+      if (userRole === "parent") {
+        return <ParentHealthPortalView onNavigateModule={(mod) => setActiveModule(mod)} />;
+      }
+      if (["teacher", "staff", "librarian", "driver", "hostel warden", "warden", "accountant", "hr", "receptionist"].includes(userRole)) {
+        return <StaffHealthPortalView />;
+      }
+      return (
+        <HealthContainerView
           initialTab={activeModule}
           onTabChange={setActiveModule}
         />

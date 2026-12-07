@@ -1,0 +1,848 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  CalendarClock,
+  CheckCircle2,
+  ClipboardCheck,
+  HeartPulse,
+  Hospital,
+  MessageSquare,
+  Phone,
+  Plus,
+  Search,
+  Stethoscope,
+  UserCheck,
+  Users,
+  Video,
+  X,
+} from 'lucide-react';
+import {
+  createInfirmaryVisitApi,
+  fetchHealthDashboardApi,
+  fetchStaffHealthDetailApi,
+  fetchStaffHealthProfilesApi,
+  fetchStudentHealthDetailApi,
+  fetchStudentHealthProfilesApi,
+  fetchInfirmaryVisitsApi,
+  fetchVisitCommHistoryApi,
+  initiateVisitCallToParentApi,
+  notifyParentForVisitApi,
+  recordHealthMeasurementApi,
+  sendVisitChatToParentApi,
+  upsertStaffHealthProfileApi,
+  upsertStudentHealthProfileApi,
+} from '../../../api/healthApi';
+import { useToast } from '../../../context/ToastContext';
+import type {
+  HealthDashboardResponse,
+  InfirmaryVisit,
+  StaffHealthSummary,
+  StudentHealthDetailResponse,
+  StudentHealthSummary,
+} from '../../../types/health';
+import { PediatricGrowthChart, SimpleBarChart } from './HealthCharts';
+
+const BLOOD_GROUPS = ['Unknown', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+const BLOOD_STATUSES = ['Unknown', 'Not Verified', 'Verified'];
+
+export const HealthDashboardView: React.FC<{ onNavigateTab?: (tab: string) => void }> = ({ onNavigateTab }) => {
+  const [data, setData] = useState<HealthDashboardResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetchHealthDashboardApi()
+      .then(setData)
+      .catch(() => setData(null))
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) {
+    return <div className="p-8 text-center text-sm text-slate-500">Loading Health &amp; Wellness telemetry...</div>;
+  }
+
+  const kpis = data?.kpis ?? {
+    totalInfirmaryVisits: 0,
+    todaysVisits: 0,
+    totalStudentsWithProfiles: 0,
+    studentsDueForCheckups: 0,
+    overdueExaminations: 0,
+    completedExaminations: 0,
+    pendingParentConsent: 0,
+    hospitalReferrals: 0,
+  };
+
+  const cards = [
+    {
+      label: 'TOTAL INFIRMARY VISITS',
+      sub: 'All recorded visits',
+      value: kpis.totalInfirmaryVisits,
+      icon: HeartPulse,
+      cardBg: 'bg-gradient-to-br from-sky-50/95 via-sky-50/60 to-white border-sky-100/80',
+      badgeBg: 'bg-[#087bae] shadow-sky-500/20',
+      tab: 'health-visits',
+    },
+    {
+      label: "TODAY'S VISITS",
+      sub: 'Logged today',
+      value: kpis.todaysVisits,
+      icon: Activity,
+      cardBg: 'bg-gradient-to-br from-cyan-50/95 via-cyan-50/60 to-white border-cyan-100/80',
+      badgeBg: 'bg-cyan-500 shadow-cyan-500/20',
+      tab: 'health-visits',
+    },
+    {
+      label: 'HEALTH PROFILES',
+      sub: 'Students enrolled',
+      value: kpis.totalStudentsWithProfiles,
+      icon: Users,
+      cardBg: 'bg-gradient-to-br from-emerald-50/95 via-emerald-50/60 to-white border-emerald-100/80',
+      badgeBg: 'bg-emerald-600 shadow-emerald-500/20',
+      tab: 'health-students',
+    },
+    {
+      label: 'DUE FOR CHECKUPS',
+      sub: 'Upcoming students',
+      value: kpis.studentsDueForCheckups,
+      icon: CalendarClock,
+      cardBg: 'bg-gradient-to-br from-indigo-50/95 via-indigo-50/60 to-white border-indigo-100/80',
+      badgeBg: 'bg-indigo-500 shadow-indigo-500/20',
+      tab: 'health-checkups',
+    },
+    {
+      label: 'OVERDUE CHECKUPS',
+      sub: 'Action required',
+      value: kpis.overdueExaminations,
+      icon: AlertTriangle,
+      cardBg: 'bg-gradient-to-br from-rose-50/95 via-rose-50/60 to-white border-rose-100/80',
+      badgeBg: 'bg-rose-500 shadow-rose-500/20',
+      tab: 'health-checkups',
+    },
+    {
+      label: 'COMPLETED EXAMS',
+      sub: 'Verified checkups',
+      value: kpis.completedExaminations,
+      icon: ClipboardCheck,
+      cardBg: 'bg-gradient-to-br from-teal-50/95 via-teal-50/60 to-white border-teal-100/80',
+      badgeBg: 'bg-teal-600 shadow-teal-500/20',
+      tab: 'health-checkups',
+    },
+    {
+      label: 'PENDING CONSENT',
+      sub: 'Awaiting parent',
+      value: kpis.pendingParentConsent,
+      icon: UserCheck,
+      cardBg: 'bg-gradient-to-br from-amber-50/95 via-amber-50/60 to-white border-amber-100/80',
+      badgeBg: 'bg-amber-500 shadow-amber-500/20',
+      tab: 'health-checkups',
+    },
+    {
+      label: 'HOSPITAL REFERRALS',
+      sub: 'External care',
+      value: kpis.hospitalReferrals,
+      icon: Hospital,
+      cardBg: 'bg-gradient-to-br from-violet-50/95 via-violet-50/60 to-white border-violet-100/80',
+      badgeBg: 'bg-violet-500 shadow-violet-500/20',
+      tab: 'health-referrals',
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {cards.map((c) => (
+          <button
+            key={c.label}
+            type="button"
+            onClick={() => onNavigateTab?.(c.tab)}
+            className={`flex items-center justify-between rounded-2xl border p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${c.cardBg}`}
+          >
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{c.label}</p>
+              <p className="mt-1.5 text-2xl font-extrabold text-[#172334]">{c.value}</p>
+              <p className="mt-1 text-xs font-medium text-slate-500">{c.sub}</p>
+            </div>
+            <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white shadow-md ${c.badgeBg}`}>
+              <c.icon className="h-5 w-5" />
+            </div>
+          </button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <SimpleBarChart
+          title="Monthly Infirmary Visits"
+          items={(data?.charts.monthlyVisits ?? []).map((x) => ({ label: x.label, value: x.count }))}
+          barColor="#087bae"
+        />
+        <SimpleBarChart
+          title="Common Health Complaints"
+          items={(data?.charts.commonComplaints ?? []).map((x) => ({ label: x.category, value: x.count }))}
+          barColor="#0ea5e9"
+        />
+        <SimpleBarChart
+          title="First Aid Cases by Category"
+          items={(data?.charts.firstAidCases ?? []).map((x) => ({ label: x.category, value: x.count }))}
+          barColor="#10b981"
+        />
+        <SimpleBarChart
+          title="Medical Referral Trends by Urgency"
+          items={(data?.charts.referralTrends ?? []).map((x) => ({ label: x.urgency, value: x.count }))}
+          barColor="#f59e0b"
+        />
+      </div>
+    </div>
+  );
+};
+
+export const InfirmaryVisitsView: React.FC = () => {
+  const { addToast } = useToast();
+  const [visits, setVisits] = useState<InfirmaryVisit[]>([]);
+  const [students, setStudents] = useState<StudentHealthSummary[]>([]);
+  const [staff, setStaff] = useState<StaffHealthSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filterType, setFilterType] = useState('All');
+  const [showCreate, setShowCreate] = useState(false);
+  const [commModalVisit, setCommModalVisit] = useState<InfirmaryVisit | null>(null);
+  const [commMessage, setCommMessage] = useState('');
+  const [commHistory, setCommHistory] = useState<{ notifications: any[]; chats: any[] } | null>(null);
+
+  const [form, setForm] = useState({
+    personType: 'Student' as 'Student' | 'Staff',
+    studentId: '',
+    staffId: '',
+    complaintCategory: 'Fever / Cold',
+    symptoms: '',
+    injuryDetails: '',
+    temperature: '',
+    bloodPressure: '',
+    pulse: '',
+    oxygenSaturation: '',
+    heightCm: '',
+    weightKg: '',
+    assessmentNotes: '',
+    treatment: '',
+    firstAid: '',
+    medicineAdministered: '',
+    parentContacted: true,
+    doctorReferralRequired: false,
+    visitOutcome: 'Returned to Class',
+    autoNotifyParent: true,
+  });
+
+  const loadAll = async () => {
+    setLoading(true);
+    try {
+      const [v, s, st] = await Promise.all([
+        fetchInfirmaryVisitsApi(filterType),
+        fetchStudentHealthProfilesApi().catch(() => []),
+        fetchStaffHealthProfilesApi().catch(() => []),
+      ]);
+      setVisits(v);
+      setStudents(s);
+      setStaff(st);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAll();
+  }, [filterType]);
+
+  const handleCreateVisit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await createInfirmaryVisitApi({
+        personType: form.personType,
+        studentId: form.personType === 'Student' ? Number(form.studentId) : null,
+        staffId: form.personType === 'Staff' ? Number(form.staffId) : null,
+        complaintCategory: form.complaintCategory,
+        symptoms: form.symptoms,
+        injuryDetails: form.injuryDetails,
+        temperature: form.temperature,
+        bloodPressure: form.bloodPressure,
+        pulse: form.pulse,
+        oxygenSaturation: form.oxygenSaturation,
+        heightCm: form.heightCm ? Number(form.heightCm) : null,
+        weightKg: form.weightKg ? Number(form.weightKg) : null,
+        assessmentNotes: form.assessmentNotes,
+        treatment: form.treatment,
+        firstAid: form.firstAid,
+        medicineAdministered: form.medicineAdministered,
+        parentContacted: form.parentContacted,
+        doctorReferralRequired: form.doctorReferralRequired,
+        visitOutcome: form.visitOutcome,
+        autoNotifyParent: form.autoNotifyParent,
+      });
+      addToast('Infirmary visit registered.', 'success');
+      setShowCreate(false);
+      loadAll();
+    } catch (err: any) {
+      addToast(err.message || 'Failed to register visit', 'error');
+    }
+  };
+
+  const openCommModal = async (v: InfirmaryVisit) => {
+    setCommModalVisit(v);
+    setCommMessage(`Update regarding ${v.patientName} (${v.visitCode}): ${v.complaintCategory}. Outcome: ${v.visitOutcome}.`);
+    try {
+      const hist = await fetchVisitCommHistoryApi(v.id);
+      setCommHistory(hist);
+    } catch {
+      setCommHistory({ notifications: [], chats: [] });
+    }
+  };
+
+  const handleSendChat = async () => {
+    if (!commModalVisit) return;
+    try {
+      await sendVisitChatToParentApi(commModalVisit.id, commMessage);
+      addToast('Message sent via existing PIRNAV Chat.', 'success');
+      const hist = await fetchVisitCommHistoryApi(commModalVisit.id);
+      setCommHistory(hist);
+      loadAll();
+    } catch (err: any) {
+      addToast(err.message || 'Failed to send chat', 'error');
+    }
+  };
+
+  const handleStartCall = async (callType: 'audio' | 'video') => {
+    if (!commModalVisit) return;
+    try {
+      const res = await initiateVisitCallToParentApi(commModalVisit.id, callType);
+      addToast(`Initiated ${callType} call with parent.`, 'success');
+      const url = callType === 'audio'
+        ? `${res.meetingUrl}#config.startAudioOnly=true&config.startWithVideoMuted=true`
+        : res.meetingUrl;
+      window.open(url, '_blank', 'noopener,noreferrer');
+      const hist = await fetchVisitCommHistoryApi(commModalVisit.id);
+      setCommHistory(hist);
+      loadAll();
+    } catch (err: any) {
+      addToast(err.message || 'Failed to start call', 'error');
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          {['All', 'Student', 'Staff'].map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setFilterType(t)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                filterType === t ? 'bg-[#087bae] text-white' : 'bg-white border border-slate-200 text-slate-600'
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowCreate(true)}
+          className="inline-flex items-center gap-2 rounded-lg bg-[#087bae] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#066591] cursor-pointer"
+        >
+          <Plus className="h-4 w-4" /> Register Infirmary Visit
+        </button>
+      </div>
+
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+          <thead className="bg-slate-50 font-semibold text-slate-600">
+            <tr>
+              <th className="px-4 py-3">Visit ID</th>
+              <th className="px-4 py-3">Patient</th>
+              <th className="px-4 py-3">Date &amp; Time</th>
+              <th className="px-4 py-3">Category / Symptoms</th>
+              <th className="px-4 py-3">Vitals</th>
+              <th className="px-4 py-3">Treatment / First Aid</th>
+              <th className="px-4 py-3">Outcome</th>
+              <th className="px-4 py-3">Parent Comm</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {loading ? (
+              <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-400">Loading visits...</td></tr>
+            ) : visits.length === 0 ? (
+              <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-400">No infirmary visits recorded yet.</td></tr>
+            ) : visits.map((v) => (
+              <tr key={v.id} className="hover:bg-slate-50/70">
+                <td className="px-4 py-3 font-semibold text-sky-700">{v.visitCode}</td>
+                <td className="px-4 py-3">
+                  <div className="font-semibold text-slate-800">{v.patientName}</div>
+                  <div className="text-[11px] text-slate-500">{v.personType} • {v.patientMeta}</div>
+                </td>
+                <td className="px-4 py-3 text-slate-600">{new Date(v.visitDateTime).toLocaleString()}</td>
+                <td className="px-4 py-3">
+                  <div className="font-medium text-slate-800">{v.complaintCategory}</div>
+                  <div className="text-[11px] text-slate-500 line-clamp-1">{v.symptoms || v.injuryDetails || '-'}</div>
+                </td>
+                <td className="px-4 py-3 text-slate-600">
+                  {[v.temperature && `T:${v.temperature}`, v.bloodPressure && `BP:${v.bloodPressure}`, v.pulse && `P:${v.pulse}`, v.oxygenSaturation && `SpO2:${v.oxygenSaturation}`]
+                    .filter(Boolean).join(' • ') || '-'}
+                </td>
+                <td className="px-4 py-3 text-slate-600 max-w-[200px] truncate">{v.treatment || v.firstAid || v.medicineAdministered || '-'}</td>
+                <td className="px-4 py-3">
+                  <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
+                    {v.visitOutcome}
+                  </span>
+                </td>
+                <td className="px-4 py-3">
+                  {v.personType === 'Student' ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openCommModal(v)}
+                        className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 cursor-pointer"
+                      >
+                        <MessageSquare className="h-3 w-3" /> Chat / Call
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await notifyParentForVisitApi(v.id);
+                          addToast('Parent notification sent.', 'success');
+                          loadAll();
+                        }}
+                        className="rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-100 cursor-pointer"
+                        title="Send Notification"
+                      >
+                        {v.parentContactStatus}
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="text-slate-400">Staff Visit</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {showCreate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <form data-skip-global-validation="true" onSubmit={handleCreateVisit} className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900">Register Infirmary Visit</h3>
+              <button type="button" onClick={() => setShowCreate(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
+              <div>
+                <label className="font-semibold text-slate-700">Patient Type</label>
+                <select value={form.personType} onChange={(e) => setForm({ ...form, personType: e.target.value as any })} className="mt-1 w-full rounded-lg border border-slate-200 p-2">
+                  <option value="Student">Student</option>
+                  <option value="Staff">Teacher / Staff</option>
+                </select>
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700">{form.personType === 'Student' ? 'Select Student' : 'Select Staff'}</label>
+                {form.personType === 'Student' ? (
+                  <select required value={form.studentId} onChange={(e) => setForm({ ...form, studentId: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 p-2">
+                    <option value="">Choose student...</option>
+                    {students.map((s) => <option key={s.studentId} value={s.studentId}>{s.studentName} ({s.admissionNumber})</option>)}
+                  </select>
+                ) : (
+                  <select required value={form.staffId} onChange={(e) => setForm({ ...form, staffId: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 p-2">
+                    <option value="">Choose staff...</option>
+                    {staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.fullName} ({s.employeeId})</option>)}
+                  </select>
+                )}
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700">Complaint Category</label>
+                <select value={form.complaintCategory} onChange={(e) => setForm({ ...form, complaintCategory: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 p-2">
+                  <option>Fever / Cold</option>
+                  <option>Sports / Playground Injury</option>
+                  <option>Headache / Migraine</option>
+                  <option>Stomach Ache</option>
+                  <option>Allergic Reaction</option>
+                  <option>General</option>
+                </select>
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700">Visit Outcome</label>
+                <select value={form.visitOutcome} onChange={(e) => setForm({ ...form, visitOutcome: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 p-2">
+                  <option>Returned to Class</option>
+                  <option>Rest in Infirmary</option>
+                  <option>Sent Home</option>
+                  <option>Hospital Referral</option>
+                  <option>Under Observation</option>
+                </select>
+              </div>
+              <input placeholder="Temperature (e.g. 99.4 F)" value={form.temperature} onChange={(e) => setForm({ ...form, temperature: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input placeholder="Blood Pressure (e.g. 110/70)" value={form.bloodPressure} onChange={(e) => setForm({ ...form, bloodPressure: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input placeholder="Pulse (bpm)" value={form.pulse} onChange={(e) => setForm({ ...form, pulse: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input placeholder="SpO2 (%)" value={form.oxygenSaturation} onChange={(e) => setForm({ ...form, oxygenSaturation: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input type="number" step="0.1" placeholder="Height (cm, optional)" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input type="number" step="0.1" placeholder="Weight (kg, optional)" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+            </div>
+            <textarea placeholder="Symptoms & Clinical Observations" value={form.symptoms} onChange={(e) => setForm({ ...form, symptoms: e.target.value })} className="w-full rounded-lg border border-slate-200 p-2 text-xs" rows={2} />
+            <textarea placeholder="First Aid & Treatment Provided" value={form.treatment} onChange={(e) => setForm({ ...form, treatment: e.target.value })} className="w-full rounded-lg border border-slate-200 p-2 text-xs" rows={2} />
+            <input placeholder="Medicine Administered (if any)" value={form.medicineAdministered} onChange={(e) => setForm({ ...form, medicineAdministered: e.target.value })} className="w-full rounded-lg border border-slate-200 p-2 text-xs" />
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setShowCreate(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 cursor-pointer">Cancel</button>
+              <button type="submit" className="rounded-lg bg-[#087bae] px-4 py-2 text-xs font-semibold text-white cursor-pointer">Save Visit</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {commModalVisit && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Parent Communication ({commModalVisit.visitCode})</h3>
+                <p className="text-xs text-slate-500">Uses existing PIRNAV Chat &amp; Jitsi Calling infrastructure</p>
+              </div>
+              <button type="button" onClick={() => setCommModalVisit(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer"><X className="h-5 w-5" /></button>
+            </div>
+            <textarea value={commMessage} onChange={(e) => setCommMessage(e.target.value)} rows={3} className="w-full rounded-lg border border-slate-200 p-2.5 text-xs" />
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={handleSendChat} className="inline-flex items-center gap-1.5 rounded-lg bg-[#087bae] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer">
+                <MessageSquare className="h-3.5 w-3.5" /> Send Chat Message
+              </button>
+              <button type="button" onClick={() => handleStartCall('audio')} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-700 cursor-pointer">
+                <Phone className="h-3.5 w-3.5" /> Voice Call Parent
+              </button>
+              <button type="button" onClick={() => handleStartCall('video')} className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-700 cursor-pointer">
+                <Video className="h-3.5 w-3.5" /> Video Call Parent
+              </button>
+            </div>
+            <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50 p-3 space-y-2 text-xs">
+              <div className="font-semibold text-slate-700">Communication History</div>
+              {commHistory?.chats?.length ? commHistory.chats.map((c: any) => (
+                <div key={c.messageId} className="rounded-lg bg-white p-2 border border-slate-100">
+                  <div className="flex justify-between text-[11px] text-slate-500">
+                    <span>{c.senderName} → {c.receiverName}</span>
+                    <span>{new Date(c.createdAt).toLocaleString()}</span>
+                  </div>
+                  <div className="mt-1 text-slate-800">{c.messageText}</div>
+                </div>
+              )) : <div className="text-slate-400">No chat or call logs for this visit yet.</div>}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const StudentHealthProfilesView: React.FC = () => {
+  const { addToast } = useToast();
+  const [students, setStudents] = useState<StudentHealthSummary[]>([]);
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<StudentHealthDetailResponse | null>(null);
+  const [measForm, setMeasForm] = useState({ heightCm: '', weightKg: '', notes: '' });
+  const [savingMeas, setSavingMeas] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    bloodGroup: 'Unknown',
+    bloodGroupStatus: 'Unknown',
+    knownAllergies: '',
+    existingMedicalConditions: '',
+    chronicConditions: '',
+    emergencyContactName: '',
+    emergencyContactPhone: '',
+    classroomSafetyAlert: '',
+    shareSafetyAlertWithTeachers: false,
+  });
+
+  const loadList = async () => {
+    const res = await fetchStudentHealthProfilesApi(search).catch(() => []);
+    setStudents(res);
+  };
+
+  useEffect(() => {
+    loadList();
+  }, [search]);
+
+  const openDetail = async (studentId: number) => {
+    const detail = await fetchStudentHealthDetailApi(studentId);
+    setSelected(detail);
+    setProfileForm({
+      bloodGroup: detail.profile.bloodGroup || 'Unknown',
+      bloodGroupStatus: detail.profile.bloodGroupStatus || 'Unknown',
+      knownAllergies: detail.profile.knownAllergies || '',
+      existingMedicalConditions: detail.profile.existingMedicalConditions || '',
+      chronicConditions: detail.profile.chronicConditions || '',
+      emergencyContactName: detail.profile.emergencyContactName || '',
+      emergencyContactPhone: detail.profile.emergencyContactPhone || '',
+      classroomSafetyAlert: detail.profile.classroomSafetyAlert || '',
+      shareSafetyAlertWithTeachers: Boolean(detail.profile.shareSafetyAlertWithTeachers),
+    });
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected) return;
+    try {
+      await upsertStudentHealthProfileApi({ studentId: selected.student.studentId, ...profileForm });
+      addToast('Student health profile saved.', 'success');
+      await openDetail(selected.student.studentId);
+      loadList();
+    } catch (err: any) {
+      addToast(err?.message || 'Failed to save student health profile.', 'error');
+    }
+  };
+
+  const handleAddMeasurement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || savingMeas) return;
+    const heightCm = Number(measForm.heightCm);
+    const weightKg = Number(measForm.weightKg);
+    if (!Number.isFinite(heightCm) || heightCm <= 0 || !Number.isFinite(weightKg) || weightKg <= 0) {
+      addToast('Please enter positive values for Height (cm) and Weight (kg).', 'error');
+      return;
+    }
+    setSavingMeas(true);
+    try {
+      await recordHealthMeasurementApi({
+        personType: 'Student',
+        studentId: selected.student.studentId,
+        heightCm,
+        weightKg,
+        notes: measForm.notes,
+      });
+      addToast('Measurement recorded with pediatric growth reference.', 'success');
+      setMeasForm({ heightCm: '', weightKg: '', notes: '' });
+      await openDetail(selected.student.studentId);
+      loadList();
+    } catch (err: any) {
+      addToast(err?.message || 'Failed to record growth measurement.', 'error');
+    } finally {
+      setSavingMeas(false);
+    }
+  };
+
+  return (
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <div className="lg:col-span-5 space-y-3">
+        <div className="relative">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search student by name, admission no..."
+            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs"
+          />
+        </div>
+        <div className="max-h-[650px] overflow-y-auto space-y-2">
+          {students.map((s) => (
+            <button
+              key={s.studentId}
+              type="button"
+              onClick={() => openDetail(s.studentId)}
+              className={`w-full rounded-xl border p-3 text-left transition cursor-pointer ${
+                selected?.student.studentId === s.studentId ? 'border-[#087bae] bg-sky-50/60' : 'border-slate-200 bg-white hover:border-sky-200'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-slate-900">{s.studentName}</span>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                  s.bloodGroupStatus === 'Verified' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                }`}>
+                  {s.bloodGroup} ({s.bloodGroupStatus})
+                </span>
+              </div>
+              <div className="mt-1 text-xs text-slate-500">
+                {s.admissionNumber} • {s.className} {s.sectionName} {s.latestBmi ? `• BMI ${s.latestBmi}` : ''}
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="lg:col-span-7">
+        {!selected ? (
+          <div className="flex h-72 items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white text-xs text-slate-500">
+            Select a student to view or manage their complete Health Profile &amp; Pediatric Growth History.
+          </div>
+        ) : (
+          <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">{selected.student.studentName}</h3>
+                <p className="text-xs text-slate-500">
+                  {selected.student.admissionNumber} • {selected.student.className} {selected.student.sectionName} • DOB:{' '}
+                  {selected.student.dateOfBirth ? new Date(selected.student.dateOfBirth).toLocaleDateString() : 'N/A'}
+                </p>
+              </div>
+              <span className="rounded-lg bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">
+                {selected.visits.length} Visits • {selected.prescriptions.length} Prescriptions
+              </span>
+            </div>
+
+            <form data-skip-global-validation="true" onSubmit={handleSaveProfile} className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
+              <div>
+                <label className="font-semibold text-slate-700">Blood Group (Never Auto-Assumed)</label>
+                <select value={profileForm.bloodGroup} onChange={(e) => setProfileForm({ ...profileForm, bloodGroup: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 p-2">
+                  {BLOOD_GROUPS.map((bg) => <option key={bg} value={bg}>{bg}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700">Verification Status</label>
+                <select value={profileForm.bloodGroupStatus} onChange={(e) => setProfileForm({ ...profileForm, bloodGroupStatus: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 p-2">
+                  {BLOOD_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
+                </select>
+              </div>
+              <input placeholder="Known Allergies" value={profileForm.knownAllergies} onChange={(e) => setProfileForm({ ...profileForm, knownAllergies: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input placeholder="Existing Medical Conditions" value={profileForm.existingMedicalConditions} onChange={(e) => setProfileForm({ ...profileForm, existingMedicalConditions: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input placeholder="Emergency Contact Name" value={profileForm.emergencyContactName} onChange={(e) => setProfileForm({ ...profileForm, emergencyContactName: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input placeholder="Emergency Contact Phone" value={profileForm.emergencyContactPhone} onChange={(e) => setProfileForm({ ...profileForm, emergencyContactPhone: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-2.5">
+                <label className="flex items-center gap-2 font-medium text-slate-700">
+                  <input type="checkbox" checked={profileForm.shareSafetyAlertWithTeachers} onChange={(e) => setProfileForm({ ...profileForm, shareSafetyAlertWithTeachers: e.target.checked })} />
+                  Share restricted classroom safety alert with teachers (minimum info only)
+                </label>
+                <button type="submit" className="rounded-lg bg-[#087bae] px-4 py-1.5 font-semibold text-white cursor-pointer">Save Profile</button>
+              </div>
+            </form>
+
+            <PediatricGrowthChart measurements={selected.measurements} />
+
+            <form data-skip-global-validation="true" noValidate onSubmit={handleAddMeasurement} className="grid grid-cols-1 gap-2 sm:grid-cols-4 text-xs">
+              <input type="number" step="0.1" min="1" placeholder="Height (cm)" value={measForm.heightCm} onChange={(e) => setMeasForm({ ...measForm, heightCm: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input type="number" step="0.1" min="1" placeholder="Weight (kg)" value={measForm.weightKg} onChange={(e) => setMeasForm({ ...measForm, weightKg: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input placeholder="Notes" value={measForm.notes} onChange={(e) => setMeasForm({ ...measForm, notes: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <button type="submit" disabled={savingMeas} className="rounded-lg bg-emerald-600 px-3 py-2 font-semibold text-white cursor-pointer disabled:opacity-60">
+                {savingMeas ? 'Recording...' : 'Record Growth'}
+              </button>
+            </form>
+
+            {selected.measurements.length > 0 && (
+              <div className="text-xs space-y-1">
+                <div className="font-semibold text-slate-700">Latest Pediatric Growth Reference</div>
+                <div className="rounded-lg bg-sky-50/70 p-2.5 text-sky-900">
+                  BMI: <strong>{selected.measurements[0].bmi}</strong> — {selected.measurements[0].growthReferenceCategory}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export const StaffHealthProfilesView: React.FC = () => {
+  const { addToast } = useToast();
+  const [staff, setStaff] = useState<StaffHealthSummary[]>([]);
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<any>(null);
+  const [form, setForm] = useState({
+    bloodGroup: 'Unknown',
+    bloodGroupStatus: 'Unknown',
+    heightCm: '',
+    weightKg: '',
+    knownAllergies: '',
+    existingMedicalInfo: '',
+    emergencyContactName: '',
+    emergencyContactPhone: '',
+  });
+
+  const load = async () => {
+    const res = await fetchStaffHealthProfilesApi(search).catch(() => []);
+    setStaff(res);
+  };
+
+  useEffect(() => {
+    load();
+  }, [search]);
+
+  const openDetail = async (staffId: number) => {
+    const detail = await fetchStaffHealthDetailApi(staffId);
+    setSelected(detail);
+    setForm({
+      bloodGroup: detail.profile.bloodGroup || 'Unknown',
+      bloodGroupStatus: detail.profile.bloodGroupStatus || 'Unknown',
+      heightCm: detail.profile.heightCm?.toString() || '',
+      weightKg: detail.profile.weightKg?.toString() || '',
+      knownAllergies: detail.profile.knownAllergies || '',
+      existingMedicalInfo: detail.profile.existingMedicalInfo || '',
+      emergencyContactName: detail.profile.emergencyContactName || '',
+      emergencyContactPhone: detail.profile.emergencyContactPhone || '',
+    });
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected) return;
+    await upsertStaffHealthProfileApi({
+      staffId: selected.staff.staffId,
+      ...form,
+      heightCm: form.heightCm ? Number(form.heightCm) : null,
+      weightKg: form.weightKg ? Number(form.weightKg) : null,
+    });
+    addToast('Staff health profile updated.', 'success');
+    await openDetail(selected.staff.staffId);
+    load();
+  };
+
+  return (
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <div className="lg:col-span-5 space-y-3">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search teacher or staff..."
+          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+        />
+        <div className="max-h-[600px] overflow-y-auto space-y-2">
+          {staff.map((s) => (
+            <button
+              key={s.staffId}
+              type="button"
+              onClick={() => openDetail(s.staffId)}
+              className={`w-full rounded-xl border p-3 text-left cursor-pointer ${
+                selected?.staff?.staffId === s.staffId ? 'border-[#087bae] bg-sky-50/60' : 'border-slate-200 bg-white'
+              }`}
+            >
+              <div className="flex justify-between text-sm font-semibold text-slate-900">
+                <span>{s.fullName}</span>
+                <span className="text-xs text-sky-700">{s.bloodGroup}</span>
+              </div>
+              <div className="text-xs text-slate-500">{s.employeeId} • {s.designation || s.department}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="lg:col-span-7">
+        {!selected ? (
+          <div className="flex h-64 items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white text-xs text-slate-500">
+            Select a teacher or staff member to manage their Health Profile.
+          </div>
+        ) : (
+          <form data-skip-global-validation="true" onSubmit={handleSave} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 text-xs">
+            <div className="border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900">{selected.staff.fullName}</h3>
+              <p className="text-slate-500">{selected.staff.designation} • {selected.staff.department}</p>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <select value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })} className="rounded-lg border border-slate-200 p-2">
+                {BLOOD_GROUPS.map((bg) => <option key={bg} value={bg}>{bg}</option>)}
+              </select>
+              <select value={form.bloodGroupStatus} onChange={(e) => setForm({ ...form, bloodGroupStatus: e.target.value })} className="rounded-lg border border-slate-200 p-2">
+                {BLOOD_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
+              </select>
+              <input type="number" step="0.1" placeholder="Height (cm)" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input type="number" step="0.1" placeholder="Weight (kg)" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input placeholder="Known Allergies" value={form.knownAllergies} onChange={(e) => setForm({ ...form, knownAllergies: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input placeholder="Existing Medical Info" value={form.existingMedicalInfo} onChange={(e) => setForm({ ...form, existingMedicalInfo: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input placeholder="Emergency Contact Name" value={form.emergencyContactName} onChange={(e) => setForm({ ...form, emergencyContactName: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input placeholder="Emergency Contact Phone" value={form.emergencyContactPhone} onChange={(e) => setForm({ ...form, emergencyContactPhone: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+            </div>
+            <div className="flex justify-end">
+              <button type="submit" className="rounded-lg bg-[#087bae] px-4 py-2 font-semibold text-white cursor-pointer">Save Staff Profile</button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};

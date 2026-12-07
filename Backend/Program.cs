@@ -3772,6 +3772,7 @@ using (var scope = app.Services.CreateScope())
                     }
                     catch (Exception ex)
                     {
+                        context.ChangeTracker.Clear();
                         Console.WriteLine($"[Startup Sync] Note: Student sync completed with note: {ex.Message}");
                     }
 
@@ -3931,6 +3932,7 @@ using (var scope = app.Services.CreateScope())
                     }
                     catch (Exception ex)
                     {
+                        context.ChangeTracker.Clear();
                         Console.WriteLine($"[Startup Migration Note] Student ID migration completed with note: {ex.Message}");
                     }
                 }
@@ -3989,6 +3991,7 @@ using (var scope = app.Services.CreateScope())
         }
         catch (Exception syncEx)
         {
+            context.ChangeTracker.Clear();
             Console.WriteLine($"[Startup Backfill] Error syncing staff/users: {syncEx.Message}");
         }
 
@@ -4404,6 +4407,332 @@ using (var scope = app.Services.CreateScope())
                     `ProcessedDate` DATETIME NULL,
                     `PaymentMode` VARCHAR(50) NOT NULL DEFAULT 'Bank Transfer',
                     `Remarks` VARCHAR(500) NOT NULL DEFAULT ''
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `student_health_profiles` (
+                    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    `TenantId` VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+                    `student_id` INT NOT NULL,
+                    `blood_group` VARCHAR(15) NOT NULL DEFAULT 'Unknown',
+                    `blood_group_status` VARCHAR(30) NOT NULL DEFAULT 'Unknown',
+                    `known_allergies` VARCHAR(1000) NULL,
+                    `existing_medical_conditions` VARCHAR(1500) NULL,
+                    `chronic_conditions` VARCHAR(1000) NULL,
+                    `dietary_restrictions` VARCHAR(500) NULL,
+                    `emergency_contact_name` VARCHAR(150) NULL,
+                    `emergency_contact_phone` VARCHAR(30) NULL,
+                    `emergency_contact_relation` VARCHAR(60) NULL,
+                    `classroom_safety_alert` VARCHAR(500) NULL,
+                    `share_safety_alert_with_teachers` TINYINT(1) NOT NULL DEFAULT 0,
+                    `parent_consent_required` TINYINT(1) NOT NULL DEFAULT 1,
+                    `branch_id` INT NULL,
+                    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    `created_by` VARCHAR(150) NULL,
+                    `updated_by` VARCHAR(150) NULL,
+                    INDEX `idx_shp_student` (`TenantId`, `student_id`),
+                    INDEX `idx_shp_branch` (`TenantId`, `branch_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `staff_health_profiles` (
+                    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    `TenantId` VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+                    `staff_id` INT NOT NULL,
+                    `blood_group` VARCHAR(15) NOT NULL DEFAULT 'Unknown',
+                    `blood_group_status` VARCHAR(30) NOT NULL DEFAULT 'Unknown',
+                    `height_cm` DECIMAL(6,2) NULL,
+                    `weight_kg` DECIMAL(6,2) NULL,
+                    `bmi` DECIMAL(5,2) NULL,
+                    `known_allergies` VARCHAR(1000) NULL,
+                    `existing_medical_info` VARCHAR(1500) NULL,
+                    `emergency_contact_name` VARCHAR(150) NULL,
+                    `emergency_contact_phone` VARCHAR(30) NULL,
+                    `branch_id` INT NULL,
+                    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    `created_by` VARCHAR(150) NULL,
+                    `updated_by` VARCHAR(150) NULL,
+                    INDEX `idx_sthp_staff` (`TenantId`, `staff_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `health_measurements` (
+                    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    `TenantId` VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+                    `person_type` VARCHAR(20) NOT NULL DEFAULT 'Student',
+                    `student_id` INT NULL,
+                    `staff_id` INT NULL,
+                    `height_cm` DECIMAL(6,2) NOT NULL,
+                    `weight_kg` DECIMAL(6,2) NOT NULL,
+                    `bmi` DECIMAL(5,2) NOT NULL,
+                    `growth_reference_category` VARCHAR(80) NULL,
+                    `measurement_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    `recorded_by` VARCHAR(150) NULL,
+                    `source` VARCHAR(40) NOT NULL DEFAULT 'Manual',
+                    `notes` VARCHAR(500) NULL,
+                    `branch_id` INT NULL,
+                    `academic_year_id` INT NULL,
+                    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX `idx_hm_person` (`TenantId`, `person_type`, `student_id`, `staff_id`, `measurement_date`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `infirmary_visits` (
+                    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    `TenantId` VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+                    `visit_code` VARCHAR(40) NOT NULL,
+                    `person_type` VARCHAR(20) NOT NULL DEFAULT 'Student',
+                    `student_id` INT NULL,
+                    `staff_id` INT NULL,
+                    `visit_date_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    `complaint_category` VARCHAR(100) NOT NULL DEFAULT 'General',
+                    `symptoms` VARCHAR(1500) NULL,
+                    `injury_details` VARCHAR(1000) NULL,
+                    `temperature` VARCHAR(30) NULL,
+                    `blood_pressure` VARCHAR(30) NULL,
+                    `pulse` VARCHAR(30) NULL,
+                    `oxygen_saturation` VARCHAR(30) NULL,
+                    `height_cm` DECIMAL(6,2) NULL,
+                    `weight_kg` DECIMAL(6,2) NULL,
+                    `assessment_notes` VARCHAR(1500) NULL,
+                    `treatment` VARCHAR(1500) NULL,
+                    `first_aid` VARCHAR(1000) NULL,
+                    `medicine_administered` VARCHAR(1000) NULL,
+                    `parent_contacted` TINYINT(1) NOT NULL DEFAULT 0,
+                    `parent_contact_status` VARCHAR(60) NOT NULL DEFAULT 'Not Required',
+                    `doctor_referral_required` TINYINT(1) NOT NULL DEFAULT 0,
+                    `visit_outcome` VARCHAR(120) NOT NULL DEFAULT 'Returned to Class',
+                    `discharge_time` DATETIME NULL,
+                    `attending_medical_staff` VARCHAR(150) NULL,
+                    `attending_user_id` INT NULL,
+                    `branch_id` INT NULL,
+                    `academic_year_id` INT NULL,
+                    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    INDEX `idx_iv_person` (`TenantId`, `person_type`, `student_id`, `staff_id`),
+                    INDEX `idx_iv_date` (`TenantId`, `branch_id`, `visit_date_time`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `infirmary_medication_records` (
+                    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    `TenantId` VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+                    `visit_id` INT NOT NULL,
+                    `medicine_name` VARCHAR(180) NOT NULL,
+                    `dosage` VARCHAR(80) NULL,
+                    `route` VARCHAR(60) NULL,
+                    `frequency` VARCHAR(80) NULL,
+                    `administered_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    `administered_by` VARCHAR(150) NULL,
+                    `notes` VARCHAR(500) NULL,
+                    `branch_id` INT NULL,
+                    INDEX `idx_imr_visit` (`TenantId`, `visit_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `infirmary_referrals` (
+                    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    `TenantId` VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+                    `visit_id` INT NULL,
+                    `person_type` VARCHAR(20) NOT NULL DEFAULT 'Student',
+                    `student_id` INT NULL,
+                    `staff_id` INT NULL,
+                    `referred_to_hospital` VARCHAR(200) NOT NULL,
+                    `doctor_name` VARCHAR(150) NULL,
+                    `reason` VARCHAR(1000) NULL,
+                    `urgency` VARCHAR(30) NOT NULL DEFAULT 'Routine',
+                    `referral_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    `status` VARCHAR(40) NOT NULL DEFAULT 'Pending',
+                    `follow_up_notes` VARCHAR(1000) NULL,
+                    `branch_id` INT NULL,
+                    `academic_year_id` INT NULL,
+                    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX `idx_ir_person` (`TenantId`, `branch_id`, `student_id`, `staff_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `medical_prescriptions` (
+                    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    `TenantId` VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+                    `prescription_code` VARCHAR(40) NOT NULL,
+                    `person_type` VARCHAR(20) NOT NULL DEFAULT 'Student',
+                    `student_id` INT NULL,
+                    `staff_id` INT NULL,
+                    `related_visit_id` INT NULL,
+                    `doctor_name` VARCHAR(150) NOT NULL,
+                    `doctor_registration_no` VARCHAR(100) NULL,
+                    `prescription_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    `diagnosis` VARCHAR(1500) NULL,
+                    `document_url` VARCHAR(500) NULL,
+                    `document_name` VARCHAR(255) NULL,
+                    `version` INT NOT NULL DEFAULT 1,
+                    `parent_prescription_id` INT NULL,
+                    `follow_up_date` DATETIME NULL,
+                    `created_by_user_id` INT NULL,
+                    `created_by_name` VARCHAR(150) NULL,
+                    `created_by_role` VARCHAR(60) NULL,
+                    `modified_by_user_id` INT NULL,
+                    `modified_by_name` VARCHAR(150) NULL,
+                    `branch_id` INT NULL,
+                    `academic_year_id` INT NULL,
+                    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    INDEX `idx_mp_person` (`TenantId`, `person_type`, `student_id`, `staff_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `medical_prescription_items` (
+                    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    `TenantId` VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+                    `prescription_id` INT NOT NULL,
+                    `medicine_name` VARCHAR(180) NOT NULL,
+                    `dosage` VARCHAR(80) NULL,
+                    `route` VARCHAR(60) NULL,
+                    `frequency` VARCHAR(80) NULL,
+                    `duration` VARCHAR(80) NULL,
+                    `instructions` VARCHAR(500) NULL,
+                    INDEX `idx_mpi_rx` (`TenantId`, `prescription_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `medical_documents` (
+                    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    `TenantId` VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+                    `person_type` VARCHAR(20) NOT NULL DEFAULT 'Student',
+                    `student_id` INT NULL,
+                    `staff_id` INT NULL,
+                    `related_visit_id` INT NULL,
+                    `related_prescription_id` INT NULL,
+                    `document_type` VARCHAR(60) NOT NULL DEFAULT 'Medical Report',
+                    `title` VARCHAR(200) NOT NULL,
+                    `file_url` VARCHAR(500) NOT NULL,
+                    `file_name` VARCHAR(255) NULL,
+                    `content_type` VARCHAR(100) NULL,
+                    `file_size_bytes` BIGINT NOT NULL DEFAULT 0,
+                    `is_confidential` TINYINT(1) NOT NULL DEFAULT 1,
+                    `uploaded_by_user_id` INT NULL,
+                    `uploaded_by_name` VARCHAR(150) NULL,
+                    `branch_id` INT NULL,
+                    `uploaded_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX `idx_md_person` (`TenantId`, `person_type`, `student_id`, `staff_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `health_checkup_schedules` (
+                    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    `TenantId` VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+                    `examination_name` VARCHAR(180) NOT NULL,
+                    `description` VARCHAR(1000) NULL,
+                    `examination_type` VARCHAR(80) NOT NULL DEFAULT 'General Physical Examination',
+                    `target_classes` VARCHAR(500) NULL,
+                    `target_audience` VARCHAR(20) NOT NULL DEFAULT 'Student',
+                    `frequency_type` VARCHAR(30) NOT NULL DEFAULT 'OneTime',
+                    `custom_interval_days` INT NULL,
+                    `scheduled_date` DATETIME NOT NULL,
+                    `start_date` DATETIME NULL,
+                    `end_date` DATETIME NULL,
+                    `assigned_medical_staff` VARCHAR(150) NULL,
+                    `location` VARCHAR(150) NULL,
+                    `requires_parent_consent` TINYINT(1) NOT NULL DEFAULT 0,
+                    `notify_parents` TINYINT(1) NOT NULL DEFAULT 1,
+                    `status` VARCHAR(30) NOT NULL DEFAULT 'Scheduled',
+                    `next_auto_generate_date` DATETIME NULL,
+                    `branch_id` INT NULL,
+                    `academic_year_id` INT NULL,
+                    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    INDEX `idx_hcs_branch` (`TenantId`, `branch_id`, `scheduled_date`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `health_checkup_consents` (
+                    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    `TenantId` VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+                    `schedule_id` INT NOT NULL,
+                    `student_id` INT NOT NULL,
+                    `parent_user_id` INT NULL,
+                    `consent_status` VARCHAR(30) NOT NULL DEFAULT 'Pending',
+                    `responded_at` DATETIME NULL,
+                    `remarks` VARCHAR(500) NULL,
+                    `branch_id` INT NULL,
+                    INDEX `idx_hcc_sched` (`TenantId`, `schedule_id`, `student_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `health_checkup_results` (
+                    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    `TenantId` VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+                    `schedule_id` INT NOT NULL,
+                    `person_type` VARCHAR(20) NOT NULL DEFAULT 'Student',
+                    `student_id` INT NULL,
+                    `staff_id` INT NULL,
+                    `examination_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    `height_cm` DECIMAL(6,2) NULL,
+                    `weight_kg` DECIMAL(6,2) NULL,
+                    `bmi` DECIMAL(5,2) NULL,
+                    `blood_pressure` VARCHAR(30) NULL,
+                    `vision_result` VARCHAR(300) NULL,
+                    `dental_result` VARCHAR(300) NULL,
+                    `hearing_result` VARCHAR(300) NULL,
+                    `general_observations` VARCHAR(1000) NULL,
+                    `doctors_findings` VARCHAR(1500) NULL,
+                    `recommendations` VARCHAR(1500) NULL,
+                    `follow_up_required` TINYINT(1) NOT NULL DEFAULT 0,
+                    `next_checkup_date` DATETIME NULL,
+                    `examiner_name` VARCHAR(150) NULL,
+                    `examiner_role` VARCHAR(60) NULL,
+                    `status` VARCHAR(30) NOT NULL DEFAULT 'Completed',
+                    `branch_id` INT NULL,
+                    `academic_year_id` INT NULL,
+                    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX `idx_hcr_sched` (`TenantId`, `schedule_id`, `student_id`, `staff_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `health_follow_up_appointments` (
+                    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    `TenantId` VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+                    `person_type` VARCHAR(20) NOT NULL DEFAULT 'Student',
+                    `student_id` INT NULL,
+                    `staff_id` INT NULL,
+                    `related_visit_id` INT NULL,
+                    `related_checkup_result_id` INT NULL,
+                    `related_prescription_id` INT NULL,
+                    `scheduled_date` DATETIME NOT NULL,
+                    `reason` VARCHAR(500) NULL,
+                    `assigned_doctor` VARCHAR(150) NULL,
+                    `status` VARCHAR(30) NOT NULL DEFAULT 'Scheduled',
+                    `notes` VARCHAR(1000) NULL,
+                    `branch_id` INT NULL,
+                    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX `idx_hfua_person` (`TenantId`, `person_type`, `student_id`, `staff_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `infirmary_parent_notifications` (
+                    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    `TenantId` VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+                    `student_id` INT NULL,
+                    `staff_id` INT NULL,
+                    `parent_user_id` INT NULL,
+                    `related_visit_id` INT NULL,
+                    `related_checkup_id` INT NULL,
+                    `related_prescription_id` INT NULL,
+                    `notification_type` VARCHAR(60) NOT NULL DEFAULT 'InfirmaryVisit',
+                    `channel` VARCHAR(30) NOT NULL DEFAULT 'InApp',
+                    `title` VARCHAR(200) NOT NULL,
+                    `message` VARCHAR(2000) NOT NULL,
+                    `delivery_status` VARCHAR(30) NOT NULL DEFAULT 'Sent',
+                    `dedup_key` VARCHAR(160) NULL,
+                    `sent_by_user_id` INT NULL,
+                    `is_read` TINYINT(1) NOT NULL DEFAULT 0,
+                    `branch_id` INT NULL,
+                    `sent_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX `idx_ipn_parent` (`TenantId`, `parent_user_id`, `student_id`),
+                    INDEX `idx_ipn_dedup` (`TenantId`, `dedup_key`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `health_module_settings` (
+                    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    `TenantId` VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+                    `branch_id` INT NULL,
+                    `notify_parent_on_infirmary_visit` TINYINT(1) NOT NULL DEFAULT 1,
+                    `show_treatment_to_parent` TINYINT(1) NOT NULL DEFAULT 1,
+                    `show_medicines_to_parent` TINYINT(1) NOT NULL DEFAULT 1,
+                    `allow_teacher_health_alerts` TINYINT(1) NOT NULL DEFAULT 1,
+                    `require_consent_for_checkups` TINYINT(1) NOT NULL DEFAULT 0,
+                    `default_checkup_reminder_days` INT NOT NULL DEFAULT 7,
+                    `auto_generate_recurring_checkups` TINYINT(1) NOT NULL DEFAULT 1,
+                    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    INDEX `idx_hms_branch` (`TenantId`, `branch_id`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
             ");
 
