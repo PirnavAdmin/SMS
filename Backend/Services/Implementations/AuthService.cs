@@ -475,9 +475,12 @@ namespace SMS.Api.Services.Implementations
                             linkedUser.Email ?? staffMember.Email,
                             linkedUser.MobileNumber ?? staffMember.Phone,
                             staffMember.ProfilePhoto ?? linkedUser.Avatar,
-                            staffMember.BranchName ?? "Main Campus",
+                            staffMember.BranchName ?? string.Empty,
                             staffMember.EmployeeId,
-                            staffMember.StaffId);
+                            staffMember.StaffId,
+                            Designation: staffMember.Designation,
+                            Department: staffMember.Department,
+                            EmployeeCategory: staffMember.EmployeeCategory);
                     }
                 }
                 return null;
@@ -686,19 +689,41 @@ namespace SMS.Api.Services.Implementations
                                 fullName = matchedDriver.DriverName;
                             }
                         }
-                        else if (primaryRole.Equals("Teacher", StringComparison.OrdinalIgnoreCase) || primaryRole.Equals("Staff", StringComparison.OrdinalIgnoreCase) || primaryRole.Equals("Accountant", StringComparison.OrdinalIgnoreCase) || primaryRole.Equals("Librarian", StringComparison.OrdinalIgnoreCase))
+                        Staff? matchedStaff = null;
+                        if (!primaryRole.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase) &&
+                            !primaryRole.Equals("Super Admin", StringComparison.OrdinalIgnoreCase) &&
+                            !primaryRole.Equals("Admin", StringComparison.OrdinalIgnoreCase) &&
+                            !primaryRole.Equals("Student", StringComparison.OrdinalIgnoreCase) &&
+                            !primaryRole.Equals("Parent", StringComparison.OrdinalIgnoreCase) &&
+                            !primaryRole.Equals("Driver", StringComparison.OrdinalIgnoreCase))
                         {
-                            var matchedStaff = await _dbContext.Staff.FirstOrDefaultAsync(s => 
-                                (s.Email != null && user.Email != null && s.Email.ToLower() == user.Email.ToLower()) ||
-                                (s.Phone != null && user.MobileNumber != null && (s.Phone == user.MobileNumber || (digitsOnly.Length >= 10 && s.Phone.EndsWith(digitsOnly)))));
+                            matchedStaff = await FindMatchingStaffAsync(user.Email, user.MobileNumber, user.FullName, digitsOnly);
                             if (matchedStaff != null)
                             {
                                 string sName = $"{matchedStaff.FirstName} {matchedStaff.LastName}".Trim();
                                 if (!string.IsNullOrWhiteSpace(sName)) fullName = sName;
+
+                                var staffNormalizedRole = SMS.Api.Helpers.RoleHelper.NormalizeRoleName(
+                                    matchedStaff.Designation,
+                                    matchedStaff.EmployeeCategory,
+                                    matchedStaff.Department);
+                                var isNonTeachingStaff = (matchedStaff.EmployeeCategory ?? "").ToLowerInvariant().Contains("non-teach");
+                                if (isNonTeachingStaff &&
+                                    primaryRole.Equals("Teacher", StringComparison.OrdinalIgnoreCase) &&
+                                    !string.Equals(staffNormalizedRole, "Teacher", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    user.Role = staffNormalizedRole;
+                                    userRolesList = new List<string> { staffNormalizedRole };
+                                    try { await _dbContext.SaveChangesAsync(); } catch { }
+                                }
                             }
                         }
 
-                        var userToken = GenerateJwtToken(user, userRolesList);
+                        var userToken = GenerateJwtToken(
+                            user,
+                            userRolesList,
+                            matchedStaff?.StaffId,
+                            matchedStaff?.EmployeeId);
 
                         return new AuthResponseDto(
                             userId,
@@ -707,8 +732,13 @@ namespace SMS.Api.Services.Implementations
                             userRolesList,
                             user.Email,
                             user.MobileNumber,
-                            user.Avatar,
-                            string.Empty);
+                            matchedStaff?.ProfilePhoto ?? user.Avatar,
+                            matchedStaff?.BranchName ?? string.Empty,
+                            EmployeeId: matchedStaff?.EmployeeId,
+                            StaffId: matchedStaff?.StaffId,
+                            Designation: matchedStaff?.Designation,
+                            Department: matchedStaff?.Department,
+                            EmployeeCategory: matchedStaff?.EmployeeCategory);
                     }
                 }
                 return null;
@@ -958,16 +988,59 @@ namespace SMS.Api.Services.Implementations
                     {
                         userRolesList = new List<string> { !string.IsNullOrEmpty(directUser.Role) ? directUser.Role : "Student" };
                     }
-                    var userToken = GenerateJwtToken(directUser, userRolesList);
+
+                    var directPrimaryRole = userRolesList.FirstOrDefault() ?? directUser.Role ?? "";
+                    Staff? matchedDirectStaff = null;
+                    string? directFullName = directUser.FullName;
+
+                    if (!directPrimaryRole.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase) &&
+                        !directPrimaryRole.Equals("Super Admin", StringComparison.OrdinalIgnoreCase) &&
+                        !directPrimaryRole.Equals("Admin", StringComparison.OrdinalIgnoreCase) &&
+                        !directPrimaryRole.Equals("Student", StringComparison.OrdinalIgnoreCase) &&
+                        !directPrimaryRole.Equals("Parent", StringComparison.OrdinalIgnoreCase) &&
+                        !directPrimaryRole.Equals("Driver", StringComparison.OrdinalIgnoreCase))
+                    {
+                        matchedDirectStaff = await FindMatchingStaffAsync(directUser.Email, directUser.MobileNumber, directUser.FullName, digitsOnly);
+                        if (matchedDirectStaff != null)
+                        {
+                            string sName = $"{matchedDirectStaff.FirstName} {matchedDirectStaff.LastName}".Trim();
+                            if (!string.IsNullOrWhiteSpace(sName)) directFullName = sName;
+
+                            var staffNormalizedRole = SMS.Api.Helpers.RoleHelper.NormalizeRoleName(
+                                matchedDirectStaff.Designation,
+                                matchedDirectStaff.EmployeeCategory,
+                                matchedDirectStaff.Department);
+                            var isNonTeachingStaff = (matchedDirectStaff.EmployeeCategory ?? "").ToLowerInvariant().Contains("non-teach");
+                            if (isNonTeachingStaff &&
+                                directPrimaryRole.Equals("Teacher", StringComparison.OrdinalIgnoreCase) &&
+                                !string.Equals(staffNormalizedRole, "Teacher", StringComparison.OrdinalIgnoreCase))
+                            {
+                                directUser.Role = staffNormalizedRole;
+                                userRolesList = new List<string> { staffNormalizedRole };
+                                try { await _dbContext.SaveChangesAsync(); } catch { }
+                            }
+                        }
+                    }
+
+                    var userToken = GenerateJwtToken(
+                        directUser,
+                        userRolesList,
+                        matchedDirectStaff?.StaffId,
+                        matchedDirectStaff?.EmployeeId);
                     return new AuthResponseDto(
                         directUser.UserId,
-                        directUser.FullName,
+                        directFullName,
                         userToken,
                         userRolesList,
                         directUser.Email,
                         directUser.MobileNumber,
-                        directUser.Avatar,
-                        string.Empty
+                        matchedDirectStaff?.ProfilePhoto ?? directUser.Avatar,
+                        matchedDirectStaff?.BranchName ?? string.Empty,
+                        EmployeeId: matchedDirectStaff?.EmployeeId,
+                        StaffId: matchedDirectStaff?.StaffId,
+                        Designation: matchedDirectStaff?.Designation,
+                        Department: matchedDirectStaff?.Department,
+                        EmployeeCategory: matchedDirectStaff?.EmployeeCategory
                     );
                 }
 
@@ -1012,6 +1085,22 @@ namespace SMS.Api.Services.Implementations
                     "Invalid login portal.",
                     HttpStatusCode.BadRequest)
             };
+        }
+
+        private async Task<Staff?> FindMatchingStaffAsync(string? email, string? mobileOrEmpId, string? fullName, string digitsOnly)
+        {
+            var cleanEmail = email?.Trim().ToLowerInvariant();
+            var cleanMobile = mobileOrEmpId?.Trim();
+            var cleanMobileLower = cleanMobile?.ToLowerInvariant();
+            var cleanName = fullName?.Trim().ToLowerInvariant();
+
+            return await _dbContext.Staff
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s =>
+                    (!string.IsNullOrEmpty(cleanEmail) && s.Email != null && s.Email.ToLower() == cleanEmail) ||
+                    (!string.IsNullOrEmpty(cleanMobileLower) && s.EmployeeId != null && s.EmployeeId.ToLower() == cleanMobileLower) ||
+                    (!string.IsNullOrEmpty(cleanMobile) && s.Phone != null && (s.Phone == cleanMobile || (digitsOnly.Length >= 10 && s.Phone.EndsWith(digitsOnly)))) ||
+                    (!string.IsNullOrEmpty(cleanName) && ((s.FirstName ?? "") + " " + (s.LastName ?? "")).Trim().ToLower() == cleanName));
         }
 
         private List<string> GetUserRolesList(User user)

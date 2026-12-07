@@ -245,6 +245,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     userRole === 'student' ||
     userRole === 'parent' ||
     ['teacher', 'class-teacher'].includes(userRole) ||
+    ['staff', 'non-teaching', 'non teaching'].includes(userRole) ||
     ['librarian', 'library'].includes(userRole) ||
     userRole.includes('warden') ||
     ['driver', 'bus driver', 'chauffeur'].includes(userRole) ||
@@ -1032,7 +1033,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
 
   if (userRole === 'student') return <StudentDashboardView onNavigate={onNavigate} />;
   if (userRole === 'parent') return <ParentDashboardView onNavigate={onNavigate} />;
-  if (['teacher', 'class-teacher'].includes(userRole)) return <TeacherDashboardView onNavigate={onNavigate} />;
+  if (['teacher', 'class-teacher', 'staff', 'non-teaching', 'non teaching'].includes(userRole)) return <TeacherDashboardView onNavigate={onNavigate} />;
   if (['librarian', 'library'].includes(userRole)) return <LibrarianDashboardView onNavigate={onNavigate} />;
   if (userRole.includes('warden') || userRole === 'hostel warden') return <WardenDashboardView onNavigate={onNavigate} />;
   if (['driver', 'bus driver', 'chauffeur'].includes(userRole)) return <DriverDashboardView onNavigate={onNavigate} />;

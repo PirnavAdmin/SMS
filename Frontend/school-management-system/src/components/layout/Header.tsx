@@ -546,11 +546,12 @@ export const Header: React.FC<HeaderProps> = ({
 
   const displayRole = useMemo(() => {
     const userRole = (role || user?.role || '').toLowerCase().trim();
+    const staffDesignation = (currentStaff?.designation || (user as any)?.designation || '').trim();
     if (userRole === 'parent' || (user?.role && user.role.toLowerCase() === 'parent') || (user?.email && user.email.toLowerCase().includes('parent'))) return 'Parent';
     if (userRole === 'student') return 'Student';
     if (userRole === 'superadmin' || userRole === 'super admin') return 'Super Admin';
     if (userRole === 'admin') return 'Admin';
-    if (userRole === 'teacher') return 'Teacher';
+    if (userRole === 'teacher') return staffDesignation || 'Teacher';
     if (userRole === 'principal') return 'Principal';
     if (userRole === 'hr') return 'HR';
     if (userRole === 'accountant') return 'Accountant';
@@ -559,11 +560,12 @@ export const Header: React.FC<HeaderProps> = ({
     if (userRole === 'driver') return isBusAttendant ? 'Bus Attendant' : 'Driver';
     if (userRole === 'hostel warden' || userRole === 'warden') return 'Hostel Warden';
     if (userRole === 'receptionist') return 'Receptionist';
-    if (userRole === 'staff') return isBusAttendant ? 'Bus Attendant' : 'Staff';
+    if (userRole === 'staff') return staffDesignation || (isBusAttendant ? 'Bus Attendant' : 'Staff');
+    if (staffDesignation) return staffDesignation;
     if (role) return role.charAt(0).toUpperCase() + role.slice(1);
     if (user?.role) return user.role.charAt(0).toUpperCase() + user.role.slice(1);
     return 'User';
-  }, [role, user, isBusAttendant]);
+  }, [role, user, currentStaff, isBusAttendant]);
 
   const renderBranchDropdownContent = () => (
     <>

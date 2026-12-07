@@ -636,6 +636,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const empIdStr = response?.employeeId || response?.empId || undefined;
       const staffIdVal = response?.staffId ? Number(response.staffId) : undefined;
+      const staffDesignation = response?.designation || undefined;
+      const staffDepartment = response?.department || undefined;
+      const staffCategory = response?.employeeCategory || undefined;
       const studentIdVal = response?.studentId ? Number(response.studentId) : undefined;
       const studentAdmNo = response?.admissionNo || (response as any)?.admissionNumber || undefined;
       const studentRollNo = response?.rollNo || response?.employeeId || (response as any)?.rollNumber || undefined;
@@ -657,6 +660,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         phone: userPhone,
         branch: userBranch || response?.branch || savedProfile?.branch || (selectedBranch && selectedBranch !== 'All' && selectedBranch !== 'All Branches' ? selectedBranch : '') || '',
         role: mappedRole,
+        designation: staffDesignation,
+        department: staffDepartment,
+        employeeCategory: staffCategory,
         avatar: userAvatar,
         lastLogin: new Date().toLocaleString(),
         status: 'Active',

@@ -15,5 +15,8 @@ public record AuthResponseDto(
     string? AdmissionNo = null,
     string? RollNo = null,
     string? ClassName = null,
-    string? Section = null
+    string? Section = null,
+    string? Designation = null,
+    string? Department = null,
+    string? EmployeeCategory = null
 );

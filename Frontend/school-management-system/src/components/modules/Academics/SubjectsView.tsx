@@ -34,6 +34,9 @@ export const SubjectsView: React.FC = () => {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [designations, setDesignations] = useState<DesignationMaster[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isSubmittingSubject, setIsSubmittingSubject] = useState(false);
+  const [isSubmittingDept, setIsSubmittingDept] = useState(false);
+  const [isSubmittingDesig, setIsSubmittingDesig] = useState(false);
   const [query, setQuery] = useState('');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingSubject, setEditingSubject] = useState<SubjectItem | null>(null);
@@ -258,6 +261,7 @@ export const SubjectsView: React.FC = () => {
 
   const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
+    if (isSubmittingSubject) return;
     const finalSubjectId = formData.subjectId || `SUB-${Math.floor(100 + subjects.length + 1)}`;
 
     const subNameCheck = validateSubjectName(formData.name, true);
@@ -293,8 +297,9 @@ export const SubjectsView: React.FC = () => {
 
     const selectedDeptObj = departments.find(d => d.departmentName === formData.department);
 
-    if (editingSubject) {
-      try {
+    setIsSubmittingSubject(true);
+    try {
+      if (editingSubject) {
         const res = await updateSubjectApi(editingSubject.id as any, {
           subjectName: formData.name,
           courseCode: formData.code,
@@ -314,12 +319,7 @@ export const SubjectsView: React.FC = () => {
         } else {
           addToast('error', 'Update Failed', res?.message || 'Could not update subject.');
         }
-      } catch (err: any) {
-        console.error(err);
-        addToast('error', 'Error', err.message || 'An error occurred while updating subject.');
-      }
-    } else {
-      try {
+      } else {
         const res = await createSubjectApi({
           subjectName: formData.name,
           courseCode: formData.code,
@@ -339,10 +339,12 @@ export const SubjectsView: React.FC = () => {
         } else {
           addToast('error', 'Creation Failed', res?.message || 'Could not create subject.');
         }
-      } catch (err: any) {
-        console.error(err);
-        addToast('error', 'Error', err.message || 'An error occurred while creating subject.');
       }
+    } catch (err: any) {
+      console.error(err);
+      addToast('error', 'Error', err.message || `An error occurred while ${editingSubject ? 'updating' : 'creating'} subject.`);
+    } finally {
+      setIsSubmittingSubject(false);
     }
   };
 
@@ -379,6 +381,7 @@ export const SubjectsView: React.FC = () => {
 
   const handleDesigSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingDesig) return;
     const name = desigFormData.designationName.trim();
     const desigCheck = validateDesignationName(name, true);
     if (!desigCheck.isValid) {
@@ -393,8 +396,9 @@ export const SubjectsView: React.FC = () => {
       addToast('warning', 'Validation Error', 'Please select a status.');
       return;
     }
-    if (editingDesignation && !editingDesignation.id.toString().startsWith('static-')) {
-      try {
+    setIsSubmittingDesig(true);
+    try {
+      if (editingDesignation && !editingDesignation.id.toString().startsWith('static-')) {
         const res = await updateDesignationApi(editingDesignation.id, {
           designationName: desigFormData.designationName,
           designationCode: desigFormData.designationName.slice(0, 4).toUpperCase(),
@@ -410,12 +414,7 @@ export const SubjectsView: React.FC = () => {
         } else {
           addToast('error', 'Update Failed', res?.message || 'Could not update designation.');
         }
-      } catch (err: any) {
-        console.error(err);
-        addToast('error', 'Error', err.message || 'An error occurred while updating designation.');
-      }
-    } else {
-      try {
+      } else {
         const res = await createDesignationApi({
           designationName: desigFormData.designationName,
           designationCode: desigFormData.designationName.slice(0, 4).toUpperCase(),
@@ -431,10 +430,12 @@ export const SubjectsView: React.FC = () => {
         } else {
           addToast('error', 'Creation Failed', res?.message || 'Could not create designation.');
         }
-      } catch (err: any) {
-        console.error(err);
-        addToast('error', 'Error', err.message || 'An error occurred while creating designation.');
       }
+    } catch (err: any) {
+      console.error(err);
+      addToast('error', 'Error', err.message || `An error occurred while ${editingDesignation ? 'updating' : 'creating'} designation.`);
+    } finally {
+      setIsSubmittingDesig(false);
     }
   };
 
@@ -493,6 +494,7 @@ export const SubjectsView: React.FC = () => {
 
   const handleDeptSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingDept) return;
 
     const name = deptFormData.departmentName.trim();
     const deptCheck = validateDepartmentName(name, true);
@@ -523,40 +525,41 @@ export const SubjectsView: React.FC = () => {
     }
 
     if (editingDepartment) {
-      updateDepartment(editingDepartment.id, {
-        departmentName: name,
-        departmentCode: deptFormData.departmentCode.trim() || undefined,
-        description: deptFormData.description.trim() || undefined,
-        category: deptFormData.category,
-        status: deptFormData.status
-      });
-
-      // Update local subjects state to reflect name change instantly
-      if (editingDepartment.departmentName !== name) {
-        setSubjects(prev => prev.map(s => {
-          if (s.department === editingDepartment.departmentName || s.departmentId === editingDepartment.id) {
-            return { ...s, department: name };
-          }
-          return s;
-        }));
-      }
-
-      // Immediately update local departments state so table updates instantly
-      setDepartments(prev => prev.map(d => {
-        if (d.id === editingDepartment.id) {
-          return {
-            ...d,
-            departmentName: name,
-            departmentCode: deptFormData.departmentCode.trim() || d.departmentCode,
-            description: deptFormData.description.trim(),
-            category: deptFormData.category as 'Teaching' | 'Non-Teaching',
-            status: deptFormData.status as 'Active' | 'Inactive'
-          };
-        }
-        return d;
-      }));
-
+      setIsSubmittingDept(true);
       try {
+        updateDepartment(editingDepartment.id, {
+          departmentName: name,
+          departmentCode: deptFormData.departmentCode.trim() || undefined,
+          description: deptFormData.description.trim() || undefined,
+          category: deptFormData.category,
+          status: deptFormData.status
+        });
+
+        // Update local subjects state to reflect name change instantly
+        if (editingDepartment.departmentName !== name) {
+          setSubjects(prev => prev.map(s => {
+            if (s.department === editingDepartment.departmentName || s.departmentId === editingDepartment.id) {
+              return { ...s, department: name };
+            }
+            return s;
+          }));
+        }
+
+        // Immediately update local departments state so table updates instantly
+        setDepartments(prev => prev.map(d => {
+          if (d.id === editingDepartment.id) {
+            return {
+              ...d,
+              departmentName: name,
+              departmentCode: deptFormData.departmentCode.trim() || d.departmentCode,
+              description: deptFormData.description.trim(),
+              category: deptFormData.category as 'Teaching' | 'Non-Teaching',
+              status: deptFormData.status as 'Active' | 'Inactive'
+            };
+          }
+          return d;
+        }));
+
         await updateDepartmentApi(editingDepartment.id, {
           departmentName: name,
           departmentCode: deptFormData.departmentCode.trim() || `DEPT-${name.substring(0, 3).toUpperCase()}`,
@@ -565,18 +568,21 @@ export const SubjectsView: React.FC = () => {
           status: deptFormData.status
         });
         await loadDepartments();
-      } catch (err) {
-        // Error handling
-      }
 
-      addToast('success', 'Department Updated', `Successfully updated department '${name}'.`);
-      setIsDeptModalOpen(false);
+        addToast('success', 'Department Updated', `Successfully updated department '${name}'.`);
+        setIsDeptModalOpen(false);
+      } catch (err: any) {
+        console.error('Error updating department:', err);
+        addToast('error', 'Error', err?.message || 'Failed to update department.');
+      } finally {
+        setIsSubmittingDept(false);
+      }
     } else {
       const deptCode = deptFormData.departmentCode.trim() || `DEPT-${name.substring(0, 3).toUpperCase()}`;
       const deptDescription = deptFormData.description.trim();
 
       try {
-        setLoading(true);
+        setIsSubmittingDept(true);
         const res = await createDepartmentApi({
           departmentName: name,
           departmentCode: deptCode,
@@ -627,7 +633,7 @@ export const SubjectsView: React.FC = () => {
         console.error('Error creating department:', err);
         addToast('error', 'Error', err?.message || 'Failed to create department.');
       } finally {
-        setLoading(false);
+        setIsSubmittingDept(false);
       }
     }
   };
@@ -1170,9 +1176,10 @@ export const SubjectsView: React.FC = () => {
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button type="button" onClick={() => setIsFormOpen(false)} className="px-4 py-2 font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 rounded-xl">Cancel</button>
-                <button type="submit" className="btn-glass-primary px-5 py-2 font-bold text-white rounded-xl shadow-md">
-                  {editingSubject ? 'Save Changes' : 'Create Subject'}
+                <button type="button" disabled={isSubmittingSubject} onClick={() => setIsFormOpen(false)} className="px-4 py-2 font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 rounded-xl disabled:opacity-50 cursor-pointer">Cancel</button>
+                <button type="submit" disabled={isSubmittingSubject} className="btn-glass-primary px-5 py-2 font-bold text-white rounded-xl shadow-md inline-flex items-center gap-2 disabled:opacity-60 cursor-pointer">
+                  {isSubmittingSubject && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {isSubmittingSubject ? (editingSubject ? 'Saving...' : 'Creating...') : (editingSubject ? 'Save Changes' : 'Create Subject')}
                 </button>
               </div>
             </form>
@@ -1270,9 +1277,10 @@ export const SubjectsView: React.FC = () => {
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button type="button" onClick={() => setIsDeptModalOpen(false)} className="px-4 py-2 font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 rounded-xl">Cancel</button>
-                <button type="submit" className="btn-glass-primary px-5 py-2 font-bold text-white rounded-xl shadow-md">
-                  {editingDepartment ? 'Save Changes' : 'Create Department'}
+                <button type="button" disabled={isSubmittingDept} onClick={() => setIsDeptModalOpen(false)} className="px-4 py-2 font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 rounded-xl disabled:opacity-50 cursor-pointer">Cancel</button>
+                <button type="submit" disabled={isSubmittingDept} className="btn-glass-primary px-5 py-2 font-bold text-white rounded-xl shadow-md inline-flex items-center gap-2 disabled:opacity-60 cursor-pointer">
+                  {isSubmittingDept && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {isSubmittingDept ? (editingDepartment ? 'Saving...' : 'Creating...') : (editingDepartment ? 'Save Changes' : 'Create Department')}
                 </button>
               </div>
             </form>
@@ -1332,8 +1340,11 @@ export const SubjectsView: React.FC = () => {
                 </select>
               </div>
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button type="button" onClick={() => setIsDesigModalOpen(false)} className="px-4 py-2 font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 rounded-xl">Cancel</button>
-                <button type="submit" className="btn-glass-primary px-5 py-2 font-bold text-white rounded-xl shadow-md">{editingDesignation ? 'Save Changes' : 'Create Designation'}</button>
+                <button type="button" disabled={isSubmittingDesig} onClick={() => setIsDesigModalOpen(false)} className="px-4 py-2 font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 rounded-xl disabled:opacity-50 cursor-pointer">Cancel</button>
+                <button type="submit" disabled={isSubmittingDesig} className="btn-glass-primary px-5 py-2 font-bold text-white rounded-xl shadow-md inline-flex items-center gap-2 disabled:opacity-60 cursor-pointer">
+                  {isSubmittingDesig && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {isSubmittingDesig ? (editingDesignation ? 'Saving...' : 'Creating...') : (editingDesignation ? 'Save Changes' : 'Create Designation')}
+                </button>
               </div>
             </form>
           </div>

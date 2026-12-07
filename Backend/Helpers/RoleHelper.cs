@@ -64,7 +64,22 @@ public static class RoleHelper
         if (raw.Contains("sports coach") || raw.Contains("assistant sports coach") || raw.Contains("athletics coach") || raw.Contains("yoga instructor") || raw.Contains("physical education instructor") || raw.Contains("sports coordinator") || raw.Contains("physical education teacher"))
             return SportsCoach;
 
-        if ((employeeCategory ?? "").ToLowerInvariant().Contains("teach") || raw.Contains("teach") || raw.Contains("faculty") || raw.Contains("professor") || raw.Contains("lecturer"))
+        var catLower = (employeeCategory ?? "").ToLowerInvariant();
+        var isExplicitNonTeaching =
+            catLower.Contains("non-teach") ||
+            catLower.Contains("non teach") ||
+            catLower.Contains("non_teach");
+
+        var desigAndDeptLower = $"{roleOrDesignation} {department}".Trim().ToLowerInvariant();
+        var hasTeachingKeyword =
+            desigAndDeptLower.Contains("teach") ||
+            desigAndDeptLower.Contains("faculty") ||
+            desigAndDeptLower.Contains("professor") ||
+            desigAndDeptLower.Contains("lecturer");
+
+        if ((!isExplicitNonTeaching && catLower.Contains("teach")) ||
+            (!isExplicitNonTeaching && hasTeachingKeyword) ||
+            (isExplicitNonTeaching && (roleOrDesignation ?? "").ToLowerInvariant().Contains("teach")))
             return Teacher;
 
         if (raw.Contains("student") || raw.Contains("pupil") || raw.Contains("scholar"))

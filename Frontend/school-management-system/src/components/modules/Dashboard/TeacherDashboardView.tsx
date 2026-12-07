@@ -40,122 +40,80 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
     fetchStudentAttendanceData?.();
   }, [fetchStudentAttendanceData]);
 
-  // 1. Dynamic Teacher Profile Resolution
+  // 1. Dynamic Staff / Teacher Profile Resolution (no hardcoded/mock fallbacks)
   const teacher = useMemo(() => {
     const userEmail = (user?.email || '').toLowerCase().trim();
     const userName = (user?.name || '').toLowerCase().trim();
+    const userEmpId = ((user as any)?.empId || (user as any)?.employeeId || '').toLowerCase().trim();
+    const userStaffId = (user as any)?.staffId ? String((user as any).staffId) : '';
+    const userPhone = (user?.phone || '').replace(/\D/g, '');
 
-    // Helper to filter out non-teaching staff (e.g. drivers, attendants, security, transport staff)
-    const isTeachingStaff = (s: any) => {
-      if (!s) return false;
-      const cat = (s.employeeCategory || s.category || '').toLowerCase();
-      const des = (s.designation || '').toLowerCase();
-      const dept = (s.department || '').toLowerCase();
-      if (
-        dept.includes('transport') || 
-        dept.includes('hostel') || 
-        dept.includes('security') || 
-        dept.includes('maintenance') ||
-        des.includes('driver') || 
-        des.includes('attendant') || 
-        des.includes('warden') || 
-        des.includes('security') || 
-        des.includes('peon') || 
-        des.includes('sweeper') ||
-        cat.includes('non-teaching')
-      ) {
-        return false;
-      }
-      return true;
-    };
+    const allStaff = Array.isArray(staff) ? staff : [];
 
-    const teachingStaff = staff.filter(isTeachingStaff);
-
-    // Direct email match in teaching staff
-    if (userEmail) {
-      const byEmail = teachingStaff.find(s => {
-        if (!s.email) return false;
-        const sEmail = s.email.toLowerCase().trim();
-        return sEmail === userEmail || 
-          (userEmail.includes('teacher') && (sEmail.includes('teacher') || s.empId === 'STF-2026-0000' || s.id === 'STF-2026-0000'));
-      });
-      if (byEmail) {
-        return byEmail;
-      }
+    // 1. Match by Staff ID or Employee ID
+    if (userStaffId || userEmpId) {
+      const byId = allStaff.find(s =>
+        (userStaffId && String(s.id) === userStaffId) ||
+        (userEmpId && (
+          (s.empId && s.empId.toLowerCase().trim() === userEmpId) ||
+          ((s as any).employeeId && String((s as any).employeeId).toLowerCase().trim() === userEmpId)
+        ))
+      );
+      if (byId) return byId;
     }
 
-    // Direct name match in teaching staff
+    // 2. Direct email match across all staff
+    if (userEmail) {
+      const byEmail = allStaff.find(s => s.email && s.email.toLowerCase().trim() === userEmail);
+      if (byEmail) return byEmail;
+    }
+
+    // 3. Direct phone match across all staff
+    if (userPhone && userPhone.length >= 10) {
+      const byPhone = allStaff.find(s => s.phone && s.phone.replace(/\D/g, '').endsWith(userPhone));
+      if (byPhone) return byPhone;
+    }
+
+    // 4. Direct name match across all staff
     if (userName) {
-      const byName = teachingStaff.find(s => {
+      const byName = allStaff.find(s => {
         const sFullName = `${s.firstName || ''} ${s.lastName || ''}`.toLowerCase().trim();
         const sName = (s.name || '').toLowerCase().trim();
         if (sFullName === userName || sName === userName) return true;
         if (userName.length > 5 && sFullName && sFullName.includes(userName)) return true;
         return false;
       });
-      if (byName) {
-        return byName;
-      }
+      if (byName) return byName;
     }
 
-    // Direct staff ID match in teaching staff
-    if (user?.id) {
-      const byId = teachingStaff.find(s => s.id === user.id || s.empId === user.id);
-      if (byId) {
-        return byId;
-      }
-    }
-
-    // Direct phone match in teaching staff
-    const userPhone = (user?.phone || '').replace(/\D/g, '');
-    if (userPhone && userPhone.length >= 10) {
-      const byPhone = teachingStaff.find(s => s.phone && s.phone.replace(/\D/g, '').endsWith(userPhone));
-      if (byPhone) {
-        return byPhone;
-      }
-    }
-
-    // Construct dynamic profile from logged-in user context if name is present
+    // 5. Dynamic profile directly from authenticated user session (zero hardcoded mock data)
     const rawName = (user?.name || '').trim();
-    if (rawName && rawName.toLowerCase() !== 'teacher' && rawName.toLowerCase() !== 'user') {
-      const nameParts = rawName.split(' ');
-      const firstName = nameParts[0] || 'Teacher';
-      const lastName = nameParts.slice(1).join(' ') || '';
-      return {
-        id: user?.id || 'STF-TEACHER',
-        empId: (user as any)?.empId || user?.id || 'STF-TEACHER',
-        firstName,
-        lastName,
-        department: 'Academic',
-        designation: 'Teacher'
-      };
-    }
-
-    // Dynamic fallback matching logged-in user context
-    const fallback = teachingStaff.find(s => s.employeeCategory === 'Teacher' || s.role === 'Teacher') || teachingStaff[0];
-    if (fallback) {
-      return {
-        ...fallback,
-        designation: fallback.designation && !fallback.designation.toLowerCase().includes('driver') ? fallback.designation : 'Junior Teacher',
-        department: fallback.department && !fallback.department.toLowerCase().includes('transport') ? fallback.department : 'English'
-      };
-    }
-
-    // Construct dynamic profile from logged-in user context
-    const defaultName = rawName || 'Robert Teacher';
-    const nameParts = defaultName.split(' ');
-    const defaultFirstName = nameParts[0] || 'Robert';
-    const defaultLastName = nameParts.slice(1).join(' ') || 'Teacher';
-
+    const nameParts = rawName ? rawName.split(/\s+/) : [];
     return {
-      id: user?.id || 'STF-2026-0009',
-      empId: (user as any)?.empId || 'STF-2026-0009',
-      firstName: defaultFirstName,
-      lastName: defaultLastName,
-      department: 'Social Studies',
-      designation: 'Junior Teacher'
+      id: userStaffId || userEmpId || user?.id || '',
+      empId: (user as any)?.empId || '',
+      firstName: nameParts[0] || '',
+      lastName: nameParts.slice(1).join(' ') || '',
+      department: (user as any)?.department || '',
+      designation: (user as any)?.designation || '',
+      employeeCategory: (user as any)?.employeeCategory || '',
+      branch: user?.branch || '',
+      assignedClasses: (user as any)?.assignedClasses || [],
+      assignedSubjects: (user as any)?.assignedSubjects || []
     };
   }, [user, staff]);
+
+  const isTeachingRole = useMemo(() => {
+    const userRoleLower = (user?.role || '').toLowerCase().trim();
+    const catLower = ((teacher as any)?.employeeCategory || (user as any)?.employeeCategory || '').toLowerCase().trim();
+    const desigLower = (teacher?.designation || '').toLowerCase().trim();
+
+    if (catLower.includes('non-teach') || catLower.includes('non teach')) return false;
+    if (userRoleLower === 'staff' || userRoleLower.includes('non-teach')) return false;
+    if (catLower.includes('teach') || userRoleLower === 'teacher' || userRoleLower === 'class-teacher') return true;
+    if (desigLower.includes('teacher') || desigLower.includes('faculty') || desigLower.includes('lecturer') || desigLower.includes('professor')) return true;
+    return false;
+  }, [user?.role, (user as any)?.employeeCategory, teacher]);
 
   const todayStr = new Date().toISOString().split('T')[0];
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -201,7 +159,7 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
     const merged = Array.from(new Set([...rawClasses, ...fromAssignments, ...fromTimetable])).filter(Boolean);
 
     const cleaned = merged.map((c: any) => {
-      if (!c || typeof c !== 'string' || c.includes('undefined')) return 'Class 10-A';
+      if (!c || typeof c !== 'string' || c.includes('undefined')) return '';
       let formatted = c.trim();
       if (!formatted.toLowerCase().startsWith('class')) {
         formatted = `Class ${formatted}`;
@@ -210,7 +168,7 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
         formatted = `${formatted}-A`;
       }
       return formatted;
-    }).filter(c => !c.includes('undefined'));
+    }).filter(Boolean);
 
     return cleaned.length > 0 ? Array.from(new Set(cleaned)).filter(c => !c.toLowerCase().includes('nursery') && !c.toLowerCase().includes('lkg') && !c.toLowerCase().includes('ukg')) : [];
   }, [teacher, teacherAssignments, timetable]);
@@ -540,14 +498,46 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
           <div className="space-y-1.5 text-left">
             <h1 className="text-lg sm:text-xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
               <span>
-                {greeting}, <span className="text-sky-600 dark:text-sky-400">{(user?.name || `${teacher.firstName || ''} ${teacher.lastName || ''}`).trim() || 'Teacher'}</span>
+                {greeting}, <span className="text-sky-600 dark:text-sky-400">{(user?.name || `${teacher.firstName || ''} ${teacher.lastName || ''}`).trim() || 'User'}</span>
               </span>
               <span className="text-lg inline-block hover:rotate-12 transition-transform select-none" role="img" aria-label="wave">👋</span>
             </h1>
             <div className="text-xs text-slate-600 dark:text-slate-400 font-medium flex items-center gap-2 flex-wrap">
-              <span>Designated as <span className="font-extrabold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2.5 py-0.5 rounded-md border border-rose-200/70 dark:border-rose-800/50">{teacher.designation || 'Class Teacher'}</span></span>
-              <span className="text-slate-300 dark:text-slate-700">•</span>
-              <span>Classes: <span className="font-extrabold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded-md border border-emerald-200/70 dark:border-emerald-800/50">{assignedClassesFormatted}</span></span>
+              {(teacher.designation || (user as any)?.designation) && (
+                <span>
+                  Designated as{' '}
+                  <span className="font-extrabold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2.5 py-0.5 rounded-md border border-rose-200/70 dark:border-rose-800/50">
+                    {teacher.designation || (user as any)?.designation}
+                  </span>
+                </span>
+              )}
+              {isTeachingRole ? (
+                <>
+                  {(teacher.designation || (user as any)?.designation) && (
+                    <span className="text-slate-300 dark:text-slate-700">•</span>
+                  )}
+                  <span>
+                    Classes:{' '}
+                    <span className="font-extrabold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded-md border border-emerald-200/70 dark:border-emerald-800/50">
+                      {assignedClassesFormatted || 'No classes assigned'}
+                    </span>
+                  </span>
+                </>
+              ) : (
+                (teacher.department || (user as any)?.department) && (
+                  <>
+                    {(teacher.designation || (user as any)?.designation) && (
+                      <span className="text-slate-300 dark:text-slate-700">•</span>
+                    )}
+                    <span>
+                      Department:{' '}
+                      <span className="font-extrabold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded-md border border-emerald-200/70 dark:border-emerald-800/50">
+                        {teacher.department || (user as any)?.department}
+                      </span>
+                    </span>
+                  </>
+                )
+              )}
             </div>
           </div>
 
@@ -568,9 +558,57 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
         </div>
       </div>
 
-      {/* Grid: 5 Dashboard Sections */}
+      {/* Grid: Role-Dynamic Dashboard Sections */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
 
+        {!isTeachingRole && (
+          <div
+            onClick={() => handleCardClick('staff')}
+            className="glass-card p-6 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 hover:-translate-y-1 hover:shadow-lg hover:border-sky-500/20 transition-all duration-300 cursor-pointer flex flex-col justify-between group space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-950/40 dark:text-sky-400 border border-sky-100 dark:border-sky-900/40">
+                  <User className="w-5 h-5" />
+                </div>
+                <h3 className="font-black text-sm text-slate-900 dark:text-white">Role & Department</h3>
+              </div>
+              <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-sky-500 transition-colors shrink-0" />
+            </div>
+
+            <div className="space-y-2.5 flex-grow pt-2 text-xs">
+              <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/40">
+                <span className="font-bold text-slate-500">Designation</span>
+                <span className="font-black text-slate-800 dark:text-slate-100 truncate">
+                  {teacher.designation || (user as any)?.designation || 'Not Specified'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/40">
+                <span className="font-bold text-slate-500">Department</span>
+                <span className="font-black text-slate-800 dark:text-slate-100 truncate">
+                  {teacher.department || (user as any)?.department || 'Not Specified'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/40">
+                <span className="font-bold text-slate-500">Employee Code</span>
+                <span className="font-mono font-black text-sky-700 dark:text-sky-300 truncate">
+                  {(teacher as any).empId || (teacher as any).employeeId || (user as any)?.empId || 'Not Assigned'}
+                </span>
+              </div>
+            </div>
+
+            <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between text-xs">
+              <span className="text-slate-500 dark:text-slate-400 font-medium">Staff profile overview</span>
+              <span className="text-xs font-bold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 flex items-center gap-1 group-hover:translate-x-0.5 transition-all">
+                <span>View Profile</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </div>
+          </div>
+        )}
+
+        {isTeachingRole && (
+        <>
         {/* 2. Today's Schedule Card */}
         <div 
           onClick={() => handleCardClick('timetable')}
@@ -751,6 +789,8 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
             </span>
           </div>
         </div>
+        </>
+        )}
 
         {/* 5. Notifications Card */}
         <div 
@@ -811,37 +851,75 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 flex-grow pt-2">
-            <button 
-              onClick={() => handleCardClick('attendance')}
-              className="p-3.5 rounded-2xl bg-slate-50 hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-blue-950/40 border border-slate-100 dark:border-slate-800 hover:border-blue-200 dark:hover:border-blue-900/30 text-left transition-all duration-200 flex flex-col justify-between h-20 group cursor-pointer"
-            >
-              <UserCheck className="w-5 h-5 text-blue-500 group-hover:scale-110 transition-transform" />
-              <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">Attendance</span>
-            </button>
+            {isTeachingRole ? (
+              <>
+                <button 
+                  onClick={() => handleCardClick('attendance')}
+                  className="p-3.5 rounded-2xl bg-slate-50 hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-blue-950/40 border border-slate-100 dark:border-slate-800 hover:border-blue-200 dark:hover:border-blue-900/30 text-left transition-all duration-200 flex flex-col justify-between h-20 group cursor-pointer"
+                >
+                  <UserCheck className="w-5 h-5 text-blue-500 group-hover:scale-110 transition-transform" />
+                  <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">Attendance</span>
+                </button>
 
-            <button 
-              onClick={() => handleCardClick('timetable')}
-              className="p-3.5 rounded-2xl bg-slate-50 hover:bg-sky-50 dark:bg-slate-900 dark:hover:bg-sky-950/40 border border-slate-100 dark:border-slate-800 hover:border-sky-200 dark:hover:border-sky-900/30 text-left transition-all duration-200 flex flex-col justify-between h-20 group cursor-pointer"
-            >
-              <Calendar className="w-5 h-5 text-sky-500 group-hover:scale-110 transition-transform" />
-              <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">Time Table</span>
-            </button>
+                <button 
+                  onClick={() => handleCardClick('timetable')}
+                  className="p-3.5 rounded-2xl bg-slate-50 hover:bg-sky-50 dark:bg-slate-900 dark:hover:bg-sky-950/40 border border-slate-100 dark:border-slate-800 hover:border-sky-200 dark:hover:border-sky-900/30 text-left transition-all duration-200 flex flex-col justify-between h-20 group cursor-pointer"
+                >
+                  <Calendar className="w-5 h-5 text-sky-500 group-hover:scale-110 transition-transform" />
+                  <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">Time Table</span>
+                </button>
 
-            <button 
-              onClick={() => handleCardClick('homework')}
-              className="p-3.5 rounded-2xl bg-slate-50 hover:bg-amber-50 dark:bg-slate-900 dark:hover:bg-amber-950/40 border border-slate-100 dark:border-slate-800 hover:border-amber-200 dark:hover:border-amber-900/30 text-left transition-all duration-200 flex flex-col justify-between h-20 group cursor-pointer"
-            >
-              <BookMarked className="w-5 h-5 text-amber-500 group-hover:scale-110 transition-transform" />
-              <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">Assignments</span>
-            </button>
+                <button 
+                  onClick={() => handleCardClick('homework')}
+                  className="p-3.5 rounded-2xl bg-slate-50 hover:bg-amber-50 dark:bg-slate-900 dark:hover:bg-amber-950/40 border border-slate-100 dark:border-slate-800 hover:border-amber-200 dark:hover:border-amber-900/30 text-left transition-all duration-200 flex flex-col justify-between h-20 group cursor-pointer"
+                >
+                  <BookMarked className="w-5 h-5 text-amber-500 group-hover:scale-110 transition-transform" />
+                  <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">Assignments</span>
+                </button>
 
-            <button 
-              onClick={() => handleCardClick('students')}
-              className="p-3.5 rounded-2xl bg-slate-50 hover:bg-emerald-50 dark:bg-slate-900 dark:hover:bg-emerald-950/40 border border-slate-100 dark:border-slate-800 hover:border-emerald-200 dark:hover:border-emerald-900/30 text-left transition-all duration-200 flex flex-col justify-between h-20 group cursor-pointer"
-            >
-              <Users className="w-5 h-5 text-emerald-500 group-hover:scale-110 transition-transform" />
-              <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">Student Directory</span>
-            </button>
+                <button 
+                  onClick={() => handleCardClick('students')}
+                  className="p-3.5 rounded-2xl bg-slate-50 hover:bg-emerald-50 dark:bg-slate-900 dark:hover:bg-emerald-950/40 border border-slate-100 dark:border-slate-800 hover:border-emerald-200 dark:hover:border-emerald-900/30 text-left transition-all duration-200 flex flex-col justify-between h-20 group cursor-pointer"
+                >
+                  <Users className="w-5 h-5 text-emerald-500 group-hover:scale-110 transition-transform" />
+                  <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">Student Directory</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button 
+                  onClick={() => handleCardClick('staff')}
+                  className="p-3.5 rounded-2xl bg-slate-50 hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-blue-950/40 border border-slate-100 dark:border-slate-800 hover:border-blue-200 dark:hover:border-blue-900/30 text-left transition-all duration-200 flex flex-col justify-between h-20 group cursor-pointer"
+                >
+                  <User className="w-5 h-5 text-blue-500 group-hover:scale-110 transition-transform" />
+                  <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">My Profile</span>
+                </button>
+
+                <button 
+                  onClick={() => handleCardClick('staff-attendance')}
+                  className="p-3.5 rounded-2xl bg-slate-50 hover:bg-sky-50 dark:bg-slate-900 dark:hover:bg-sky-950/40 border border-slate-100 dark:border-slate-800 hover:border-sky-200 dark:hover:border-sky-900/30 text-left transition-all duration-200 flex flex-col justify-between h-20 group cursor-pointer"
+                >
+                  <UserCheck className="w-5 h-5 text-sky-500 group-hover:scale-110 transition-transform" />
+                  <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">My Attendance</span>
+                </button>
+
+                <button 
+                  onClick={() => handleCardClick('staff-leave')}
+                  className="p-3.5 rounded-2xl bg-slate-50 hover:bg-amber-50 dark:bg-slate-900 dark:hover:bg-amber-950/40 border border-slate-100 dark:border-slate-800 hover:border-amber-200 dark:hover:border-amber-900/30 text-left transition-all duration-200 flex flex-col justify-between h-20 group cursor-pointer"
+                >
+                  <Calendar className="w-5 h-5 text-amber-500 group-hover:scale-110 transition-transform" />
+                  <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">Leave Requests</span>
+                </button>
+
+                <button 
+                  onClick={() => handleCardClick('events')}
+                  className="p-3.5 rounded-2xl bg-slate-50 hover:bg-emerald-50 dark:bg-slate-900 dark:hover:bg-emerald-950/40 border border-slate-100 dark:border-slate-800 hover:border-emerald-200 dark:hover:border-emerald-900/30 text-left transition-all duration-200 flex flex-col justify-between h-20 group cursor-pointer"
+                >
+                  <Bell className="w-5 h-5 text-emerald-500 group-hover:scale-110 transition-transform" />
+                  <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">Events & Notices</span>
+                </button>
+              </>
+            )}
           </div>
 
           <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between text-xs">

@@ -41,6 +41,9 @@ export interface User {
   name: string;
   email: string;
   role: Role;
+  designation?: string;
+  department?: string;
+  employeeCategory?: string;
   avatar: string;
   branch?: string;
   customRoleId?: string;

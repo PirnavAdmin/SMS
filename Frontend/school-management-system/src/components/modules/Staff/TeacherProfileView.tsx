@@ -150,9 +150,9 @@ export const TeacherProfileView: React.FC = () => {
         presentAddress: apiProfile.address || '',
         emergencyContact: apiProfile.emergencyContact || '',
         branch: apiProfile.branch || user?.branch || '',
-        department: apiProfile.department || (isAccountant ? 'Finance & Accounts' : isWarden ? 'Hostel Management' : isLibrarian ? 'Library Administration' : isDriver ? 'Transport Dept' : 'Academics'),
-        designation: apiProfile.designation || (isAccountant ? 'Accountant' : isWarden ? 'Hostel Warden' : isLibrarian ? 'Librarian' : isDriver ? 'Driver' : 'Teacher'),
-        role: apiProfile.designation || (isAccountant ? 'Accountant' : isWarden ? 'Hostel Warden' : isLibrarian ? 'Librarian' : isDriver ? 'Driver' : 'Teacher'),
+        department: apiProfile.department || (isAccountant ? 'Finance & Accounts' : isWarden ? 'Hostel Management' : isLibrarian ? 'Library Administration' : isDriver ? 'Transport Dept' : ((user as any)?.department || '')),
+        designation: apiProfile.designation || (isAccountant ? 'Accountant' : isWarden ? 'Hostel Warden' : isLibrarian ? 'Librarian' : isDriver ? 'Driver' : ((user as any)?.designation || '')),
+        role: apiProfile.designation || (isAccountant ? 'Accountant' : isWarden ? 'Hostel Warden' : isLibrarian ? 'Librarian' : isDriver ? 'Driver' : ((user as any)?.designation || user?.role || '')),
         joiningDate: apiProfile.joiningDate ? String(apiProfile.joiningDate).split('T')[0] : '',
         qualification: apiProfile.qualification || '',
         experience: apiProfile.experience || '',
@@ -254,7 +254,8 @@ export const TeacherProfileView: React.FC = () => {
     }
 
     // 6. Fallback: Return dynamic profile object from logged in user (DO NOT use user account id as empId)
-    const rawName = user?.name || (isAccountant ? 'Accountant' : isWarden ? 'Hostel Warden' : isLibrarian ? 'Librarian' : isDriver ? 'Driver' : 'Faculty Member');
+    const isGenericStaff = userRoleStr === 'staff';
+    const rawName = user?.name || (isAccountant ? 'Accountant' : isWarden ? 'Hostel Warden' : isLibrarian ? 'Librarian' : isDriver ? 'Driver' : isGenericStaff ? 'Staff Member' : 'Faculty Member');
     const nameParts = rawName.split(' ');
     return {
       id: userEmpId || '',
@@ -274,8 +275,8 @@ export const TeacherProfileView: React.FC = () => {
       assignedClasses: [],
       assignedSections: [],
       assignedSubjects: [],
-      department: isAccountant ? 'Finance & Accounts' : isWarden ? 'Hostel Management' : isLibrarian ? 'Library Administration' : isDriver ? 'Transport Dept' : ((user as any)?.department || 'Academics'),
-      designation: isAccountant ? 'Accountant' : isWarden ? 'Hostel Warden' : isLibrarian ? 'Librarian' : isDriver ? 'Driver' : ((user as any)?.designation || 'Teacher'),
+      department: isAccountant ? 'Finance & Accounts' : isWarden ? 'Hostel Management' : isLibrarian ? 'Library Administration' : isDriver ? 'Transport Dept' : ((user as any)?.department || ''),
+      designation: isAccountant ? 'Accountant' : isWarden ? 'Hostel Warden' : isLibrarian ? 'Librarian' : isDriver ? 'Driver' : ((user as any)?.designation || (isGenericStaff ? '' : 'Teacher')),
       qualification: ((user as any)?.qualification || (user as any)?.highestQualification || ''),
       experience: (user as any)?.experience || (user as any)?.workExperience || '',
       branch: user?.branch || '',
@@ -543,7 +544,7 @@ export const TeacherProfileView: React.FC = () => {
       ? 'Hostel Management'
       : isDriver
       ? 'Transport Dept'
-      : (dbTeacher?.department || (dbTeacher as any)?.primarySubject || (user as any)?.department || 'Academics');
+      : (dbTeacher?.department || (dbTeacher as any)?.primarySubject || (user as any)?.department || '');
 
     const fallbackDesignation = isAccountant
       ? 'Accountant'
@@ -551,7 +552,7 @@ export const TeacherProfileView: React.FC = () => {
       ? 'Hostel Warden'
       : isDriver
       ? 'Driver'
-      : (dbTeacher?.designation && !dbTeacher.designation.toLowerCase().includes('administrator') ? dbTeacher.designation : ((user as any)?.designation || 'Teacher'));
+      : (dbTeacher?.designation && !dbTeacher.designation.toLowerCase().includes('administrator') ? dbTeacher.designation : ((user as any)?.designation || (userRoleStr === 'staff' ? '' : 'Teacher')));
 
     const fallbackRole = isAccountant
       ? 'Accountant'
