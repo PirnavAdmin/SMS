@@ -918,8 +918,8 @@ export const StaffList: React.FC<{
             onClick={openStaffRegistration}
             className="px-5 py-2.5 rounded-2xl btn-glass-primary text-white text-xs font-bold shadow-lg flex items-center gap-2 transition-all cursor-pointer active:scale-95"
           >
-            <Plus className="w-4 h-4" />{" "}
-            {`Add ${getCategoryLabel(activeCategory)}`}
+            <Plus className="w-4 h-4" />
+            Add Staff
           </button>
         </div>
       </div>

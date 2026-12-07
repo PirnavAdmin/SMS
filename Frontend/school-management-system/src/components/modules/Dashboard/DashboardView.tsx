@@ -250,7 +250,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     userRole.includes('warden') ||
     ['driver', 'bus driver', 'chauffeur'].includes(userRole) ||
     ['accountant', 'accounts', 'finance'].includes(userRole) ||
-    ['transport manager', 'transport_manager', 'transport'].includes(userRole);
+    ['transport manager', 'transport_manager', 'transport'].includes(userRole) ||
+    userRole === 'canteen staff' ||
+    userRole.includes('canteen');
   const [loading, setLoading] = useState<boolean>(() => {
     return (students || []).length === 0 && (staff || []).length === 0 && (academicClasses || []).length === 0;
   });
@@ -1033,7 +1035,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
 
   if (userRole === 'student') return <StudentDashboardView onNavigate={onNavigate} />;
   if (userRole === 'parent') return <ParentDashboardView onNavigate={onNavigate} />;
-  if (['teacher', 'class-teacher', 'staff', 'non-teaching', 'non teaching'].includes(userRole)) return <TeacherDashboardView onNavigate={onNavigate} />;
+  if (['teacher', 'class-teacher', 'staff', 'non-teaching', 'non teaching', 'canteen staff'].includes(userRole) || userRole.includes('canteen')) {
+    return <TeacherDashboardView onNavigate={onNavigate} />;
+  }
   if (['librarian', 'library'].includes(userRole)) return <LibrarianDashboardView onNavigate={onNavigate} />;
   if (userRole.includes('warden') || userRole === 'hostel warden') return <WardenDashboardView onNavigate={onNavigate} />;
   if (['driver', 'bus driver', 'chauffeur'].includes(userRole)) return <DriverDashboardView onNavigate={onNavigate} />;

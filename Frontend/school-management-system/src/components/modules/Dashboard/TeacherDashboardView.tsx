@@ -6,12 +6,13 @@ import {
   Sparkles, CheckSquare, Info, ExternalLink, RefreshCw,
   AlertTriangle, Play, HelpCircle, UserCheck, LogIn, LogOut,
   TrendingUp, ClipboardList, ShieldAlert, MessagesSquare, Zap, BookMarked,
-  GraduationCap
+  GraduationCap, UtensilsCrossed
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { useData } from '../../../context/DataContext';
 import { useToast } from '../../../context/ToastContext';
 import { teacherCheckInApi, teacherCheckOutApi, fetchTeacherTodayAttendanceApi } from '../../../api/attendance';
+import { fetchCanteenDashboardApi, CanteenDashboardDto } from '../../../api/canteen';
 
 interface TeacherDashboardViewProps {
   onNavigate?: (module: string) => void;
@@ -33,7 +34,8 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
     exams = [],
     fetchDailyAttendance,
     fetchStudentAttendanceData,
-    teacherAssignments = []
+    teacherAssignments = [],
+    selectedBranch = ''
   } = useData();
 
   useEffect(() => {
@@ -103,7 +105,18 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
     };
   }, [user, staff]);
 
+  const isCanteenStaff = useMemo(() => {
+    const userRoleLower = (user?.role || '').toLowerCase().trim();
+    const desigLower = (teacher?.designation || (user as any)?.designation || '').toLowerCase().trim();
+    const deptLower = (teacher?.department || (user as any)?.department || '').toLowerCase().trim();
+    if (userRoleLower.includes('admin') || userRoleLower.includes('principal')) return false;
+    return /canteen|cafeteria|kitchen|mess supervisor|mess manager|chef/.test(
+      `${userRoleLower} ${desigLower} ${deptLower}`
+    );
+  }, [user, teacher]);
+
   const isTeachingRole = useMemo(() => {
+    if (isCanteenStaff) return false;
     const userRoleLower = (user?.role || '').toLowerCase().trim();
     const catLower = ((teacher as any)?.employeeCategory || (user as any)?.employeeCategory || '').toLowerCase().trim();
     const desigLower = (teacher?.designation || '').toLowerCase().trim();
@@ -113,7 +126,45 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
     if (catLower.includes('teach') || userRoleLower === 'teacher' || userRoleLower === 'class-teacher') return true;
     if (desigLower.includes('teacher') || desigLower.includes('faculty') || desigLower.includes('lecturer') || desigLower.includes('professor')) return true;
     return false;
-  }, [user?.role, (user as any)?.employeeCategory, teacher]);
+  }, [isCanteenStaff, user?.role, (user as any)?.employeeCategory, teacher]);
+
+  const [canteenSummary, setCanteenSummary] = useState<CanteenDashboardDto | null>(null);
+  const [canteenLoading, setCanteenLoading] = useState<boolean>(false);
+  const [canteenError, setCanteenError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isCanteenStaff) return;
+    let mounted = true;
+    const loadCanteenSummary = async () => {
+      setCanteenLoading(true);
+      setCanteenError(null);
+      try {
+        const res = await fetchCanteenDashboardApi({ branch: selectedBranch || user?.branch });
+        if (mounted) setCanteenSummary(res);
+      } catch (err: any) {
+        if (mounted) setCanteenError(err?.message || 'Unable to load canteen summary');
+      } finally {
+        if (mounted) setCanteenLoading(false);
+      }
+    };
+    loadCanteenSummary();
+    return () => { mounted = false; };
+  }, [isCanteenStaff, selectedBranch, user?.branch]);
+
+  const myAttendanceSummary = useMemo(() => {
+    const idCandidates = new Set(
+      [teacher.id, (teacher as any).empId, (teacher as any).employeeId, user?.id, (user as any)?.empId]
+        .filter(Boolean)
+        .map((v) => String(v).toLowerCase())
+    );
+    const mine = (attendance || []).filter((a: any) => {
+      const entity = String(a?.entityId || a?.staffId || '').toLowerCase();
+      return entity && idCandidates.has(entity);
+    });
+    const presentDays = mine.filter((a: any) => String(a?.status || '').toLowerCase() === 'present').length;
+    const totalMarked = mine.length;
+    return { presentDays, totalMarked };
+  }, [attendance, teacher, user]);
 
   const todayStr = new Date().toISOString().split('T')[0];
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -562,49 +613,179 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
 
         {!isTeachingRole && (
-          <div
-            onClick={() => handleCardClick('staff')}
-            className="glass-card p-6 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 hover:-translate-y-1 hover:shadow-lg hover:border-sky-500/20 transition-all duration-300 cursor-pointer flex flex-col justify-between group space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-950/40 dark:text-sky-400 border border-sky-100 dark:border-sky-900/40">
-                  <User className="w-5 h-5" />
+          <>
+            {/* Personal Attendance & Check-In Card */}
+            <div
+              onClick={() => handleCardClick('staff-attendance')}
+              className="glass-card p-6 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 hover:-translate-y-1 hover:shadow-lg hover:border-emerald-500/20 transition-all duration-300 cursor-pointer flex flex-col justify-between group space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/40">
+                    <UserCheck className="w-5 h-5" />
+                  </div>
+                  <h3 className="font-black text-sm text-slate-900 dark:text-white">My Attendance</h3>
                 </div>
-                <h3 className="font-black text-sm text-slate-900 dark:text-white">Role & Department</h3>
+                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
+                  isCheckedOut
+                    ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                    : (checkInTime || isTeacherAttendanceMarkedToday)
+                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400'
+                    : 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
+                }`}>
+                  {isCheckedOut ? 'Checked Out' : (checkInTime || isTeacherAttendanceMarkedToday) ? 'Present Today' : 'Not Marked'}
+                </span>
               </div>
-              <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-sky-500 transition-colors shrink-0" />
+
+              <div className="space-y-2.5 flex-grow pt-2 text-xs">
+                <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/40">
+                  <span className="font-bold text-slate-500">Check-In Time</span>
+                  <span className="font-black text-slate-800 dark:text-slate-100">
+                    {checkInTime && !isNaN(new Date(checkInTime).getTime())
+                      ? new Date(checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                      : isTeacherAttendanceMarkedToday ? 'Marked' : '--:--'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/40">
+                  <span className="font-bold text-slate-500">Worked Today</span>
+                  <span className="font-mono font-black text-sky-700 dark:text-sky-300">{workingHours}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/40">
+                  <span className="font-bold text-slate-500">Recorded Present</span>
+                  <span className="font-black text-emerald-700 dark:text-emerald-400">
+                    {myAttendanceSummary.presentDays} / {myAttendanceSummary.totalMarked} Days
+                  </span>
+                </div>
+
+                <div className="pt-1 flex gap-2">
+                  {!checkInTime && !isTeacherAttendanceMarkedToday ? (
+                    <button
+                      type="button"
+                      onClick={handleCheckIn}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors cursor-pointer"
+                    >
+                      <LogIn className="w-3.5 h-3.5" />
+                      <span>Check In</span>
+                    </button>
+                  ) : !isCheckedOut ? (
+                    <button
+                      type="button"
+                      onClick={handleCheckOut}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition-colors cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Check Out</span>
+                    </button>
+                  ) : (
+                    <div className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-xs">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>Shift Completed</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
             </div>
 
-            <div className="space-y-2.5 flex-grow pt-2 text-xs">
-              <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/40">
-                <span className="font-bold text-slate-500">Designation</span>
-                <span className="font-black text-slate-800 dark:text-slate-100 truncate">
-                  {teacher.designation || (user as any)?.designation || 'Not Specified'}
-                </span>
+            {/* Role & Department Card */}
+            <div
+              onClick={() => handleCardClick('staff')}
+              className="glass-card p-6 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 hover:-translate-y-1 hover:shadow-lg hover:border-sky-500/20 transition-all duration-300 cursor-pointer flex flex-col justify-between group space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-950/40 dark:text-sky-400 border border-sky-100 dark:border-sky-900/40">
+                    <User className="w-5 h-5" />
+                  </div>
+                  <h3 className="font-black text-sm text-slate-900 dark:text-white">Role & Department</h3>
+                </div>
+                <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-sky-500 transition-colors shrink-0" />
               </div>
-              <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/40">
-                <span className="font-bold text-slate-500">Department</span>
-                <span className="font-black text-slate-800 dark:text-slate-100 truncate">
-                  {teacher.department || (user as any)?.department || 'Not Specified'}
-                </span>
+
+              <div className="space-y-2.5 flex-grow pt-2 text-xs">
+                <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/40">
+                  <span className="font-bold text-slate-500">Designation</span>
+                  <span className="font-black text-slate-800 dark:text-slate-100 truncate">
+                    {teacher.designation || (user as any)?.designation || 'Not Specified'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/40">
+                  <span className="font-bold text-slate-500">Department</span>
+                  <span className="font-black text-slate-800 dark:text-slate-100 truncate">
+                    {teacher.department || (user as any)?.department || 'Not Specified'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/40">
+                  <span className="font-bold text-slate-500">Employee Code</span>
+                  <span className="font-mono font-black text-sky-700 dark:text-sky-300 truncate">
+                    {(teacher as any).empId || (teacher as any).employeeId || (user as any)?.empId || 'Not Assigned'}
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/40">
-                <span className="font-bold text-slate-500">Employee Code</span>
-                <span className="font-mono font-black text-sky-700 dark:text-sky-300 truncate">
-                  {(teacher as any).empId || (teacher as any).employeeId || (user as any)?.empId || 'Not Assigned'}
-                </span>
-              </div>
+
             </div>
 
-            <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between text-xs">
-              <span className="text-slate-500 dark:text-slate-400 font-medium">Staff profile overview</span>
-              <span className="text-xs font-bold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 flex items-center gap-1 group-hover:translate-x-0.5 transition-all">
-                <span>View Profile</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </span>
-            </div>
-          </div>
+            {isCanteenStaff && (
+              <div
+                onClick={() => handleCardClick('canteen-dashboard')}
+                className="glass-card p-6 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 hover:-translate-y-1 hover:shadow-lg hover:border-sky-500/20 transition-all duration-300 cursor-pointer flex flex-col justify-between group space-y-4"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-950/40 dark:text-sky-400 border border-sky-100 dark:border-sky-900/40">
+                      <UtensilsCrossed className="w-5 h-5" />
+                    </div>
+                    <h3 className="font-black text-sm text-slate-900 dark:text-white">Canteen Operations</h3>
+                  </div>
+                  <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-sky-500 transition-colors shrink-0" />
+                </div>
+
+                {canteenLoading ? (
+                  <div className="py-6 text-center text-xs font-medium text-slate-400 flex-grow flex items-center justify-center gap-2">
+                    <RefreshCw className="w-4 h-4 animate-spin text-sky-500" />
+                    <span>Loading live canteen summary...</span>
+                  </div>
+                ) : canteenError ? (
+                  <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200/60 dark:border-rose-900/40 text-xs text-rose-700 dark:text-rose-300 flex-grow flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{canteenError}</span>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5 flex-grow pt-2 text-xs">
+                    <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/40">
+                      <span className="font-bold text-slate-500">Live Order Queue</span>
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+                        {(canteenSummary?.kpis?.newOrdersCount || 0) + (canteenSummary?.kpis?.acceptedOrdersCount || 0) + (canteenSummary?.kpis?.preparingOrdersCount || 0)} Active
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/40">
+                      <span className="font-bold text-slate-500">Ready / Collected Today</span>
+                      <span className="font-black text-emerald-700 dark:text-emerald-400">
+                        {canteenSummary?.kpis?.readyOrdersCount || 0} Ready • {canteenSummary?.kpis?.collectedTodayCount || 0} Served
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/40">
+                      <span className="font-bold text-slate-500">Today&apos;s Revenue</span>
+                      <span className="font-black text-slate-800 dark:text-slate-100">
+                        ₹{(canteenSummary?.kpis?.todayRevenue || 0).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/40">
+                      <span className="font-bold text-slate-500">Low Stock / Requisitions</span>
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
+                        (canteenSummary?.kpis?.lowStockCount || 0) > 0
+                          ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400'
+                          : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                      }`}>
+                        {canteenSummary?.kpis?.lowStockCount || 0} Alerts • {canteenSummary?.kpis?.pendingRequisitionsCount || 0} Req
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+              </div>
+            )}
+          </>
         )}
 
         {isTeachingRole && (
@@ -792,6 +973,8 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
         </>
         )}
 
+        {!isCanteenStaff && (
+        <>
         {/* 5. Notifications Card */}
         <div 
           onClick={() => handleCardClick('communication')}
@@ -826,14 +1009,6 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
                 {notificationsData.parentMessages} Unread
               </span>
             </div>
-          </div>
-
-          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between text-xs">
-            <span className="text-slate-500 dark:text-slate-400 font-medium">Notice board feed & chat</span>
-            <span className="text-xs font-bold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 flex items-center gap-1 group-hover:translate-x-0.5 transition-all">
-              <span>Notice Board</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </span>
           </div>
         </div>
 
@@ -921,15 +1096,9 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
               </>
             )}
           </div>
-
-          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between text-xs">
-            <span className="text-slate-500 dark:text-slate-400 font-medium">Administrative shortcut grid</span>
-            <span className="text-xs font-bold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 flex items-center gap-1 group-hover:translate-x-0.5 transition-all">
-              <span>Quick Access</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </span>
-          </div>
         </div>
+        </>
+        )}
 
       </div>
 

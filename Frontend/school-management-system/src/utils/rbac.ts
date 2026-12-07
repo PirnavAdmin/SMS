@@ -54,6 +54,20 @@ export const SCHOOL_MODULES = [
   "sports-equipment",
   "sports-incidents",
   "sports-reports",
+  "canteen",
+  "canteen-dashboard",
+  "canteen-orders",
+  "canteen-kitchen",
+  "canteen-verify",
+  "canteen-menu",
+  "canteen-categories",
+  "canteen-inventory",
+  "canteen-expiry",
+  "canteen-stock-requests",
+  "canteen-outlets",
+  "canteen-reports",
+  "canteen-feedback",
+  "canteen-settings",
   "reports",
   "users",
   "settings",
@@ -227,6 +241,26 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "sports-equipment",
     "sports-incidents",
   ],
+  "Canteen Staff": [
+    "dashboard",
+    "staff",
+    "canteen",
+    "canteen-dashboard",
+    "canteen-orders",
+    "canteen-kitchen",
+    "canteen-verify",
+    "canteen-menu",
+    "canteen-categories",
+    "canteen-inventory",
+    "canteen-expiry",
+    "canteen-stock-requests",
+    "canteen-outlets",
+    "canteen-reports",
+    "canteen-feedback",
+    "canteen-settings",
+    "communication",
+    "events",
+  ],
 };
 
 export const normalizeRoleForRbac = (roleStr: string): Role => {
@@ -268,6 +302,16 @@ export const normalizeRoleForRbac = (roleStr: string): Role => {
     return "Sports HOD";
   if (clean === "sports coach" || clean === "assistant sports coach" || clean === "athletics coach")
     return "Sports Coach";
+  if (
+    clean.includes("canteen") ||
+    clean.includes("cafeteria") ||
+    clean.includes("mess supervisor") ||
+    clean.includes("mess manager") ||
+    clean.includes("kitchen") ||
+    clean === "chef" ||
+    clean === "cook"
+  )
+    return "Canteen Staff";
   if (clean === "parent") return "Parent";
   if (clean === "student") return "Student";
   return "Staff";
@@ -323,6 +367,11 @@ export const hasModuleAccess = (
       return moduleId !== "sports-reports";
     }
     moduleId = "sports";
+  }
+  if (moduleId.startsWith("canteen-")) {
+    const allowedModules =
+      ROLE_PERMISSIONS[lookupRole] || ROLE_PERMISSIONS["Staff"] || [];
+    return allowedModules.includes("canteen") || allowedModules.includes(moduleId as ModuleId);
   }
   if (moduleId === "teacher-profile" || moduleId === "teacher-my-profile" || moduleId === "staff-my-payslips" || moduleId === "teacher-payslips") moduleId = "staff";
   if (moduleId === "roles") moduleId = "users";

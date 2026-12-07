@@ -272,6 +272,10 @@ const SportsView = lazyNamed(
   () => import("./components/modules/Sports/SportsView"),
   "SportsView",
 );
+const CanteenView = lazyNamed(
+  () => import("./components/modules/Canteen/CanteenView"),
+  "CanteenView",
+);
 const HealthContainerView = lazyNamed(
   () => import("./components/modules/Health/HealthContainerView"),
   "HealthContainerView",
@@ -636,6 +640,55 @@ const MainLayout: React.FC = () => {
     userRole.includes("superadmin") ||
     (role || "").toLowerCase().includes("super");
 
+  const isCanteenStaff =
+    !isSuperAdmin &&
+    !userRole.includes("admin") &&
+    !userRole.includes("principal") &&
+    /canteen|cafeteria|kitchen|mess supervisor|mess manager|chef/.test(
+      `${userRole} ${role || ""} ${user?.designation || ""} ${user?.department || ""}`.toLowerCase(),
+    );
+
+  useEffect(() => {
+    if (isCanteenStaff && isAuthenticated) {
+      const allowedCanteenRoutes = [
+        "dashboard",
+        "canteen",
+        "canteen-dashboard",
+        "canteen-orders",
+        "canteen-kitchen",
+        "canteen-verify",
+        "canteen-menu",
+        "canteen-categories",
+        "canteen-inventory",
+        "canteen-expiry",
+        "canteen-stock-requests",
+        "canteen-outlets",
+        "canteen-reports",
+        "canteen-feedback",
+        "canteen-settings",
+        "staff",
+        "teacher-profile",
+        "teacher-my-profile",
+        "staff-attendance",
+        "staff-leave",
+        "staff-my-payslips",
+        "teacher-payslips",
+        "communication",
+        "chat",
+        "meetings",
+        "events",
+        "profile-completion",
+        "edit-profile",
+      ];
+      if (
+        !activeModule.startsWith("canteen-") &&
+        !allowedCanteenRoutes.includes(activeModule)
+      ) {
+        setActiveModule("dashboard");
+      }
+    }
+  }, [isCanteenStaff, isAuthenticated, activeModule, setActiveModule]);
+
   useEffect(() => {
     if (!isAuthenticated) {
       setIsSuperAdminScreen(false);
@@ -975,6 +1028,7 @@ const MainLayout: React.FC = () => {
           "warden",
           "librarian",
           "driver",
+          "canteen staff",
           "staff",
         ].includes(userRole)
       )
@@ -1107,6 +1161,7 @@ const MainLayout: React.FC = () => {
           userRole === "finance" ||
           userRole === "librarian" ||
           userRole === "driver" ||
+          userRole === "canteen staff" ||
           userRole === "staff"
         )
           return <TeacherProfileView />;
@@ -1122,6 +1177,7 @@ const MainLayout: React.FC = () => {
           userRole === "finance" ||
           userRole === "librarian" ||
           userRole === "driver" ||
+          userRole === "canteen staff" ||
           userRole === "staff"
         )
           return <TeacherProfileView />;
@@ -1136,6 +1192,7 @@ const MainLayout: React.FC = () => {
             "accountant",
             "finance",
             "driver",
+            "canteen staff",
             "staff",
           ].includes(userRole)
         )
@@ -1155,6 +1212,7 @@ const MainLayout: React.FC = () => {
             "accountant",
             "finance",
             "driver",
+            "canteen staff",
             "staff",
           ].includes(userRole)
         )
@@ -1447,6 +1505,25 @@ const MainLayout: React.FC = () => {
         ) : (
           <SportsView initialTab={activeModule} onTabChange={setActiveModule} />
         );
+      case "canteen":
+      case "canteen-dashboard":
+      case "canteen-orders":
+      case "canteen-kitchen":
+      case "canteen-verify":
+      case "canteen-menu":
+      case "canteen-categories":
+      case "canteen-inventory":
+      case "canteen-expiry":
+      case "canteen-stock-requests":
+      case "canteen-outlets":
+      case "canteen-reports":
+      case "canteen-feedback":
+      case "canteen-settings":
+        return !hasModuleAccess(isCanteenStaff ? "Canteen Staff" : (role || userRole), activeModule) ? (
+          <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
+        ) : (
+          <CanteenView initialTab={activeModule} onTabChange={setActiveModule} />
+        );
       case "training":
         return !hasModuleAccess(role || userRole, "training") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
@@ -1524,7 +1601,15 @@ const MainLayout: React.FC = () => {
             collapsed ? "lg:ml-20" : "lg:ml-56"
           }`}
         >
-          <ErrorBoundary key={activeModule === "sports" || activeModule.startsWith("sports-") ? "sports" : activeModule}>
+          <ErrorBoundary
+            key={
+              activeModule === "sports" || activeModule.startsWith("sports-")
+                ? "sports"
+                : activeModule === "canteen" || activeModule.startsWith("canteen-")
+                ? "canteen"
+                : activeModule
+            }
+          >
             <Suspense
               fallback={
                 activeModule === "dashboard" ||
