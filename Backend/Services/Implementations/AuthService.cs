@@ -413,22 +413,13 @@ namespace SMS.Api.Services.Implementations
                         string staffFullName = $"{staffMember.FirstName} {staffMember.LastName}".Trim();
                         if (string.IsNullOrWhiteSpace(staffFullName) && linkedUser != null && !string.IsNullOrWhiteSpace(linkedUser.FullName)) staffFullName = linkedUser.FullName;
 
-                        string resolvedRole = "Staff";
-                        var designation = (staffMember.Designation ?? "").ToLower();
-                        var sysRole = (staffMember.SystemRole ?? "").ToLower();
-                        if (designation.Contains("teacher") || sysRole.Contains("teacher") || staffMember.EmployeeCategory == "Teacher" || staffMember.EmployeeCategory == "Teaching Staff")
-                            resolvedRole = "Teacher";
-                        else if (designation.Contains("librarian") || sysRole.Contains("librarian"))
-                            resolvedRole = "Librarian";
-                        else if (designation.Contains("accountant") || sysRole.Contains("accountant"))
-                            resolvedRole = "Accountant";
-                        else if (designation.Contains("warden") || sysRole.Contains("warden"))
-                            resolvedRole = "Hostel Warden";
-                        else if (designation.Contains("driver") || sysRole.Contains("driver"))
-                            resolvedRole = "Driver";
-                        else if (!string.IsNullOrEmpty(targetRole))
+                        string resolvedRole = SMS.Api.Helpers.RoleHelper.NormalizeRoleName(
+                            !string.IsNullOrWhiteSpace(staffMember.SystemRole) ? staffMember.SystemRole : staffMember.Designation,
+                            staffMember.EmployeeCategory,
+                            staffMember.Department);
+                        if (resolvedRole == SMS.Api.Helpers.RoleHelper.Staff && !string.IsNullOrWhiteSpace(targetRole))
                             resolvedRole = targetRole;
-                        else if (linkedUser != null && !string.IsNullOrEmpty(linkedUser.Role))
+                        else if (resolvedRole == SMS.Api.Helpers.RoleHelper.Staff && linkedUser != null && !string.IsNullOrEmpty(linkedUser.Role))
                             resolvedRole = linkedUser.Role;
 
                         if (linkedUser == null)
@@ -620,7 +611,7 @@ namespace SMS.Api.Services.Implementations
             }
             async Task<AuthResponseDto?> TryUserAsync(string? targetRole = null)
             {
-                var userQuery = _dbContext.Users.AsQueryable();
+                var userQuery = _dbContext.Users.Include(u => u.Roles).AsQueryable();
                 if (!string.IsNullOrEmpty(targetRole))
                 {
                     userQuery = userQuery.Where(u => u.Role == targetRole);
@@ -708,13 +699,25 @@ namespace SMS.Api.Services.Implementations
                                     matchedStaff.EmployeeCategory,
                                     matchedStaff.Department);
                                 var isNonTeachingStaff = (matchedStaff.EmployeeCategory ?? "").ToLowerInvariant().Contains("non-teach");
-                                if (isNonTeachingStaff &&
+                                var shouldPromoteToCanteen =
+                                    string.Equals(staffNormalizedRole, SMS.Api.Helpers.RoleHelper.CanteenStaff, StringComparison.OrdinalIgnoreCase) &&
+                                    !string.Equals(primaryRole, SMS.Api.Helpers.RoleHelper.CanteenStaff, StringComparison.OrdinalIgnoreCase);
+                                var shouldHealNonTeachingTeacher =
+                                    isNonTeachingStaff &&
                                     primaryRole.Equals("Teacher", StringComparison.OrdinalIgnoreCase) &&
-                                    !string.Equals(staffNormalizedRole, "Teacher", StringComparison.OrdinalIgnoreCase))
+                                    !string.Equals(staffNormalizedRole, "Teacher", StringComparison.OrdinalIgnoreCase);
+                                if (shouldPromoteToCanteen || shouldHealNonTeachingTeacher)
                                 {
                                     user.Role = staffNormalizedRole;
+                                    user.Roles.Clear();
+                                    var targetRoleEntity = await _dbContext.Roles.FirstOrDefaultAsync(r => r.RoleName == staffNormalizedRole);
+                                    if (targetRoleEntity != null) user.Roles.Add(targetRoleEntity);
                                     userRolesList = new List<string> { staffNormalizedRole };
                                     try { await _dbContext.SaveChangesAsync(); } catch { }
+                                }
+                                else if (string.Equals(staffNormalizedRole, SMS.Api.Helpers.RoleHelper.CanteenStaff, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    userRolesList = new List<string> { staffNormalizedRole };
                                 }
                             }
                         }
@@ -1011,13 +1014,25 @@ namespace SMS.Api.Services.Implementations
                                 matchedDirectStaff.EmployeeCategory,
                                 matchedDirectStaff.Department);
                             var isNonTeachingStaff = (matchedDirectStaff.EmployeeCategory ?? "").ToLowerInvariant().Contains("non-teach");
-                            if (isNonTeachingStaff &&
+                            var shouldPromoteToCanteen =
+                                string.Equals(staffNormalizedRole, SMS.Api.Helpers.RoleHelper.CanteenStaff, StringComparison.OrdinalIgnoreCase) &&
+                                !string.Equals(directPrimaryRole, SMS.Api.Helpers.RoleHelper.CanteenStaff, StringComparison.OrdinalIgnoreCase);
+                            var shouldHealNonTeachingTeacher =
+                                isNonTeachingStaff &&
                                 directPrimaryRole.Equals("Teacher", StringComparison.OrdinalIgnoreCase) &&
-                                !string.Equals(staffNormalizedRole, "Teacher", StringComparison.OrdinalIgnoreCase))
+                                !string.Equals(staffNormalizedRole, "Teacher", StringComparison.OrdinalIgnoreCase);
+                            if (shouldPromoteToCanteen || shouldHealNonTeachingTeacher)
                             {
                                 directUser.Role = staffNormalizedRole;
+                                directUser.Roles.Clear();
+                                var targetRoleEntity = await _dbContext.Roles.FirstOrDefaultAsync(r => r.RoleName == staffNormalizedRole);
+                                if (targetRoleEntity != null) directUser.Roles.Add(targetRoleEntity);
                                 userRolesList = new List<string> { staffNormalizedRole };
                                 try { await _dbContext.SaveChangesAsync(); } catch { }
+                            }
+                            else if (string.Equals(staffNormalizedRole, SMS.Api.Helpers.RoleHelper.CanteenStaff, StringComparison.OrdinalIgnoreCase))
+                            {
+                                userRolesList = new List<string> { staffNormalizedRole };
                             }
                         }
                     }

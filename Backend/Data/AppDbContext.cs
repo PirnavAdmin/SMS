@@ -6,6 +6,7 @@ using SMS.Api.Models.AcademicManagement;
 using SMS.Api.Models.Ai;
 using SMS.Api.Models.Examination;
 using SMS.Api.Models.Sports;
+using SMS.Api.Models.Canteen;
 
 namespace SMS.Api.Data
 {
@@ -267,6 +268,21 @@ namespace SMS.Api.Data
         public DbSet<SportsEquipmentTransaction> SportsEquipmentTransactions { get; set; } = null!;
         public DbSet<SportsCompetitionMatch> SportsCompetitionMatches { get; set; } = null!;
         public DbSet<SportsIncident> SportsIncidents { get; set; } = null!;
+
+        // =====================================================
+        // Canteen Management Module
+        // =====================================================
+        public DbSet<CanteenOutlet> CanteenOutlets { get; set; } = null!;
+        public DbSet<CanteenCategory> CanteenCategories { get; set; } = null!;
+        public DbSet<CanteenMenuItem> CanteenMenuItems { get; set; } = null!;
+        public DbSet<CanteenOrder> CanteenOrders { get; set; } = null!;
+        public DbSet<CanteenOrderItem> CanteenOrderItems { get; set; } = null!;
+        public DbSet<CanteenOrderTimeline> CanteenOrderTimelines { get; set; } = null!;
+        public DbSet<CanteenInventoryItem> CanteenInventoryItems { get; set; } = null!;
+        public DbSet<CanteenStockMovement> CanteenStockMovements { get; set; } = null!;
+        public DbSet<CanteenStockRequest> CanteenStockRequests { get; set; } = null!;
+        public DbSet<CanteenFeedback> CanteenFeedbacks { get; set; } = null!;
+        public DbSet<CanteenSetting> CanteenSettings { get; set; } = null!;
         //public DbSet<AdmissionApplication> AdmissionApplications { get; set; } = null!;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -332,6 +348,7 @@ namespace SMS.Api.Data
             ConfigureSubscriptionPackage(modelBuilder);
             ConfigureAiEntities(modelBuilder);
             ConfigureSportsEntities(modelBuilder);
+            ConfigureCanteenEntities(modelBuilder);
         }
 
         private static void ConfigureSubscriptionPackage(ModelBuilder modelBuilder)
@@ -2710,6 +2727,138 @@ namespace SMS.Api.Data
                     .OnDelete(DeleteBehavior.SetNull);
                 entity.HasIndex(x => x.StudentId);
                 entity.HasIndex(x => x.IncidentDateTime);
+            });
+        }
+
+        private static void ConfigureCanteenEntities(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<CanteenOutlet>(entity =>
+            {
+                entity.ToTable("canteen_outlets");
+                entity.HasKey(x => x.OutletId);
+                entity.HasIndex(x => x.Code);
+                entity.HasIndex(x => x.Status);
+            });
+
+            modelBuilder.Entity<CanteenCategory>(entity =>
+            {
+                entity.ToTable("canteen_categories");
+                entity.HasKey(x => x.CategoryId);
+                entity.HasIndex(x => x.DisplayOrder);
+            });
+
+            modelBuilder.Entity<CanteenMenuItem>(entity =>
+            {
+                entity.ToTable("canteen_menu_items");
+                entity.HasKey(x => x.MenuItemId);
+                entity.Property(x => x.Price).HasPrecision(18, 2);
+                entity.HasOne(x => x.Outlet)
+                    .WithMany(o => o.MenuItems)
+                    .HasForeignKey(x => x.OutletId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Category)
+                    .WithMany(c => c.MenuItems)
+                    .HasForeignKey(x => x.CategoryId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasIndex(x => x.Code);
+                entity.HasIndex(x => x.OutletId);
+                entity.HasIndex(x => x.CategoryId);
+            });
+
+            modelBuilder.Entity<CanteenOrder>(entity =>
+            {
+                entity.ToTable("canteen_orders");
+                entity.HasKey(x => x.OrderId);
+                entity.Property(x => x.Subtotal).HasPrecision(18, 2);
+                entity.Property(x => x.TaxAmount).HasPrecision(18, 2);
+                entity.Property(x => x.PackagingFee).HasPrecision(18, 2);
+                entity.Property(x => x.TotalAmount).HasPrecision(18, 2);
+                entity.HasOne(x => x.Outlet)
+                    .WithMany(o => o.Orders)
+                    .HasForeignKey(x => x.OutletId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasIndex(x => x.OrderCode);
+                entity.HasIndex(x => x.Token);
+                entity.HasIndex(x => x.Status);
+                entity.HasIndex(x => x.OrderDate);
+            });
+
+            modelBuilder.Entity<CanteenOrderItem>(entity =>
+            {
+                entity.ToTable("canteen_order_items");
+                entity.HasKey(x => x.OrderItemId);
+                entity.Property(x => x.UnitPrice).HasPrecision(18, 2);
+                entity.Property(x => x.TotalPrice).HasPrecision(18, 2);
+                entity.HasOne(x => x.Order)
+                    .WithMany(o => o.Items)
+                    .HasForeignKey(x => x.OrderId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasIndex(x => x.OrderId);
+            });
+
+            modelBuilder.Entity<CanteenOrderTimeline>(entity =>
+            {
+                entity.ToTable("canteen_order_timelines");
+                entity.HasKey(x => x.TimelineId);
+                entity.HasOne(x => x.Order)
+                    .WithMany(o => o.Timeline)
+                    .HasForeignKey(x => x.OrderId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasIndex(x => x.OrderId);
+            });
+
+            modelBuilder.Entity<CanteenInventoryItem>(entity =>
+            {
+                entity.ToTable("canteen_inventory_items");
+                entity.HasKey(x => x.ItemId);
+                entity.Property(x => x.AvailableQuantity).HasPrecision(18, 2);
+                entity.Property(x => x.ReorderLevel).HasPrecision(18, 2);
+                entity.Property(x => x.CostPerUnit).HasPrecision(18, 2);
+                entity.HasOne(x => x.Outlet)
+                    .WithMany(o => o.InventoryItems)
+                    .HasForeignKey(x => x.OutletId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasIndex(x => x.OutletId);
+                entity.HasIndex(x => x.Status);
+            });
+
+            modelBuilder.Entity<CanteenStockMovement>(entity =>
+            {
+                entity.ToTable("canteen_stock_movements");
+                entity.HasKey(x => x.MovementId);
+                entity.Property(x => x.Quantity).HasPrecision(18, 2);
+                entity.Property(x => x.BalanceAfter).HasPrecision(18, 2);
+                entity.HasOne(x => x.Item)
+                    .WithMany(i => i.Movements)
+                    .HasForeignKey(x => x.ItemId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasIndex(x => x.ItemId);
+                entity.HasIndex(x => x.DateTime);
+            });
+
+            modelBuilder.Entity<CanteenStockRequest>(entity =>
+            {
+                entity.ToTable("canteen_stock_requests");
+                entity.HasKey(x => x.RequestId);
+                entity.Property(x => x.RequestedQuantity).HasPrecision(18, 2);
+                entity.Property(x => x.IssuedQuantity).HasPrecision(18, 2);
+                entity.HasIndex(x => x.OutletId);
+                entity.HasIndex(x => x.Status);
+            });
+
+            modelBuilder.Entity<CanteenFeedback>(entity =>
+            {
+                entity.ToTable("canteen_feedback");
+                entity.HasKey(x => x.FeedbackId);
+                entity.HasIndex(x => x.Status);
+            });
+
+            modelBuilder.Entity<CanteenSetting>(entity =>
+            {
+                entity.ToTable("canteen_settings");
+                entity.HasKey(x => x.SettingId);
+                entity.Property(x => x.GstPercentage).HasPrecision(10, 2);
+                entity.Property(x => x.PackagingFee).HasPrecision(18, 2);
             });
         }
     }

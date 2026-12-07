@@ -16,6 +16,7 @@ public static class RoleHelper
     public const string Receptionist = "Receptionist";
     public const string SportsHOD = "Sports HOD";
     public const string SportsCoach = "Sports Coach";
+    public const string CanteenStaff = "Canteen Staff";
     public const string Staff = "Staff";
     public const string Student = "Student";
     public const string Parent = "Parent";
@@ -63,6 +64,9 @@ public static class RoleHelper
 
         if (raw.Contains("sports coach") || raw.Contains("assistant sports coach") || raw.Contains("athletics coach") || raw.Contains("yoga instructor") || raw.Contains("physical education instructor") || raw.Contains("sports coordinator") || raw.Contains("physical education teacher"))
             return SportsCoach;
+
+        if (raw.Contains("canteen") || raw.Contains("cafeteria") || raw.Contains("mess supervisor") || raw.Contains("mess manager") || raw.Contains("kitchen") || raw.Contains("chef") || raw.Contains("cook"))
+            return CanteenStaff;
 
         var catLower = (employeeCategory ?? "").ToLowerInvariant();
         var isExplicitNonTeaching =
