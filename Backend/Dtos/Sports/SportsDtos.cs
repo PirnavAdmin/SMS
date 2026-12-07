@@ -719,4 +719,22 @@ namespace SMS.Api.Dtos.Sports
         public string? FollowUpRemarks { get; set; }
         public string? BranchName { get; set; }
     }
+
+    public class SportsIncidentNotificationResultDto
+    {
+        public bool EmailSent { get; set; }
+        public List<string> EmailRecipients { get; set; } = new();
+        public string? EmailError { get; set; }
+
+        public bool SmsSent { get; set; }
+        public List<string> SmsRecipients { get; set; } = new();
+        public string? SmsError { get; set; }
+
+        public bool PortalSent { get; set; }
+        public string? PortalReceiverId { get; set; }
+        public string? PortalError { get; set; }
+
+        public bool AnyDelivered => EmailSent || SmsSent || PortalSent;
+        public string Summary { get; set; } = string.Empty;
+    }
 }

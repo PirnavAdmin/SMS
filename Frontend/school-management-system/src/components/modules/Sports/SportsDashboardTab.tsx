@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
-  Trophy, Users, Shield, UserCheck, Calendar, CheckCircle2, CalendarCheck,
-  Award, Package, AlertTriangle, RefreshCw, Activity, TrendingUp, Medal
+  Trophy, Users, Shield, UserCheck, Calendar, CheckCircle2,
+  Award, Package, AlertTriangle, Activity, TrendingUp, Medal
 } from 'lucide-react';
 import { fetchSportsDashboardApi, SportsDashboardData } from '../../../api/sports';
 import { LoadingSpinner } from '../../common/LoadingSpinner';
@@ -126,39 +126,6 @@ export const SportsDashboardTab: React.FC<SportsDashboardTabProps> = ({
 
   return (
     <div className="space-y-5 animate-in fade-in">
-      {/* Toolbar */}
-      <div className={`${SPORTS_UI.panel} flex flex-wrap items-center justify-between gap-3`}>
-        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-          <span>
-            Live analytics for <span className="font-bold text-slate-900 dark:text-white">{academicYear || 'All Years'}</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('sports-attendance')}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/12 text-sky-700 dark:text-sky-300 border border-sky-500/25 text-[11px] font-bold cursor-pointer hover:bg-sky-500/20 transition-colors"
-          >
-            <CalendarCheck className="w-3.5 h-3.5" />
-            Attendance: {summary.attendancePercentage}%
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('sports-results')}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/12 text-rose-700 dark:text-rose-300 border border-rose-500/25 text-[11px] font-bold cursor-pointer hover:bg-rose-500/20 transition-colors"
-          >
-            <Award className="w-3.5 h-3.5" />
-            Achievements: {summary.totalAchievements}
-          </button>
-        </div>
-        <button
-          type="button"
-          onClick={loadDashboard}
-          className={SPORTS_UI.btnSecondary}
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>Refresh Dashboard</span>
-        </button>
-      </div>
-
       {/* 8 Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {kpiCards.map((card) => (

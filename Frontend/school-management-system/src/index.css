@@ -195,14 +195,36 @@
   background-color: rgba(148, 163, 184, 0.7);
 }
 
-/* Visible, polished horizontal scrollbar for tab headers */
+/* Visible, polished horizontal scrollbar for tab headers (no arrow buttons) */
 .tab-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: #94a3b8 #f1f5f9;
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .tab-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: #94a3b8 #f1f5f9;
+  }
+
+  .dark .tab-scrollbar,
+  :where(.dark, .dark *) .tab-scrollbar {
+    scrollbar-color: #64748b #1e293b;
+  }
 }
 
 .tab-scrollbar::-webkit-scrollbar {
   height: 6px;
+}
+
+.tab-scrollbar::-webkit-scrollbar-button,
+.tab-scrollbar::-webkit-scrollbar-button:single-button,
+.tab-scrollbar::-webkit-scrollbar-button:horizontal:decrement,
+.tab-scrollbar::-webkit-scrollbar-button:horizontal:increment {
+  display: none;
+  width: 0;
+  height: 0;
+  background: transparent;
 }
 
 .tab-scrollbar::-webkit-scrollbar-track {
@@ -219,11 +241,6 @@
 
 .tab-scrollbar::-webkit-scrollbar-thumb:hover {
   background: #64748b;
-}
-
-.dark .tab-scrollbar,
-:where(.dark, .dark *) .tab-scrollbar {
-  scrollbar-color: #64748b #1e293b;
 }
 
 .dark .tab-scrollbar::-webkit-scrollbar-track,

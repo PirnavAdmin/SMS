@@ -77,18 +77,18 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
 
   const [form, setForm] = useState({
     teamName: '',
-    academicYear: academicYear || lookups.academicYears[0] || '2026-27',
+    academicYear: '',
     sportId: '',
-    teamCategory: 'Boys' as 'Boys' | 'Girls' | 'Mixed',
+    teamCategory: '' as '' | 'Boys' | 'Girls' | 'Mixed',
     classGroup: '',
     section: '',
-    ageCategory: 'Under-14',
+    ageCategory: '',
     captainStudentId: '',
     viceCaptainStudentId: '',
     assignedCoachId: '',
-    maxTeamSize: '15',
-    formationDate: getLocalTodayIso(),
-    teamStatus: 'Active' as 'Active' | 'Inactive' | 'Archived',
+    maxTeamSize: '',
+    formationDate: '',
+    teamStatus: '' as '' | 'Active' | 'Inactive' | 'Archived',
   });
   const [membersDraft, setMembersDraft] = useState<MemberDraft[]>([]);
   const [memberPickerId, setMemberPickerId] = useState('');
@@ -165,23 +165,22 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
   }, [lookups.classes, lookups.sections, form.classGroup]);
 
   const openCreate = () => {
-    const firstSport = disciplines[0];
     setEditingTeam(null);
     setFormError(null);
     setForm({
       teamName: '',
-      academicYear: ayFilter || academicYear || lookups.academicYears[0] || '2026-27',
-      sportId: firstSport ? String(firstSport.sportId) : '',
-      teamCategory: 'Boys',
+      academicYear: '',
+      sportId: '',
+      teamCategory: '',
       classGroup: '',
       section: '',
-      ageCategory: firstSport?.ageGroup || 'Under-14',
+      ageCategory: '',
       captainStudentId: '',
       viceCaptainStudentId: '',
       assignedCoachId: '',
-      maxTeamSize: String(firstSport?.maxPlayers || 15),
-      formationDate: getLocalTodayIso(),
-      teamStatus: 'Active',
+      maxTeamSize: '',
+      formationDate: '',
+      teamStatus: '',
     });
     setMembersDraft([]);
     setMemberPickerId('');
@@ -273,11 +272,23 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
       setFormError('Team name is required.');
       return;
     }
+    if (!form.academicYear) {
+      setFormError('Please select Academic Year.');
+      return;
+    }
     if (!form.sportId) {
       setFormError('Please select a sport.');
       return;
     }
-    const maxSize = Number(form.maxTeamSize) || 15;
+    if (!form.teamCategory || !form.teamStatus) {
+      setFormError('Please select Team Category and Team Status.');
+      return;
+    }
+    const maxSize = parseInt(form.maxTeamSize, 10);
+    if (!Number.isFinite(maxSize) || maxSize < 1) {
+      setFormError('Please enter a valid Max Team Size (>= 1).');
+      return;
+    }
     if (selectedSport && maxSize > selectedSport.maxPlayers) {
       setFormError(`Team size cannot exceed ${selectedSport.maxPlayers} players defined in Sports Master for ${selectedSport.sportName}.`);
       return;
@@ -649,7 +660,9 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                     value={form.academicYear}
                     onChange={(e) => setForm({ ...form, academicYear: e.target.value })}
                     className={SPORTS_UI.select}
+                    required
                   >
+                    <option value="">Select Academic Year</option>
                     {lookups.academicYears.map((y) => (
                       <option key={y} value={y}>{y}</option>
                     ))}
@@ -660,14 +673,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                   <SearchableSelect
                     options={sportOptions}
                     value={form.sportId}
-                    onChange={(val) => {
-                      const sp = disciplines.find((d) => String(d.sportId) === val);
-                      setForm((prev) => ({
-                        ...prev,
-                        sportId: val,
-                        maxTeamSize: sp ? String(sp.maxPlayers) : prev.maxTeamSize,
-                      }));
-                    }}
+                    onChange={(val) => setForm((prev) => ({ ...prev, sportId: val }))}
                     placeholder="Select sport"
                   />
                 </div>
@@ -678,7 +684,9 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                     value={form.teamCategory}
                     onChange={(e) => setForm({ ...form, teamCategory: e.target.value as any })}
                     className={SPORTS_UI.select}
+                    required
                   >
+                    <option value="">Select Category</option>
                     <option value="Boys">Boys</option>
                     <option value="Girls">Girls</option>
                     <option value="Mixed">Mixed</option>
@@ -752,7 +760,9 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                     value={form.teamStatus}
                     onChange={(e) => setForm({ ...form, teamStatus: e.target.value as any })}
                     className={SPORTS_UI.select}
+                    required
                   >
+                    <option value="">Select Status</option>
                     <option value="Active">Active</option>
                     <option value="Inactive">Inactive</option>
                     <option value="Archived">Archived</option>

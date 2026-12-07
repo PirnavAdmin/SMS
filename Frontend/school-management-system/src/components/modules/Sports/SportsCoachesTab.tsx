@@ -92,6 +92,26 @@ const matchesActiveBranch = (recordBranch?: string, activeBranch?: string): bool
   return rb === ab || rb === abBase || rb.includes(abBase) || ab.includes(rb);
 };
 
+const MAX_VISIBLE_CLASS_CHIPS = 4;
+
+const getClassSortRank = (className: string): number => {
+  const n = className.trim().toLowerCase();
+  if (n.includes('play') || n.includes('pre-nursery') || n.includes('prenursery')) return 0;
+  if (n.includes('nursery')) return 1;
+  if (n === 'lkg' || n.includes('lower kg')) return 2;
+  if (n === 'ukg' || n.includes('upper kg')) return 3;
+  const numMatch = n.match(/(\d+)/);
+  if (numMatch) return 10 + Number(numMatch[1]);
+  return 1000;
+};
+
+const sortClassLabels = (classNames: string[]): string[] =>
+  [...classNames].sort((a, b) => {
+    const rankDiff = getClassSortRank(a) - getClassSortRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+  });
+
 export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
   lookups,
   disciplines,
@@ -128,6 +148,7 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
   const [workloadModal, setWorkloadModal] = useState<{ coach: SportsCoachDto; data: CoachWorkloadData } | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [expandedClassRows, setExpandedClassRows] = useState<Record<number, boolean>>({});
 
   const [form, setForm] = useState({
     staffId: '',
@@ -135,7 +156,7 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
     assignedClassIds: [] as number[],
     certifications: '',
     experience: '',
-    status: 'Active' as 'Active' | 'Inactive',
+    status: '' as '' | 'Active' | 'Inactive',
   });
 
   const loadData = useCallback(async () => {
@@ -420,7 +441,7 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
       assignedClassIds: [],
       certifications: '',
       experience: '',
-      status: 'Active',
+      status: '',
     });
     setIsModalOpen(true);
     loadIntegrationLookups();
@@ -492,6 +513,10 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
       setFormError('Please select at least one sport under Assigned Sports & Specialization.');
       return;
     }
+    if (editingCoach?.isStaffActive !== false && !form.status) {
+      setFormError('Please select Assignment Status.');
+      return;
+    }
 
     const selectedSports = disciplines.filter((d) => form.assignedSportIds.includes(d.sportId));
     const selectedClasses = effectiveClasses.filter((c) => form.assignedClassIds.includes(c.classId));
@@ -519,7 +544,7 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
         assignedClasses: selectedClasses.map((c) => c.className),
         certifications: form.certifications.trim() || null,
         experience: form.experience.trim() || null,
-        status: form.status,
+        status: (editingCoach?.isStaffActive === false ? 'Inactive' : form.status) || 'Active',
         branchName: branch && branch !== 'All Branches' ? branch : undefined,
       };
 
@@ -651,119 +676,143 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
               <table className={SPORTS_UI.table}>
                 <thead>
                   <tr className={SPORTS_UI.theadTr}>
-                    <th className={SPORTS_UI.th}>Employee ID</th>
-                    <th className={SPORTS_UI.th}>Coach Name</th>
-                    <th className={SPORTS_UI.th}>Assigned Sports</th>
-                    <th className={SPORTS_UI.th}>Assigned Classes</th>
-                    <th className={SPORTS_UI.th}>Assignment Status</th>
-                    <th className={`${SPORTS_UI.th} text-right`}>Actions</th>
+                    <th className={`${SPORTS_UI.th} w-[165px]`}>Employee ID</th>
+                    <th className={`${SPORTS_UI.th} min-w-[165px]`}>Coach Name</th>
+                    <th className={`${SPORTS_UI.th} min-w-[140px]`}>Assigned Sports</th>
+                    <th className={`${SPORTS_UI.th} min-w-[260px]`}>Assigned Classes</th>
+                    <th className={`${SPORTS_UI.th} w-[145px]`}>Assignment Status</th>
+                    <th className={`${SPORTS_UI.th} text-right w-[180px]`}>Actions</th>
                   </tr>
                 </thead>
                 <tbody className={SPORTS_UI.tbody}>
-                  {items.map((coach) => (
-                    <tr key={coach.coachId} className={SPORTS_UI.tr}>
-                      <td className={SPORTS_UI.td}>
-                        <div className="font-mono font-bold text-slate-900 dark:text-white">
-                          {coach.employeeId || '—'}
-                        </div>
-                        <div className="mt-1">
-                          <span className={SPORTS_UI.codePill}>{coach.coachCode}</span>
-                        </div>
-                      </td>
-                      <td className={SPORTS_UI.td}>
-                        <div className="font-bold text-slate-900 dark:text-white">
-                          {coach.coachName}
-                        </div>
-                        <div className="text-[11px] font-semibold text-sky-600 dark:text-sky-400 mt-0.5">
-                          {coach.designation}
-                        </div>
-                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                          {coach.department}
-                        </div>
-                      </td>
-                      <td className={SPORTS_UI.td}>
-                        {coach.sportSpecialization.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5 max-w-xs">
-                            {coach.sportSpecialization.map((sp) => (
-                              <span
-                                key={sp}
-                                className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800"
-                              >
-                                {sp}
-                              </span>
-                            ))}
+                  {items.map((coach) => {
+                    const sortedClasses = sortClassLabels(coach.assignedClasses || []);
+                    const isClassesExpanded = !!expandedClassRows[coach.coachId];
+                    const visibleClasses = isClassesExpanded
+                      ? sortedClasses
+                      : sortedClasses.slice(0, MAX_VISIBLE_CLASS_CHIPS);
+                    const hiddenClassCount = Math.max(0, sortedClasses.length - MAX_VISIBLE_CLASS_CHIPS);
+
+                    return (
+                      <tr key={coach.coachId} className={SPORTS_UI.tr}>
+                        <td className={`${SPORTS_UI.td} whitespace-nowrap align-middle`}>
+                          <div className="font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                            {coach.employeeId || '—'}
                           </div>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-                      <td className={SPORTS_UI.td}>
-                        {coach.assignedClasses.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5 max-w-xs">
-                            {coach.assignedClasses.map((cls) => (
-                              <span
-                                key={cls}
-                                className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700"
-                              >
-                                {cls}
-                              </span>
-                            ))}
+                          <div className="mt-1">
+                            <span className={SPORTS_UI.codePill}>{coach.coachCode}</span>
                           </div>
-                        ) : (
-                          <span className="text-slate-400">Open / All</span>
-                        )}
-                      </td>
-                      <td className={SPORTS_UI.td}>
-                        <div className="flex flex-col items-start gap-1">
-                          <Badge
-                            variant={coach.status === 'Active' ? 'success' : 'neutral'}
-                            size="sm"
-                            showDot
-                          >
-                            {coach.status}
-                          </Badge>
-                          {coach.isStaffActive === false && (
-                            <Badge variant="danger" size="sm">
-                              Staff Inactive
+                        </td>
+                        <td className={`${SPORTS_UI.td} align-middle`}>
+                          <div className="font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                            {coach.coachName}
+                          </div>
+                          <div className="text-[11px] font-semibold text-sky-600 dark:text-sky-400 mt-0.5 whitespace-nowrap">
+                            {coach.designation}
+                          </div>
+                          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            {coach.department}
+                          </div>
+                        </td>
+                        <td className={`${SPORTS_UI.td} align-middle`}>
+                          {coach.sportSpecialization.length > 0 ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {coach.sportSpecialization.map((sp) => (
+                                <span
+                                  key={sp}
+                                  className="whitespace-nowrap text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800"
+                                >
+                                  {sp}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className={`${SPORTS_UI.td} align-middle`}>
+                          {sortedClasses.length > 0 ? (
+                            <div className="flex flex-wrap items-center gap-1.5 max-w-[340px]">
+                              {visibleClasses.map((cls) => (
+                                <span
+                                  key={cls}
+                                  className="whitespace-nowrap text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700"
+                                >
+                                  {cls}
+                                </span>
+                              ))}
+                              {hiddenClassCount > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedClassRows((prev) => ({
+                                      ...prev,
+                                      [coach.coachId]: !prev[coach.coachId],
+                                    }))
+                                  }
+                                  className="whitespace-nowrap text-[11px] font-bold px-2 py-0.5 rounded-lg bg-sky-50/80 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 text-sky-600 dark:text-sky-400 border border-sky-200/70 dark:border-sky-800 transition-colors cursor-pointer"
+                                  title={isClassesExpanded ? 'Collapse class list' : sortedClasses.join(', ')}
+                                >
+                                  {isClassesExpanded ? 'Show less' : `+${hiddenClassCount} more`}
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">Open / All</span>
+                          )}
+                        </td>
+                        <td className={`${SPORTS_UI.td} whitespace-nowrap align-middle`}>
+                          <div className="flex flex-col items-start gap-1">
+                            <Badge
+                              variant={coach.status === 'Active' ? 'success' : 'neutral'}
+                              size="sm"
+                              showDot
+                            >
+                              {coach.status}
                             </Badge>
-                          )}
-                        </div>
-                      </td>
-                      <td className={`${SPORTS_UI.td} text-right whitespace-nowrap`}>
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => viewWorkload(coach)}
-                            className={`${SPORTS_UI.btnSecondary} py-1.5 px-2.5`}
-                            title="Workload & Teams"
-                          >
-                            <Activity className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                            <span>Workload</span>
-                          </button>
-                          {canManage && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => openEdit(coach)}
-                                className={SPORTS_UI.iconBtnEdit}
-                                title="Edit Coach Assignment"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setDeletingCoach(coach)}
-                                className={SPORTS_UI.iconBtnDelete}
-                                title="Remove Coach Assignment"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                            {coach.isStaffActive === false && (
+                              <Badge variant="danger" size="sm">
+                                Staff Inactive
+                              </Badge>
+                            )}
+                          </div>
+                        </td>
+                        <td className={`${SPORTS_UI.td} text-right whitespace-nowrap align-middle`}>
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => viewWorkload(coach)}
+                              className={`${SPORTS_UI.btnSecondary} py-1.5 px-2.5`}
+                              title="Workload & Teams"
+                            >
+                              <Activity className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                              <span>Workload</span>
+                            </button>
+                            {canManage && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openEdit(coach)}
+                                  className={SPORTS_UI.iconBtnEdit}
+                                  title="Edit Coach Assignment"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeletingCoach(coach)}
+                                  className={SPORTS_UI.iconBtnDelete}
+                                  title="Remove Coach Assignment"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1035,9 +1084,11 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
                     <select
                       value={isEditingInactiveStaff ? 'Inactive' : form.status}
                       disabled={isEditingInactiveStaff}
-                      onChange={(e) => setForm({ ...form, status: e.target.value as 'Active' | 'Inactive' })}
+                      onChange={(e) => setForm({ ...form, status: e.target.value as '' | 'Active' | 'Inactive' })}
                       className={SPORTS_UI.select}
+                      required
                     >
+                      <option value="">Select Status</option>
                       <option value="Active">Active</option>
                       <option value="Inactive">Inactive</option>
                     </select>

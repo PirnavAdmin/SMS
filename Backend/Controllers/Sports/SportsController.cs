@@ -15,6 +15,7 @@ using SMS.Api.Dtos.Sports;
 using SMS.Api.Models;
 using SMS.Api.Models.Sports;
 using SMS.Api.Services.Interfaces.Parent;
+using SMS.Api.Services.Interfaces.Sports;
 
 namespace SMS.Api.Controllers.Sports
 {
@@ -27,11 +28,16 @@ namespace SMS.Api.Controllers.Sports
     {
         private readonly AppDbContext _context;
         private readonly IParentService _parentService;
+        private readonly ISportsIncidentNotificationService? _incidentNotificationService;
 
-        public SportsController(AppDbContext context, IParentService parentService)
+        public SportsController(
+            AppDbContext context,
+            IParentService parentService,
+            ISportsIncidentNotificationService? incidentNotificationService = null)
         {
             _context = context;
             _parentService = parentService;
+            _incidentNotificationService = incidentNotificationService;
         }
 
         private string GetUserRole() =>
@@ -3795,6 +3801,26 @@ namespace SMS.Api.Controllers.Sports
             };
             _context.SportsIncidents.Add(entity);
             await _context.SaveChangesAsync();
+
+            SportsIncidentNotificationResultDto? notificationResult = null;
+            if (_incidentNotificationService != null)
+            {
+                TryGetAuthenticatedUserId(out var callerUid);
+                notificationResult = await _incidentNotificationService.NotifyParentAsync(
+                    entity,
+                    callerUid > 0 ? callerUid : null,
+                    GetUserName(),
+                    GetUserRole(),
+                    GetUserEmail());
+
+                if (notificationResult.AnyDelivered && !entity.ParentNotified)
+                {
+                    entity.ParentNotified = true;
+                    entity.ParentNotifiedAt = DateTime.UtcNow;
+                    await _context.SaveChangesAsync();
+                }
+            }
+
             var incDto = MapIncidentToDto(entity);
             var incStudentMap = await LoadStudentInfoMapAsync(new[] { entity.StudentId });
             if (incStudentMap.TryGetValue(entity.StudentId, out var incSt))
@@ -3813,7 +3839,10 @@ namespace SMS.Api.Controllers.Sports
                 var tt = await _context.SportsTimetables.AsNoTracking().Where(t => t.TimetableId == entity.TimetableId.Value).Select(t => new { t.DayOfWeek, t.StartTime }).FirstOrDefaultAsync();
                 incDto.TimetableSummary = tt != null ? $"{tt.DayOfWeek} {tt.StartTime}" : null;
             }
-            return Ok(new { success = true, data = incDto, message = "Incident logged successfully." });
+            var message = notificationResult != null && !string.IsNullOrWhiteSpace(notificationResult.Summary)
+                ? $"Incident logged successfully. {notificationResult.Summary}"
+                : "Incident logged successfully.";
+            return Ok(new { success = true, data = incDto, notification = notificationResult, message });
         }
 
         [HttpPut("incidents/{id:int}")]
@@ -3822,6 +3851,8 @@ namespace SMS.Api.Controllers.Sports
             if (!IsAdminOrCoach()) return Forbid();
             var entity = await _context.SportsIncidents.FirstOrDefaultAsync(i => i.IncidentId == id && !i.IsDeleted);
             if (entity == null) return NotFound();
+
+            var wasPreviouslyNotified = entity.ParentNotified;
 
             entity.AcademicYear = dto.AcademicYear.Trim();
             entity.StudentId = dto.StudentId;
@@ -3844,7 +3875,23 @@ namespace SMS.Api.Controllers.Sports
             entity.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
-            return Ok(new { success = true, message = "Incident updated." });
+
+            SportsIncidentNotificationResultDto? notificationResult = null;
+            if (!wasPreviouslyNotified && dto.ParentNotified && _incidentNotificationService != null)
+            {
+                TryGetAuthenticatedUserId(out var callerUid);
+                notificationResult = await _incidentNotificationService.NotifyParentAsync(
+                    entity,
+                    callerUid > 0 ? callerUid : null,
+                    GetUserName(),
+                    GetUserRole(),
+                    GetUserEmail());
+            }
+
+            var message = notificationResult != null && !string.IsNullOrWhiteSpace(notificationResult.Summary)
+                ? $"Incident updated. {notificationResult.Summary}"
+                : "Incident updated.";
+            return Ok(new { success = true, notification = notificationResult, message });
         }
 
         [HttpDelete("incidents/{id:int}")]

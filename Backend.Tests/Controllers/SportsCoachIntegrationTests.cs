@@ -1,19 +1,29 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
 using System.Security.Claims;
+using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Moq.Protected;
 using SMS.Api.Controllers.Sports;
 using SMS.Api.Data;
+using SMS.Api.Dtos;
 using SMS.Api.Dtos.Sports;
 using SMS.Api.Models;
 using SMS.Api.Models.AcademicManagement;
 using SMS.Api.Models.Sports;
+using SMS.Api.Services.Implementations.Sports;
+using SMS.Api.Services.Interfaces;
 using SMS.Api.Services.Interfaces.Parent;
 using Xunit;
 
@@ -569,6 +579,178 @@ namespace Backend.Tests.Controllers
                 InjuryType = "Sprain",
                 Severity = "Minor"
             }));
+        }
+
+        [Fact]
+        public async Task CreateIncident_NotifiesOnlyInjuredStudentsParent_ViaEmailSmsAndPortal()
+        {
+            using var db = CreateDbContext();
+            var (_, _, _, _, cricket, _, cls1, _) = await SeedAsync(db);
+
+            var injuredStudent = new Student
+            {
+                StudentId = 3001,
+                AdmissionNumber = "ADM-3001",
+                RollNumber = "11",
+                StudentName = "Rohan Verma",
+                FatherName = "Suresh Verma",
+                FatherMobile = "9876501111",
+                ClassId = cls1.ClassId,
+                IsDeleted = false
+            };
+            var otherStudent = new Student
+            {
+                StudentId = 3002,
+                AdmissionNumber = "ADM-3002",
+                RollNumber = "12",
+                StudentName = "Ananya Gupta",
+                FatherName = "Rajesh Gupta",
+                FatherMobile = "9876502222",
+                ClassId = cls1.ClassId,
+                IsDeleted = false
+            };
+
+            var injuredParentUser = new User
+            {
+                UserId = 501,
+                FullName = "Suresh Verma",
+                Email = "suresh.parent@example.com",
+                MobileNumber = "9876501111",
+                Role = "Parent"
+            };
+            var otherParentUser = new User
+            {
+                UserId = 502,
+                FullName = "Rajesh Gupta",
+                Email = "rajesh.other@example.com",
+                MobileNumber = "9876502222",
+                Role = "Parent"
+            };
+
+            db.Students.AddRange(injuredStudent, otherStudent);
+            db.Users.AddRange(injuredParentUser, otherParentUser);
+            db.ParentStudentMappings.AddRange(
+                new ParentStudentMapping
+                {
+                    ParentUserId = injuredParentUser.UserId,
+                    StudentId = injuredStudent.StudentId,
+                    RelationshipType = "Father",
+                    IsPrimaryContact = true,
+                    Status = "Active"
+                },
+                new ParentStudentMapping
+                {
+                    ParentUserId = otherParentUser.UserId,
+                    StudentId = otherStudent.StudentId,
+                    RelationshipType = "Father",
+                    IsPrimaryContact = true,
+                    Status = "Active"
+                }
+            );
+            await db.SaveChangesAsync();
+
+            var emailRequests = new List<SportsIncidentEmailRequest>();
+            var emailMock = new Mock<IEmailNotificationService>();
+            emailMock
+                .Setup(e => e.SendSportsIncidentAlertEmailAsync(It.IsAny<SportsIncidentEmailRequest>()))
+                .Callback<SportsIncidentEmailRequest>(req => emailRequests.Add(req))
+                .ReturnsAsync(new EmailDeliveryResultDto { Success = true, ProviderUsed = "smtp.test" });
+
+            var smsRequests = new List<Uri>();
+            var httpHandlerMock = new Mock<HttpMessageHandler>();
+            httpHandlerMock
+                .Protected()
+                .Setup<Task<HttpResponseMessage>>(
+                    "SendAsync",
+                    ItExpr.IsAny<HttpRequestMessage>(),
+                    ItExpr.IsAny<CancellationToken>())
+                .Callback<HttpRequestMessage, CancellationToken>((req, _) =>
+                {
+                    if (req.RequestUri != null) smsRequests.Add(req.RequestUri);
+                })
+                .ReturnsAsync(new HttpResponseMessage
+                {
+                    StatusCode = HttpStatusCode.OK,
+                    Content = new StringContent("{\"return\":true,\"request_id\":\"test-sms-1\"}", Encoding.UTF8, "application/json")
+                });
+
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Sms:Fast2SmsApiKey"] = "test-fast2sms-key"
+                })
+                .Build();
+
+            var notificationService = new SportsIncidentNotificationService(
+                db,
+                emailMock.Object,
+                config,
+                NullLogger<SportsIncidentNotificationService>.Instance,
+                new HttpClient(httpHandlerMock.Object));
+
+            var parentServiceMock = new Mock<IParentService>();
+            var controller = new SportsController(db, parentServiceMock.Object, notificationService);
+            controller.ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(new ClaimsIdentity(new[]
+                    {
+                        new Claim("id", "1"),
+                        new Claim(ClaimTypes.Name, "Coach Vikram"),
+                        new Claim(ClaimTypes.Role, "Admin")
+                    }, "TestAuth"))
+                }
+            };
+
+            var res = await controller.CreateIncident(new UpsertSportsIncidentDto
+            {
+                AcademicYear = "2026-27",
+                StudentId = injuredStudent.StudentId,
+                SportId = cricket.SportId,
+                InjuryDescription = "Twisted wrist during fielding",
+                InjuryType = "Sprain",
+                Severity = "Moderate",
+                FirstAidProvided = true,
+                FirstAidDetails = "Ice pack applied",
+                HospitalReferral = true,
+                HospitalDetails = "City Sports Clinic",
+                ParentNotified = false,
+                RecoveryStatus = "Under Observation"
+            });
+
+            var ok = Assert.IsType<OkObjectResult>(res);
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(ok.Value, CamelJson));
+            var notification = doc.RootElement.GetProperty("notification");
+            var rawNotification = notification.GetRawText();
+            Assert.True(notification.GetProperty("emailSent").GetBoolean(), rawNotification);
+            Assert.True(notification.GetProperty("smsSent").GetBoolean(), rawNotification);
+            Assert.True(notification.GetProperty("portalSent").GetBoolean(), rawNotification);
+            Assert.Equal("PAR-3001", notification.GetProperty("portalReceiverId").GetString());
+
+            // 1. Verify Email went ONLY to injured student's parent
+            var sentEmail = Assert.Single(emailRequests);
+            Assert.Equal("suresh.parent@example.com", sentEmail.RecipientEmail);
+            Assert.Equal("Rohan Verma", sentEmail.StudentName);
+            Assert.DoesNotContain(emailRequests, e => e.RecipientEmail == "rajesh.other@example.com");
+
+            // 2. Verify SMS went ONLY to injured student's parent mobile
+            var sentSmsUri = Assert.Single(smsRequests);
+            Assert.Contains("numbers=9876501111", sentSmsUri.Query);
+            Assert.DoesNotContain("9876502222", sentSmsUri.Query);
+
+            // 3. Verify SMS Portal message stored ONLY for PAR-3001 (injured student's parent)
+            var portalMsgs = await db.DirectChatMessages.ToListAsync();
+            var portalMsg = Assert.Single(portalMsgs);
+            Assert.Equal("PAR-3001", portalMsg.ReceiverId);
+            Assert.Contains("Rohan Verma", portalMsg.MessageText);
+            Assert.Contains("City Sports Clinic", portalMsg.MessageText);
+            Assert.False(portalMsg.IsRead);
+
+            // 4. Verify ParentNotified auto-marked true on saved incident
+            var savedIncident = await db.SportsIncidents.SingleAsync(i => i.StudentId == injuredStudent.StudentId);
+            Assert.True(savedIncident.ParentNotified);
+            Assert.NotNull(savedIncident.ParentNotifiedAt);
         }
     }
 }

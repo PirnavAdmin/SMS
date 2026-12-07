@@ -29,7 +29,7 @@ import {
 import { useToast } from '../../../context/ToastContext';
 import { SearchableSelect } from '../../common/SearchableSelect';
 import { DateInput } from '../../common/DateInput';
-import { TimeInput } from '../../common/TimeInput';
+import { TimeInput, timeToMinutes } from '../../common/TimeInput';
 import { ConfirmModal } from '../../common/ConfirmModal';
 import { Pagination } from '../../common/Pagination';
 import { LoadingSpinner } from '../../common/LoadingSpinner';
@@ -116,26 +116,26 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
 
   const [form, setForm] = useState({
     eventName: '',
-    academicYear: academicYear || lookups.academicYears[0] || '2026-27',
-    eventType: 'Tournament' as 'Sports Day' | 'Tournament' | 'Competition',
+    academicYear: '',
+    eventType: '' as '' | 'Sports Day' | 'Tournament' | 'Competition',
     sportId: '',
-    competitionLevel: 'Intra-School' as 'Intra-School' | 'Inter-School' | 'District' | 'State' | 'National',
-    eventDate: getLocalTodayIso(),
-    startTime: '09:00',
-    endTime: '16:00',
-    venue: 'Main Sports Ground',
+    competitionLevel: '' as '' | 'Intra-School' | 'Inter-School' | 'District' | 'State' | 'National',
+    eventDate: '',
+    startTime: '',
+    endTime: '',
+    venue: '',
     eligibleClasses: [] as string[],
-    genderCategory: 'Both' as 'Boys' | 'Girls' | 'Both',
-    ageCategory: 'Open / U-17',
-    maxParticipants: '100',
-    registrationStartDate: getLocalTodayIso(),
+    genderCategory: '' as '' | 'Boys' | 'Girls' | 'Both',
+    ageCategory: '',
+    maxParticipants: '',
+    registrationStartDate: '',
     registrationDeadline: '',
     participatingSchoolsText: '',
     winnerName: '',
     runnerUpName: '',
     assignedCoachId: '',
     eventDescription: '',
-    eventStatus: 'Upcoming' as 'Upcoming' | 'Ongoing' | 'Completed' | 'Cancelled',
+    eventStatus: '' as '' | 'Upcoming' | 'Ongoing' | 'Completed' | 'Cancelled',
   });
 
   useEffect(() => {
@@ -196,26 +196,26 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
     setFormError(null);
     setForm({
       eventName: '',
-      academicYear: ayFilter || academicYear || lookups.academicYears[0] || '2026-27',
-      eventType: 'Tournament',
-      sportId: disciplines[0] ? String(disciplines[0].sportId) : '',
-      competitionLevel: 'Intra-School',
-      eventDate: getLocalTodayIso(),
-      startTime: '09:00',
-      endTime: '16:00',
-      venue: 'Main Sports Ground',
+      academicYear: '',
+      eventType: '',
+      sportId: '',
+      competitionLevel: '',
+      eventDate: '',
+      startTime: '',
+      endTime: '',
+      venue: '',
       eligibleClasses: [],
-      genderCategory: 'Both',
-      ageCategory: 'Open',
-      maxParticipants: '100',
-      registrationStartDate: getLocalTodayIso(),
+      genderCategory: '',
+      ageCategory: '',
+      maxParticipants: '',
+      registrationStartDate: '',
       registrationDeadline: '',
       participatingSchoolsText: '',
       winnerName: '',
       runnerUpName: '',
       assignedCoachId: '',
       eventDescription: '',
-      eventStatus: 'Upcoming',
+      eventStatus: '',
     });
     setIsModalOpen(true);
   };
@@ -267,6 +267,14 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       setFormError('Event name is required.');
       return;
     }
+    if (!form.academicYear) {
+      setFormError('Please select Academic Year.');
+      return;
+    }
+    if (!form.eventType || !form.competitionLevel || !form.eventStatus) {
+      setFormError('Please select Event Type, Competition Level, and Event Status.');
+      return;
+    }
     if (!form.sportId) {
       setFormError('Please select a sport.');
       return;
@@ -275,9 +283,17 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       setFormError('Event date is required.');
       return;
     }
-    if (form.startTime && form.endTime && form.endTime <= form.startTime) {
-      setFormError('Event end time must be after start time.');
-      return;
+    if (form.startTime && form.endTime) {
+      const startMinutes = timeToMinutes(form.startTime);
+      const endMinutes = timeToMinutes(form.endTime);
+      if (startMinutes < 0 || endMinutes < 0) {
+        setFormError('Please enter valid Start Time and End Time (e.g., 11:00 AM).');
+        return;
+      }
+      if (endMinutes <= startMinutes) {
+        setFormError('Event end time must be after start time.');
+        return;
+      }
     }
     if (form.registrationStartDate && form.registrationDeadline && form.registrationDeadline < form.registrationStartDate) {
       setFormError('Registration deadline cannot be earlier than registration start date.');
@@ -305,9 +321,9 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
         endTime: form.endTime,
         venue: form.venue.trim(),
         eligibleClasses: form.eligibleClasses,
-        genderCategory: form.genderCategory,
+        genderCategory: form.genderCategory || 'Both',
         ageCategory: form.ageCategory.trim() || null,
-        maxParticipants: Number(form.maxParticipants) || 100,
+        maxParticipants: form.maxParticipants ? Number(form.maxParticipants) : 100,
         registrationStartDate: form.registrationStartDate || null,
         registrationDeadline: form.registrationDeadline || null,
         participatingSchools,
@@ -986,14 +1002,16 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                 </div>
                 <div>
                   <label className={SPORTS_UI.label}>Academic Year <span className="text-rose-500">*</span></label>
-                  <select value={form.academicYear} onChange={(e) => setForm({ ...form, academicYear: e.target.value })} className={SPORTS_UI.select}>
+                  <select value={form.academicYear} onChange={(e) => setForm({ ...form, academicYear: e.target.value })} className={SPORTS_UI.select} required>
+                    <option value="">Select Academic Year</option>
                     {lookups.academicYears.map((y) => <option key={y} value={y}>{y}</option>)}
                   </select>
                 </div>
 
                 <div>
                   <label className={SPORTS_UI.label}>Event Type</label>
-                  <select value={form.eventType} onChange={(e) => setForm({ ...form, eventType: e.target.value as any })} className={SPORTS_UI.select}>
+                  <select value={form.eventType} onChange={(e) => setForm({ ...form, eventType: e.target.value as any })} className={SPORTS_UI.select} required>
+                    <option value="">Select Event Type</option>
                     {EVENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </div>
@@ -1003,7 +1021,8 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                 </div>
                 <div>
                   <label className={SPORTS_UI.label}>Competition Level</label>
-                  <select value={form.competitionLevel} onChange={(e) => setForm({ ...form, competitionLevel: e.target.value as any })} className={SPORTS_UI.select}>
+                  <select value={form.competitionLevel} onChange={(e) => setForm({ ...form, competitionLevel: e.target.value as any })} className={SPORTS_UI.select} required>
+                    <option value="">Select Competition Level</option>
                     {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
                   </select>
                 </div>
@@ -1033,6 +1052,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                   <label className={SPORTS_UI.label}>Gender / Age Category</label>
                   <div className="grid grid-cols-2 gap-2">
                     <select value={form.genderCategory} onChange={(e) => setForm({ ...form, genderCategory: e.target.value as any })} className={SPORTS_UI.select}>
+                      <option value="">Select Gender</option>
                       <option value="Both">Both</option>
                       <option value="Boys">Boys</option>
                       <option value="Girls">Girls</option>
@@ -1056,7 +1076,8 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
 
                 <div>
                   <label className={SPORTS_UI.label}>Event Status</label>
-                  <select value={form.eventStatus} onChange={(e) => setForm({ ...form, eventStatus: e.target.value as any })} className={SPORTS_UI.select}>
+                  <select value={form.eventStatus} onChange={(e) => setForm({ ...form, eventStatus: e.target.value as any })} className={SPORTS_UI.select} required>
+                    <option value="">Select Status</option>
                     <option value="Upcoming">Upcoming</option>
                     <option value="Ongoing">Ongoing</option>
                     <option value="Completed">Completed</option>

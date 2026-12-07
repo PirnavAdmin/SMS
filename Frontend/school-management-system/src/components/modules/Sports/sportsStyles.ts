@@ -21,7 +21,7 @@ export const SPORTS_UI = {
   groupLabel: 'text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400',
   label: 'block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1',
   filterLabel: 'block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1',
-  codePill: 'font-mono text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/60 dark:border-sky-800',
+  codePill: 'inline-block whitespace-nowrap font-mono text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/60 dark:border-sky-800',
 
   // Form Controls (Inputs, Selects, Search, Textareas)
   input: 'w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition-all',

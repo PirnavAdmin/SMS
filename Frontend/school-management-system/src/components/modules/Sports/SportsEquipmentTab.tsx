@@ -71,33 +71,33 @@ export const SportsEquipmentTab: React.FC<SportsEquipmentTabProps> = ({
     equipmentCode: '',
     sportId: '',
     sportCategory: '',
-    equipmentType: 'Playing Gear',
-    totalQuantity: '10',
-    damagedQuantity: '0',
-    lostQuantity: '0',
-    purchaseDate: getLocalTodayIso(),
-    purchaseCost: '0',
+    equipmentType: '',
+    totalQuantity: '',
+    damagedQuantity: '',
+    lostQuantity: '',
+    purchaseDate: '',
+    purchaseCost: '',
     supplierName: '',
-    storageLocation: 'Sports Store Room A',
-    equipmentCondition: 'Good' as 'Good' | 'Damaged' | 'Under Repair',
+    storageLocation: '',
+    equipmentCondition: '' as '' | 'Good' | 'Damaged' | 'Under Repair',
     assignedCoachId: '',
-    status: 'Active',
+    status: '',
   });
 
   const [issueForm, setIssueForm] = useState({
-    quantity: '1',
+    quantity: '',
     coachId: '',
     issuedToName: '',
-    issuedDate: getLocalTodayIso(),
+    issuedDate: '',
     expectedReturnDate: '',
     remarks: '',
   });
 
   const [returnForm, setReturnForm] = useState({
-    returnedQuantity: '1',
-    damagedQuantity: '0',
-    lostQuantity: '0',
-    conditionOnReturn: 'Good' as 'Good' | 'Damaged' | 'Under Repair',
+    returnedQuantity: '',
+    damagedQuantity: '',
+    lostQuantity: '',
+    conditionOnReturn: '' as '' | 'Good' | 'Damaged' | 'Under Repair',
     remarks: '',
   });
 
@@ -143,17 +143,17 @@ export const SportsEquipmentTab: React.FC<SportsEquipmentTabProps> = ({
       equipmentCode: '',
       sportId: '',
       sportCategory: '',
-      equipmentType: 'Playing Gear',
-      totalQuantity: '10',
-      damagedQuantity: '0',
-      lostQuantity: '0',
-      purchaseDate: getLocalTodayIso(),
-      purchaseCost: '0',
+      equipmentType: '',
+      totalQuantity: '',
+      damagedQuantity: '',
+      lostQuantity: '',
+      purchaseDate: '',
+      purchaseCost: '',
       supplierName: '',
-      storageLocation: 'Sports Store Room A',
-      equipmentCondition: 'Good',
+      storageLocation: '',
+      equipmentCondition: '',
       assignedCoachId: '',
-      status: 'Active',
+      status: '',
     });
     setIsModalOpen(true);
   };
@@ -189,6 +189,14 @@ export const SportsEquipmentTab: React.FC<SportsEquipmentTabProps> = ({
       setFormError('Equipment name and equipment code are required.');
       return;
     }
+    if (!form.totalQuantity.trim()) {
+      setFormError('Total quantity is required.');
+      return;
+    }
+    if (!form.equipmentCondition) {
+      setFormError('Please select Condition.');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -213,9 +221,9 @@ export const SportsEquipmentTab: React.FC<SportsEquipmentTabProps> = ({
         purchaseCost: Number(form.purchaseCost) || 0,
         supplierName: form.supplierName.trim() || null,
         storageLocation: form.storageLocation.trim() || null,
-        equipmentCondition: form.equipmentCondition,
+        equipmentCondition: form.equipmentCondition || 'Good',
         assignedCoachId: form.assignedCoachId ? Number(form.assignedCoachId) : null,
-        status: form.status,
+        status: form.status || 'Active',
         branchName: branch && branch !== 'All Branches' ? branch : undefined,
       };
 
@@ -256,10 +264,10 @@ export const SportsEquipmentTab: React.FC<SportsEquipmentTabProps> = ({
     setIssueItem(item);
     setFormError(null);
     setIssueForm({
-      quantity: '1',
-      coachId: item.assignedCoachId ? String(item.assignedCoachId) : (coaches[0] ? String(coaches[0].coachId) : ''),
+      quantity: '',
+      coachId: '',
       issuedToName: '',
-      issuedDate: getLocalTodayIso(),
+      issuedDate: '',
       expectedReturnDate: '',
       remarks: '',
     });
@@ -297,14 +305,13 @@ export const SportsEquipmentTab: React.FC<SportsEquipmentTabProps> = ({
   };
 
   const openReturnModal = (tx: EquipmentTransactionDto) => {
-    const remaining = Math.max(0, tx.quantity - tx.returnedQuantity - tx.damagedQuantity - (tx.lostQuantity || 0));
     setReturnTx(tx);
     setFormError(null);
     setReturnForm({
-      returnedQuantity: String(remaining),
-      damagedQuantity: '0',
-      lostQuantity: '0',
-      conditionOnReturn: 'Good',
+      returnedQuantity: '',
+      damagedQuantity: '',
+      lostQuantity: '',
+      conditionOnReturn: '',
       remarks: '',
     });
   };
@@ -630,7 +637,7 @@ export const SportsEquipmentTab: React.FC<SportsEquipmentTabProps> = ({
                 <div>
                   <label className={SPORTS_UI.label}>Sport</label>
                   <select value={form.sportId} onChange={(e) => setForm({ ...form, sportId: e.target.value })} className={SPORTS_UI.select}>
-                    <option value="">General / All Sports</option>
+                    <option value="">Select Sport</option>
                     {disciplines.map((d) => <option key={d.sportId} value={d.sportId}>{d.sportName}</option>)}
                   </select>
                 </div>
@@ -668,14 +675,15 @@ export const SportsEquipmentTab: React.FC<SportsEquipmentTabProps> = ({
                 </div>
                 <div>
                   <label className={SPORTS_UI.label}>Condition</label>
-                  <select value={form.equipmentCondition} onChange={(e) => setForm({ ...form, equipmentCondition: e.target.value as any })} className={SPORTS_UI.select}>
+                  <select value={form.equipmentCondition} onChange={(e) => setForm({ ...form, equipmentCondition: e.target.value as any })} className={SPORTS_UI.select} required>
+                    <option value="">Select Condition</option>
                     {CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className={SPORTS_UI.label}>Custodian Coach</label>
                   <select value={form.assignedCoachId} onChange={(e) => setForm({ ...form, assignedCoachId: e.target.value })} className={SPORTS_UI.select}>
-                    <option value="">-- Unassigned --</option>
+                    <option value="">Select Coach</option>
                     {coaches.map((c) => <option key={c.coachId} value={c.coachId}>{c.coachName}</option>)}
                   </select>
                 </div>
@@ -711,7 +719,7 @@ export const SportsEquipmentTab: React.FC<SportsEquipmentTabProps> = ({
                 <div>
                   <label className={SPORTS_UI.label}>Issue to Coach</label>
                   <select value={issueForm.coachId} onChange={(e) => setIssueForm({ ...issueForm, coachId: e.target.value })} className={SPORTS_UI.select}>
-                    <option value="">-- Select Coach --</option>
+                    <option value="">Select Coach</option>
                     {coaches.map((c) => <option key={c.coachId} value={c.coachId}>{c.coachName}</option>)}
                   </select>
                 </div>
@@ -777,7 +785,8 @@ export const SportsEquipmentTab: React.FC<SportsEquipmentTabProps> = ({
               </div>
               <div>
                 <label className={SPORTS_UI.label}>Condition on Return</label>
-                <select value={returnForm.conditionOnReturn} onChange={(e) => setReturnForm({ ...returnForm, conditionOnReturn: e.target.value as any })} className={SPORTS_UI.select}>
+                <select value={returnForm.conditionOnReturn} onChange={(e) => setReturnForm({ ...returnForm, conditionOnReturn: e.target.value as any })} className={SPORTS_UI.select} required>
+                  <option value="">Select Condition</option>
                   {CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>

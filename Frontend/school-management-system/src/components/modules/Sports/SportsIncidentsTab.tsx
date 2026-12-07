@@ -73,23 +73,24 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
 
   const [form, setForm] = useState({
-    academicYear: academicYear || lookups.academicYears[0] || '2026-27',
+    academicYear: '',
     studentId: '',
     sportId: '',
-    sessionContext: 'practice' as 'practice' | 'event',
+    sessionContext: '' as '' | 'practice' | 'event',
     eventId: '',
     timetableId: '',
-    incidentDate: getLocalTodayIso(),
-    incidentTime: '10:00',
+    incidentDate: '',
+    incidentTime: '',
     injuryDescription: '',
-    injuryType: 'Sprain' as SportsIncidentDto['injuryType'],
-    severity: 'Minor' as SportsIncidentDto['severity'],
-    firstAidProvided: true,
+    injuryType: '',
+    customInjuryType: '',
+    severity: '' as '' | SportsIncidentDto['severity'],
+    firstAidProvided: false,
     firstAidDetails: '',
     hospitalReferral: false,
     hospitalDetails: '',
     parentNotified: false,
-    recoveryStatus: 'Under Observation' as SportsIncidentDto['recoveryStatus'],
+    recoveryStatus: '' as '' | SportsIncidentDto['recoveryStatus'],
     followUpRemarks: '',
   });
 
@@ -142,23 +143,24 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
     setEditingItem(null);
     setFormError(null);
     setForm({
-      academicYear: ayFilter || academicYear || lookups.academicYears[0] || '2026-27',
+      academicYear: '',
       studentId: '',
-      sportId: disciplines[0] ? String(disciplines[0].sportId) : '',
-      sessionContext: 'practice',
+      sportId: '',
+      sessionContext: '',
       eventId: '',
       timetableId: '',
-      incidentDate: getLocalTodayIso(),
-      incidentTime: '10:00',
+      incidentDate: '',
+      incidentTime: '',
       injuryDescription: '',
-      injuryType: 'Sprain',
-      severity: 'Minor',
-      firstAidProvided: true,
+      injuryType: '',
+      customInjuryType: '',
+      severity: '',
+      firstAidProvided: false,
       firstAidDetails: '',
       hospitalReferral: false,
       hospitalDetails: '',
       parentNotified: false,
-      recoveryStatus: 'Under Observation',
+      recoveryStatus: '',
       followUpRemarks: '',
     });
     setIsModalOpen(true);
@@ -179,6 +181,7 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
       incidentTime: dtParts[1] ? dtParts[1].slice(0, 5) : '10:00',
       injuryDescription: item.injuryDescription,
       injuryType: item.injuryType,
+      customInjuryType: '',
       severity: item.severity,
       firstAidProvided: item.firstAidProvided,
       firstAidDetails: item.firstAidDetails || '',
@@ -196,8 +199,17 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
     if (saving) return;
     setFormError(null);
 
-    if (!form.studentId || !form.sportId) {
-      setFormError('Student and Sport are required.');
+    if (!form.academicYear || !form.studentId || !form.sportId) {
+      setFormError('Academic Year, Student, and Sport are required.');
+      return;
+    }
+    if (!form.incidentDate) {
+      setFormError('Incident Date is required.');
+      return;
+    }
+    const resolvedInjuryType = (form.injuryType === 'Other' ? form.customInjuryType : form.injuryType).trim();
+    if (!resolvedInjuryType || !form.severity || !form.recoveryStatus) {
+      setFormError('Please enter or select Injury Type, Severity, and Recovery Status.');
       return;
     }
     if (!form.injuryDescription.trim()) {
@@ -216,7 +228,7 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
         timetableId: form.sessionContext === 'practice' && form.timetableId ? Number(form.timetableId) : null,
         incidentDateTime,
         injuryDescription: form.injuryDescription.trim(),
-        injuryType: form.injuryType,
+        injuryType: resolvedInjuryType,
         severity: form.severity,
         firstAidProvided: form.firstAidProvided,
         firstAidDetails: form.firstAidDetails.trim() || null,
@@ -229,11 +241,17 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
       };
 
       if (editingItem) {
-        await updateSportsIncidentApi(editingItem.incidentId, payload);
-        addToast('Incident record updated.', 'success');
+        const res = await updateSportsIncidentApi(editingItem.incidentId, payload);
+        if (res?.notification?.portalSent) {
+          window.dispatchEvent(new Event('chat_unread_updated'));
+        }
+        addToast(res?.message || 'Incident record updated.', 'success');
       } else {
-        await createSportsIncidentApi(payload);
-        addToast('Sports safety incident logged.', 'success');
+        const res = await createSportsIncidentApi(payload);
+        if (res?.notification?.portalSent) {
+          window.dispatchEvent(new Event('chat_unread_updated'));
+        }
+        addToast(res?.message || 'Sports safety incident logged.', 'success');
       }
       setIsModalOpen(false);
       await loadData();
@@ -434,7 +452,8 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
                   <label className={SPORTS_UI.label}>Academic Year <span className="text-rose-500">*</span></label>
-                  <select value={form.academicYear} onChange={(e) => setForm({ ...form, academicYear: e.target.value })} className={SPORTS_UI.select}>
+                  <select value={form.academicYear} onChange={(e) => setForm({ ...form, academicYear: e.target.value })} className={SPORTS_UI.select} required>
+                    <option value="">Select Academic Year</option>
                     {lookups.academicYears.map((y) => <option key={y} value={y}>{y}</option>)}
                   </select>
                 </div>
@@ -446,13 +465,14 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
                 <div>
                   <label className={SPORTS_UI.label}>Sport <span className="text-rose-500">*</span></label>
                   <select value={form.sportId} onChange={(e) => setForm({ ...form, sportId: e.target.value })} className={SPORTS_UI.select} required>
-                    <option value="">-- Select Sport --</option>
+                    <option value="">Select Sport</option>
                     {disciplines.map((d) => <option key={d.sportId} value={d.sportId}>{d.sportName}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className={SPORTS_UI.label}>Session Context</label>
                   <select value={form.sessionContext} onChange={(e) => setForm({ ...form, sessionContext: e.target.value as any })} className={SPORTS_UI.select}>
+                    <option value="">Select Session Context</option>
                     <option value="practice">Practice / Training Session</option>
                     <option value="event">Sports Event / Match</option>
                   </select>
@@ -461,12 +481,12 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
                   <label className={SPORTS_UI.label}>{form.sessionContext === 'event' ? 'Event' : 'Timetable Session'}</label>
                   {form.sessionContext === 'event' ? (
                     <select value={form.eventId} onChange={(e) => setForm({ ...form, eventId: e.target.value })} className={SPORTS_UI.select}>
-                      <option value="">Optional Event</option>
+                      <option value="">Select Event</option>
                       {events.map((ev) => <option key={ev.eventId} value={ev.eventId}>{ev.eventName}</option>)}
                     </select>
                   ) : (
                     <select value={form.timetableId} onChange={(e) => setForm({ ...form, timetableId: e.target.value })} className={SPORTS_UI.select}>
-                      <option value="">Optional Timetable Slot</option>
+                      <option value="">Select Timetable Slot</option>
                       {timetables.map((tt) => <option key={tt.timetableId} value={tt.timetableId}>{tt.sportName} ({tt.dayOfWeek} {tt.startTime})</option>)}
                     </select>
                   )}
@@ -481,21 +501,44 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
                   <input type="time" value={form.incidentTime} onChange={(e) => setForm({ ...form, incidentTime: e.target.value })} className={`${SPORTS_UI.input} font-mono`} />
                 </div>
                 <div>
-                  <label className={SPORTS_UI.label}>Injury Type</label>
-                  <select value={form.injuryType} onChange={(e) => setForm({ ...form, injuryType: e.target.value as any })} className={SPORTS_UI.select}>
-                    {INJURY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-                  </select>
+                  <label className={SPORTS_UI.label}>Injury Type <span className="text-rose-500">*</span></label>
+                  <SearchableSelect
+                    options={[...INJURY_TYPES]}
+                    value={form.injuryType}
+                    onChange={(val) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        injuryType: val,
+                        customInjuryType: val === 'Other' ? prev.customInjuryType : '',
+                      }))
+                    }
+                    placeholder="Select or type Injury Type..."
+                    searchPlaceholder="Search or type custom injury type..."
+                    allowCustom
+                  />
+                  {form.injuryType === 'Other' && (
+                    <input
+                      type="text"
+                      value={form.customInjuryType}
+                      onChange={(e) => setForm({ ...form, customInjuryType: e.target.value })}
+                      placeholder="Specify custom injury type..."
+                      className={`${SPORTS_UI.input} mt-2`}
+                      required
+                    />
+                  )}
                 </div>
 
                 <div>
                   <label className={SPORTS_UI.label}>Severity</label>
-                  <select value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value as any })} className={SPORTS_UI.select}>
+                  <select value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value as any })} className={SPORTS_UI.select} required>
+                    <option value="">Select Severity</option>
                     {SEVERITIES.map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className={SPORTS_UI.label}>Recovery Status</label>
-                  <select value={form.recoveryStatus} onChange={(e) => setForm({ ...form, recoveryStatus: e.target.value as any })} className={SPORTS_UI.select}>
+                  <select value={form.recoveryStatus} onChange={(e) => setForm({ ...form, recoveryStatus: e.target.value as any })} className={SPORTS_UI.select} required>
+                    <option value="">Select Recovery Status</option>
                     {RECOVERY_STATUSES.map((r) => <option key={r} value={r}>{r}</option>)}
                   </select>
                 </div>
@@ -506,19 +549,26 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
                 <textarea rows={2} value={form.injuryDescription} onChange={(e) => setForm({ ...form, injuryDescription: e.target.value })} placeholder="Describe how the injury occurred and affected area..." className={SPORTS_UI.input} required />
               </div>
 
-              <div className={`${SPORTS_UI.subPanel} grid grid-cols-1 md:grid-cols-3 gap-3`}>
-                <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
-                  <input type="checkbox" checked={form.firstAidProvided} onChange={(e) => setForm({ ...form, firstAidProvided: e.target.checked })} className="rounded cursor-pointer" />
-                  <span>First Aid Provided</span>
-                </label>
-                <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
-                  <input type="checkbox" checked={form.hospitalReferral} onChange={(e) => setForm({ ...form, hospitalReferral: e.target.checked })} className="rounded cursor-pointer" />
-                  <span>Hospital Referral Required</span>
-                </label>
-                <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
-                  <input type="checkbox" checked={form.parentNotified} onChange={(e) => setForm({ ...form, parentNotified: e.target.checked })} className="rounded cursor-pointer" />
-                  <span>Parent / Guardian Notified</span>
-                </label>
+              <div className={`${SPORTS_UI.subPanel} space-y-2`}>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                    <input type="checkbox" checked={form.firstAidProvided} onChange={(e) => setForm({ ...form, firstAidProvided: e.target.checked })} className="rounded cursor-pointer" />
+                    <span>First Aid Provided</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                    <input type="checkbox" checked={form.hospitalReferral} onChange={(e) => setForm({ ...form, hospitalReferral: e.target.checked })} className="rounded cursor-pointer" />
+                    <span>Hospital Referral Required</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                    <input type="checkbox" checked={form.parentNotified} onChange={(e) => setForm({ ...form, parentNotified: e.target.checked })} className="rounded cursor-pointer" />
+                    <span>Parent / Guardian Notified</span>
+                  </label>
+                </div>
+                {!editingItem && (
+                  <p className="text-[11px] font-medium text-sky-700 dark:text-sky-300">
+                    When saved, the injured student&apos;s parent/guardian will be notified automatically via Email, SMS, and SMS Portal.
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

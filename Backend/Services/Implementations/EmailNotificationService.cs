@@ -686,4 +686,162 @@ public class EmailNotificationService : IEmailNotificationService
             return false;
         }
     }
+
+    public async Task<EmailDeliveryResultDto> SendSportsIncidentAlertEmailAsync(SportsIncidentEmailRequest request)
+    {
+        var result = new EmailDeliveryResultDto();
+
+        if (string.IsNullOrWhiteSpace(request.RecipientEmail) || !request.RecipientEmail.Contains('@'))
+        {
+            result.Success = false;
+            result.ErrorMessage = "Skipped incident alert email: parent email is missing or invalid.";
+            _logger.LogWarning("[EMAIL] {Message}", result.ErrorMessage);
+            return result;
+        }
+
+        var cleanSchool = !string.IsNullOrWhiteSpace(request.SchoolName) ? request.SchoolName.Trim() : "Pirnav Schools";
+        var primaryHost = _configuration["Smtp:Host"] ?? "smtp.gmail.com";
+        var primaryPort = int.TryParse(_configuration["Smtp:Port"], out var pp) ? pp : 587;
+        var primaryEmail = _configuration["Smtp:Email"] ?? "pirnavsms@gmail.com";
+        var primaryPassword = _configuration["Smtp:Password"] ?? "";
+
+        var backupHost = _configuration["Smtp:Backup:Host"] ?? _configuration["Smtp:Secondary:Host"];
+        var backupPort = int.TryParse(_configuration["Smtp:Backup:Port"] ?? _configuration["Smtp:Secondary:Port"], out var bp) ? bp : 587;
+        var backupEmail = _configuration["Smtp:Backup:Email"] ?? _configuration["Smtp:Secondary:Email"];
+        var backupPassword = _configuration["Smtp:Backup:Password"] ?? _configuration["Smtp:Secondary:Password"];
+
+        if (string.IsNullOrWhiteSpace(primaryPassword))
+        {
+            result.Success = false;
+            result.ErrorMessage = "SMTP Password not configured in application settings.";
+            _logger.LogWarning("[EMAIL] {Message}", result.ErrorMessage);
+            return result;
+        }
+
+        var severityColor = request.Severity.Equals("Critical", StringComparison.OrdinalIgnoreCase) ||
+                            request.Severity.Equals("Severe", StringComparison.OrdinalIgnoreCase)
+            ? "#dc2626"
+            : request.Severity.Equals("Moderate", StringComparison.OrdinalIgnoreCase)
+                ? "#d97706"
+                : "#0284c7";
+
+        var firstAidSummary = request.FirstAidProvided
+            ? (string.IsNullOrWhiteSpace(request.FirstAidDetails) ? "Provided" : $"Provided ({request.FirstAidDetails.Trim()})")
+            : "Not required";
+        var hospitalSummary = request.HospitalReferral
+            ? (string.IsNullOrWhiteSpace(request.HospitalDetails) ? "Referred to Hospital/Clinic" : $"Referred ({request.HospitalDetails.Trim()})")
+            : "No hospital referral needed";
+
+        var subject = $"[{cleanSchool}] Sports Safety Alert: {request.StudentName} ({request.Severity} {request.InjuryType})";
+        var htmlBody = $@"
+<!DOCTYPE html>
+<html>
+<head><meta charset=""utf-8""></head>
+<body style=""margin:0;padding:0;background-color:#f1f5f9;font-family:'Segoe UI',Arial,sans-serif;"">
+  <table role=""presentation"" style=""width:100%;border-collapse:collapse;"">
+    <tr>
+      <td align=""center"" style=""padding:28px 14px;"">
+        <table role=""presentation"" style=""width:100%;max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 4px 20px rgba(0,0,0,0.06);"">
+          <tr>
+            <td style=""background:linear-gradient(135deg,#0284c7 0%,#0369a1 100%);padding:24px 28px;"">
+              <h1 style=""margin:0;color:#ffffff;font-size:20px;font-weight:800;"">{WebUtility.HtmlEncode(cleanSchool)} — Sports Safety Notification</h1>
+              <p style=""margin:6px 0 0;color:#e0f2fe;font-size:12px;"">Incident Reference: {WebUtility.HtmlEncode(request.IncidentCode)}</p>
+            </td>
+          </tr>
+          <tr>
+            <td style=""padding:26px 28px;"">
+              <p style=""margin:0 0 12px;color:#0f172a;font-size:15px;font-weight:700;"">Dear {WebUtility.HtmlEncode(request.ParentName)},</p>
+              <p style=""margin:0 0 18px;color:#475569;font-size:14px;line-height:1.6;"">
+                This is to inform you about a sports safety incident involving your child, <strong>{WebUtility.HtmlEncode(request.StudentName)}</strong>
+                {(string.IsNullOrWhiteSpace(request.ClassSection) ? "" : $" ({WebUtility.HtmlEncode(request.ClassSection)})")}.
+              </p>
+              <div style=""background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;margin-bottom:18px;"">
+                <table style=""width:100%;border-collapse:collapse;font-size:13px;"">
+                  <tr><td style=""padding:6px 0;color:#64748b;width:38%;font-weight:600;"">Student (Adm No)</td><td style=""padding:6px 0;color:#0f172a;font-weight:700;"">{WebUtility.HtmlEncode(request.StudentName)} ({WebUtility.HtmlEncode(request.AdmissionNumber)})</td></tr>
+                  <tr><td style=""padding:6px 0;color:#64748b;font-weight:600;"">Sport / Activity</td><td style=""padding:6px 0;color:#0f172a;"">{WebUtility.HtmlEncode(request.SportName)}{(string.IsNullOrWhiteSpace(request.SessionOrEventName) ? "" : $" — {WebUtility.HtmlEncode(request.SessionOrEventName)}")}</td></tr>
+                  <tr><td style=""padding:6px 0;color:#64748b;font-weight:600;"">Date &amp; Time</td><td style=""padding:6px 0;color:#0f172a;"">{request.IncidentDateTime:dd MMM yyyy hh:mm tt}</td></tr>
+                  <tr><td style=""padding:6px 0;color:#64748b;font-weight:600;"">Injury Type</td><td style=""padding:6px 0;color:#0f172a;font-weight:600;"">{WebUtility.HtmlEncode(request.InjuryType)}</td></tr>
+                  <tr><td style=""padding:6px 0;color:#64748b;font-weight:600;"">Severity</td><td style=""padding:6px 0;color:{severityColor};font-weight:800;"">{WebUtility.HtmlEncode(request.Severity)}</td></tr>
+                  <tr><td style=""padding:6px 0;color:#64748b;font-weight:600;"">Description</td><td style=""padding:6px 0;color:#0f172a;"">{WebUtility.HtmlEncode(request.InjuryDescription)}</td></tr>
+                  <tr><td style=""padding:6px 0;color:#64748b;font-weight:600;"">First Aid</td><td style=""padding:6px 0;color:#0f172a;"">{WebUtility.HtmlEncode(firstAidSummary)}</td></tr>
+                  <tr><td style=""padding:6px 0;color:#64748b;font-weight:600;"">Hospital Referral</td><td style=""padding:6px 0;color:#0f172a;"">{WebUtility.HtmlEncode(hospitalSummary)}</td></tr>
+                  <tr><td style=""padding:6px 0;color:#64748b;font-weight:600;"">Recovery Status</td><td style=""padding:6px 0;color:#0f172a;font-weight:700;"">{WebUtility.HtmlEncode(request.RecoveryStatus)}</td></tr>
+                  {(string.IsNullOrWhiteSpace(request.FollowUpRemarks) ? "" : $@"<tr><td style=""padding:6px 0;color:#64748b;font-weight:600;"">Follow-up Remarks</td><td style=""padding:6px 0;color:#0f172a;"">{WebUtility.HtmlEncode(request.FollowUpRemarks)}</td></tr>")}
+                </table>
+              </div>
+              <p style=""margin:0;color:#64748b;font-size:12px;"">Reported by: {WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(request.ReportedBy) ? "School Sports Department" : request.ReportedBy)}. Please contact the school administration or reply via your SMS Parent Portal for immediate updates.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>";
+
+        try
+        {
+            using var client = new SmtpClient(primaryHost, primaryPort)
+            {
+                UseDefaultCredentials = false,
+                Credentials = new NetworkCredential(primaryEmail, primaryPassword),
+                EnableSsl = true,
+                Timeout = 15000
+            };
+
+            using var mailMessage = new MailMessage
+            {
+                From = new MailAddress(primaryEmail, $"{cleanSchool} Management"),
+                Subject = subject,
+                IsBodyHtml = true,
+                Body = htmlBody
+            };
+            mailMessage.To.Add(request.RecipientEmail.Trim());
+            await client.SendMailAsync(mailMessage);
+
+            result.Success = true;
+            result.SentAt = DateTime.UtcNow;
+            result.ProviderUsed = primaryHost;
+            return result;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[EMAIL] Primary SMTP failed for incident alert to {Email}", request.RecipientEmail);
+            if (!string.IsNullOrWhiteSpace(backupHost) && !string.IsNullOrWhiteSpace(backupPassword))
+            {
+                try
+                {
+                    using var backupClient = new SmtpClient(backupHost, backupPort)
+                    {
+                        UseDefaultCredentials = false,
+                        Credentials = new NetworkCredential(backupEmail, backupPassword),
+                        EnableSsl = true,
+                        Timeout = 15000
+                    };
+                    using var backupMail = new MailMessage
+                    {
+                        From = new MailAddress(backupEmail ?? primaryEmail, $"{cleanSchool} Management"),
+                        Subject = subject,
+                        IsBodyHtml = true,
+                        Body = htmlBody
+                    };
+                    backupMail.To.Add(request.RecipientEmail.Trim());
+                    await backupClient.SendMailAsync(backupMail);
+
+                    result.Success = true;
+                    result.SentAt = DateTime.UtcNow;
+                    result.ProviderUsed = backupHost;
+                    return result;
+                }
+                catch (Exception backupEx)
+                {
+                    _logger.LogError(backupEx, "[EMAIL ERROR] Backup SMTP failed for incident alert to {Email}", request.RecipientEmail);
+                }
+            }
+
+            result.Success = false;
+            result.ErrorMessage = ex.Message;
+            return result;
+        }
+    }
 }

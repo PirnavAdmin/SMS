@@ -1492,7 +1492,7 @@ const MainLayout: React.FC = () => {
             collapsed ? "lg:ml-20" : "lg:ml-56"
           }`}
         >
-          <ErrorBoundary key={activeModule}>
+          <ErrorBoundary key={activeModule === "sports" || activeModule.startsWith("sports-") ? "sports" : activeModule}>
             <Suspense
               fallback={
                 activeModule === "dashboard" ||

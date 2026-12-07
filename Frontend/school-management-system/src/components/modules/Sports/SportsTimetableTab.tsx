@@ -15,7 +15,7 @@ import {
 } from '../../../api/sports';
 import { useToast } from '../../../context/ToastContext';
 import { SearchableSelect } from '../../common/SearchableSelect';
-import { TimeInput } from '../../common/TimeInput';
+import { TimeInput, timeToMinutes } from '../../common/TimeInput';
 import { ConfirmModal } from '../../common/ConfirmModal';
 import { LoadingSpinner } from '../../common/LoadingSpinner';
 import { Badge } from '../../common/Badge';
@@ -64,20 +64,20 @@ export const SportsTimetableTab: React.FC<SportsTimetableTabProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
 
   const [form, setForm] = useState({
-    academicYear: academicYear || lookups.academicYears[0] || '2026-27',
+    academicYear: '',
     sportId: '',
     classId: '',
     className: '',
     sectionName: '',
     coachId: '',
-    dayOfWeek: 'Monday',
-    startTime: '07:00',
-    endTime: '08:00',
-    groundVenue: 'Main Sports Ground',
-    sessionType: 'Practice' as 'Practice' | 'Training' | 'Competition',
-    maxStudents: '30',
+    dayOfWeek: '',
+    startTime: '',
+    endTime: '',
+    groundVenue: '',
+    sessionType: '' as '' | 'Practice' | 'Training' | 'Competition',
+    maxStudents: '',
     remarks: '',
-    status: 'Active' as 'Active' | 'Inactive',
+    status: '' as '' | 'Active' | 'Inactive',
   });
 
   const loadData = useCallback(async () => {
@@ -122,20 +122,20 @@ export const SportsTimetableTab: React.FC<SportsTimetableTabProps> = ({
     setEditingItem(null);
     setFormError(null);
     setForm({
-      academicYear: ayFilter || academicYear || lookups.academicYears[0] || '2026-27',
-      sportId: disciplines[0] ? String(disciplines[0].sportId) : '',
+      academicYear: '',
+      sportId: '',
       classId: '',
       className: '',
       sectionName: '',
       coachId: '',
-      dayOfWeek: presetDay || 'Monday',
-      startTime: '07:00',
-      endTime: '08:00',
-      groundVenue: 'Main Sports Ground',
-      sessionType: 'Practice',
-      maxStudents: '30',
+      dayOfWeek: presetDay || '',
+      startTime: '',
+      endTime: '',
+      groundVenue: '',
+      sessionType: '',
+      maxStudents: '',
       remarks: '',
-      status: 'Active',
+      status: '',
     });
     setIsModalOpen(true);
   };
@@ -166,15 +166,37 @@ export const SportsTimetableTab: React.FC<SportsTimetableTabProps> = ({
     e.preventDefault();
     setFormError(null);
 
+    if (!form.academicYear) {
+      setFormError('Academic Year is required.');
+      return;
+    }
     if (!form.sportId) {
       setFormError('Sport is required.');
+      return;
+    }
+    if (!form.dayOfWeek) {
+      setFormError('Day of Week is required.');
+      return;
+    }
+    if (!form.startTime || !form.endTime) {
+      setFormError('Start Time and End Time are required.');
       return;
     }
     if (!form.groundVenue.trim()) {
       setFormError('Ground / Venue is required.');
       return;
     }
-    if (form.endTime <= form.startTime) {
+    if (!form.sessionType || !form.status) {
+      setFormError('Session Type and Status are required.');
+      return;
+    }
+    const startMinutes = timeToMinutes(form.startTime);
+    const endMinutes = timeToMinutes(form.endTime);
+    if (startMinutes < 0 || endMinutes < 0) {
+      setFormError('Please enter valid Start Time and End Time (e.g., 07:00 AM).');
+      return;
+    }
+    if (endMinutes <= startMinutes) {
       setFormError('End time must be after start time.');
       return;
     }
@@ -476,7 +498,9 @@ export const SportsTimetableTab: React.FC<SportsTimetableTabProps> = ({
                     value={form.academicYear}
                     onChange={(e) => setForm({ ...form, academicYear: e.target.value })}
                     className={SPORTS_UI.select}
+                    required
                   >
+                    <option value="">Select Academic Year</option>
                     {lookups.academicYears.map((y) => (
                       <option key={y} value={y}>{y}</option>
                     ))}
@@ -498,7 +522,7 @@ export const SportsTimetableTab: React.FC<SportsTimetableTabProps> = ({
                     onChange={(e) => setForm({ ...form, className: e.target.value, sectionName: '' })}
                     className={SPORTS_UI.select}
                   >
-                    <option value="">All / Open Group</option>
+                    <option value="">Select Class</option>
                     {lookups.classes.map((c) => (
                       <option key={c.classId} value={c.className}>{c.className}</option>
                     ))}
@@ -529,7 +553,9 @@ export const SportsTimetableTab: React.FC<SportsTimetableTabProps> = ({
                     value={form.dayOfWeek}
                     onChange={(e) => setForm({ ...form, dayOfWeek: e.target.value })}
                     className={SPORTS_UI.select}
+                    required
                   >
+                    <option value="">Select Day</option>
                     {DAYS.map((d) => (
                       <option key={d} value={d}>{d}</option>
                     ))}
@@ -560,7 +586,9 @@ export const SportsTimetableTab: React.FC<SportsTimetableTabProps> = ({
                     value={form.sessionType}
                     onChange={(e) => setForm({ ...form, sessionType: e.target.value as any })}
                     className={SPORTS_UI.select}
+                    required
                   >
+                    <option value="">Select Session Type</option>
                     {SESSION_TYPES.map((s) => (
                       <option key={s} value={s}>{s}</option>
                     ))}
@@ -573,6 +601,7 @@ export const SportsTimetableTab: React.FC<SportsTimetableTabProps> = ({
                     min={1}
                     value={form.maxStudents}
                     onChange={(e) => setForm({ ...form, maxStudents: e.target.value })}
+                    placeholder="Max students"
                     className={SPORTS_UI.input}
                   />
                 </div>
@@ -582,7 +611,9 @@ export const SportsTimetableTab: React.FC<SportsTimetableTabProps> = ({
                     value={form.status}
                     onChange={(e) => setForm({ ...form, status: e.target.value as any })}
                     className={SPORTS_UI.select}
+                    required
                   >
+                    <option value="">Select Status</option>
                     <option value="Active">Active</option>
                     <option value="Inactive">Inactive</option>
                   </select>

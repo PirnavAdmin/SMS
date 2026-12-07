@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   LayoutDashboard, Trophy, UserCheck, UserPlus, Shield, Calendar,
-  Clock, CalendarCheck, Award, Package, ShieldAlert, FileBarChart2, RefreshCw, ChevronRight
+  Clock, CalendarCheck, Award, Package, ShieldAlert, FileBarChart2, RefreshCw
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { hasModuleAccess, normalizeRoleForRbac } from '../../../utils/rbac';
@@ -76,10 +76,37 @@ export const SportsView: React.FC<SportsViewProps> = ({ initialTab, onTabChange 
   );
 
   const [activeTab, setActiveTab] = useState<string>(() => normalizeTab(initialTab));
+  const tabStripRef = useRef<HTMLDivElement | null>(null);
+  const skipTabStripScrollRef = useRef(false);
 
   useEffect(() => {
     setActiveTab(normalizeTab(initialTab));
   }, [initialTab, normalizeTab]);
+
+  useEffect(() => {
+    if (skipTabStripScrollRef.current) {
+      skipTabStripScrollRef.current = false;
+      return;
+    }
+
+    const rafId = requestAnimationFrame(() => {
+      const container = tabStripRef.current;
+      if (!container) return;
+      const activeBtn = container.querySelector<HTMLButtonElement>(`button[data-tab-id="${activeTab}"]`);
+      if (!activeBtn) return;
+
+      const btnLeft = activeBtn.offsetLeft;
+      const btnRight = btnLeft + activeBtn.offsetWidth;
+      const viewLeft = container.scrollLeft;
+      const viewRight = viewLeft + container.clientWidth;
+
+      if (btnRight <= viewLeft || btnLeft >= viewRight) {
+        const targetLeft = Math.max(0, btnLeft - (container.clientWidth - activeBtn.offsetWidth) / 2);
+        container.scrollTo({ left: targetLeft, behavior: 'smooth' });
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [activeTab]);
 
   const [lookups, setLookups] = useState<SportsLookupsResponse>(EMPTY_LOOKUPS);
   const [disciplines, setDisciplines] = useState<SportDisciplineDto[]>([]);
@@ -117,7 +144,10 @@ export const SportsView: React.FC<SportsViewProps> = ({ initialTab, onTabChange 
     loadSharedData(true);
   }, [loadSharedData]);
 
-  const handleSelectTab = (tabId: string) => {
+  const handleSelectTab = (tabId: string, fromTabHeader = false) => {
+    if (fromTabHeader) {
+      skipTabStripScrollRef.current = true;
+    }
     setActiveTab(tabId);
     onTabChange?.(tabId);
   };
@@ -148,64 +178,49 @@ export const SportsView: React.FC<SportsViewProps> = ({ initialTab, onTabChange 
 
   return (
     <div className="space-y-4 sm:space-y-5 animate-in fade-in">
-      {/* Header & Breadcrumb */}
-      <div className={`${SPORTS_UI.card} p-4 sm:p-5 space-y-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex-wrap">
-              <span>SMS</span>
-              <ChevronRight className="w-3 h-3 shrink-0" />
-              <span>Sports Management</span>
-              <ChevronRight className="w-3 h-3 shrink-0" />
-              <span className="text-sky-600 dark:text-sky-400 font-extrabold">{activeTabMeta.label}</span>
-            </div>
-            <div className="flex items-center gap-3 mt-1.5">
-              <div className="w-10 h-10 rounded-2xl bg-sky-500/10 dark:bg-sky-500/20 border border-sky-500/20 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 shadow-xs">
-                <activeTabMeta.icon className="w-5 h-5 stroke-[2.2]" />
-              </div>
-              <div className="min-w-0">
-                <h1 className={SPORTS_UI.pageTitle}>
-                  {activeTabMeta.label}
-                </h1>
-              </div>
-            </div>
+      {/* Top Header Banner matching Events & Holidays */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-sky-400 dark:border-sky-500 shadow-xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="p-2 bg-sky-500/10 dark:bg-sky-500/20 text-sky-600 dark:text-sky-400 rounded-xl border border-sky-200/80 dark:border-sky-900/50 flex items-center justify-center shrink-0">
+            <activeTabMeta.icon className="w-5 h-5" />
           </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {activeAcademicYear && (
-              <span className="px-3 py-1.5 text-xs font-extrabold font-mono rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800">
-                AY: {activeAcademicYear}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => loadSharedData(false)}
-              className={SPORTS_UI.btnSecondary}
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Sync</span>
-            </button>
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight truncate">
+              {activeTabMeta.label}
+            </h2>
           </div>
         </div>
 
-        {/* Submodule Navigation Bar */}
-        <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto tab-scrollbar pb-1.5">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <button
+            type="button"
+            onClick={() => loadSharedData(false)}
+            className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-850 dark:text-slate-200 text-xs font-extrabold shadow-sm flex items-center gap-1.5 transition cursor-pointer h-[34px] border border-slate-200/60 dark:border-slate-700"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> Sync
+          </button>
+        </div>
+      </div>
+
+      {/* Submodule Navigation Bar */}
+      <div className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-sky-400 dark:border-sky-500 shadow-xs overflow-hidden">
+        <div ref={tabStripRef} className="relative flex items-center gap-1.5 pb-1.5 overflow-x-auto tab-scrollbar">
           {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                data-tab-id={tab.id}
                 type="button"
-                onClick={() => handleSelectTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs whitespace-nowrap transition-all shrink-0 cursor-pointer ${
+                onClick={() => handleSelectTab(tab.id, true)}
+                className={`py-2 px-4 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer ${
                   active
-                    ? 'btn-glass-primary font-bold shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white font-semibold'
+                    ? 'bg-sky-600 text-white shadow-sm shadow-sky-600/30'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{tab.label}</span>
+                <Icon className="w-3.5 h-3.5 shrink-0" /> {tab.label}
               </button>
             );
           })}

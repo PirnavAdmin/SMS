@@ -123,15 +123,15 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
   });
 
   const [form, setForm] = useState({
-    academicYear: academicYear || lookups.academicYears[0] || '2026-27',
+    academicYear: '',
     studentId: '',
     sportId: '',
-    registrationDate: getLocalTodayIso(),
-    participationCategory: 'School Squad',
-    skillLevel: 'Beginner' as 'Beginner' | 'Intermediate' | 'Advanced',
+    registrationDate: '',
+    participationCategory: '',
+    skillLevel: '' as '' | 'Beginner' | 'Intermediate' | 'Advanced',
     previousExperience: '',
     previousAchievements: '',
-    medicalFitnessStatus: 'Pending Check',
+    medicalFitnessStatus: '',
     medicalCertificateUrl: '',
     medicalRestrictions: '',
     emergencyContact: '',
@@ -194,17 +194,16 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
   const openAdd = () => {
     setEditingItem(null);
     setFormError(null);
-    const defaultStuId = lookups.students.length === 1 ? String(lookups.students[0].studentId) : '';
     setForm({
-      academicYear: ayFilter || academicYear || lookups.academicYears[0] || '2026-27',
-      studentId: defaultStuId,
-      sportId: disciplines[0] ? String(disciplines[0].sportId) : '',
-      registrationDate: getLocalTodayIso(),
-      participationCategory: 'School Squad',
-      skillLevel: 'Beginner',
+      academicYear: '',
+      studentId: '',
+      sportId: '',
+      registrationDate: '',
+      participationCategory: '',
+      skillLevel: '',
       previousExperience: '',
       previousAchievements: '',
-      medicalFitnessStatus: 'Pending Check',
+      medicalFitnessStatus: '',
       medicalCertificateUrl: '',
       medicalRestrictions: '',
       emergencyContact: '',
@@ -268,8 +267,12 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
-    if (!form.studentId || !form.sportId) {
-      setFormError('Please select both Student and Sport.');
+    if (!form.academicYear || !form.studentId || !form.sportId) {
+      setFormError('Please select Academic Year, Student, and Sport.');
+      return;
+    }
+    if (!form.skillLevel) {
+      setFormError('Please select Skill Level.');
       return;
     }
     setSaving(true);
@@ -284,7 +287,7 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
         skillLevel: form.skillLevel,
         previousExperience: form.previousExperience,
         previousAchievements: form.previousAchievements,
-        medicalFitnessStatus: form.medicalFitnessStatus,
+        medicalFitnessStatus: form.medicalFitnessStatus || 'Pending Check',
         medicalCertificateUrl: form.medicalCertificateUrl || undefined,
         medicalRestrictions: form.medicalRestrictions || undefined,
         emergencyContact: form.emergencyContact || undefined,
@@ -567,7 +570,8 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
                     <label className={SPORTS_UI.label}>Academic Year <span className="text-rose-500 font-bold ml-0.5">*</span></label>
-                    <select value={form.academicYear} onChange={(e) => setForm((p) => ({ ...p, academicYear: e.target.value }))} className={SPORTS_UI.select}>
+                    <select value={form.academicYear} onChange={(e) => setForm((p) => ({ ...p, academicYear: e.target.value }))} className={SPORTS_UI.select} required>
+                      <option value="">Select Academic Year</option>
                       {lookups.academicYears.map((y) => <option key={y} value={y}>{y}</option>)}
                     </select>
                   </div>
@@ -607,7 +611,8 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
                   </div>
                   <div>
                     <label className={SPORTS_UI.label}>Skill Level</label>
-                    <select value={form.skillLevel} onChange={(e) => setForm((p) => ({ ...p, skillLevel: e.target.value as any }))} className={SPORTS_UI.select}>
+                    <select value={form.skillLevel} onChange={(e) => setForm((p) => ({ ...p, skillLevel: e.target.value as any }))} className={SPORTS_UI.select} required>
+                      <option value="">Select Skill Level</option>
                       <option value="Beginner">Beginner</option>
                       <option value="Intermediate">Intermediate</option>
                       <option value="Advanced">Advanced</option>
@@ -616,7 +621,7 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
                   <div>
                     <label className={SPORTS_UI.label}>Assigned Coach</label>
                     <select value={form.assignedCoachId} onChange={(e) => setForm((p) => ({ ...p, assignedCoachId: e.target.value }))} className={SPORTS_UI.select}>
-                      <option value="">-- Unassigned --</option>
+                      <option value="">Select Coach</option>
                       {coaches.filter((c) => c.status === 'Active').map((c) => <option key={c.coachId} value={c.coachId}>{c.coachName}</option>)}
                     </select>
                   </div>
@@ -632,6 +637,7 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
                       <div>
                         <label className={SPORTS_UI.label}>Medical Fitness Status</label>
                         <select value={form.medicalFitnessStatus} onChange={(e) => setForm((p) => ({ ...p, medicalFitnessStatus: e.target.value }))} className={SPORTS_UI.select}>
+                          <option value="">Select Fitness Status</option>
                           <option value="Pending Check">Pending Medical Check</option>
                           <option value="Fit">Medically Fit</option>
                           <option value="Conditional">Conditional / Minor Restriction</option>

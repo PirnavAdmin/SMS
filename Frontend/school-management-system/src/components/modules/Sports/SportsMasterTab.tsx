@@ -53,17 +53,17 @@ export const SportsMasterTab: React.FC<SportsMasterTabProps> = ({
   const [form, setForm] = useState({
     sportName: '',
     sportCode: '',
-    sportCategory: 'Team' as 'Individual' | 'Team',
-    sportType: 'Outdoor' as 'Indoor' | 'Outdoor',
+    sportCategory: '' as '' | 'Individual' | 'Team',
+    sportType: '' as '' | 'Indoor' | 'Outdoor',
     description: '',
-    minPlayers: '1',
-    maxPlayers: '15',
-    genderEligibility: 'Both' as 'Boys' | 'Girls' | 'Both',
-    ageGroup: 'Under-14 / Under-17',
+    minPlayers: '',
+    maxPlayers: '',
+    genderEligibility: '' as '' | 'Boys' | 'Girls' | 'Both',
+    ageGroup: '',
     requiredEquipment: [] as string[],
     customEquipment: '',
     imageUrl: '',
-    status: 'Active' as 'Active' | 'Inactive',
+    status: '' as '' | 'Active' | 'Inactive',
   });
 
   const loadData = useCallback(async () => {
@@ -108,17 +108,17 @@ export const SportsMasterTab: React.FC<SportsMasterTabProps> = ({
     setForm({
       sportName: '',
       sportCode: '',
-      sportCategory: 'Team',
-      sportType: 'Outdoor',
+      sportCategory: '',
+      sportType: '',
       description: '',
-      minPlayers: '1',
-      maxPlayers: '15',
-      genderEligibility: 'Both',
-      ageGroup: 'Under-14 / Under-17',
+      minPlayers: '',
+      maxPlayers: '',
+      genderEligibility: '',
+      ageGroup: '',
       requiredEquipment: [],
       customEquipment: '',
       imageUrl: '',
-      status: 'Active',
+      status: '',
     });
     setIsModalOpen(true);
   };
@@ -167,8 +167,16 @@ export const SportsMasterTab: React.FC<SportsMasterTabProps> = ({
       setFormError('Sport Name and Sport Code are required.');
       return;
     }
-    const minP = Math.max(1, parseInt(form.minPlayers, 10) || 1);
-    const maxP = Math.max(minP, parseInt(form.maxPlayers, 10) || minP);
+    if (!form.sportCategory || !form.sportType || !form.genderEligibility || !form.status) {
+      setFormError('Please select Category, Type, Gender Eligibility, and Status.');
+      return;
+    }
+    const minP = parseInt(form.minPlayers, 10);
+    const maxP = parseInt(form.maxPlayers, 10);
+    if (!Number.isFinite(minP) || minP < 1 || !Number.isFinite(maxP) || maxP < minP) {
+      setFormError('Please enter valid Min Players (>= 1) and Max Players (>= Min Players).');
+      return;
+    }
 
     setSaving(true);
     setFormError(null);
@@ -494,14 +502,7 @@ export const SportsMasterTab: React.FC<SportsMasterTabProps> = ({
                     <input
                       type="text"
                       value={form.sportName}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setForm((p) => ({
-                          ...p,
-                          sportName: val,
-                          sportCode: editingItem ? p.sportCode : p.sportCode || (val ? `SPT-${val.replace(/[^a-zA-Z]/g, '').slice(0, 3).toUpperCase()}` : ''),
-                        }));
-                      }}
+                      onChange={(e) => setForm((p) => ({ ...p, sportName: e.target.value }))}
                       placeholder="e.g. Cricket, Football"
                       className={SPORTS_UI.input}
                       required
@@ -523,32 +524,35 @@ export const SportsMasterTab: React.FC<SportsMasterTabProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
                   <div>
                     <label className={SPORTS_UI.label}>Category</label>
-                    <select value={form.sportCategory} onChange={(e) => setForm((p) => ({ ...p, sportCategory: e.target.value as any }))} className={SPORTS_UI.select}>
+                    <select value={form.sportCategory} onChange={(e) => setForm((p) => ({ ...p, sportCategory: e.target.value as any }))} className={SPORTS_UI.select} required>
+                      <option value="">Select Category</option>
                       <option value="Team">Team</option>
                       <option value="Individual">Individual</option>
                     </select>
                   </div>
                   <div>
                     <label className={SPORTS_UI.label}>Type</label>
-                    <select value={form.sportType} onChange={(e) => setForm((p) => ({ ...p, sportType: e.target.value as any }))} className={SPORTS_UI.select}>
+                    <select value={form.sportType} onChange={(e) => setForm((p) => ({ ...p, sportType: e.target.value as any }))} className={SPORTS_UI.select} required>
+                      <option value="">Select Type</option>
                       <option value="Outdoor">Outdoor</option>
                       <option value="Indoor">Indoor</option>
                     </select>
                   </div>
                   <div>
                     <label className={SPORTS_UI.label}>Min Players</label>
-                    <input type="number" min={1} value={form.minPlayers} onChange={(e) => setForm((p) => ({ ...p, minPlayers: e.target.value }))} className={`${SPORTS_UI.input} font-mono`} />
+                    <input type="number" min={1} value={form.minPlayers} onChange={(e) => setForm((p) => ({ ...p, minPlayers: e.target.value }))} placeholder="Min players" className={`${SPORTS_UI.input} font-mono`} required />
                   </div>
                   <div>
                     <label className={SPORTS_UI.label}>Max Players</label>
-                    <input type="number" min={1} value={form.maxPlayers} onChange={(e) => setForm((p) => ({ ...p, maxPlayers: e.target.value }))} className={`${SPORTS_UI.input} font-mono`} />
+                    <input type="number" min={1} value={form.maxPlayers} onChange={(e) => setForm((p) => ({ ...p, maxPlayers: e.target.value }))} placeholder="Max players" className={`${SPORTS_UI.input} font-mono`} required />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <div>
                     <label className={SPORTS_UI.label}>Gender Eligibility</label>
-                    <select value={form.genderEligibility} onChange={(e) => setForm((p) => ({ ...p, genderEligibility: e.target.value as any }))} className={SPORTS_UI.select}>
+                    <select value={form.genderEligibility} onChange={(e) => setForm((p) => ({ ...p, genderEligibility: e.target.value as any }))} className={SPORTS_UI.select} required>
+                      <option value="">Select Gender</option>
                       <option value="Both">Both</option>
                       <option value="Boys">Boys</option>
                       <option value="Girls">Girls</option>
@@ -560,7 +564,8 @@ export const SportsMasterTab: React.FC<SportsMasterTabProps> = ({
                   </div>
                   <div>
                     <label className={SPORTS_UI.label}>Status</label>
-                    <select value={form.status} onChange={(e) => setForm((p) => ({ ...p, status: e.target.value as any }))} className={SPORTS_UI.select}>
+                    <select value={form.status} onChange={(e) => setForm((p) => ({ ...p, status: e.target.value as any }))} className={SPORTS_UI.select} required>
+                      <option value="">Select Status</option>
                       <option value="Active">Active</option>
                       <option value="Inactive">Inactive</option>
                     </select>

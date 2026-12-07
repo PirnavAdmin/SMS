@@ -292,7 +292,6 @@ export const SportsAttendanceTab: React.FC<SportsAttendanceTabProps> = ({
           <h3 className={SPORTS_UI.sectionTitle}>
             <CalendarCheck className="w-4 h-4 text-sky-600 dark:text-sky-400" /> Dedicated Sports Attendance
           </h3>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">Only students with Approved sports registrations appear below. Attendance requires explicit marking.</p>
         </div>
 
         <div className={SPORTS_UI.subTabBar}>

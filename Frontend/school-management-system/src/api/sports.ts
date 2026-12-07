@@ -404,7 +404,7 @@ export interface SportsIncidentDto {
   timetableSummary?: string;
   incidentDateTime: string;
   injuryDescription: string;
-  injuryType: 'Sprain' | 'Fracture' | 'Abrasion' | 'Muscle Pull' | 'Concussion' | 'Heat Exhaustion' | 'Other';
+  injuryType: string;
   severity: 'Minor' | 'Moderate' | 'Severe' | 'Critical';
   firstAidProvided: boolean;
   firstAidDetails?: string;
@@ -416,6 +416,20 @@ export interface SportsIncidentDto {
   followUpRemarks?: string;
   reportedBy?: string;
   branchName?: string;
+}
+
+export interface SportsIncidentNotificationResult {
+  emailSent: boolean;
+  emailRecipients: string[];
+  emailError?: string;
+  smsSent: boolean;
+  smsRecipients: string[];
+  smsError?: string;
+  portalSent: boolean;
+  portalReceiverId?: string;
+  portalError?: string;
+  anyDelivered?: boolean;
+  summary?: string;
 }
 
 export interface SportsDashboardData {

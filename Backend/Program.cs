@@ -174,6 +174,7 @@ builder.Services.AddScoped<ISchoolRepository, SchoolRepository>();
 builder.Services.AddScoped<ISchoolService, SchoolService>();
 builder.Services.AddScoped<IStaffService, StaffService>();
 builder.Services.AddScoped<IEmailNotificationService, EmailNotificationService>();
+builder.Services.AddScoped<SMS.Api.Services.Interfaces.Sports.ISportsIncidentNotificationService, SMS.Api.Services.Implementations.Sports.SportsIncidentNotificationService>();
 
 // Transport Management
 builder.Services.AddScoped<ITransportRepository, TransportRepository>();
