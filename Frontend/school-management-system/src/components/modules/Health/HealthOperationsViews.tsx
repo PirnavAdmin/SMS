@@ -267,7 +267,7 @@ export const PeriodicCheckupsView: React.FC = () => {
     customIntervalDays: '',
     scheduledDate: new Date().toISOString().slice(0, 10),
     targetClasses: 'ALL',
-    location: 'School Health Infirmary',
+    location: 'School Medical Room',
     requiresParentConsent: false,
     notifyParents: true,
   });
@@ -318,7 +318,7 @@ export const PeriodicCheckupsView: React.FC = () => {
       customIntervalDays: '',
       scheduledDate: new Date().toISOString().slice(0, 10),
       targetClasses: 'ALL',
-      location: 'School Health Infirmary',
+      location: 'School Medical Room',
       requiresParentConsent: false,
       notifyParents: true,
     });
@@ -334,7 +334,7 @@ export const PeriodicCheckupsView: React.FC = () => {
       customIntervalDays: s.customIntervalDays ? String(s.customIntervalDays) : '',
       scheduledDate: new Date(s.scheduledDate).toISOString().slice(0, 10),
       targetClasses: s.targetClasses || 'ALL',
-      location: s.location || 'School Health Infirmary',
+      location: s.location || 'School Medical Room',
       requiresParentConsent: s.requiresParentConsent,
       notifyParents: s.notifyParents,
     });
@@ -853,9 +853,9 @@ export const MedicalListsView: React.FC<{
 };
 
 const REPORT_TYPES = [
-  { id: 'daily-register', label: '1. Daily Infirmary Register' },
-  { id: 'monthly-infirmary', label: '2. Monthly Infirmary Report' },
-  { id: 'annual-infirmary', label: '3. Annual Infirmary Report' },
+  { id: 'daily-register', label: '1. Daily Medical Register' },
+  { id: 'monthly-infirmary', label: '2. Monthly Medical Report' },
+  { id: 'annual-infirmary', label: '3. Annual Medical Report' },
   { id: 'student-history', label: '4. Student Medical History' },
   { id: 'staff-history', label: '5. Staff Medical History' },
   { id: 'blood-group', label: '6. Blood Group Summary' },
@@ -962,7 +962,7 @@ export const HealthSettingsView: React.FC = () => {
     <div className="max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 space-y-4 text-xs">
       <h3 className="text-base font-bold text-slate-900">Health &amp; Disclosure Policy Settings</h3>
       {[
-        { key: 'notifyParentOnInfirmaryVisit', label: 'Automatically notify linked parents when a student visits the infirmary' },
+        { key: 'notifyParentOnInfirmaryVisit', label: 'Automatically notify linked parents when a student visits the medical room' },
         { key: 'showTreatmentToParent', label: 'Display treatment & first-aid details in the Parent Portal' },
         { key: 'showMedicinesToParent', label: 'Display administered medicines in the Parent Portal' },
         { key: 'allowTeacherHealthAlerts', label: 'Allow restricted classroom safety alerts for teachers (no confidential records)' },

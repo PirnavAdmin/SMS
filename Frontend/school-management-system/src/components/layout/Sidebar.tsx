@@ -920,7 +920,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       : [
           { id: "health-dashboard", label: "Health Dashboard", icon: LayoutDashboard },
           { id: "health-profiles", label: "Health Profiles & Growth", icon: Users },
-          { id: "health-clinical", label: "Infirmary & Clinical Care", icon: Activity },
+          { id: "health-clinical", label: "Medical & Clinical Care", icon: Activity },
           { id: "health-admin", label: "Reports & Settings", icon: FileSpreadsheet },
         ];
 
@@ -2956,7 +2956,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         uniform: { subtitle: "Inventory & Issue", Icon: Shirt },
         library: { subtitle: "Catalog & Circulation", Icon: Library },
         canteen: { subtitle: "Orders, Menu & Stock", Icon: UtensilsCrossed },
-        health: { subtitle: "Infirmary & Wellness", Icon: HeartPulse },
+        health: { subtitle: "Medical & Wellness", Icon: HeartPulse },
         sports: { subtitle: "Teams, Events & Athletics", Icon: Trophy },
       };
       const meta = flyoutMeta[hoverFlyout.key] || { subtitle: "Module Navigation", Icon: LayoutDashboard };

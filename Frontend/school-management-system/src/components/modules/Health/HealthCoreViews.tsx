@@ -302,7 +302,7 @@ export const InfirmaryVisitsView: React.FC = () => {
       if (created?.promptReferToDoctor && created.abnormalVitalsAlerts?.length) {
         addToast(`Abnormal vitals detected — consider doctor referral: ${created.abnormalVitalsAlerts.join(' ')}`, 'warning');
       } else {
-        addToast('Infirmary visit registered.', 'success');
+        addToast('Medical visit registered.', 'success');
       }
       setShowCreate(false);
       loadAll();
@@ -357,7 +357,7 @@ export const InfirmaryVisitsView: React.FC = () => {
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-sky-700">Today in the Infirmary</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-sky-700">Today in the Medical Room</div>
           <div className="mt-1 text-xl font-bold text-slate-900">
             {visits.filter((v) => new Date(v.visitDateTime).toDateString() === new Date().toDateString()).length}
           </div>
@@ -368,7 +368,7 @@ export const InfirmaryVisitsView: React.FC = () => {
           <div className="mt-1 text-xl font-bold text-slate-900">
             {visits.filter((v) => v.visitOutcome === 'Rest in Infirmary' || v.visitOutcome === 'Under Observation').length}
           </div>
-          <div className="text-[11px] text-slate-600">Active infirmary care on this page</div>
+          <div className="text-[11px] text-slate-600">Active medical care on this page</div>
         </div>
         <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-rose-700">Referrals / Sent Home</div>
@@ -399,7 +399,7 @@ export const InfirmaryVisitsView: React.FC = () => {
           onClick={() => setShowCreate(true)}
           className="inline-flex items-center gap-2 rounded-lg bg-[#087bae] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#066591] cursor-pointer"
         >
-          <Plus className="h-4 w-4" /> Register Infirmary Visit
+          <Plus className="h-4 w-4" /> Register Medical Visit
         </button>
       </div>
 
@@ -484,7 +484,7 @@ export const InfirmaryVisitsView: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
           <form data-skip-global-validation="true" onSubmit={handleCreateVisit} className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-slate-900">Register Infirmary Visit</h3>
+              <h3 className="text-base font-bold text-slate-900">Register Medical Visit</h3>
               <button type="button" onClick={() => setShowCreate(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer"><X className="h-5 w-5" /></button>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">

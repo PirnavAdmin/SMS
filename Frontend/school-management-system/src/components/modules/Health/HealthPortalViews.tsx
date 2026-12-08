@@ -46,7 +46,7 @@ export const StudentHealthPortalView: React.FC = () => {
   if (!detail?.student) {
     return (
       <div className="m-6 rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
-        Your student health profile has not been linked yet. Please contact the School Infirmary.
+        Your student health profile has not been linked yet. Please contact the School Medical Room.
       </div>
     );
   }
@@ -213,7 +213,7 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
             <HeartPulse className="h-6 w-6" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-slate-900">Child Health &amp; Infirmary Portal</h1>
+            <h1 className="text-lg font-bold text-slate-900">Child Health &amp; Medical Portal</h1>
             <p className="text-xs text-slate-500">Growth history, medical visits, prescriptions, checkup consent &amp; medical documents</p>
           </div>
         </div>
@@ -228,7 +228,7 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
             onClick={() => onNavigateModule?.('communication')}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#087bae] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
           >
-            <MessageSquare className="h-4 w-4" /> Chat with Infirmary
+            <MessageSquare className="h-4 w-4" /> Chat with Medical Room
           </button>
         </div>
       </div>
@@ -267,12 +267,12 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
               ) : (
                 <div className="relative space-y-3 pl-4 before:absolute before:left-1.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-sky-100">
                   {(detail.visits ?? []).map((v) => {
-                    const careNote = v.treatment || v.firstAid || 'observed in the infirmary';
+                    const careNote = v.treatment || v.firstAid || 'observed in the medical room';
                     const outcomeText =
                       v.visitOutcome === 'Returned to Class'
                         ? 'Your child felt better and returned to class.'
                         : v.visitOutcome === 'Rest in Infirmary'
-                          ? 'Your child is resting in the infirmary under nurse supervision.'
+                          ? 'Your child is resting in the medical room under nurse supervision.'
                           : v.visitOutcome === 'Sent Home'
                             ? 'Your child was sent home to rest.'
                             : v.visitOutcome === 'Hospital Referral'
@@ -287,7 +287,7 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
                           <span className="text-[11px] text-slate-500">{new Date(v.visitDateTime).toLocaleString()}</span>
                         </div>
                         <p className="text-slate-700 leading-relaxed">
-                          Visited the school infirmary for <strong>{v.complaintCategory.toLowerCase()}</strong>. Care provided: {careNote}.{' '}
+                          Visited the school medical room for <strong>{v.complaintCategory.toLowerCase()}</strong>. Care provided: {careNote}.{' '}
                           {v.medicineAdministered ? `Medicine given: ${v.medicineAdministered}. ` : ''}
                           {outcomeText}
                         </p>

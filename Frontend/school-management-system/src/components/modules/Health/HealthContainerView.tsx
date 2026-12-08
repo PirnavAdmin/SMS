@@ -19,7 +19,7 @@ import {
 const HEALTH_GROUPS = {
   dashboard: {
     title: 'Health Dashboard',
-    subtitle: 'Live infirmary telemetry, checkup compliance, and clinical trends',
+    subtitle: 'Live medical telemetry, checkup compliance, and clinical trends',
     tabs: [{ id: 'health-dashboard', label: 'Health Dashboard' }],
   },
   profiles: {
@@ -33,7 +33,7 @@ const HEALTH_GROUPS = {
     ],
   },
   clinical: {
-    title: 'Infirmary & Clinical Care',
+    title: 'Medical & Clinical Care',
     subtitle: 'Medical visits, periodic health checkups, prescriptions, medication & referrals',
     tabs: [
       { id: 'health-visits', label: 'Medical Visits' },
