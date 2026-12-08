@@ -52,7 +52,25 @@ var connectionString =
     ?? throw new InvalidOperationException(
         "Connection string 'DefaultConnection' not found.");
 
-// Tenant Store Database Context
+// Tenant Provisioning & Dynamic Connection Resolution
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient("HealthS3");
+builder.Services.AddScoped<SMS.Api.Services.Health.HealthSecurityFilter>();
+if (string.Equals(builder.Configuration["HealthStorage:Provider"], "S3", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddScoped<SMS.Api.Services.Health.IMedicalFileStorage, SMS.Api.Services.Health.S3MedicalFileStorage>();
+}
+else
+{
+    builder.Services.AddScoped<SMS.Api.Services.Health.IMedicalFileStorage, SMS.Api.Services.Health.LocalMedicalFileStorage>();
+}
+
+builder.Services.AddSingleton<ITenantConnectionResolver, TenantConnectionResolver>();
+builder.Services.AddSingleton<ITenantProvisioningQueue, TenantProvisioningQueue>();
+builder.Services.AddScoped<ITenantDatabaseProvisioner, MySqlTenantDatabaseProvisioner>();
+builder.Services.AddHostedService<TenantProvisioningWorker>();
+
+// Tenant Store Database Context (Always Master Database)
 builder.Services.AddDbContext<TenantStoreDbContext>(options =>
     options.UseMySql(
         connectionString,
@@ -70,16 +88,22 @@ builder.Services.AddMultiTenant<AppTenantInfo>()
     .WithHeaderStrategy("X-Tenant-ID")
     .WithEFCoreStore<TenantStoreDbContext, AppTenantInfo>();
 
-builder.Services.AddDbContext<AppDbContext>(options =>
+builder.Services.AddDbContext<AppDbContext>((serviceProvider, options) =>
+{
+    var tenantAccessor = serviceProvider.GetService<Finbuckle.MultiTenant.Abstractions.IMultiTenantContextAccessor<AppTenantInfo>>();
+    var connectionResolver = serviceProvider.GetRequiredService<ITenantConnectionResolver>();
+    var effectiveConnStr = connectionResolver.ResolveRuntimeConnectionString(tenantAccessor?.MultiTenantContext?.TenantInfo);
+
     options.UseMySql(
-        connectionString,
+        effectiveConnStr,
         new MySqlServerVersion(new Version(8, 0, 30)),
         mysqlOptions => mysqlOptions
             .EnableRetryOnFailure(
                 maxRetryCount: 3,
                 maxRetryDelay: TimeSpan.FromSeconds(5),
                 errorNumbersToAdd: null)
-            .UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
+            .UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery));
+});
 
 // =========================================================
 // 2. DEPENDENCY INJECTION
@@ -533,12 +557,52 @@ using (var scope = app.Services.CreateScope())
                         `PrimaryColor` varchar(30) NULL DEFAULT '#0284c7',
                         `LogoUrl` varchar(500) NULL DEFAULT '',
                         `IsActive` tinyint(1) NOT NULL DEFAULT 1,
+                        `ApplicationType` varchar(30) NOT NULL DEFAULT 'SMS',
+                        `DatabaseName` varchar(64) NULL,
+                        `ConnectionConfigRef` varchar(64) NOT NULL DEFAULT 'DefaultTenantServer',
+                        `ProvisioningStatus` varchar(30) NOT NULL DEFAULT 'Completed',
+                        `SchemaVersion` varchar(120) NULL,
+                        `FailureStage` varchar(64) NULL,
+                        `FailureMessage` varchar(500) NULL,
+                        `RetryCount` int NOT NULL DEFAULT 0,
                         `CreatedAt` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
                         `UpdatedAt` datetime(6) NULL,
                         PRIMARY KEY (`Id`),
                         UNIQUE KEY `IX_app_tenants_Identifier` (`Identifier`)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                    CREATE TABLE IF NOT EXISTS `tenant_provisioning_logs` (
+                        `Id` int NOT NULL AUTO_INCREMENT,
+                        `TenantId` varchar(64) NOT NULL,
+                        `SchoolId` int NULL,
+                        `Stage` varchar(64) NOT NULL,
+                        `Status` varchar(30) NOT NULL,
+                        `Message` varchar(1000) NOT NULL,
+                        `TriggeredByUserId` int NULL,
+                        `TriggeredByName` varchar(150) NULL,
+                        `CreatedAt` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+                        PRIMARY KEY (`Id`),
+                        KEY `IX_tenant_provisioning_logs_TenantId_CreatedAt` (`TenantId`, `CreatedAt`),
+                        KEY `IX_tenant_provisioning_logs_SchoolId_CreatedAt` (`SchoolId`, `CreatedAt`)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
                 ");
+
+                var masterSchemaAdditions = new[]
+                {
+                    "ALTER TABLE `app_tenants` ADD COLUMN `ApplicationType` varchar(30) NOT NULL DEFAULT 'SMS';",
+                    "ALTER TABLE `app_tenants` ADD COLUMN `DatabaseName` varchar(64) NULL;",
+                    "ALTER TABLE `app_tenants` ADD COLUMN `ConnectionConfigRef` varchar(64) NOT NULL DEFAULT 'DefaultTenantServer';",
+                    "ALTER TABLE `app_tenants` ADD COLUMN `ProvisioningStatus` varchar(30) NOT NULL DEFAULT 'Completed';",
+                    "ALTER TABLE `app_tenants` ADD COLUMN `SchemaVersion` varchar(120) NULL;",
+                    "ALTER TABLE `app_tenants` ADD COLUMN `FailureStage` varchar(64) NULL;",
+                    "ALTER TABLE `app_tenants` ADD COLUMN `FailureMessage` varchar(500) NULL;",
+                    "ALTER TABLE `app_tenants` ADD COLUMN `RetryCount` int NOT NULL DEFAULT 0;",
+                    "ALTER TABLE `Schools` ADD COLUMN `ApplicationType` varchar(30) NOT NULL DEFAULT 'SMS';"
+                };
+                foreach (var ddl in masterSchemaAdditions)
+                {
+                    try { tenantStore.Database.ExecuteSqlRaw(ddl); } catch { }
+                }
 
                 var defaultTenant = tenantStore.AppTenants.FirstOrDefault(t => t.Id == "tenant-default" || t.Identifier == "default");
                 if (defaultTenant == null)
@@ -3664,10 +3728,26 @@ using (var scope = app.Services.CreateScope())
                         }
                         else
                         {
+                            var candidateRoll = admission.RollNo ?? $"R-{admission.AdmissionId}";
+                            var rollTaken = await context.Students.IgnoreQueryFilters().AnyAsync(s =>
+                                s.AcademicYearId == defaultAcademicYear.AcademicYearId &&
+                                s.ClassId == admission.ClassId.Value &&
+                                s.SectionId == sectionObj.SectionId &&
+                                s.RollNumber == candidateRoll)
+                                || context.Students.Local.Any(s =>
+                                    s.AcademicYearId == defaultAcademicYear.AcademicYearId &&
+                                    s.ClassId == admission.ClassId.Value &&
+                                    s.SectionId == sectionObj.SectionId &&
+                                    s.RollNumber == candidateRoll);
+                            if (rollTaken)
+                            {
+                                candidateRoll = $"R-{admission.AdmissionId}";
+                            }
+
                             var student = new Student
                             {
                                 AdmissionNumber = admission.ApplicationNo ?? $"ADM-{admission.AdmissionId}",
-                                RollNumber = admission.RollNo ?? $"R-{admission.AdmissionId}",
+                                RollNumber = candidateRoll,
                                 StudentName = admission.StudentName ?? string.Empty,
                                 DateOfBirth = admission.Dob,
                                 Gender = admission.Gender,

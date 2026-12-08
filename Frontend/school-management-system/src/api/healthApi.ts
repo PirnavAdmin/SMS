@@ -97,15 +97,12 @@ export const fetchMedicalDocumentsApi = (studentId?: number, staffId?: number) =
 };
 
 export const uploadMedicalDocumentApi = async (formData: FormData): Promise<MedicalDocument> => {
-  const token = localStorage.getItem('token') || sessionStorage.getItem('token') || '';
-  const role = localStorage.getItem('role') || '';
-  const branchId = localStorage.getItem('selectedBranchId') || '';
+  const token = localStorage.getItem('auth_token') || localStorage.getItem('token') || sessionStorage.getItem('token') || '';
   const headers: Record<string, string> = {};
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-  if (role) headers['X-User-Role'] = role;
-  if (branchId) headers['X-Branch-Id'] = branchId;
+  if (token && token !== 'null' && token !== 'undefined') headers['Authorization'] = `Bearer ${token}`;
 
-  const base = (import.meta as any).env?.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:5151`;
+  const rawBase = ((import.meta as any).env?.VITE_API_URL as string) || '';
+  const base = rawBase.trim().replace(/\/+$/, '');
   const res = await fetch(`${base}/api/health/documents/upload`, {
     method: 'POST',
     headers,
@@ -119,13 +116,12 @@ export const uploadMedicalDocumentApi = async (formData: FormData): Promise<Medi
 };
 
 export const downloadMedicalDocumentApi = async (docId: number, fileName?: string) => {
-  const token = localStorage.getItem('token') || sessionStorage.getItem('token') || '';
-  const role = localStorage.getItem('role') || '';
+  const token = localStorage.getItem('auth_token') || localStorage.getItem('token') || sessionStorage.getItem('token') || '';
   const headers: Record<string, string> = {};
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-  if (role) headers['X-User-Role'] = role;
+  if (token && token !== 'null' && token !== 'undefined') headers['Authorization'] = `Bearer ${token}`;
 
-  const base = (import.meta as any).env?.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:5151`;
+  const rawBase = ((import.meta as any).env?.VITE_API_URL as string) || '';
+  const base = rawBase.trim().replace(/\/+$/, '');
   const res = await fetch(`${base}/api/health/documents/${docId}/download`, { headers });
   if (!res.ok) throw new Error('Unable to download medical document');
   const blob = await res.blob();

@@ -592,6 +592,10 @@ public class MedicalDocument
     [Column("file_name")]
     public string? FileName { get; set; }
 
+    [MaxLength(255)]
+    [Column("stored_file_name")]
+    public string? StoredFileName { get; set; }
+
     [MaxLength(100)]
     [Column("content_type")]
     public string? ContentType { get; set; }

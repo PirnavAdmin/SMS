@@ -35,6 +35,13 @@ namespace SMS.Api.Data
             TenantMismatchMode = TenantMismatchMode.Ignore;
         }
 
+        public AppDbContext(AppTenantInfo tenantInfo, DbContextOptions<AppDbContext> options)
+            : base((ITenantInfo?)tenantInfo, options)
+        {
+            TenantNotSetMode = TenantNotSetMode.Overwrite;
+            TenantMismatchMode = TenantMismatchMode.Ignore;
+        }
+
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
             ApplyTenantId();
@@ -369,6 +376,26 @@ namespace SMS.Api.Data
             ConfigureAiEntities(modelBuilder);
             ConfigureSportsEntities(modelBuilder);
             ConfigureCanteenEntities(modelBuilder);
+            ConfigureHealthEntities(modelBuilder);
+        }
+
+        private void ConfigureHealthEntities(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<SMS.Api.Models.Health.StudentHealthProfile>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+            modelBuilder.Entity<SMS.Api.Models.Health.StaffHealthProfile>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+            modelBuilder.Entity<SMS.Api.Models.Health.HealthMeasurement>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+            modelBuilder.Entity<SMS.Api.Models.Health.InfirmaryVisit>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+            modelBuilder.Entity<SMS.Api.Models.Health.InfirmaryMedicationRecord>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+            modelBuilder.Entity<SMS.Api.Models.Health.InfirmaryReferral>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+            modelBuilder.Entity<SMS.Api.Models.Health.MedicalPrescription>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+            modelBuilder.Entity<SMS.Api.Models.Health.MedicalPrescriptionItem>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+            modelBuilder.Entity<SMS.Api.Models.Health.MedicalDocument>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+            modelBuilder.Entity<SMS.Api.Models.Health.HealthCheckupSchedule>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+            modelBuilder.Entity<SMS.Api.Models.Health.HealthCheckupConsent>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+            modelBuilder.Entity<SMS.Api.Models.Health.HealthCheckupResult>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+            modelBuilder.Entity<SMS.Api.Models.Health.HealthFollowUpAppointment>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+            modelBuilder.Entity<SMS.Api.Models.Health.InfirmaryParentNotification>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+            modelBuilder.Entity<SMS.Api.Models.Health.HealthModuleSettings>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
         }
 
         private static void ConfigureSubscriptionPackage(ModelBuilder modelBuilder)

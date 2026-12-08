@@ -14,22 +14,32 @@ using SMS.Api.Dtos.Health;
 using SMS.Api.Helpers;
 using SMS.Api.Models;
 using SMS.Api.Models.Health;
+using SMS.Api.Services.Health;
 
 namespace SMS.Api.Controllers.Health;
 
 [ApiController]
 [Route("api/health")]
 [Authorize]
+[ServiceFilter(typeof(HealthSecurityFilter))]
 [Tags("School Health & Infirmary Management")]
 public class HealthController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IWebHostEnvironment _env;
+    private readonly IMedicalFileStorage _fileStorage;
+    private readonly IConfiguration? _config;
 
-    public HealthController(AppDbContext db, IWebHostEnvironment env)
+    public HealthController(
+        AppDbContext db,
+        IWebHostEnvironment env,
+        IMedicalFileStorage? fileStorage = null,
+        IConfiguration? config = null)
     {
         _db = db;
         _env = env;
+        _fileStorage = fileStorage ?? new LocalMedicalFileStorage(env);
+        _config = config;
     }
 
     #region Auth, Branch & Audit Helpers
@@ -49,19 +59,19 @@ public class HealthController : ControllerBase
 
     private string GetUserRole()
     {
-        var hdr = Request.Headers["X-User-Role"].FirstOrDefault();
-        var raw = !string.IsNullOrWhiteSpace(hdr)
-            ? hdr
-            : User.FindFirst(ClaimTypes.Role)?.Value ?? User.FindFirst("role")?.Value ?? string.Empty;
+        var raw = User.FindFirst(ClaimTypes.Role)?.Value
+                  ?? User.FindFirst("role")?.Value
+                  ?? string.Empty;
         return RoleHelper.NormalizeRoleName(raw);
     }
 
     private int? GetBranchId()
     {
-        var q = Request.Query["branchId"].FirstOrDefault();
-        if (int.TryParse(q, out var qId) && qId > 0) return qId;
-        var h = Request.Headers["X-Branch-Id"].FirstOrDefault();
-        return int.TryParse(h, out var hId) && hId > 0 ? hId : null;
+        if (HttpContext?.Items != null && HttpContext.Items.TryGetValue(HealthSecurityFilter.AuthorizedBranchItemKey, out var val))
+        {
+            return val as int?;
+        }
+        return null;
     }
 
     private int? GetAcademicYearId()
@@ -167,18 +177,28 @@ public class HealthController : ControllerBase
 
     private async Task LogHealthAuditAsync(string action, string details)
     {
+        var branchId = GetBranchId();
+        var enrichedDetails = branchId.HasValue
+            ? $"BranchId={branchId.Value}; {details}"
+            : details;
+        if (enrichedDetails.Length > 500)
+            enrichedDetails = enrichedDetails.Substring(0, 500);
+
         _db.AuditLogs.Add(new AuditLog
         {
             UserId = GetUserId(),
             UserName = GetUserName(),
             UserRole = GetUserRole(),
             Action = action,
-            Details = details,
-            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            Details = enrichedDetails,
+            IpAddress = HttpContext?.Connection?.RemoteIpAddress?.ToString(),
             Timestamp = DateTime.UtcNow
         });
         await _db.SaveChangesAsync();
     }
+
+    private Task LogHealthReadAuditAsync(string action, string details) =>
+        LogHealthAuditAsync(action, details);
 
     private async Task<HealthModuleSettings> GetOrCreateSettingsAsync(int? branchId)
     {
@@ -277,7 +297,9 @@ public class HealthController : ControllerBase
             rows = rows.Where(r => string.Equals(r.BloodGroup, bloodGroup, StringComparison.OrdinalIgnoreCase));
         }
 
-        return Ok(rows.ToList());
+        var list = rows.ToList();
+        await LogHealthReadAuditAsync("HEALTH_STUDENTS_LIST", $"filters=[search={!string.IsNullOrWhiteSpace(search)},bloodGroup={bloodGroup ?? "All"}], count={list.Count}");
+        return Ok(list);
     }
 
     [HttpGet("students/{studentId:int}")]
@@ -496,7 +518,9 @@ public class HealthController : ControllerBase
             };
         });
 
-        return Ok(rows.ToList());
+        var staffProfileList = rows.ToList();
+        await LogHealthReadAuditAsync("HEALTH_STAFF_LIST", $"filters=[search={!string.IsNullOrWhiteSpace(search)}], count={staffProfileList.Count}");
+        return Ok(staffProfileList);
     }
 
     [HttpGet("staff/{staffId:int}")]
@@ -676,7 +700,9 @@ public class HealthController : ControllerBase
             m.Notes
         });
 
-        return Ok(result);
+        var listResult = result.ToList();
+        await LogHealthReadAuditAsync("HEALTH_MEASUREMENTS_LIST", $"filters=[personType={personType ?? "All"},studentId={studentId?.ToString() ?? "All"},staffId={staffId?.ToString() ?? "All"}], count={listResult.Count}");
+        return Ok(listResult);
     }
 
     [HttpPost("measurements")]
@@ -811,7 +837,9 @@ public class HealthController : ControllerBase
             };
         });
 
-        return Ok(result);
+        var visitList = result.ToList();
+        await LogHealthReadAuditAsync("HEALTH_VISITS_LIST", $"filters=[personType={personType ?? "All"},category={category ?? "All"}], count={visitList.Count}");
+        return Ok(visitList);
     }
 
     [HttpPost("visits")]
@@ -932,6 +960,7 @@ public class HealthController : ControllerBase
         var q = _db.InfirmaryMedicationRecords.AsNoTracking().AsQueryable();
         if (branchId.HasValue) q = q.Where(m => m.BranchId == branchId.Value);
         var list = await q.OrderByDescending(m => m.AdministeredAt).Take(250).ToListAsync();
+        await LogHealthReadAuditAsync("HEALTH_MEDICATIONS_LIST", $"count={list.Count}");
         return Ok(list);
     }
 
@@ -965,6 +994,7 @@ public class HealthController : ControllerBase
         var q = _db.InfirmaryReferrals.AsNoTracking().AsQueryable();
         if (branchId.HasValue) q = q.Where(r => r.BranchId == branchId.Value);
         var list = await q.OrderByDescending(r => r.ReferralDate).Take(250).ToListAsync();
+        await LogHealthReadAuditAsync("HEALTH_REFERRALS_LIST", $"count={list.Count}");
         return Ok(list);
     }
 
@@ -1189,6 +1219,7 @@ public class HealthController : ControllerBase
         }
 
         var docs = await q.OrderByDescending(d => d.UploadedAt).Take(250).ToListAsync();
+        await LogHealthReadAuditAsync("HEALTH_DOCUMENTS_LIST", $"filters=[studentId={studentId?.ToString() ?? "All"},staffId={staffId?.ToString() ?? "All"}], count={docs.Count}");
         return Ok(docs);
     }
 
@@ -1208,18 +1239,24 @@ public class HealthController : ControllerBase
         if (file == null || file.Length == 0) return BadRequest(new { message = "File is required." });
 
         var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-        var allowed = new[] { ".pdf", ".png", ".jpg", ".jpeg", ".webp" };
-        if (!allowed.Contains(ext))
-            return BadRequest(new { message = "Only PDF, PNG, JPG, JPEG, or WEBP files are supported." });
+        var maxBytes = _config?.GetValue<long?>("HealthStorage:MaxFileSizeBytes") ?? (10 * 1024 * 1024);
 
-        var rootDir = Path.Combine(_env.ContentRootPath, "PrivateMedicalFiles");
-        Directory.CreateDirectory(rootDir);
-
-        var safeName = $"{Guid.NewGuid():N}{ext}";
-        var fullPath = Path.Combine(rootDir, safeName);
-        using (var fs = new FileStream(fullPath, FileMode.Create))
+        var headerBytes = new byte[12];
+        int bytesRead;
+        using (var peekStream = file.OpenReadStream())
         {
-            await file.CopyToAsync(fs);
+            bytesRead = await peekStream.ReadAsync(headerBytes, 0, headerBytes.Length);
+        }
+
+        var (isValid, canonicalContentType, validationError) = MedicalFileValidator.ValidateSignature(
+            headerBytes, bytesRead, ext, file.Length, maxBytes);
+        if (!isValid || canonicalContentType == null)
+            return BadRequest(new { message = validationError ?? "Invalid medical document file." });
+
+        string safeName;
+        using (var uploadStream = file.OpenReadStream())
+        {
+            safeName = await _fileStorage.SaveAsync(uploadStream, ext, canonicalContentType);
         }
 
         var branchId = GetBranchId();
@@ -1231,10 +1268,11 @@ public class HealthController : ControllerBase
             RelatedVisitId = relatedVisitId,
             RelatedPrescriptionId = relatedPrescriptionId,
             DocumentType = documentType,
-            Title = string.IsNullOrWhiteSpace(title) ? file.FileName : title,
+            Title = string.IsNullOrWhiteSpace(title) ? Path.GetFileName(file.FileName) : title,
             FileUrl = $"/api/health/documents/file/{safeName}",
-            FileName = file.FileName,
-            ContentType = file.ContentType,
+            FileName = Path.GetFileName(file.FileName),
+            StoredFileName = safeName,
+            ContentType = canonicalContentType,
             FileSizeBytes = file.Length,
             IsConfidential = true,
             UploadedByUserId = GetUserId(),
@@ -1281,18 +1319,19 @@ public class HealthController : ControllerBase
 
         if (!allowed) return Forbid();
 
-        var rootDir = Path.Combine(_env.ContentRootPath, "PrivateMedicalFiles");
-        var files = Directory.Exists(rootDir) ? Directory.GetFiles(rootDir) : Array.Empty<string>();
-        // Match by original stored name if present in FileUrl or fallback to FileName
-        var matched = files.FirstOrDefault(f => Path.GetFileName(f) == Path.GetFileName(doc.FileUrl))
-                      ?? files.FirstOrDefault(f => Path.GetExtension(f).Equals(Path.GetExtension(doc.FileName ?? ""), StringComparison.OrdinalIgnoreCase));
-
-        if (matched == null || !System.IO.File.Exists(matched))
+        var storedKey = !string.IsNullOrWhiteSpace(doc.StoredFileName)
+            ? doc.StoredFileName
+            : Path.GetFileName(doc.FileUrl);
+        if (string.IsNullOrWhiteSpace(storedKey) || storedKey.Equals("download", StringComparison.OrdinalIgnoreCase))
             return NotFound(new { message = "Stored document file not found." });
 
-        await LogHealthAuditAsync("MEDICAL_DOCUMENT_DOWNLOAD", $"Downloaded DocId={id} ({doc.Title})");
-        var bytes = await System.IO.File.ReadAllBytesAsync(matched);
-        return File(bytes, doc.ContentType ?? "application/octet-stream", doc.FileName ?? $"document-{id}");
+        var safeStoredKey = Path.GetFileName(storedKey);
+        var stream = await _fileStorage.OpenReadAsync(safeStoredKey);
+        if (stream == null)
+            return NotFound(new { message = "Stored document file not found." });
+
+        await LogHealthAuditAsync("MEDICAL_DOCUMENT_DOWNLOAD", $"Downloaded DocId={id}, PersonType={doc.PersonType}, PersonId={doc.StudentId ?? doc.StaffId}");
+        return File(stream, doc.ContentType ?? "application/octet-stream", doc.FileName ?? $"document-{id}");
     }
 
     #endregion
@@ -1353,7 +1392,9 @@ public class HealthController : ControllerBase
             };
         });
 
-        return Ok(payload);
+        var scheduleList = payload.ToList();
+        await LogHealthReadAuditAsync("HEALTH_CHECKUP_SCHEDULES_LIST", $"count={scheduleList.Count}");
+        return Ok(scheduleList);
     }
 
     [HttpPost("checkups/schedules")]
@@ -1592,7 +1633,9 @@ public class HealthController : ControllerBase
             };
         });
 
-        return Ok(list);
+        var trackingList = list.ToList();
+        await LogHealthReadAuditAsync("HEALTH_CHECKUP_TRACKING_VIEW", $"scheduleId={scheduleId}, count={trackingList.Count}");
+        return Ok(trackingList);
     }
 
     [HttpPost("checkups/results")]
@@ -1753,6 +1796,7 @@ public class HealthController : ControllerBase
         }
 
         var list = await q.OrderByDescending(n => n.SentAt).Take(200).ToListAsync();
+        await LogHealthReadAuditAsync("HEALTH_NOTIFICATIONS_LIST", $"filters=[studentId={studentId?.ToString() ?? "All"}], count={list.Count}");
         return Ok(list);
     }
 
@@ -1900,6 +1944,7 @@ public class HealthController : ControllerBase
             .Where(n => n.RelatedVisitId == visitId)
             .OrderByDescending(n => n.SentAt)
             .ToListAsync();
+        await LogHealthReadAuditAsync("HEALTH_VISIT_COMMS_VIEW", $"VisitId={visitId}, PersonType={visit.PersonType}, PersonId={visit.StudentId ?? visit.StaffId}");
 
         var chats = await _db.DirectChatMessages.AsNoTracking()
             .Where(m => m.MessageText.Contains(visit.VisitCode))
@@ -2015,6 +2060,7 @@ public class HealthController : ControllerBase
                                 p.ClassroomSafetyAlert
                             }).ToListAsync();
 
+        await LogHealthReadAuditAsync("HEALTH_TEACHER_SAFETY_ALERTS_VIEW", $"count={alerts.Count}");
         return Ok(alerts);
     }
 
@@ -2048,7 +2094,9 @@ public class HealthController : ControllerBase
     public async Task<IActionResult> GetSettings()
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
-        return Ok(await GetOrCreateSettingsAsync(GetBranchId()));
+        var settings = await GetOrCreateSettingsAsync(GetBranchId());
+        await LogHealthReadAuditAsync("HEALTH_SETTINGS_VIEW", $"BranchId={settings.BranchId}");
+        return Ok(settings);
     }
 
     [HttpPut("settings")]
@@ -2128,6 +2176,8 @@ public class HealthController : ControllerBase
             .GroupBy(r => r.Urgency)
             .Select(g => new { Urgency = g.Key, Count = g.Count() })
             .ToList();
+
+        await LogHealthReadAuditAsync("HEALTH_DASHBOARD_VIEW", $"visitsCount={visits.Count}, profilesCount={totalProfiles}");
 
         return Ok(new
         {
