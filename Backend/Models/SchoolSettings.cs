@@ -42,6 +42,8 @@ namespace SMS.Api.Models
 
         public string CertificateTemplatesJson { get; set; } = "[]";
 
+        public string? IdCardTemplatesJson { get; set; } = null;
+
         public string? IdSequenceSettingsJson { get; set; } = null;
 
         public string? UserProfileJson { get; set; } = null;

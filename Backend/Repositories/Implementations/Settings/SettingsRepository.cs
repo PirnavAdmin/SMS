@@ -87,6 +87,7 @@ namespace SMS.Api.Repositories.Implementations.Settings
             if (settings.BoardType != null) existing.BoardType = settings.BoardType;
             if (settings.CampusesJson != null) existing.CampusesJson = settings.CampusesJson;
             if (settings.CertificateTemplatesJson != null) existing.CertificateTemplatesJson = settings.CertificateTemplatesJson;
+            if (settings.IdCardTemplatesJson != null) existing.IdCardTemplatesJson = settings.IdCardTemplatesJson;
             if (settings.IdSequenceSettingsJson != null) existing.IdSequenceSettingsJson = settings.IdSequenceSettingsJson;
 
             existing.UpdatedAt = DateTime.UtcNow;
@@ -161,6 +162,21 @@ namespace SMS.Api.Repositories.Implementations.Settings
         {
             var existing = await GetOrCreateSettingsInternalAsync();
             existing.CertificateTemplatesJson = json;
+            existing.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+            return true;
+        }
+
+        public async Task<string?> GetIdCardTemplatesJsonAsync()
+        {
+            var existing = await GetOrCreateSettingsInternalAsync();
+            return existing.IdCardTemplatesJson;
+        }
+
+        public async Task<bool> UpdateIdCardTemplatesAsync(string json)
+        {
+            var existing = await GetOrCreateSettingsInternalAsync();
+            existing.IdCardTemplatesJson = json;
             existing.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
             return true;

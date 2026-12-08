@@ -58,6 +58,9 @@ namespace SMS.Api.Dtos
         [JsonPropertyName("certificateTemplates")]
         public object? CertificateTemplates { get; set; }
 
+        [JsonPropertyName("idCardTemplates")]
+        public object? IdCardTemplates { get; set; }
+
         [JsonPropertyName("boardType")]
         public string? BoardType { get; set; }
 
@@ -87,6 +90,12 @@ namespace SMS.Api.Dtos
     public class UploadLogoFileRequest
     {
         public Microsoft.AspNetCore.Http.IFormFile? File { get; set; }
+    }
+
+    public class UploadIdCardSignatureRequest
+    {
+        public Microsoft.AspNetCore.Http.IFormFile? File { get; set; }
+        public string? Target { get; set; }
     }
 
     public class UserProfileDto

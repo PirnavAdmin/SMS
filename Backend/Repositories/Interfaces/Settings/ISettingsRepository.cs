@@ -9,6 +9,8 @@ namespace SMS.Api.Repositories.Interfaces.Settings
         Task<SchoolSettings> UpdateSettingsAsync(SchoolSettings settings);
         Task<string> UpdateLogoAsync(string logoUrl, string? logoFormat = null);
         Task<bool> UpdateCertificateTemplatesAsync(string json);
+        Task<string?> GetIdCardTemplatesJsonAsync();
+        Task<bool> UpdateIdCardTemplatesAsync(string json);
         Task<bool> UpdateCampusesAsync(string json);
         Task<string?> GetIdSequenceSettingsJsonAsync();
         Task<bool> UpdateIdSequenceSettingsAsync(string json);

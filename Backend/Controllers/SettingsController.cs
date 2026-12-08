@@ -162,6 +162,67 @@ namespace SMS.Api.Controllers
             }
         }
 
+        // GET: api/Settings/id-card-templates
+        [HttpGet("id-card-templates")]
+        [Authorize]
+        public async Task<IActionResult> GetIdCardTemplates()
+        {
+            try
+            {
+                var templates = await _settingsService.GetIdCardTemplatesAsync();
+                return Ok(new { success = true, data = templates });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
+        // POST: api/Settings/id-card-templates
+        [HttpPost("id-card-templates")]
+        [HttpPut("id-card-templates")]
+        [Authorize(Roles = "SuperAdmin,Admin")]
+        public async Task<IActionResult> UpdateIdCardTemplates([FromBody] object templates)
+        {
+            if (templates == null) return BadRequest("ID card templates payload is required.");
+
+            try
+            {
+                await _settingsService.UpdateIdCardTemplatesAsync(templates);
+                return Ok(new { success = true, message = "Global ID card templates saved to database.", data = templates });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
+        // POST: api/Settings/id-card-signature/upload
+        [HttpPost("id-card-signature/upload")]
+        [Authorize(Roles = "SuperAdmin,Admin")]
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> UploadIdCardSignature([FromForm] UploadIdCardSignatureRequest request)
+        {
+            var file = request?.File ?? (Request.HasFormContentType && Request.Form.Files.Count > 0 ? Request.Form.Files[0] : null);
+            if (file == null || file.Length == 0)
+                return BadRequest("No signature image file provided.");
+
+            try
+            {
+                var signatureUrl = await _settingsService.UploadIdCardSignatureFileAsync(file, request?.Target);
+                return Ok(new
+                {
+                    success = true,
+                    message = "Principal / authorized signature uploaded successfully.",
+                    signatureUrl = signatureUrl
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
         // POST: api/Settings/campuses
         [HttpPost("campuses")]
         [Authorize(Roles = "SuperAdmin,Admin")]

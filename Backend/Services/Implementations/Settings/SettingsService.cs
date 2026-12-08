@@ -45,6 +45,12 @@ namespace SMS.Api.Services.Implementations.Settings
                 try { certificateTemplates = JsonSerializer.Deserialize<object>(s.CertificateTemplatesJson); } catch { }
             }
 
+            object? idCardTemplates = null;
+            if (!string.IsNullOrWhiteSpace(s.IdCardTemplatesJson))
+            {
+                try { idCardTemplates = JsonSerializer.Deserialize<object>(s.IdCardTemplatesJson); } catch { }
+            }
+
             object? idSequences = null;
             if (!string.IsNullOrWhiteSpace(s.IdSequenceSettingsJson))
             {
@@ -71,6 +77,7 @@ namespace SMS.Api.Services.Implementations.Settings
                 BoardType = s.BoardType,
                 Campuses = campuses,
                 CertificateTemplates = certificateTemplates,
+                IdCardTemplates = idCardTemplates,
                 IdSequences = idSequences,
                 Theme = theme
             };
@@ -90,8 +97,9 @@ namespace SMS.Api.Services.Implementations.Settings
                 LogoUrl = dto.LogoUrl ?? string.Empty,
                 LogoFormat = dto.LogoFormat,
                 BoardType = dto.BoardType,
-                CampusesJson = dto.Campuses != null ? JsonSerializer.Serialize(dto.Campuses) : "[]",
-                CertificateTemplatesJson = dto.CertificateTemplates != null ? JsonSerializer.Serialize(dto.CertificateTemplates) : "[]",
+                CampusesJson = dto.Campuses != null ? JsonSerializer.Serialize(dto.Campuses) : null!,
+                CertificateTemplatesJson = dto.CertificateTemplates != null ? JsonSerializer.Serialize(dto.CertificateTemplates) : null!,
+                IdCardTemplatesJson = dto.IdCardTemplates != null ? JsonSerializer.Serialize(dto.IdCardTemplates) : null,
                 IdSequenceSettingsJson = dto.IdSequences != null ? JsonSerializer.Serialize(dto.IdSequences) : null
             };
 
@@ -203,6 +211,78 @@ namespace SMS.Api.Services.Implementations.Settings
         {
             var json = JsonSerializer.Serialize(templates);
             return await _repository.UpdateCertificateTemplatesAsync(json);
+        }
+
+        public async Task<object?> GetIdCardTemplatesAsync()
+        {
+            var json = await _repository.GetIdCardTemplatesJsonAsync();
+            if (!string.IsNullOrWhiteSpace(json))
+            {
+                try { return JsonSerializer.Deserialize<object>(json); } catch { }
+            }
+
+            // Backward-compatible migration: check if an older copy was previously stored under CertificateTemplatesJson
+            var s = await _repository.GetSettingsAsync();
+            if (!string.IsNullOrWhiteSpace(s.CertificateTemplatesJson))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(s.CertificateTemplatesJson);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                        doc.RootElement.TryGetProperty("idCardTemplates", out var legacyProp))
+                    {
+                        var raw = legacyProp.GetRawText();
+                        await _repository.UpdateIdCardTemplatesAsync(raw);
+                        return JsonSerializer.Deserialize<object>(raw);
+                    }
+                }
+                catch { }
+            }
+
+            return null;
+        }
+
+        public async Task<bool> UpdateIdCardTemplatesAsync(object templates)
+        {
+            var json = JsonSerializer.Serialize(templates);
+            return await _repository.UpdateIdCardTemplatesAsync(json);
+        }
+
+        public async Task<string> UploadIdCardSignatureFileAsync(IFormFile file, string? target = null)
+        {
+            if (file == null || file.Length == 0)
+                throw new ArgumentException("No signature image file was uploaded.");
+
+            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+            var allowedExtensions = new[] { ".png", ".jpg", ".jpeg", ".webp", ".svg" };
+            if (Array.IndexOf(allowedExtensions, ext) < 0)
+            {
+                ext = ".png";
+            }
+
+            var safeTarget = string.Equals(target?.Trim(), "staff", StringComparison.OrdinalIgnoreCase) ? "staff" : "student";
+            var fileName = $"idcard-signature-{safeTarget}-{DateTime.UtcNow.Ticks}{ext}";
+
+            var webRoot = _env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
+            var uploadFolder = Path.Combine(webRoot, "uploads", "signatures");
+            Directory.CreateDirectory(uploadFolder);
+            var filePath = Path.Combine(uploadFolder, fileName);
+
+            using (var stream = new FileStream(filePath, FileMode.Create))
+            {
+                await file.CopyToAsync(stream);
+            }
+
+            try
+            {
+                var frontendUploadFolder = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "..", "Frontend", "school-management-system", "public", "uploads", "signatures"));
+                Directory.CreateDirectory(frontendUploadFolder);
+                var frontendFilePath = Path.Combine(frontendUploadFolder, fileName);
+                File.Copy(filePath, frontendFilePath, true);
+            }
+            catch { }
+
+            return $"/uploads/signatures/{fileName}";
         }
 
         public async Task<bool> UpdateCampusesAsync(object campuses)

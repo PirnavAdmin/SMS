@@ -11,6 +11,9 @@ namespace SMS.Api.Services.Interfaces.Settings
         Task<string> UploadLogoAsync(UploadLogoDto dto);
         Task<string> UploadLogoFileAsync(IFormFile file);
         Task<bool> UpdateCertificateTemplatesAsync(object templates);
+        Task<object?> GetIdCardTemplatesAsync();
+        Task<bool> UpdateIdCardTemplatesAsync(object templates);
+        Task<string> UploadIdCardSignatureFileAsync(IFormFile file, string? target = null);
         Task<bool> UpdateCampusesAsync(object campuses);
         Task<IdSequenceSettingsDto> GetIdSequenceSettingsAsync();
         Task<IdSequenceSettingsDto> UpdateIdSequenceSettingsAsync(IdSequenceSettingsDto dto);

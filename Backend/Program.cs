@@ -998,6 +998,15 @@ using (var scope = app.Services.CreateScope())
                         System.Console.WriteLine("[Database Schema Upgrade] Added column `ThemeSettingsJson` to `SchoolSettings`.");
                     }
 
+                    cmd.CommandText = $"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = '{dbName}' AND TABLE_NAME = 'SchoolSettings' AND COLUMN_NAME = 'IdCardTemplatesJson';";
+                    var idCardTemplatesExists = System.Convert.ToInt32(cmd.ExecuteScalar());
+                    if (idCardTemplatesExists == 0)
+                    {
+                        cmd.CommandText = "ALTER TABLE `SchoolSettings` ADD COLUMN `IdCardTemplatesJson` longtext NULL;";
+                        cmd.ExecuteNonQuery();
+                        System.Console.WriteLine("[Database Schema Upgrade] Added column `IdCardTemplatesJson` to `SchoolSettings`.");
+                    }
+
                     // Upgrade admins table to add Avatar column if not exists
                     try
                     {
@@ -1115,6 +1124,7 @@ using (var scope = app.Services.CreateScope())
                 `LogoFormat` varchar(20) NOT NULL DEFAULT 'PNG',
                 `CampusesJson` longtext NULL,
                 `CertificateTemplatesJson` longtext NULL,
+                `IdCardTemplatesJson` longtext NULL,
                 `IdSequenceSettingsJson` longtext NULL,
                 `ThemeSettingsJson` longtext NULL,
                 `UpdatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
