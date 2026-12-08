@@ -150,21 +150,21 @@ export const HealthDashboardView: React.FC<{ onNavigateTab?: (tab: string) => vo
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((c) => (
           <button
             key={c.label}
             type="button"
             onClick={() => onNavigateTab?.(c.tab)}
-            className={`flex items-center justify-between rounded-2xl border p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${c.cardBg}`}
+            className={`flex items-center justify-between rounded-xl border p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${c.cardBg}`}
           >
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{c.label}</p>
-              <p className="mt-1.5 text-2xl font-extrabold text-[#172334]">{c.value}</p>
-              <p className="mt-1 text-xs font-medium text-slate-500">{c.sub}</p>
+              <p className="mt-0.5 text-2xl font-extrabold text-[#172334]">{c.value}</p>
+              <p className="mt-0.5 text-xs font-medium text-slate-500">{c.sub}</p>
             </div>
-            <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white shadow-md ${c.badgeBg}`}>
+            <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-md ${c.badgeBg}`}>
               <c.icon className="h-5 w-5" />
             </div>
           </button>
