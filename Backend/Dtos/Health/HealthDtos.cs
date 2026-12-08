@@ -81,6 +81,8 @@ public class InfirmaryVisitCreateDto
     public string? VisitOutcome { get; set; }
     public DateTime? DischargeTime { get; set; }
     public bool AutoNotifyParent { get; set; } = true;
+    public bool OverrideAllergyWarning { get; set; } = false;
+    public string? AllergyOverrideReason { get; set; }
     public List<MedicationAdminCreateDto>? Medications { get; set; }
 }
 
@@ -92,6 +94,8 @@ public class MedicationAdminCreateDto
     public string? Route { get; set; }
     public string? Frequency { get; set; }
     public string? Notes { get; set; }
+    public bool OverrideAllergyWarning { get; set; } = false;
+    public string? AllergyOverrideReason { get; set; }
 }
 
 public class InfirmaryReferralCreateDto
@@ -133,6 +137,8 @@ public class PrescriptionCreateDto
     public string? DocumentName { get; set; }
     public int? ParentPrescriptionId { get; set; }
     public DateTime? FollowUpDate { get; set; }
+    public bool OverrideAllergyWarning { get; set; } = false;
+    public string? AllergyOverrideReason { get; set; }
     public List<PrescriptionItemDto> Items { get; set; } = new();
 }
 
@@ -204,6 +210,7 @@ public class VisitCommunicationDto
     public string? CallType { get; set; } // audio | video
     public string? AttachmentUrl { get; set; }
     public string? AttachmentName { get; set; }
+    public string? Channel { get; set; } // InApp | SMS | WhatsApp | Push
 }
 
 public class HealthSettingsUpdateDto
@@ -215,6 +222,19 @@ public class HealthSettingsUpdateDto
     public bool RequireConsentForCheckups { get; set; } = false;
     public int DefaultCheckupReminderDays { get; set; } = 7;
     public bool AutoGenerateRecurringCheckups { get; set; } = true;
+    public bool AllergyCheckEnabled { get; set; } = false;
+    public bool AbnormalVitalsCheckEnabled { get; set; } = false;
+    public bool UseOfficialGrowthTables { get; set; } = false;
+    public string? VitalThresholdsJson { get; set; }
+    public string? ThresholdsReviewedByDoctor { get; set; }
+}
+
+public class TeacherInfirmaryRequestCreateDto
+{
+    public int StudentId { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string Urgency { get; set; } = "Normal"; // Normal | Urgent
+    public DateTime? LeftClassAt { get; set; }
 }
 
 public class PagedResultDto<T>
@@ -278,4 +298,6 @@ public class InfirmaryVisitResponseDto
     public string? VisitOutcome { get; set; }
     public DateTime? DischargeTime { get; set; }
     public string? AttendingMedicalStaff { get; set; }
+    public List<string> AbnormalVitalsAlerts { get; set; } = new();
+    public bool PromptReferToDoctor { get; set; }
 }

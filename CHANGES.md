@@ -36,3 +36,19 @@
   - "Today" boundaries use the configured school timezone (`HealthSettings:TimeZoneId`, default `Asia/Kolkata`).
 - **Transactional Code Generation**:
   - `POST /api/health/visits` and `POST /api/health/prescriptions` wrap code generation and DB writes inside an explicit transaction with retry on unique constraint conflict (`visit_code`, `prescription_code`).
+
+## Phase 3 (Infirmary & Parent UX)
+- **Search-as-You-Type Picker (`PersonSearchPicker.tsx`)**:
+  - Replaced `<select>` dropdowns in infirmary visits, growth measurements, and prescriptions with a debounced server-searched picker displaying allergy, chronic condition, and classroom safety alert badges.
+- **Fast Entry & Safety Confirmations**:
+  - Added "Today in the Infirmary" summary cards, quick-pick chips for complaint/first-aid/outcome, confirmation dialogs before sending parent chat/notifications, and a plain-language visit timeline in the Parent Portal.
+
+## Phase 4 (Clinical Safety, Feature Flags, Channels & Teacher Workflow)
+- **Feature-Flagged Clinical Safety (Default OFF)**:
+  - `AllergyCheckEnabled`: returns `409 Conflict` (`{ requiresOverride: true, allergyWarnings }`) on conflicting medicine administration or prescriptions unless `overrideAllergyWarning: true` and a non-empty `allergyOverrideReason` are provided (logged & audited).
+  - `AbnormalVitalsCheckEnabled`: evaluates age-banded vital thresholds on `POST /api/health/visits` and returns `abnormalVitalsAlerts` + `promptReferToDoctor`.
+  - `UseOfficialGrowthTables`: switches `PediatricGrowthHelper.ClassifyGrowthReference` to Box-Cox LMS z-scores interpolated from CDC 2000 BMI-for-age tables (2–19y, public domain).
+- **Notification Channels (`INotificationChannel`)**:
+  - Added `InAppNotificationChannel`, `SmsNotificationChannel`, `WhatsAppNotificationChannel`, and `PushNotificationChannel` with retry and delivery status tracking (`DeliveryChannel`, `DeliveryStatus`, `RetryCount`, `LastError`, `DeliveredAt`).
+- **Teacher "Send to Infirmary" Workflow**:
+  - Added `POST /api/health/teacher/infirmary-requests`, `GET /api/health/teacher/infirmary-requests`, `POST /api/health/teacher/infirmary-requests/{id}/accept`, and `POST /api/health/teacher/infirmary-requests/{id}/return-to-class`.

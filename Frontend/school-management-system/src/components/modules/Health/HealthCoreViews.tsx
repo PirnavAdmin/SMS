@@ -264,7 +264,7 @@ export const InfirmaryVisitsView: React.FC = () => {
   const handleCreateVisit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await createInfirmaryVisitApi({
+      const created = await createInfirmaryVisitApi({
         personType: form.personType,
         studentId: form.personType === 'Student' ? Number(form.studentId) : null,
         staffId: form.personType === 'Staff' ? Number(form.staffId) : null,
@@ -291,7 +291,11 @@ export const InfirmaryVisitsView: React.FC = () => {
         visitOutcome: form.visitOutcome,
         autoNotifyParent: form.autoNotifyParent,
       });
-      addToast('Infirmary visit registered.', 'success');
+      if (created?.promptReferToDoctor && created.abnormalVitalsAlerts?.length) {
+        addToast(`Abnormal vitals detected — consider doctor referral: ${created.abnormalVitalsAlerts.join(' ')}`, 'warning');
+      } else {
+        addToast('Infirmary visit registered.', 'success');
+      }
       setShowCreate(false);
       loadAll();
     } catch (err: any) {

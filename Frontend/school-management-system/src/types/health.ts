@@ -121,6 +121,8 @@ export interface InfirmaryVisit {
   dischargeTime?: string;
   attendingMedicalStaff?: string;
   medications?: InfirmaryMedicationRecord[];
+  abnormalVitalsAlerts?: string[];
+  promptReferToDoctor?: boolean;
 }
 
 export interface MedicalPrescriptionItem {
@@ -280,6 +282,27 @@ export interface HealthModuleSettings {
   requireConsentForCheckups: boolean;
   defaultCheckupReminderDays: number;
   autoGenerateRecurringCheckups: boolean;
+  allergyCheckEnabled?: boolean;
+  abnormalVitalsCheckEnabled?: boolean;
+  useOfficialGrowthTables?: boolean;
+  vitalThresholdsJson?: string;
+  thresholdsReviewedByDoctor?: string;
+  thresholdsReviewedAt?: string;
+}
+
+export interface TeacherInfirmaryRequest {
+  id: number;
+  studentId: number;
+  studentName: string;
+  classroomSafetyAlert?: string;
+  requestedByName: string;
+  reason: string;
+  urgency: string;
+  status: string;
+  leftClassAt: string;
+  returnedToClassAt?: string;
+  visitId?: number;
+  createdAt: string;
 }
 
 export interface HealthDashboardResponse {

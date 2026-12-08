@@ -310,6 +310,7 @@ namespace SMS.Api.Data
         public DbSet<HealthFollowUpAppointment> HealthFollowUpAppointments { get; set; } = null!;
         public DbSet<InfirmaryParentNotification> InfirmaryParentNotifications { get; set; } = null!;
         public DbSet<HealthModuleSettings> HealthModuleSettings { get; set; } = null!;
+        public DbSet<HealthInfirmaryRequest> HealthInfirmaryRequests { get; set; } = null!;
         //public DbSet<AdmissionApplication> AdmissionApplications { get; set; } = null!;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -396,6 +397,7 @@ namespace SMS.Api.Data
             modelBuilder.Entity<SMS.Api.Models.Health.HealthFollowUpAppointment>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
             modelBuilder.Entity<SMS.Api.Models.Health.InfirmaryParentNotification>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
             modelBuilder.Entity<SMS.Api.Models.Health.HealthModuleSettings>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+            modelBuilder.Entity<SMS.Api.Models.Health.HealthInfirmaryRequest>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
         }
 
         private static void ConfigureSubscriptionPackage(ModelBuilder modelBuilder)

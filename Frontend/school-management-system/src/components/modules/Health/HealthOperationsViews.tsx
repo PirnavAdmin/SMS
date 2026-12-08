@@ -947,6 +947,32 @@ export const HealthSettingsView: React.FC = () => {
           />
         </label>
       ))}
+      <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-3">
+        <div className="font-bold text-amber-900">Clinical Safety Feature Flags (Default OFF)</div>
+        <p className="text-[11px] text-amber-800">
+          Age-banded vital thresholds and clinical decision support must be reviewed by a qualified doctor before enabling.
+        </p>
+        {[
+          { key: 'allergyCheckEnabled', label: 'Enable medicine-to-allergy conflict warning & required override reason' },
+          { key: 'abnormalVitalsCheckEnabled', label: 'Enable age-banded abnormal vitals alert & doctor-referral prompt' },
+          { key: 'useOfficialGrowthTables', label: 'Use official CDC 2000 BMI-for-age LMS z-score tables' },
+        ].map((opt) => (
+          <label key={opt.key} className="flex items-center justify-between rounded-lg border border-amber-200 bg-white p-2.5 cursor-pointer">
+            <span className="font-medium text-slate-700">{opt.label}</span>
+            <input
+              type="checkbox"
+              checked={Boolean((settings as any)[opt.key])}
+              onChange={(e) => setSettings({ ...settings, [opt.key]: e.target.checked })}
+            />
+          </label>
+        ))}
+        <input
+          placeholder="Reviewed by Doctor (Name / Medical Reg. No)"
+          value={settings.thresholdsReviewedByDoctor || ''}
+          onChange={(e) => setSettings({ ...settings, thresholdsReviewedByDoctor: e.target.value })}
+          className="w-full rounded-lg border border-amber-200 bg-white p-2"
+        />
+      </div>
       <div className="flex justify-end">
         <button type="button" onClick={save} className="rounded-lg bg-[#087bae] px-4 py-2 font-semibold text-white cursor-pointer">Save Settings</button>
       </div>

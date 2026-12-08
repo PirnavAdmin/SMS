@@ -216,6 +216,18 @@ export const fetchVisitCommHistoryApi = (visitId: number) =>
 export const fetchTeacherSafetyAlertsApi = () =>
   apiClient<{ studentId: number; studentName: string; className: string; sectionName: string; classroomSafetyAlert: string }[]>('/api/health/teacher/safety-alerts');
 
+export const fetchTeacherInfirmaryRequestsApi = (status?: string) =>
+  apiClient<any[]>(`/api/health/teacher/infirmary-requests${status ? `?status=${encodeURIComponent(status)}` : ''}`);
+
+export const createTeacherInfirmaryRequestApi = (payload: { studentId: number; reason: string; urgency?: string }) =>
+  apiClient('/api/health/teacher/infirmary-requests', { method: 'POST', body: JSON.stringify(payload) });
+
+export const acceptTeacherInfirmaryRequestApi = (id: number) =>
+  apiClient<{ request: any; visitId: number; visitCode: string }>(`/api/health/teacher/infirmary-requests/${id}/accept`, { method: 'POST' });
+
+export const returnTeacherInfirmaryRequestToClassApi = (id: number) =>
+  apiClient(`/api/health/teacher/infirmary-requests/${id}/return-to-class`, { method: 'POST' });
+
 export const fetchMyHealthPortalApi = (studentId?: number) =>
   apiClient<any>(`/api/health/portal/me${studentId ? `?studentId=${studentId}` : ''}`);
 

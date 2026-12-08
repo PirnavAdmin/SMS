@@ -175,6 +175,42 @@ public class HealthController : ControllerBase
         return ownStaffId == staffId;
     }
 
+    private bool IsFeatureFlagEnabled(bool dbFlag, string configKey)
+        => dbFlag || (_config != null && bool.TryParse(_config[$"HealthSettings:Features:{configKey}"], out var v) && v);
+
+    private async Task<string?> GetKnownAllergiesAsync(string personType, int? studentId, int? staffId)
+    {
+        if (personType == "Student" && studentId.HasValue)
+        {
+            return await _db.StudentHealthProfiles.AsNoTracking()
+                .Where(p => p.StudentId == studentId.Value)
+                .Select(p => p.KnownAllergies)
+                .FirstOrDefaultAsync();
+        }
+        if (personType == "Staff" && staffId.HasValue)
+        {
+            return await _db.StaffHealthProfiles.AsNoTracking()
+                .Where(p => p.StaffId == staffId.Value)
+                .Select(p => p.KnownAllergies)
+                .FirstOrDefaultAsync();
+        }
+        return null;
+    }
+
+    private async Task<double> ResolvePersonAgeYearsAsync(string personType, int? studentId, int? staffId)
+    {
+        if (personType == "Student" && studentId.HasValue)
+        {
+            var dob = await _db.Students.AsNoTracking()
+                .Where(s => s.StudentId == studentId.Value)
+                .Select(s => s.DateOfBirth)
+                .FirstOrDefaultAsync();
+            if (dob.HasValue) return Math.Max(0, (DateTime.UtcNow - dob.Value).TotalDays / 365.2425);
+            return 10.0;
+        }
+        return 30.0;
+    }
+
     private async Task LogHealthAuditAsync(string action, string details)
     {
         var branchId = GetBranchId();
@@ -882,6 +918,8 @@ public class HealthController : ControllerBase
 
         var branchId = GetBranchId();
         var ayId = GetAcademicYearId();
+        var settings = await GetOrCreateSettingsAsync(branchId);
+        var useOfficialGrowth = IsFeatureFlagEnabled(settings.UseOfficialGrowthTables, "UseOfficialGrowthTables");
         var bmi = PediatricGrowthHelper.ComputeBmi(dto.HeightCm, dto.WeightKg);
         var measDate = dto.MeasurementDate ?? DateTime.UtcNow;
 
@@ -890,13 +928,13 @@ public class HealthController : ControllerBase
         {
             var st = await _db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == dto.StudentId.Value && !s.IsDeleted);
             if (st == null) return NotFound(new { message = "Student not found." });
-            category = PediatricGrowthHelper.ClassifyGrowthReference(bmi, st.DateOfBirth, st.Gender, measDate, false);
+            category = PediatricGrowthHelper.ClassifyGrowthReference(bmi, st.DateOfBirth, st.Gender, measDate, false, useOfficialGrowth);
         }
         else if (dto.PersonType == "Staff" && dto.StaffId.HasValue)
         {
             var sf = await _db.Staff.AsNoTracking().FirstOrDefaultAsync(s => s.StaffId == dto.StaffId.Value);
             if (sf == null) return NotFound(new { message = "Staff member not found." });
-            category = PediatricGrowthHelper.ClassifyGrowthReference(bmi, sf.DateOfBirth, sf.Gender, measDate, true);
+            category = PediatricGrowthHelper.ClassifyGrowthReference(bmi, sf.DateOfBirth, sf.Gender, measDate, true, useOfficialGrowth);
 
             var sp = await _db.StaffHealthProfiles.FirstOrDefaultAsync(p => p.StaffId == dto.StaffId.Value);
             if (sp != null)
@@ -1030,6 +1068,30 @@ public class HealthController : ControllerBase
         var branchId = GetBranchId();
         var ayId = GetAcademicYearId();
         var (schoolToday, _, _) = GetSchoolTodayUtcRange();
+        var settings = await GetOrCreateSettingsAsync(branchId);
+        var allergyCheck = IsFeatureFlagEnabled(settings.AllergyCheckEnabled, "AllergyCheckEnabled");
+        var abnormalVitalsCheck = IsFeatureFlagEnabled(settings.AbnormalVitalsCheckEnabled, "AbnormalVitalsCheckEnabled");
+        var useOfficialGrowth = IsFeatureFlagEnabled(settings.UseOfficialGrowthTables, "UseOfficialGrowthTables");
+
+        var medNames = new List<string?>();
+        if (!string.IsNullOrWhiteSpace(dto.MedicineAdministered)) medNames.Add(dto.MedicineAdministered);
+        if (dto.Medications != null) medNames.AddRange(dto.Medications.Select(m => m.MedicineName));
+
+        var allergyConflicts = new List<string>();
+        if (allergyCheck && medNames.Count > 0)
+        {
+            var knownAllergies = await GetKnownAllergiesAsync(dto.PersonType, dto.StudentId, dto.StaffId);
+            allergyConflicts = HealthClinicalSafetyService.CheckAllergyConflicts(knownAllergies, medNames);
+            if (allergyConflicts.Count > 0 && (!dto.OverrideAllergyWarning || string.IsNullOrWhiteSpace(dto.AllergyOverrideReason)))
+            {
+                return Conflict(new
+                {
+                    message = "Allergy conflict detected. Provide an explicit override reason to proceed.",
+                    requiresOverride = true,
+                    allergyWarnings = allergyConflicts
+                });
+            }
+        }
 
         InfirmaryVisit? visit = null;
         for (int attempt = 0; attempt < 3; attempt++)
@@ -1097,7 +1159,10 @@ public class HealthController : ControllerBase
                                 AdministeredAt = DateTime.UtcNow,
                                 AdministeredBy = GetUserName(),
                                 Notes = m.Notes,
-                                BranchId = branchId
+                                BranchId = branchId,
+                                AllergyWarningShown = allergyConflicts.Count > 0,
+                                AllergyOverrideReason = allergyConflicts.Count > 0 ? dto.AllergyOverrideReason : null,
+                                AllergyOverrideBy = allergyConflicts.Count > 0 ? GetUserName() : null
                             });
                         }
                         await _db.SaveChangesAsync();
@@ -1123,7 +1188,7 @@ public class HealthController : ControllerBase
                             HeightCm = dto.HeightCm.Value,
                             WeightKg = dto.WeightKg.Value,
                             Bmi = bmi,
-                            GrowthReferenceCategory = PediatricGrowthHelper.ClassifyGrowthReference(bmi, dob, gender, visit.VisitDateTime, dto.PersonType == "Staff"),
+                            GrowthReferenceCategory = PediatricGrowthHelper.ClassifyGrowthReference(bmi, dob, gender, visit.VisitDateTime, dto.PersonType == "Staff", useOfficialGrowth),
                             MeasurementDate = visit.VisitDateTime,
                             RecordedBy = GetUserName(),
                             Source = "Infirmary",
@@ -1149,6 +1214,19 @@ public class HealthController : ControllerBase
             {
                 _db.ChangeTracker.Clear();
             }
+        }
+
+        if (allergyConflicts.Count > 0)
+        {
+            await LogHealthAuditAsync("HEALTH_ALLERGY_OVERRIDE", $"Visit={visit!.VisitCode}; Reason={dto.AllergyOverrideReason}");
+        }
+
+        var abnormalAlerts = new List<string>();
+        if (abnormalVitalsCheck)
+        {
+            var ageYears = await ResolvePersonAgeYearsAsync(dto.PersonType, dto.StudentId, dto.StaffId);
+            abnormalAlerts = HealthClinicalSafetyService.EvaluateAbnormalVitals(
+                ageYears, dto.TemperatureC, dto.Systolic, dto.Diastolic, dto.PulseBpm, dto.Spo2, settings.VitalThresholdsJson);
         }
 
         await LogHealthAuditAsync("INFIRMARY_VISIT_CREATE", $"Created visit {visit!.VisitCode} for {visit.PersonType} ID={visit.StudentId ?? visit.StaffId}");
@@ -1183,7 +1261,9 @@ public class HealthController : ControllerBase
             DoctorReferralRequired = visit.DoctorReferralRequired,
             VisitOutcome = visit.VisitOutcome,
             DischargeTime = visit.DischargeTime,
-            AttendingMedicalStaff = visit.AttendingMedicalStaff
+            AttendingMedicalStaff = visit.AttendingMedicalStaff,
+            AbnormalVitalsAlerts = abnormalAlerts,
+            PromptReferToDoctor = abnormalAlerts.Count > 0
         });
     }
 
@@ -1210,6 +1290,28 @@ public class HealthController : ControllerBase
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
         var branchId = GetBranchId();
+        var settings = await GetOrCreateSettingsAsync(branchId);
+        var allergyCheck = IsFeatureFlagEnabled(settings.AllergyCheckEnabled, "AllergyCheckEnabled");
+
+        var visit = await _db.InfirmaryVisits.AsNoTracking().FirstOrDefaultAsync(v => v.Id == dto.VisitId);
+        if (visit == null) return NotFound(new { message = "Infirmary visit not found." });
+
+        var allergyConflicts = new List<string>();
+        if (allergyCheck)
+        {
+            var knownAllergies = await GetKnownAllergiesAsync(visit.PersonType, visit.StudentId, visit.StaffId);
+            allergyConflicts = HealthClinicalSafetyService.CheckAllergyConflicts(knownAllergies, new[] { dto.MedicineName });
+            if (allergyConflicts.Count > 0 && (!dto.OverrideAllergyWarning || string.IsNullOrWhiteSpace(dto.AllergyOverrideReason)))
+            {
+                return Conflict(new
+                {
+                    message = "Allergy conflict detected. Provide an explicit override reason to proceed.",
+                    requiresOverride = true,
+                    allergyWarnings = allergyConflicts
+                });
+            }
+        }
+
         var rec = new InfirmaryMedicationRecord
         {
             VisitId = dto.VisitId,
@@ -1220,10 +1322,15 @@ public class HealthController : ControllerBase
             AdministeredAt = DateTime.UtcNow,
             AdministeredBy = GetUserName(),
             Notes = dto.Notes,
-            BranchId = branchId
+            BranchId = branchId,
+            AllergyWarningShown = allergyConflicts.Count > 0,
+            AllergyOverrideReason = allergyConflicts.Count > 0 ? dto.AllergyOverrideReason : null,
+            AllergyOverrideBy = allergyConflicts.Count > 0 ? GetUserName() : null
         };
         _db.InfirmaryMedicationRecords.Add(rec);
         await _db.SaveChangesAsync();
+        if (allergyConflicts.Count > 0)
+            await LogHealthAuditAsync("HEALTH_ALLERGY_OVERRIDE", $"Medication={dto.MedicineName}; VisitId={dto.VisitId}; Reason={dto.AllergyOverrideReason}");
         return Ok(rec);
     }
 
@@ -1356,6 +1463,24 @@ public class HealthController : ControllerBase
         var branchId = GetBranchId();
         var ayId = GetAcademicYearId();
         var (schoolToday, _, _) = GetSchoolTodayUtcRange();
+        var settings = await GetOrCreateSettingsAsync(branchId);
+        var allergyCheck = IsFeatureFlagEnabled(settings.AllergyCheckEnabled, "AllergyCheckEnabled");
+
+        var allergyConflicts = new List<string>();
+        if (allergyCheck && dto.Items.Count > 0)
+        {
+            var knownAllergies = await GetKnownAllergiesAsync(dto.PersonType, dto.StudentId, dto.StaffId);
+            allergyConflicts = HealthClinicalSafetyService.CheckAllergyConflicts(knownAllergies, dto.Items.Select(i => i.MedicineName));
+            if (allergyConflicts.Count > 0 && (!dto.OverrideAllergyWarning || string.IsNullOrWhiteSpace(dto.AllergyOverrideReason)))
+            {
+                return Conflict(new
+                {
+                    message = "Allergy conflict detected in prescription. Provide an explicit override reason to proceed.",
+                    requiresOverride = true,
+                    allergyWarnings = allergyConflicts
+                });
+            }
+        }
 
         var version = 1;
         if (dto.ParentPrescriptionId.HasValue)
@@ -1400,6 +1525,9 @@ public class HealthController : ControllerBase
                         ModifiedByName = GetUserName(),
                         BranchId = branchId,
                         AcademicYearId = ayId,
+                        AllergyWarningShown = allergyConflicts.Count > 0,
+                        AllergyOverrideReason = allergyConflicts.Count > 0 ? dto.AllergyOverrideReason : null,
+                        AllergyOverrideBy = allergyConflicts.Count > 0 ? GetUserName() : null,
                         Items = dto.Items.Select(i => new MedicalPrescriptionItem
                         {
                             MedicineName = i.MedicineName,
@@ -2104,7 +2232,8 @@ public class HealthController : ControllerBase
         var visit = await _db.InfirmaryVisits.FirstOrDefaultAsync(v => v.Id == visitId);
         if (visit == null) return NotFound();
 
-        var notif = await SendParentVisitNotificationInternalAsync(visit, dto?.Message, "InApp");
+        var channel = string.IsNullOrWhiteSpace(dto?.Channel) ? "InApp" : dto!.Channel!.Trim();
+        var notif = await SendParentVisitNotificationInternalAsync(visit, dto?.Message, channel);
         visit.ParentContacted = true;
         visit.ParentContactStatus = "Contacted";
         await _db.SaveChangesAsync();
@@ -2295,6 +2424,19 @@ public class HealthController : ControllerBase
             if (existing != null) return existing;
         }
 
+        var dispatcher = HealthNotificationDispatcher.CreateDefault(_config);
+        var phone = await _db.Students.AsNoTracking()
+            .Where(s => s.StudentId == studentId)
+            .Select(s => s.FatherMobile ?? s.MotherMobile ?? s.MobileNumber)
+            .FirstOrDefaultAsync();
+        var dispatchResult = await dispatcher.DispatchAsync(channel, new NotificationDispatchRequest
+        {
+            StudentId = studentId,
+            RecipientPhone = phone,
+            Title = title,
+            Message = message
+        });
+
         var branchId = GetBranchId();
         var notif = new InfirmaryParentNotification
         {
@@ -2305,9 +2447,13 @@ public class HealthController : ControllerBase
             RelatedPrescriptionId = prescriptionId,
             NotificationType = type,
             Channel = channel,
+            DeliveryChannel = dispatchResult.Channel,
             Title = title,
             Message = message,
-            DeliveryStatus = "Sent",
+            DeliveryStatus = dispatchResult.Status,
+            RetryCount = dispatchResult.RetryCount,
+            LastError = dispatchResult.Error,
+            DeliveredAt = dispatchResult.DeliveredAt,
             DedupKey = dedupKey,
             SentByUserId = GetUserId(),
             BranchId = branchId,
@@ -2361,6 +2507,154 @@ public class HealthController : ControllerBase
         return Ok(alerts);
     }
 
+    [HttpPost("teacher/infirmary-requests")]
+    public async Task<IActionResult> CreateTeacherInfirmaryRequest([FromBody] TeacherInfirmaryRequestCreateDto dto)
+    {
+        var role = GetUserRole();
+        if (role != RoleHelper.Teacher && !IsHealthAdminOrPrincipal()) return Forbid();
+        if (dto.StudentId <= 0 || string.IsNullOrWhiteSpace(dto.Reason))
+            return BadRequest(new { message = "StudentId and Reason are required." });
+
+        var branchId = GetBranchId();
+        var student = await _db.Students.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.StudentId == dto.StudentId && !s.IsDeleted && (!branchId.HasValue || s.BranchId == branchId.Value));
+        if (student == null) return NotFound(new { message = "Student not found in active branch." });
+
+        var req = new HealthInfirmaryRequest
+        {
+            BranchId = branchId ?? student.BranchId,
+            StudentId = dto.StudentId,
+            RequestedByUserId = GetUserId() ?? 0,
+            RequestedByName = GetUserName(),
+            Reason = dto.Reason.Trim(),
+            Urgency = string.IsNullOrWhiteSpace(dto.Urgency) ? "Normal" : dto.Urgency.Trim(),
+            Status = "Requested",
+            LeftClassAt = dto.LeftClassAt ?? DateTime.UtcNow,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+
+        _db.HealthInfirmaryRequests.Add(req);
+        await _db.SaveChangesAsync();
+        await LogHealthAuditAsync("TEACHER_INFIRMARY_REQUEST_CREATE", $"RequestId={req.Id}, StudentId={req.StudentId}, Urgency={req.Urgency}");
+        return Ok(req);
+    }
+
+    [HttpGet("teacher/infirmary-requests")]
+    public async Task<IActionResult> GetTeacherInfirmaryRequests([FromQuery] string? status = null)
+    {
+        var role = GetUserRole();
+        if (role != RoleHelper.Teacher && !IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+
+        var q = _db.HealthInfirmaryRequests.AsNoTracking()
+            .Where(r => !branchId.HasValue || r.BranchId == branchId.Value);
+        if (!string.IsNullOrWhiteSpace(status) && status != "All")
+            q = q.Where(r => r.Status == status);
+
+        var requests = await q.OrderByDescending(r => r.CreatedAt).Take(100).ToListAsync();
+        var studentIds = requests.Select(r => r.StudentId).Distinct().ToList();
+        var students = studentIds.Count > 0
+            ? await _db.Students.AsNoTracking().Where(s => studentIds.Contains(s.StudentId))
+                .ToDictionaryAsync(s => s.StudentId, s => s.StudentName)
+            : new Dictionary<int, string>();
+        var safetyAlerts = studentIds.Count > 0
+            ? await _db.StudentHealthProfiles.AsNoTracking()
+                .Where(p => studentIds.Contains(p.StudentId) && p.ShareSafetyAlertWithTeachers && p.ClassroomSafetyAlert != null)
+                .ToDictionaryAsync(p => p.StudentId, p => p.ClassroomSafetyAlert)
+            : new Dictionary<int, string?>();
+
+        // Teachers see only student name, request status, timestamps, and shared classroom safety alert (no clinical notes).
+        var result = requests.Select(r => new
+        {
+            r.Id,
+            r.StudentId,
+            StudentName = students.TryGetValue(r.StudentId, out var sn) ? sn : $"Student #{r.StudentId}",
+            ClassroomSafetyAlert = safetyAlerts.TryGetValue(r.StudentId, out var alert) ? alert : null,
+            r.RequestedByName,
+            r.Reason,
+            r.Urgency,
+            r.Status,
+            r.LeftClassAt,
+            r.ReturnedToClassAt,
+            r.VisitId,
+            r.CreatedAt
+        });
+
+        return Ok(result);
+    }
+
+    [HttpPost("teacher/infirmary-requests/{id:int}/accept")]
+    public async Task<IActionResult> AcceptTeacherInfirmaryRequest(int id)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var req = await _db.HealthInfirmaryRequests.FirstOrDefaultAsync(r => r.Id == id);
+        if (req == null) return NotFound();
+        if (req.VisitId.HasValue) return Ok(new { request = req, alreadyAccepted = true });
+
+        var branchId = GetBranchId() ?? req.BranchId;
+        var (schoolToday, _, _) = GetSchoolTodayUtcRange();
+        var visitCode = await GenerateSafeVisitCodeAsync(branchId, schoolToday.Year);
+
+        var visit = new InfirmaryVisit
+        {
+            VisitCode = visitCode,
+            PersonType = "Student",
+            StudentId = req.StudentId,
+            VisitDateTime = DateTime.UtcNow,
+            ComplaintCategory = "Teacher Referral",
+            Symptoms = req.Reason,
+            VisitOutcome = "Under Observation",
+            ParentContactStatus = "Pending",
+            AttendingMedicalStaff = GetUserName(),
+            AttendingUserId = GetUserId(),
+            BranchId = branchId,
+            AcademicYearId = GetAcademicYearId(),
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+
+        await ExecuteInTransactionAsync(async () =>
+        {
+            _db.InfirmaryVisits.Add(visit);
+            await _db.SaveChangesAsync();
+            req.VisitId = visit.Id;
+            req.Status = "InInfirmary";
+            req.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync();
+        });
+
+        await LogHealthAuditAsync("TEACHER_INFIRMARY_REQUEST_ACCEPT", $"RequestId={req.Id}, VisitCode={visit.VisitCode}");
+        return Ok(new { request = req, visitId = visit.Id, visitCode = visit.VisitCode });
+    }
+
+    [HttpPost("teacher/infirmary-requests/{id:int}/return-to-class")]
+    public async Task<IActionResult> MarkReturnedToClass(int id)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var req = await _db.HealthInfirmaryRequests.FirstOrDefaultAsync(r => r.Id == id);
+        if (req == null) return NotFound();
+
+        req.Status = "ReturnedToClass";
+        req.ReturnedToClassAt = DateTime.UtcNow;
+        req.UpdatedAt = DateTime.UtcNow;
+
+        if (req.VisitId.HasValue)
+        {
+            var visit = await _db.InfirmaryVisits.FirstOrDefaultAsync(v => v.Id == req.VisitId.Value);
+            if (visit != null)
+            {
+                visit.VisitOutcome = "Returned to Class";
+                visit.DischargeTime = req.ReturnedToClassAt;
+                visit.UpdatedAt = DateTime.UtcNow;
+            }
+        }
+
+        await _db.SaveChangesAsync();
+        await LogHealthAuditAsync("TEACHER_INFIRMARY_REQUEST_RETURNED", $"RequestId={req.Id}, StudentId={req.StudentId}");
+        return Ok(req);
+    }
+
     [HttpGet("portal/me")]
     public async Task<IActionResult> GetMyHealthPortal([FromQuery] int? studentId = null)
     {
@@ -2408,6 +2702,15 @@ public class HealthController : ControllerBase
         s.RequireConsentForCheckups = dto.RequireConsentForCheckups;
         s.DefaultCheckupReminderDays = dto.DefaultCheckupReminderDays;
         s.AutoGenerateRecurringCheckups = dto.AutoGenerateRecurringCheckups;
+        s.AllergyCheckEnabled = dto.AllergyCheckEnabled;
+        s.AbnormalVitalsCheckEnabled = dto.AbnormalVitalsCheckEnabled;
+        s.UseOfficialGrowthTables = dto.UseOfficialGrowthTables;
+        s.VitalThresholdsJson = dto.VitalThresholdsJson;
+        if (!string.IsNullOrWhiteSpace(dto.ThresholdsReviewedByDoctor))
+        {
+            s.ThresholdsReviewedByDoctor = dto.ThresholdsReviewedByDoctor.Trim();
+            s.ThresholdsReviewedAt = DateTime.UtcNow;
+        }
         s.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         await LogHealthAuditAsync("HEALTH_SETTINGS_UPDATE", $"Updated health settings for BranchId={s.BranchId}");
