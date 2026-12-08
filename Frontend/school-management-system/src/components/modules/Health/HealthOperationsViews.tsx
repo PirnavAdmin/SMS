@@ -165,8 +165,8 @@ export const HeightWeightMonitoringView: React.FC = () => {
     }
     const heightCm = Number(form.heightCm);
     const weightKg = Number(form.weightKg);
-    if (!(heightCm > 0) || !(weightKg > 0)) {
-      addToast('Height (cm) and Weight (kg) must be greater than 0.', 'error');
+    if (!Number.isFinite(heightCm) || heightCm < 30 || heightCm > 250 || !Number.isFinite(weightKg) || weightKg < 2 || weightKg > 300) {
+      addToast('Enter Height in cm (30–250, e.g. 145) and Weight in kg (2–300, e.g. 42).', 'error');
       return;
     }
     try {
@@ -194,8 +194,8 @@ export const HeightWeightMonitoringView: React.FC = () => {
           required
           onSelect={(p) => setForm({ ...form, studentId: p?.kind === 'Student' ? String(p.data.studentId) : '' })}
         />
-        <input required type="number" step="0.1" placeholder="Height (cm)" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
-        <input required type="number" step="0.1" placeholder="Weight (kg)" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+        <input required type="number" step="0.1" min="30" max="250" placeholder="Height (cm, e.g. 145)" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+        <input required type="number" step="0.1" min="2" max="300" placeholder="Weight (kg, e.g. 42)" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
         <input placeholder="Notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
         <button type="submit" className="rounded-lg bg-[#087bae] px-4 py-2 font-semibold text-white cursor-pointer">Record Measurement</button>
       </form>

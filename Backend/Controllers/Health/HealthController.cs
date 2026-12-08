@@ -920,8 +920,8 @@ public class HealthController : ControllerBase
     public async Task<IActionResult> RecordMeasurement([FromBody] HealthMeasurementCreateDto dto)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
-        if (dto.HeightCm <= 0 || dto.WeightKg <= 0)
-            return BadRequest(new { message = "Height (cm) and Weight (kg) must be positive." });
+        if (dto.HeightCm < 30m || dto.HeightCm > 250m || dto.WeightKg < 2m || dto.WeightKg > 300m)
+            return BadRequest(new { message = "Height must be in centimeters (30-250 cm, e.g. 145) and Weight in kilograms (2-300 kg)." });
 
         var branchId = GetBranchId();
         var ayId = GetAcademicYearId();

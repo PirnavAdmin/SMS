@@ -702,8 +702,8 @@ export const StudentHealthProfilesView: React.FC = () => {
     if (!selected || savingMeas) return;
     const heightCm = Number(measForm.heightCm);
     const weightKg = Number(measForm.weightKg);
-    if (!Number.isFinite(heightCm) || heightCm <= 0 || !Number.isFinite(weightKg) || weightKg <= 0) {
-      addToast('Please enter positive values for Height (cm) and Weight (kg).', 'error');
+    if (!Number.isFinite(heightCm) || heightCm < 30 || heightCm > 250 || !Number.isFinite(weightKg) || weightKg < 2 || weightKg > 300) {
+      addToast('Enter Height in cm (30–250, e.g. 145) and Weight in kg (2–300, e.g. 42).', 'error');
       return;
     }
     setSavingMeas(true);
@@ -821,8 +821,8 @@ export const StudentHealthProfilesView: React.FC = () => {
             <PediatricGrowthChart measurements={selected.measurements} />
 
             <form data-skip-global-validation="true" noValidate onSubmit={handleAddMeasurement} className="grid grid-cols-1 gap-2 sm:grid-cols-4 text-xs">
-              <input type="number" step="0.1" min="1" placeholder="Height (cm)" value={measForm.heightCm} onChange={(e) => setMeasForm({ ...measForm, heightCm: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
-              <input type="number" step="0.1" min="1" placeholder="Weight (kg)" value={measForm.weightKg} onChange={(e) => setMeasForm({ ...measForm, weightKg: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input type="number" step="0.1" min="30" max="250" placeholder="Height (cm, e.g. 145)" value={measForm.heightCm} onChange={(e) => setMeasForm({ ...measForm, heightCm: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input type="number" step="0.1" min="2" max="300" placeholder="Weight (kg, e.g. 42)" value={measForm.weightKg} onChange={(e) => setMeasForm({ ...measForm, weightKg: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
               <input placeholder="Notes" value={measForm.notes} onChange={(e) => setMeasForm({ ...measForm, notes: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
               <button type="submit" disabled={savingMeas} className="rounded-lg bg-emerald-600 px-3 py-2 font-semibold text-white cursor-pointer disabled:opacity-60">
                 {savingMeas ? 'Recording...' : 'Record Growth'}
