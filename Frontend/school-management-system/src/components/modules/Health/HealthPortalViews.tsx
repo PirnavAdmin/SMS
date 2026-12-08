@@ -112,7 +112,7 @@ export const StudentHealthPortalView: React.FC = () => {
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
           <h3 className="text-sm font-bold text-slate-900">Infirmary Visits &amp; Checkup Results</h3>
-          {detail.visits.map((v) => (
+          {(detail.visits ?? []).map((v) => (
             <div key={v.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs">
               <div className="flex justify-between font-semibold text-slate-800">
                 <span>{v.visitCode} • {v.complaintCategory}</span>
@@ -121,7 +121,7 @@ export const StudentHealthPortalView: React.FC = () => {
               <div className="mt-1 text-slate-600">Outcome: {v.visitOutcome}</div>
             </div>
           ))}
-          {detail.checkupResults.map((r) => (
+          {(detail.checkupResults ?? []).map((r) => (
             <div key={r.id} className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 text-xs">
               <div className="font-semibold text-emerald-900">Checkup ({new Date(r.examinationDate).toLocaleDateString()})</div>
               <div className="text-emerald-800">{r.doctorsFindings || r.recommendations || 'Completed'}</div>
@@ -139,9 +139,9 @@ export const StudentHealthPortalView: React.FC = () => {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2">
           <h3 className="text-sm font-bold text-slate-900">Medical Documents</h3>
-          {detail.documents.length === 0 ? (
+          {(detail.documents?.length ?? 0) === 0 ? (
             <div className="text-xs text-slate-400">No medical documents uploaded.</div>
-          ) : detail.documents.map((d) => (
+          ) : (detail.documents ?? []).map((d) => (
             <div key={d.id} className="flex items-center justify-between rounded-lg border border-slate-100 p-2.5 text-xs">
               <span className="flex items-center gap-2 font-medium text-slate-800">
                 <FileText className="h-4 w-4 text-sky-600" /> {d.title}
@@ -260,13 +260,13 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
               <h3 className="text-sm font-bold text-slate-900">Visit Timeline (Plain-Language Summary)</h3>
-              {detail.visits.length === 0 ? (
+              {(detail.visits?.length ?? 0) === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
                   No infirmary visits recorded yet.
                 </div>
               ) : (
                 <div className="relative space-y-3 pl-4 before:absolute before:left-1.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-sky-100">
-                  {detail.visits.map((v) => {
+                  {(detail.visits ?? []).map((v) => {
                     const careNote = v.treatment || v.firstAid || 'observed in the infirmary';
                     const outcomeText =
                       v.visitOutcome === 'Returned to Class'
@@ -328,13 +328,13 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2">
               <h3 className="text-sm font-bold text-slate-900">Prescriptions &amp; Secure Documents</h3>
-              {detail.prescriptions.map((rx) => (
+              {(detail.prescriptions ?? []).map((rx) => (
                 <div key={rx.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 text-xs">
                   <div className="font-semibold">{rx.prescriptionCode} • Dr. {rx.doctorName}</div>
                   {rx.items?.map((it, i) => <div key={i} className="text-slate-600">• {it.medicineName} ({it.dosage})</div>)}
                 </div>
               ))}
-              {detail.documents.map((d) => (
+              {(detail.documents ?? []).map((d) => (
                 <div key={d.id} className="flex items-center justify-between rounded-lg border border-slate-100 p-2.5 text-xs">
                   <span>{d.title}</span>
                   <button type="button" onClick={() => downloadMedicalDocumentApi(d.id, d.fileName)} className="rounded-md bg-sky-50 px-2.5 py-1 font-semibold text-sky-700 cursor-pointer">

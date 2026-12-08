@@ -691,7 +691,7 @@ export const PrescriptionsView: React.FC = () => {
             {rx.diagnosis && <div className="text-slate-700"><strong>Diagnosis:</strong> {rx.diagnosis}</div>}
             {rx.items?.length > 0 && (
               <div className="rounded-lg bg-slate-50 p-2.5 space-y-1">
-                {rx.items.map((it, idx) => (
+                {(rx.items ?? []).map((it, idx) => (
                   <div key={idx} className="flex flex-wrap justify-between">
                     <span className="font-semibold text-slate-800">{it.medicineName} ({it.dosage})</span>
                     <span className="text-slate-600">{it.route} • {it.frequency} • {it.duration}</span>

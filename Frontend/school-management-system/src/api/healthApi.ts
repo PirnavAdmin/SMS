@@ -17,6 +17,20 @@ import type {
   StudentHealthSummary,
 } from '../types/health';
 
+async function fetchPaged<T>(url: string, page = 1, pageSize = 25): Promise<PagedResult<T>> {
+  const res = await apiClient<PagedResult<T> | T[] | null | undefined>(url);
+  if (Array.isArray(res)) {
+    return { items: res, total: res.length, page, pageSize };
+  }
+  const items = Array.isArray(res?.items) ? res.items : [];
+  return {
+    items,
+    total: typeof res?.total === 'number' ? res.total : items.length,
+    page: typeof res?.page === 'number' ? res.page : page,
+    pageSize: typeof res?.pageSize === 'number' ? res.pageSize : pageSize,
+  };
+}
+
 export const fetchHealthDashboardApi = (days = 30) =>
   apiClient<HealthDashboardResponse>(`/api/health/dashboard?days=${days}`);
 
@@ -32,7 +46,7 @@ export const fetchStudentHealthProfilesApi = (
   params.set('page', String(page));
   params.set('pageSize', String(pageSize));
   const qs = params.toString();
-  return apiClient<PagedResult<StudentHealthSummary>>(`/api/health/students?${qs}`);
+  return fetchPaged<StudentHealthSummary>(`/api/health/students?${qs}`, page, pageSize);
 };
 
 export const fetchStudentHealthDetailApi = (studentId: number) =>
@@ -46,7 +60,7 @@ export const fetchStaffHealthProfilesApi = (search?: string, page = 1, pageSize 
   if (search) params.set('search', search);
   params.set('page', String(page));
   params.set('pageSize', String(pageSize));
-  return apiClient<PagedResult<StaffHealthSummary>>(`/api/health/staff?${params.toString()}`);
+  return fetchPaged<StaffHealthSummary>(`/api/health/staff?${params.toString()}`, page, pageSize);
 };
 
 export const fetchStaffHealthDetailApi = (staffId: number) =>
@@ -68,7 +82,7 @@ export const fetchHealthMeasurementsApi = (
   if (staffId) params.set('staffId', String(staffId));
   params.set('page', String(page));
   params.set('pageSize', String(pageSize));
-  return apiClient<PagedResult<HealthMeasurement>>(`/api/health/measurements?${params.toString()}`);
+  return fetchPaged<HealthMeasurement>(`/api/health/measurements?${params.toString()}`, page, pageSize);
 };
 
 export const recordHealthMeasurementApi = (payload: Record<string, unknown>) =>
@@ -85,20 +99,20 @@ export const fetchInfirmaryVisitsApi = (
   if (category && category !== 'All') params.set('category', category);
   params.set('page', String(page));
   params.set('pageSize', String(pageSize));
-  return apiClient<PagedResult<InfirmaryVisit>>(`/api/health/visits?${params.toString()}`);
+  return fetchPaged<InfirmaryVisit>(`/api/health/visits?${params.toString()}`, page, pageSize);
 };
 
 export const createInfirmaryVisitApi = (payload: Record<string, unknown>) =>
   apiClient<InfirmaryVisit>('/api/health/visits', { method: 'POST', body: JSON.stringify(payload) });
 
 export const fetchMedicationRecordsApi = (page = 1, pageSize = 25) =>
-  apiClient<PagedResult<InfirmaryMedicationRecord>>(`/api/health/medications?page=${page}&pageSize=${pageSize}`);
+  fetchPaged<InfirmaryMedicationRecord>(`/api/health/medications?page=${page}&pageSize=${pageSize}`, page, pageSize);
 
 export const addMedicationRecordApi = (payload: Record<string, unknown>) =>
   apiClient<InfirmaryMedicationRecord>('/api/health/medications', { method: 'POST', body: JSON.stringify(payload) });
 
 export const fetchReferralsApi = (page = 1, pageSize = 25) =>
-  apiClient<PagedResult<InfirmaryReferral>>(`/api/health/referrals?page=${page}&pageSize=${pageSize}`);
+  fetchPaged<InfirmaryReferral>(`/api/health/referrals?page=${page}&pageSize=${pageSize}`, page, pageSize);
 
 export const createReferralApi = (payload: Record<string, unknown>) =>
   apiClient<InfirmaryReferral>('/api/health/referrals', { method: 'POST', body: JSON.stringify(payload) });
@@ -109,7 +123,7 @@ export const fetchPrescriptionsApi = (studentId?: number, staffId?: number, page
   if (staffId) params.set('staffId', String(staffId));
   params.set('page', String(page));
   params.set('pageSize', String(pageSize));
-  return apiClient<PagedResult<MedicalPrescription>>(`/api/health/prescriptions?${params.toString()}`);
+  return fetchPaged<MedicalPrescription>(`/api/health/prescriptions?${params.toString()}`, page, pageSize);
 };
 
 export const createPrescriptionApi = (payload: Record<string, unknown>) =>
@@ -121,7 +135,7 @@ export const fetchMedicalDocumentsApi = (studentId?: number, staffId?: number, p
   if (staffId) params.set('staffId', String(staffId));
   params.set('page', String(page));
   params.set('pageSize', String(pageSize));
-  return apiClient<PagedResult<MedicalDocument>>(`/api/health/documents?${params.toString()}`);
+  return fetchPaged<MedicalDocument>(`/api/health/documents?${params.toString()}`, page, pageSize);
 };
 
 export const uploadMedicalDocumentApi = async (formData: FormData): Promise<MedicalDocument> => {
@@ -192,7 +206,7 @@ export const fetchHealthNotificationsApi = (studentId?: number, page = 1, pageSi
   if (studentId) params.set('studentId', String(studentId));
   params.set('page', String(page));
   params.set('pageSize', String(pageSize));
-  return apiClient<PagedResult<HealthNotification>>(`/api/health/notifications?${params.toString()}`);
+  return fetchPaged<HealthNotification>(`/api/health/notifications?${params.toString()}`, page, pageSize);
 };
 
 export const notifyParentForVisitApi = (visitId: number, message?: string) =>
@@ -249,5 +263,9 @@ export const fetchHealthReportApi = (
   if (filters?.page) params.set('page', String(filters.page));
   if (filters?.pageSize) params.set('pageSize', String(filters.pageSize));
   const qs = params.toString();
-  return apiClient<PagedResult<any>>(`/api/health/reports/${reportType}${qs ? `?${qs}` : ''}`);
+  return fetchPaged<any>(
+    `/api/health/reports/${reportType}${qs ? `?${qs}` : ''}`,
+    filters?.page ?? 1,
+    filters?.pageSize ?? 50
+  );
 };

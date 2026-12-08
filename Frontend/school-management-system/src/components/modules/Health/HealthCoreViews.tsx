@@ -174,22 +174,22 @@ export const HealthDashboardView: React.FC<{ onNavigateTab?: (tab: string) => vo
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SimpleBarChart
           title="Monthly Infirmary Visits"
-          items={(data?.charts.monthlyVisits ?? []).map((x) => ({ label: x.label, value: x.count }))}
+          items={(data?.charts?.monthlyVisits ?? []).map((x) => ({ label: x.label, value: x.count }))}
           barColor="#087bae"
         />
         <SimpleBarChart
           title="Common Health Complaints"
-          items={(data?.charts.commonComplaints ?? []).map((x) => ({ label: x.category, value: x.count }))}
+          items={(data?.charts?.commonComplaints ?? []).map((x) => ({ label: x.category, value: x.count }))}
           barColor="#0ea5e9"
         />
         <SimpleBarChart
           title="First Aid Cases by Category"
-          items={(data?.charts.firstAidCases ?? []).map((x) => ({ label: x.category, value: x.count }))}
+          items={(data?.charts?.firstAidCases ?? []).map((x) => ({ label: x.category, value: x.count }))}
           barColor="#10b981"
         />
         <SimpleBarChart
           title="Medical Referral Trends by Urgency"
-          items={(data?.charts.referralTrends ?? []).map((x) => ({ label: x.urgency, value: x.count }))}
+          items={(data?.charts?.referralTrends ?? []).map((x) => ({ label: x.urgency, value: x.count }))}
           barColor="#f59e0b"
         />
       </div>
