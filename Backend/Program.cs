@@ -2194,6 +2194,7 @@ using (var scope = app.Services.CreateScope())
                 `AcademicYear` varchar(40) NOT NULL,
                 `StudentId` int NOT NULL,
                 `SportId` int NOT NULL,
+                `EventId` int NULL,
                 `RegistrationDate` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
                 `ParticipationCategory` varchar(80) NULL,
                 `SkillLevel` varchar(30) NOT NULL DEFAULT 'Beginner',
@@ -2901,6 +2902,7 @@ using (var scope = app.Services.CreateScope())
         EnsureColumnExists("sports_registrations", "ConsentStatus", "VARCHAR(20) NOT NULL DEFAULT 'Pending'");
         EnsureColumnExists("sports_registrations", "ConsentDate", "datetime(6) NULL");
         EnsureColumnExists("sports_registrations", "ConsentDocumentUrl", "LONGTEXT NULL");
+        EnsureColumnExists("sports_registrations", "EventId", "int NULL");
         EnsureColumnExists("sports_events", "ParticipatingSchoolsJson", "LONGTEXT NULL");
         EnsureColumnExists("sports_events", "WinnerName", "VARCHAR(150) NULL");
         EnsureColumnExists("sports_events", "RunnerUpName", "VARCHAR(150) NULL");

@@ -290,7 +290,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
       return;
     }
     if (selectedSport && maxSize > selectedSport.maxPlayers) {
-      setFormError(`Team size cannot exceed ${selectedSport.maxPlayers} players defined in Sports Master for ${selectedSport.sportName}.`);
+      setFormError(`Team size cannot exceed ${selectedSport.maxPlayers} players defined in Sports Management for ${selectedSport.sportName}.`);
       return;
     }
     if (membersDraft.length > maxSize) {

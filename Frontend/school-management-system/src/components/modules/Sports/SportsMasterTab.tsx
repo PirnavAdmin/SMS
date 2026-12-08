@@ -81,7 +81,7 @@ export const SportsMasterTab: React.FC<SportsMasterTabProps> = ({
       setItems(res?.data || []);
       setTotal(res?.total ?? (res?.data?.length || 0));
     } catch (err: any) {
-      addToast('error', 'Load Failed', err?.message || 'Could not load sports master.');
+      addToast('error', 'Load Failed', err?.message || 'Could not load sports management.');
     } finally {
       setLoading(false);
     }
@@ -205,7 +205,7 @@ export const SportsMasterTab: React.FC<SportsMasterTabProps> = ({
         addToast('success', 'Sport Updated', `${name} (${code}) updated.`);
       } else {
         await createSportDisciplineApi(payload);
-        addToast('success', 'Sport Created', `${name} (${code}) added to Sports Master.`);
+        addToast('success', 'Sport Created', `${name} (${code}) added to Sports Management.`);
       }
       setIsModalOpen(false);
       loadData();

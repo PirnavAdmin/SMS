@@ -2539,7 +2539,12 @@ namespace SMS.Api.Data
                     .WithMany()
                     .HasForeignKey(x => x.AcademicYearId)
                     .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(x => x.Event)
+                    .WithMany()
+                    .HasForeignKey(x => x.EventId)
+                    .OnDelete(DeleteBehavior.SetNull);
                 entity.HasIndex(x => new { x.StudentId, x.SportId, x.AcademicYear });
+                entity.HasIndex(x => x.EventId);
                 entity.HasIndex(x => x.RegistrationStatus);
             });
 

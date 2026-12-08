@@ -1074,7 +1074,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const sportsSubItems = [
     { id: "sports-dashboard", label: "Sports Dashboard", icon: LayoutDashboard },
-    { id: "sports-master", label: "Sports Master", icon: Trophy },
+    { id: "sports-master", label: "Sports Management", icon: Trophy },
     { id: "sports-coaches", label: "Coach Management", icon: UserCheck },
     { id: "sports-registration", label: "Student Registration", icon: UserPlus },
     { id: "sports-teams", label: "Team Management", icon: Users },
@@ -2670,7 +2670,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 ? !isDesktop && sportsExpanded && sportsSubItems.length > 0 && !effectiveCollapsed
                                   ? "text-sky-600 dark:text-sky-400"
                                   : "text-white"
-                                : "text-amber-500"
+                                : "text-slate-400 dark:text-slate-400"
                             }`}
                           />
                           {!effectiveCollapsed && (

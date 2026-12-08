@@ -35,7 +35,7 @@ export interface SportsViewProps {
 
 const SPORTS_TABS = [
   { id: 'sports-dashboard', label: 'Sports Dashboard', icon: LayoutDashboard },
-  { id: 'sports-master', label: 'Sports Master', icon: Trophy },
+  { id: 'sports-master', label: 'Sports Management', icon: Trophy },
   { id: 'sports-coaches', label: 'Coach Management', icon: UserCheck },
   { id: 'sports-registration', label: 'Student Registration', icon: UserPlus },
   { id: 'sports-teams', label: 'Team Management', icon: Shield },

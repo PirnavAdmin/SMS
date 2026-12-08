@@ -752,5 +752,201 @@ namespace Backend.Tests.Controllers
             Assert.True(savedIncident.ParentNotified);
             Assert.NotNull(savedIncident.ParentNotifiedAt);
         }
+
+        [Fact]
+        public async Task EventRegistration_EnforcesEligibleClasses_RoutesToStudentRegistration_AndCapsApprovedAtMaxParticipants()
+        {
+            using var db = CreateDbContext();
+            var (_, _, _, _, cricket, _, cls1, cls2) = await SeedAsync(db);
+            var controller = CreateAdminController(db);
+
+            // Seed 3 eligible Class 8 students + 1 ineligible Class 9 student
+            var s1 = new Student { StudentId = 4001, AdmissionNumber = "ADM-4001", RollNumber = "1", StudentName = "Aarav Class8", ClassId = cls1.ClassId, IsDeleted = false };
+            var s2 = new Student { StudentId = 4002, AdmissionNumber = "ADM-4002", RollNumber = "2", StudentName = "Vivaan Class8", ClassId = cls1.ClassId, IsDeleted = false };
+            var s3 = new Student { StudentId = 4003, AdmissionNumber = "ADM-4003", RollNumber = "3", StudentName = "Aditya Class8", ClassId = cls1.ClassId, IsDeleted = false };
+            var sIneligible = new Student { StudentId = 4004, AdmissionNumber = "ADM-4004", RollNumber = "4", StudentName = "Meera Class9", ClassId = cls2.ClassId, IsDeleted = false };
+            db.Students.AddRange(s1, s2, s3, sIneligible);
+            await db.SaveChangesAsync();
+
+            // Create event allowing only Class 8 with maxParticipants = 2
+            var createEventRes = await controller.CreateEvent(new UpsertSportsEventDto
+            {
+                EventName = "Inter-Class Cricket Trials",
+                AcademicYear = "2026-27",
+                SportId = cricket.SportId,
+                EventDate = DateTime.UtcNow.Date.AddDays(5),
+                StartTime = "09:00 AM",
+                EndTime = "12:00 PM",
+                Venue = "Cricket Ground",
+                EligibleClasses = new List<string> { "Class 8" },
+                MaxParticipants = 2,
+                RegistrationStartDate = DateTime.UtcNow.Date.AddDays(-1),
+                RegistrationDeadline = DateTime.UtcNow.Date.AddDays(3),
+                EventStatus = "Upcoming"
+            });
+            var eventOk = Assert.IsType<OkObjectResult>(createEventRes);
+            using var eventDoc = JsonDocument.Parse(JsonSerializer.Serialize(eventOk.Value, CamelJson));
+            var eventId = eventDoc.RootElement.GetProperty("data").GetProperty("eventId").GetInt32();
+
+            // 1. Ineligible class student must be rejected
+            var ineligibleRes = await controller.AddEventParticipant(eventId, new AddEventParticipantDto
+            {
+                ParticipantType = "Individual",
+                StudentId = sIneligible.StudentId
+            });
+            Assert.IsType<BadRequestObjectResult>(ineligibleRes);
+
+            // 2. Eligible students register -> fetched into Student Registration tab as Pending
+            async Task<int> SubmitStudentAsync(int studentId)
+            {
+                var res = await controller.AddEventParticipant(eventId, new AddEventParticipantDto
+                {
+                    ParticipantType = "Individual",
+                    StudentId = studentId
+                });
+                var ok = Assert.IsType<OkObjectResult>(res);
+                using var doc = JsonDocument.Parse(JsonSerializer.Serialize(ok.Value, CamelJson));
+                Assert.Equal("Pending", doc.RootElement.GetProperty("data").GetProperty("approvalStatus").GetString());
+                return doc.RootElement.GetProperty("registrationId").GetInt32();
+            }
+
+            var regId1 = await SubmitStudentAsync(s1.StudentId);
+            var regId2 = await SubmitStudentAsync(s2.StudentId);
+            var regId3 = await SubmitStudentAsync(s3.StudentId);
+
+            // Verify Student Registration tab query returns all 3 pending event registrations
+            var regsOk = Assert.IsType<OkObjectResult>(await controller.GetRegistrations(academicYear: "2026-27"));
+            using var regsDoc = JsonDocument.Parse(JsonSerializer.Serialize(regsOk.Value, CamelJson));
+            var regItems = regsDoc.RootElement.GetProperty("data");
+            Assert.Equal(3, regItems.GetArrayLength());
+            foreach (var item in regItems.EnumerateArray())
+            {
+                Assert.Equal(eventId, item.GetProperty("eventId").GetInt32());
+                Assert.Equal("Pending", item.GetProperty("registrationStatus").GetString());
+                Assert.Equal(2, item.GetProperty("eventMaxParticipants").GetInt32());
+                Assert.Equal(0, item.GetProperty("eventApprovedCount").GetInt32());
+            }
+
+            // 3. Approve up to MaxParticipants (2 students) -> succeeds
+            Assert.IsType<OkObjectResult>(await controller.UpdateRegistrationStatus(regId1, new UpdateRegistrationStatusDto { Status = "Approved" }));
+            Assert.IsType<OkObjectResult>(await controller.UpdateRegistrationStatus(regId2, new UpdateRegistrationStatusDto { Status = "Approved" }));
+
+            // 4. Attempting to approve a 3rd student beyond MaxParticipants = 2 must fail
+            var capExceededRes = await controller.UpdateRegistrationStatus(regId3, new UpdateRegistrationStatusDto { Status = "Approved" });
+            Assert.IsType<BadRequestObjectResult>(capExceededRes);
+
+            Assert.Equal(2, await db.SportsEventParticipants.CountAsync(p => !p.IsDeleted && p.EventId == eventId));
+
+            // 5. Rejecting one approved student frees a slot so the 3rd student can then be approved
+            Assert.IsType<OkObjectResult>(await controller.UpdateRegistrationStatus(regId2, new UpdateRegistrationStatusDto { Status = "Rejected" }));
+            Assert.Equal(1, await db.SportsEventParticipants.CountAsync(p => !p.IsDeleted && p.EventId == eventId));
+
+            Assert.IsType<OkObjectResult>(await controller.UpdateRegistrationStatus(regId3, new UpdateRegistrationStatusDto { Status = "Approved" }));
+            Assert.Equal(2, await db.SportsEventParticipants.CountAsync(p => !p.IsDeleted && p.EventId == eventId));
+
+            // 6. Unregister / Cancel removes both the participant slot and linked registration
+            var approvedParticipant = await db.SportsEventParticipants.FirstAsync(p => !p.IsDeleted && p.EventId == eventId && p.StudentId == s1.StudentId);
+            Assert.IsType<OkObjectResult>(await controller.RemoveEventParticipant(eventId, approvedParticipant.ParticipantId));
+            Assert.Equal(1, await db.SportsEventParticipants.CountAsync(p => !p.IsDeleted && p.EventId == eventId));
+            Assert.True((await db.SportsRegistrations.FirstAsync(r => r.RegistrationId == regId1)).IsDeleted);
+        }
+
+        [Fact]
+        public async Task StudentRole_CanCancelOwnPendingAndApprovedEventRegistration_AndCannotCancelOtherStudent()
+        {
+            using var db = CreateDbContext();
+            var (_, _, _, _, cricket, _, cls1, _) = await SeedAsync(db);
+
+            var studentSelf = new Student { StudentId = 5001, AdmissionNumber = "ADM-5001", RollNumber = "10", StudentName = "Abhinav Bandi", ClassId = cls1.ClassId, IsDeleted = false };
+            var studentOther = new Student { StudentId = 5002, AdmissionNumber = "ADM-5002", RollNumber = "11", StudentName = "Other Student", ClassId = cls1.ClassId, IsDeleted = false };
+            db.Students.AddRange(studentSelf, studentOther);
+            await db.SaveChangesAsync();
+
+            var adminController = CreateAdminController(db);
+            var createEventRes = await adminController.CreateEvent(new UpsertSportsEventDto
+            {
+                EventName = "Mid-Year Badminton 2026",
+                AcademicYear = "2026-27",
+                EventType = "Tournament",
+                SportId = cricket.SportId,
+                CompetitionLevel = "Intra-School",
+                EventDate = DateTime.UtcNow.AddDays(10),
+                Venue = "Main Ground",
+                EligibleClasses = new List<string> { "Class 8" },
+                MaxParticipants = 12
+            });
+            var eventOk = Assert.IsType<OkObjectResult>(createEventRes);
+            using var eventDoc = JsonDocument.Parse(JsonSerializer.Serialize(eventOk.Value, CamelJson));
+            var eventId = eventDoc.RootElement.GetProperty("data").GetProperty("eventId").GetInt32();
+
+            var parentMock = new Mock<IParentService>();
+            parentMock.Setup(p => p.GetStudentIdForUserAsync(5001)).ReturnsAsync(studentSelf.StudentId);
+            var studentController = new SportsController(db, parentMock.Object)
+            {
+                ControllerContext = new ControllerContext
+                {
+                    HttpContext = new DefaultHttpContext
+                    {
+                        User = new ClaimsPrincipal(new ClaimsIdentity(new[]
+                        {
+                            new Claim("id", "5001"),
+                            new Claim(ClaimTypes.Name, "Abhinav Bandi"),
+                            new Claim(ClaimTypes.Role, "Student")
+                        }, "TestAuth"))
+                    }
+                }
+            };
+
+            // 1. Student self-registers -> creates Pending registration, then cancels while Pending (participantId = 0, registrationId = regId)
+            Assert.IsType<OkObjectResult>(await studentController.AddEventParticipant(eventId, new AddEventParticipantDto
+            {
+                ParticipantType = "Individual",
+                StudentId = studentSelf.StudentId
+            }));
+            var pendingReg = await db.SportsRegistrations.FirstAsync(r => !r.IsDeleted && r.EventId == eventId && r.StudentId == studentSelf.StudentId);
+            Assert.Equal("Pending", pendingReg.RegistrationStatus);
+
+            Assert.IsType<OkObjectResult>(await studentController.RemoveEventParticipant(eventId, 0, pendingReg.RegistrationId));
+            Assert.True((await db.SportsRegistrations.FirstAsync(r => r.RegistrationId == pendingReg.RegistrationId)).IsDeleted);
+
+            // 2. Student re-registers, gets Approved into participants, and cancels approved participant slot
+            Assert.IsType<OkObjectResult>(await studentController.AddEventParticipant(eventId, new AddEventParticipantDto
+            {
+                ParticipantType = "Individual",
+                StudentId = studentSelf.StudentId
+            }));
+            var reReg = await db.SportsRegistrations.FirstAsync(r => !r.IsDeleted && r.EventId == eventId && r.StudentId == studentSelf.StudentId);
+            Assert.IsType<OkObjectResult>(await adminController.UpdateRegistrationStatus(reReg.RegistrationId, new UpdateRegistrationStatusDto { Status = "Approved" }));
+            var approvedParticipant = await db.SportsEventParticipants.FirstAsync(p => !p.IsDeleted && p.EventId == eventId && p.StudentId == studentSelf.StudentId);
+
+            Assert.IsType<OkObjectResult>(await studentController.RemoveEventParticipant(eventId, approvedParticipant.ParticipantId));
+            Assert.True((await db.SportsEventParticipants.FirstAsync(p => p.ParticipantId == approvedParticipant.ParticipantId)).IsDeleted);
+            Assert.True((await db.SportsRegistrations.FirstAsync(r => r.RegistrationId == reReg.RegistrationId)).IsDeleted);
+
+            // 3. Student CANNOT cancel another student's registration or approved slot
+            var otherReg = new SportsRegistration
+            {
+                RegistrationCode = "SREG-5002",
+                AcademicYear = "2026-27",
+                StudentId = studentOther.StudentId,
+                SportId = cricket.SportId,
+                EventId = eventId,
+                RegistrationStatus = "Approved",
+                CreatedBy = "Admin"
+            };
+            db.SportsRegistrations.Add(otherReg);
+            var otherParticipant = new SportsEventParticipant
+            {
+                EventId = eventId,
+                ParticipantType = "Individual",
+                StudentId = studentOther.StudentId,
+                AttendanceStatus = "Registered"
+            };
+            db.SportsEventParticipants.Add(otherParticipant);
+            await db.SaveChangesAsync();
+
+            Assert.IsType<ForbidResult>(await studentController.RemoveEventParticipant(eventId, otherParticipant.ParticipantId));
+            Assert.IsType<ForbidResult>(await studentController.RemoveEventParticipant(eventId, 0, otherReg.RegistrationId));
+        }
     }
 }

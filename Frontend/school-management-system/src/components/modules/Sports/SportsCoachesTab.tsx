@@ -1028,9 +1028,9 @@ export const SportsCoachesTab: React.FC<SportsCoachesTabProps> = ({
                         assignedSportIds: vals.map(Number).filter((n) => Number.isFinite(n) && n > 0),
                       }))
                     }
-                    placeholder="Select one or more sports from Sports Master..."
+                    placeholder="Select one or more sports from Sports Management..."
                     searchPlaceholder="Search sport by name or code..."
-                    emptyMessage="No active sports configured in Sports Master."
+                    emptyMessage="No active sports configured in Sports Management."
                   />
                 </div>
 

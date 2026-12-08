@@ -407,23 +407,25 @@ export function validateDOB(dateStr: string): { isValid: boolean; error?: string
 }
 
 /**
- * Converts standard YYYY-MM-DD or DD/MM/YYYY input date to DD-MM-YYYY format
+ * Converts standard YYYY-MM-DD (with optional ISO/SQL time suffix) or DD/MM/YYYY input date to DD-MM-YYYY format
  */
 export function formatToDDMMYYYY(isoDate: string, separator: string = '-'): string {
   if (!isoDate) return '';
-  const clean = isoDate.trim();
+  const raw = String(isoDate).trim();
+  if (!raw) return '';
+  const clean = raw.split(/[T ]/)[0];
   if (clean.length === 8 && /^\d{8}$/.test(clean)) {
     const y = parseInt(clean.slice(4, 8), 10);
     if (y >= 1900 && y <= 2100) {
       return `${clean.slice(0, 2)}${separator}${clean.slice(2, 4)}${separator}${clean.slice(4, 8)}`;
     }
   }
-  const parts = clean.split(/[-/]/);
+  const parts = clean.split(/[-/.]/);
   if (parts.length === 3) {
-    if (parts[0].length === 4) {
+    if (parts[0].length === 4 && /^\d{4}$/.test(parts[0]) && /^\d{1,2}$/.test(parts[1]) && /^\d{1,2}$/.test(parts[2])) {
       // YYYY-MM-DD -> DD-MM-YYYY
       return `${parts[2].padStart(2, '0')}${separator}${parts[1].padStart(2, '0')}${separator}${parts[0]}`;
-    } else if (parts[2].length === 4) {
+    } else if (parts[2].length === 4 && /^\d{1,2}$/.test(parts[0]) && /^\d{1,2}$/.test(parts[1]) && /^\d{4}$/.test(parts[2])) {
       // DD-MM-YYYY or MM-DD-YYYY
       return `${parts[0].padStart(2, '0')}${separator}${parts[1].padStart(2, '0')}${separator}${parts[2]}`;
     }
@@ -432,21 +434,27 @@ export function formatToDDMMYYYY(isoDate: string, separator: string = '-'): stri
 }
 
 /**
- * Converts DD-MM-YYYY or DD/MM/YYYY to YYYY-MM-DD for standard HTML date input
+ * Converts DD-MM-YYYY or DD/MM/YYYY (or ISO timestamp) to YYYY-MM-DD for standard HTML date input
  */
 export function formatToISO(ddmmyyyy: string): string {
   if (!ddmmyyyy) return '';
-  const clean = ddmmyyyy.trim();
+  const raw = String(ddmmyyyy).trim();
+  if (!raw) return '';
+  const clean = raw.split(/[T ]/)[0];
   if (clean.length === 8 && /^\d{8}$/.test(clean)) {
     const y = parseInt(clean.slice(4, 8), 10);
     if (y >= 1900 && y <= 2100) {
       return `${clean.slice(4, 8)}-${clean.slice(2, 4)}-${clean.slice(0, 2)}`;
     }
   }
-  const parts = clean.split(/[-/]/);
+  const parts = clean.split(/[-/.]/);
   if (parts.length === 3) {
-    if (parts[0].length === 4) return ddmmyyyy; // already ISO YYYY-MM-DD
-    return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+    if (parts[0].length === 4 && /^\d{4}$/.test(parts[0]) && /^\d{1,2}$/.test(parts[1]) && /^\d{1,2}$/.test(parts[2])) {
+      return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+    }
+    if (parts[2].length === 4 && /^\d{1,2}$/.test(parts[0]) && /^\d{1,2}$/.test(parts[1]) && /^\d{4}$/.test(parts[2])) {
+      return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+    }
   }
   return ddmmyyyy;
 }
