@@ -138,13 +138,16 @@ export const BloodGroupRecordsView: React.FC = () => {
 export const HeightWeightMonitoringView: React.FC = () => {
   const { addToast } = useToast();
   const [measurements, setMeasurements] = useState<HealthMeasurement[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
   const [students, setStudents] = useState<StudentHealthSummary[]>([]);
   const [form, setForm] = useState({ studentId: '', heightCm: '', weightKg: '', notes: '' });
 
   const load = () => {
-    fetchHealthMeasurementsApi(undefined, undefined, undefined, 1, 50)
-      .then((res) => setMeasurements(res.items))
-      .catch(() => setMeasurements([]));
+    fetchHealthMeasurementsApi(undefined, undefined, undefined, page, pageSize)
+      .then((res) => { setMeasurements(res.items); setTotal(res.total); })
+      .catch(() => { setMeasurements([]); setTotal(0); });
     fetchStudentHealthProfilesApi(undefined, undefined, 1, 100)
       .then((res) => setStudents(res.items))
       .catch(() => setStudents([]));
@@ -152,7 +155,7 @@ export const HeightWeightMonitoringView: React.FC = () => {
 
   useEffect(() => {
     load();
-  }, []);
+  }, [page]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
