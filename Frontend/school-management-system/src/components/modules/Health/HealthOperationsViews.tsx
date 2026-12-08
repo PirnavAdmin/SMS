@@ -187,16 +187,34 @@ export const HeightWeightMonitoringView: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <form data-skip-global-validation="true" onSubmit={handleSubmit} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-5 text-xs">
-        <PersonSearchPicker
-          personType="Student"
-          selectedId={form.studentId}
-          required
-          onSelect={(p) => setForm({ ...form, studentId: p?.kind === 'Student' ? String(p.data.studentId) : '' })}
-        />
-        <input required type="number" step="0.1" min="30" max="250" placeholder="Height (cm, e.g. 145)" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
-        <input required type="number" step="0.1" min="2" max="300" placeholder="Weight (kg, e.g. 42)" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
-        <input placeholder="Notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+      <form data-skip-global-validation="true" onSubmit={handleSubmit} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-5 items-end text-xs">
+        <div>
+          <label className="mb-1 block font-semibold text-slate-700">
+            Student <span className="text-rose-600">*</span>
+          </label>
+          <PersonSearchPicker
+            personType="Student"
+            selectedId={form.studentId}
+            required
+            onSelect={(p) => setForm({ ...form, studentId: p?.kind === 'Student' ? String(p.data.studentId) : '' })}
+          />
+        </div>
+        <div>
+          <label className="mb-1 block font-semibold text-slate-700">
+            Height (cm) <span className="text-rose-600">*</span>
+          </label>
+          <input required type="number" step="0.1" min="30" max="250" placeholder="e.g. 145 (30-250)" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} className="w-full rounded-lg border border-slate-200 p-2" />
+        </div>
+        <div>
+          <label className="mb-1 block font-semibold text-slate-700">
+            Weight (kg) <span className="text-rose-600">*</span>
+          </label>
+          <input required type="number" step="0.1" min="2" max="300" placeholder="e.g. 42 (2-300)" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })} className="w-full rounded-lg border border-slate-200 p-2" />
+        </div>
+        <div>
+          <label className="mb-1 block font-semibold text-slate-700">Notes</label>
+          <input placeholder="Optional notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="w-full rounded-lg border border-slate-200 p-2" />
+        </div>
         <button type="submit" className="rounded-lg bg-[#087bae] px-4 py-2 font-semibold text-white cursor-pointer">Record Measurement</button>
       </form>
 

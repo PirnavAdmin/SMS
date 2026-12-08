@@ -794,13 +794,17 @@ export const StudentHealthProfilesView: React.FC = () => {
 
             <form data-skip-global-validation="true" onSubmit={handleSaveProfile} className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
               <div>
-                <label className="font-semibold text-slate-700">Blood Group (Never Auto-Assumed)</label>
+                <label className="font-semibold text-slate-700">
+                  Blood Group (Never Auto-Assumed) <span className="text-rose-600">*</span>
+                </label>
                 <select value={profileForm.bloodGroup} onChange={(e) => setProfileForm({ ...profileForm, bloodGroup: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 p-2">
                   {BLOOD_GROUPS.map((bg) => <option key={bg} value={bg}>{bg}</option>)}
                 </select>
               </div>
               <div>
-                <label className="font-semibold text-slate-700">Verification Status</label>
+                <label className="font-semibold text-slate-700">
+                  Verification Status <span className="text-rose-600">*</span>
+                </label>
                 <select value={profileForm.bloodGroupStatus} onChange={(e) => setProfileForm({ ...profileForm, bloodGroupStatus: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 p-2">
                   {BLOOD_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
                 </select>
@@ -820,10 +824,23 @@ export const StudentHealthProfilesView: React.FC = () => {
 
             <PediatricGrowthChart measurements={selected.measurements} />
 
-            <form data-skip-global-validation="true" noValidate onSubmit={handleAddMeasurement} className="grid grid-cols-1 gap-2 sm:grid-cols-4 text-xs">
-              <input type="number" step="0.1" min="30" max="250" placeholder="Height (cm, e.g. 145)" value={measForm.heightCm} onChange={(e) => setMeasForm({ ...measForm, heightCm: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
-              <input type="number" step="0.1" min="2" max="300" placeholder="Weight (kg, e.g. 42)" value={measForm.weightKg} onChange={(e) => setMeasForm({ ...measForm, weightKg: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
-              <input placeholder="Notes" value={measForm.notes} onChange={(e) => setMeasForm({ ...measForm, notes: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+            <form data-skip-global-validation="true" noValidate onSubmit={handleAddMeasurement} className="grid grid-cols-1 gap-2 sm:grid-cols-4 items-end text-xs">
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  Height (cm) <span className="text-rose-600">*</span>
+                </label>
+                <input required type="number" step="0.1" min="30" max="250" placeholder="e.g. 145 (30-250)" value={measForm.heightCm} onChange={(e) => setMeasForm({ ...measForm, heightCm: e.target.value })} className="w-full rounded-lg border border-slate-200 p-2" />
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  Weight (kg) <span className="text-rose-600">*</span>
+                </label>
+                <input required type="number" step="0.1" min="2" max="300" placeholder="e.g. 42 (2-300)" value={measForm.weightKg} onChange={(e) => setMeasForm({ ...measForm, weightKg: e.target.value })} className="w-full rounded-lg border border-slate-200 p-2" />
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">Notes</label>
+                <input placeholder="Optional notes" value={measForm.notes} onChange={(e) => setMeasForm({ ...measForm, notes: e.target.value })} className="w-full rounded-lg border border-slate-200 p-2" />
+              </div>
               <button type="submit" disabled={savingMeas} className="rounded-lg bg-emerald-600 px-3 py-2 font-semibold text-white cursor-pointer disabled:opacity-60">
                 {savingMeas ? 'Recording...' : 'Record Growth'}
               </button>
