@@ -159,12 +159,22 @@ export const HeightWeightMonitoringView: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!form.studentId) {
+      addToast('Please select a student from the search dropdown.', 'error');
+      return;
+    }
+    const heightCm = Number(form.heightCm);
+    const weightKg = Number(form.weightKg);
+    if (!(heightCm > 0) || !(weightKg > 0)) {
+      addToast('Height (cm) and Weight (kg) must be greater than 0.', 'error');
+      return;
+    }
     try {
       await recordHealthMeasurementApi({
         personType: 'Student',
         studentId: Number(form.studentId),
-        heightCm: Number(form.heightCm),
-        weightKg: Number(form.weightKg),
+        heightCm,
+        weightKg,
         notes: form.notes,
       });
       addToast('Growth measurement saved.', 'success');

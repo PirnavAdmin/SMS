@@ -263,6 +263,14 @@ export const InfirmaryVisitsView: React.FC = () => {
 
   const handleCreateVisit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (form.personType === 'Student' && !form.studentId) {
+      addToast('Please select a student from the search dropdown.', 'error');
+      return;
+    }
+    if (form.personType === 'Staff' && !form.staffId) {
+      addToast('Please select a staff member from the search dropdown.', 'error');
+      return;
+    }
     try {
       const created = await createInfirmaryVisitApi({
         personType: form.personType,
