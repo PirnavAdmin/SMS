@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Search, Play, CheckCircle2, XCircle, Eye, Plus, ShoppingCart,
-  Trash2, Loader2, Receipt, RefreshCw, X
+  Trash2, Loader2, Receipt, X
 } from 'lucide-react';
 import {
   CanteenLookupsDto,
@@ -19,6 +19,7 @@ import {
   formatIstDateTime,
   getOrderStatusBadgeClass,
   isSameIstDay,
+  validateCanteenSearchInput,
 } from './canteenStyles';
 
 interface CanteenOrderBoardTabProps {
@@ -36,7 +37,7 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
   menuItems,
   outlets,
   lookups,
-  selectedOutletId,
+  selectedOutletId: _selectedOutletId,
   isReadOnly,
   onRefresh,
 }) => {
@@ -44,6 +45,7 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
 
   const [viewMode, setViewMode] = useState<'active' | 'history'>('active');
   const [search, setSearch] = useState('');
+  const [searchError, setSearchError] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [orderTypeFilter, setOrderTypeFilter] = useState('ALL');
   const [dateFilter, setDateFilter] = useState<'TODAY' | 'WEEK' | 'ALL'>('ALL');
@@ -52,20 +54,23 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
   const [detailOrder, setDetailOrder] = useState<CanteenOrderDto | null>(null);
   const [cancelTarget, setCancelTarget] = useState<CanteenOrderDto | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+  const [cancelError, setCancelError] = useState('');
 
   // Counter POS Modal State (Canteen Staff Only)
   const [posOpen, setPosOpen] = useState(false);
   const [posSubmitting, setPosSubmitting] = useState(false);
-  const [posOutletId, setPosOutletId] = useState<string>(() => (selectedOutletId !== 'ALL' ? selectedOutletId : String(outlets[0]?.outletId || '')));
-  const [posOrderType, setPosOrderType] = useState<'Pickup' | 'Dine-in' | 'Takeaway'>('Pickup');
-  const [posCustomerRole, setPosCustomerRole] = useState<'Student' | 'Staff' | 'Walk-in'>('Student');
+  const [posOutletId, setPosOutletId] = useState<string>('');
+  const [posOrderType, setPosOrderType] = useState<'Pickup' | 'Dine-in' | 'Takeaway' | ''>('');
+  const [posCustomerRole, setPosCustomerRole] = useState<'Student' | 'Staff' | 'Walk-in' | ''>('');
+  const [posSelectedPersonId, setPosSelectedPersonId] = useState('');
   const [posCustomerName, setPosCustomerName] = useState('');
   const [posCustomerPhone, setPosCustomerPhone] = useState('');
   const [posRefNo, setPosRefNo] = useState('');
   const [posDept, setPosDept] = useState('');
-  const [posPaymentMethod, setPosPaymentMethod] = useState('Cash');
+  const [posPaymentMethod, setPosPaymentMethod] = useState('');
   const [posNotes, setPosNotes] = useState('');
   const [cart, setCart] = useState<Record<number, number>>({});
+  const [posErrors, setPosErrors] = useState<Record<string, string>>({});
 
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
@@ -129,11 +134,12 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
   };
 
   const posAvailableMenu = useMemo(() => {
-    const oid = Number(posOutletId || outlets[0]?.outletId || 0);
+    if (!posOutletId) return [];
+    const oid = Number(posOutletId);
     return menuItems.filter(
       (m) => m.status === 'Active' && m.publicationStatus === 'Published' && (!oid || m.outletId === oid)
     );
-  }, [menuItems, posOutletId, outlets]);
+  }, [menuItems, posOutletId]);
 
   const cartLines = useMemo(() => {
     return Object.entries(cart)
@@ -147,7 +153,24 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
 
   const cartSubtotal = cartLines.reduce((acc, l) => acc + l.total, 0);
 
+  const openPosModal = () => {
+    setPosOutletId('');
+    setPosOrderType('');
+    setPosCustomerRole('');
+    setPosSelectedPersonId('');
+    setPosCustomerName('');
+    setPosCustomerPhone('');
+    setPosRefNo('');
+    setPosDept('');
+    setPosPaymentMethod('');
+    setPosNotes('');
+    setCart({});
+    setPosErrors({});
+    setPosOpen(true);
+  };
+
   const handleSelectStudentOrStaff = (idStr: string) => {
+    setPosSelectedPersonId(idStr);
     if (!idStr) return;
     if (posCustomerRole === 'Student') {
       const s = lookups?.students.find((x) => String(x.studentId) === idStr);
@@ -156,6 +179,7 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
         setPosRefNo(s.rollNumber || s.admissionNumber || '');
         setPosDept(`${s.className} ${s.sectionName}`.trim());
         setPosCustomerPhone(s.phone || '');
+        setPosErrors((p) => ({ ...p, customerName: '', quickPerson: '' }));
       }
     } else if (posCustomerRole === 'Staff') {
       const st = lookups?.staff.find((x) => String(x.staffId) === idStr);
@@ -164,6 +188,7 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
         setPosRefNo(st.employeeId || '');
         setPosDept(st.department || st.designation || '');
         setPosCustomerPhone(st.phone || '');
+        setPosErrors((p) => ({ ...p, customerName: '', quickPerson: '' }));
       }
     }
   };
@@ -171,17 +196,21 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
   const handlePosSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isReadOnly) return;
-    const oid = Number(posOutletId || outlets[0]?.outletId);
-    if (!oid) {
-      addToast('error', 'Outlet Required', 'Create an active Canteen Outlet first.');
-      return;
+
+    const errs: Record<string, string> = {};
+    const oid = Number(posOutletId);
+    if (!posOutletId || !oid) errs.outletId = 'Please select an outlet.';
+    if (!posOrderType) errs.orderType = 'Please select an order type.';
+    if (!posCustomerRole) errs.customerRole = 'Please select a customer type.';
+    if (!posCustomerName.trim() || posCustomerName.trim().length < 2) {
+      errs.customerName = 'Please enter customer name (at least 2 characters).';
     }
-    if (!posCustomerName.trim()) {
-      addToast('error', 'Customer Required', 'Please enter or select a customer name.');
-      return;
-    }
-    if (cartLines.length === 0) {
-      addToast('error', 'Empty Cart', 'Please add at least one menu item.');
+    if (!posPaymentMethod) errs.paymentMethod = 'Please select a payment method.';
+    if (posNotes.trim().length > 200) errs.notes = 'Kitchen notes cannot exceed 200 characters.';
+    if (cartLines.length === 0) errs.cart = 'Please select at least one menu item.';
+
+    if (Object.keys(errs).length > 0) {
+      setPosErrors(errs);
       return;
     }
 
@@ -206,6 +235,7 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
       setCart({});
       setPosCustomerName('');
       setPosNotes('');
+      setPosErrors({});
       await onRefresh();
     } catch (err: any) {
       addToast('error', 'Order Failed', err?.message || 'Unable to place order.');
@@ -235,8 +265,8 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
       </div>
 
       {/* Controls & Filters */}
-      <div className={`${CANTEEN_UI.panel} flex flex-col lg:flex-row lg:items-center justify-between gap-3`}>
-        <div className="flex flex-wrap items-center gap-2">
+      <div className={`${CANTEEN_UI.panel} space-y-3`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className={CANTEEN_UI.subTabBar}>
             <button
               type="button"
@@ -254,71 +284,74 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
             </button>
           </div>
 
-          <div className="relative w-56">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Token, Order ID, Customer..."
-              className={CANTEEN_UI.searchInput}
-            />
-          </div>
-
-          <select
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value as any)}
-            className={CANTEEN_UI.filterSelect}
-          >
-            <option value="ALL">All Dates</option>
-            <option value="TODAY">Today (IST)</option>
-            <option value="WEEK">Last 7 Days</option>
-          </select>
-
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className={CANTEEN_UI.filterSelect}
-          >
-            <option value="ALL">All Statuses</option>
-            <option value="Placed">Placed</option>
-            <option value="Accepted">Accepted</option>
-            <option value="Preparing">Preparing</option>
-            <option value="Ready for Pickup">Ready for Pickup</option>
-            <option value="Collected">Collected</option>
-            <option value="Cancelled">Cancelled</option>
-          </select>
-
-          <select
-            value={orderTypeFilter}
-            onChange={(e) => setOrderTypeFilter(e.target.value)}
-            className={CANTEEN_UI.filterSelect}
-          >
-            <option value="ALL">All Types</option>
-            <option value="Pickup">Pickup</option>
-            <option value="Dine-in">Dine-in</option>
-            <option value="Takeaway">Takeaway</option>
-          </select>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <button type="button" onClick={onRefresh} className={CANTEEN_UI.btnSecondary}>
-            <RefreshCw className="w-3.5 h-3.5" />
-            Refresh
-          </button>
           {!isReadOnly && (
             <button
               type="button"
-              onClick={() => {
-                setPosOutletId(selectedOutletId !== 'ALL' ? selectedOutletId : String(outlets[0]?.outletId || ''));
-                setPosOpen(true);
-              }}
+              onClick={openPosModal}
               className={CANTEEN_UI.btnPrimary}
             >
               <Plus className="w-3.5 h-3.5" />
               New Counter Order (POS)
             </button>
           )}
+        </div>
+
+        <div className="flex flex-col md:flex-row md:items-start justify-between gap-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+          <div className="w-full md:w-72">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                data-skip-global-validation="true"
+                value={search}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSearch(val);
+                  setSearchError(validateCanteenSearchInput(val));
+                }}
+                placeholder="Token, Order ID, Customer..."
+                className={`${CANTEEN_UI.searchInput} ${searchError ? CANTEEN_UI.inputError : ''}`}
+              />
+            </div>
+            {searchError && <p className={CANTEEN_UI.fieldError}>{searchError}</p>}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 md:justify-end">
+            <select
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value as any)}
+              className={CANTEEN_UI.filterSelect}
+            >
+              <option value="ALL">All Dates</option>
+              <option value="TODAY">Today (IST)</option>
+              <option value="WEEK">Last 7 Days</option>
+            </select>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className={CANTEEN_UI.filterSelect}
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="Placed">Placed</option>
+              <option value="Accepted">Accepted</option>
+              <option value="Preparing">Preparing</option>
+              <option value="Ready for Pickup">Ready for Pickup</option>
+              <option value="Collected">Collected</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+
+            <select
+              value={orderTypeFilter}
+              onChange={(e) => setOrderTypeFilter(e.target.value)}
+              className={CANTEEN_UI.filterSelect}
+            >
+              <option value="ALL">All Types</option>
+              <option value="Pickup">Pickup</option>
+              <option value="Dine-in">Dine-in</option>
+              <option value="Takeaway">Takeaway</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -570,29 +603,41 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
                 <h3 className={CANTEEN_UI.modalTitle}>Cancel Order {cancelTarget.token}</h3>
                 <p className={CANTEEN_UI.modalSubtitle}>Menu item capacity will automatically be restored.</p>
               </div>
-              <button type="button" onClick={() => setCancelTarget(null)} className={CANTEEN_UI.modalCloseBtn}>
+              <button type="button" onClick={() => { setCancelTarget(null); setCancelError(''); }} className={CANTEEN_UI.modalCloseBtn}>
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className={CANTEEN_UI.modalBody}>
-              <label className={CANTEEN_UI.label}>Reason for Cancellation *</label>
-              <textarea
-                rows={3}
-                value={cancelReason}
-                onChange={(e) => setCancelReason(e.target.value)}
-                placeholder="e.g., Item out of stock / Customer request"
-                className={CANTEEN_UI.input}
-              />
+              <div>
+                <label className={CANTEEN_UI.label}>Reason for Cancellation *</label>
+                <textarea
+                  rows={3}
+                  value={cancelReason}
+                  onChange={(e) => {
+                    setCancelReason(e.target.value);
+                    if (e.target.value.trim().length >= 3) setCancelError('');
+                  }}
+                  placeholder="e.g., Item out of stock / Customer request"
+                  className={`${CANTEEN_UI.input} ${cancelError ? CANTEEN_UI.inputError : ''}`}
+                />
+                {cancelError && <p className={CANTEEN_UI.fieldError}>{cancelError}</p>}
+              </div>
             </div>
             <div className={`${CANTEEN_UI.modalFooter} px-5 pb-4`}>
-              <button type="button" onClick={() => setCancelTarget(null)} className={CANTEEN_UI.btnSecondary}>
+              <button type="button" onClick={() => { setCancelTarget(null); setCancelError(''); }} className={CANTEEN_UI.btnSecondary}>
                 Back
               </button>
               <button
                 type="button"
-                disabled={!cancelReason.trim() || actionId === cancelTarget.orderId}
+                disabled={actionId === cancelTarget.orderId}
                 onClick={async () => {
-                  await handleStatusUpdate(cancelTarget, 'Cancelled', cancelReason.trim());
+                  const trimmed = cancelReason.trim();
+                  if (trimmed.length < 3) {
+                    setCancelError('Please enter a cancellation reason (at least 3 characters).');
+                    return;
+                  }
+                  setCancelError('');
+                  await handleStatusUpdate(cancelTarget, 'Cancelled', trimmed);
                   setCancelTarget(null);
                 }}
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
@@ -619,7 +664,7 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handlePosSubmit} className={CANTEEN_UI.modalBody}>
+            <form noValidate onSubmit={handlePosSubmit} className={CANTEEN_UI.modalBody}>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Left: Menu Selection */}
                 <div className="space-y-3">
@@ -628,30 +673,45 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
                       <label className={CANTEEN_UI.label}>Outlet *</label>
                       <select
                         value={posOutletId}
-                        onChange={(e) => setPosOutletId(e.target.value)}
-                        className={CANTEEN_UI.select}
+                        onChange={(e) => {
+                          setPosOutletId(e.target.value);
+                          setCart({});
+                          setPosErrors((p) => ({ ...p, outletId: '' }));
+                        }}
+                        className={`${CANTEEN_UI.select} ${posErrors.outletId ? CANTEEN_UI.inputError : ''}`}
                       >
+                        <option value="">Select Outlet</option>
                         {outlets.map((o) => (
                           <option key={o.outletId} value={o.outletId}>{o.name}</option>
                         ))}
                       </select>
+                      {posErrors.outletId && <p className={CANTEEN_UI.fieldError}>{posErrors.outletId}</p>}
                     </div>
                     <div>
-                      <label className={CANTEEN_UI.label}>Order Type</label>
+                      <label className={CANTEEN_UI.label}>Order Type *</label>
                       <select
                         value={posOrderType}
-                        onChange={(e) => setPosOrderType(e.target.value as any)}
-                        className={CANTEEN_UI.select}
+                        onChange={(e) => {
+                          setPosOrderType(e.target.value as any);
+                          setPosErrors((p) => ({ ...p, orderType: '' }));
+                        }}
+                        className={`${CANTEEN_UI.select} ${posErrors.orderType ? CANTEEN_UI.inputError : ''}`}
                       >
+                        <option value="">Select Order Type</option>
                         <option value="Pickup">Pickup</option>
                         <option value="Dine-in">Dine-in</option>
                         <option value="Takeaway">Takeaway</option>
                       </select>
+                      {posErrors.orderType && <p className={CANTEEN_UI.fieldError}>{posErrors.orderType}</p>}
                     </div>
                   </div>
 
                   <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
-                    {posAvailableMenu.length === 0 ? (
+                    {!posOutletId ? (
+                      <div className="p-6 text-center text-xs text-slate-400 border border-dashed rounded-2xl">
+                        Select an outlet above to load available menu items.
+                      </div>
+                    ) : posAvailableMenu.length === 0 ? (
                       <div className="p-6 text-center text-xs text-slate-400 border border-dashed rounded-2xl">
                         No published active menu items available for this outlet.
                       </div>
@@ -678,7 +738,10 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
                               <button
                                 type="button"
                                 disabled={item.remainingCapacity <= qty}
-                                onClick={() => setCart((p) => ({ ...p, [item.menuItemId]: (p[item.menuItemId] || 0) + 1 }))}
+                                onClick={() => {
+                                  setCart((p) => ({ ...p, [item.menuItemId]: (p[item.menuItemId] || 0) + 1 }));
+                                  setPosErrors((p) => ({ ...p, cart: '' }));
+                                }}
                                 className="w-6 h-6 rounded-lg bg-sky-600 text-white font-bold text-xs cursor-pointer disabled:opacity-40"
                               >
                                 +
@@ -695,22 +758,37 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className={CANTEEN_UI.label}>Customer Type</label>
+                      <label className={CANTEEN_UI.label}>Customer Type *</label>
                       <select
                         value={posCustomerRole}
-                        onChange={(e) => setPosCustomerRole(e.target.value as any)}
-                        className={CANTEEN_UI.select}
+                        onChange={(e) => {
+                          const nextRole = e.target.value as any;
+                          setPosCustomerRole(nextRole);
+                          setPosSelectedPersonId('');
+                          if (nextRole === 'Walk-in' || !nextRole) {
+                            setPosRefNo('');
+                            setPosDept('');
+                          }
+                          setPosErrors((p) => ({ ...p, customerRole: '' }));
+                        }}
+                        className={`${CANTEEN_UI.select} ${posErrors.customerRole ? CANTEEN_UI.inputError : ''}`}
                       >
+                        <option value="">Select Customer Type</option>
                         <option value="Student">Student</option>
                         <option value="Staff">Staff</option>
                         <option value="Walk-in">Walk-in</option>
                       </select>
+                      {posErrors.customerRole && <p className={CANTEEN_UI.fieldError}>{posErrors.customerRole}</p>}
                     </div>
-                    {posCustomerRole !== 'Walk-in' && (
+                    {(posCustomerRole === 'Student' || posCustomerRole === 'Staff') && (
                       <div>
                         <label className={CANTEEN_UI.label}>Quick Select {posCustomerRole}</label>
-                        <select onChange={(e) => handleSelectStudentOrStaff(e.target.value)} className={CANTEEN_UI.select}>
-                          <option value="">-- Choose --</option>
+                        <select
+                          value={posSelectedPersonId}
+                          onChange={(e) => handleSelectStudentOrStaff(e.target.value)}
+                          className={CANTEEN_UI.select}
+                        >
+                          <option value="">Select {posCustomerRole}</option>
                           {posCustomerRole === 'Student'
                             ? lookups?.students.map((s) => (
                                 <option key={s.studentId} value={s.studentId}>
@@ -732,21 +810,33 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
                       <label className={CANTEEN_UI.label}>Customer Name *</label>
                       <input
                         type="text"
-                        required
                         value={posCustomerName}
-                        onChange={(e) => setPosCustomerName(e.target.value)}
-                        className={CANTEEN_UI.input}
+                        onChange={(e) => {
+                          setPosCustomerName(e.target.value);
+                          setPosErrors((p) => ({ ...p, customerName: '' }));
+                        }}
+                        className={`${CANTEEN_UI.input} ${posErrors.customerName ? CANTEEN_UI.inputError : ''}`}
                         placeholder="Full name"
                       />
+                      {posErrors.customerName && <p className={CANTEEN_UI.fieldError}>{posErrors.customerName}</p>}
                     </div>
                     <div>
-                      <label className={CANTEEN_UI.label}>Payment Method</label>
-                      <select value={posPaymentMethod} onChange={(e) => setPosPaymentMethod(e.target.value)} className={CANTEEN_UI.select}>
+                      <label className={CANTEEN_UI.label}>Payment Method *</label>
+                      <select
+                        value={posPaymentMethod}
+                        onChange={(e) => {
+                          setPosPaymentMethod(e.target.value);
+                          setPosErrors((p) => ({ ...p, paymentMethod: '' }));
+                        }}
+                        className={`${CANTEEN_UI.select} ${posErrors.paymentMethod ? CANTEEN_UI.inputError : ''}`}
+                      >
+                        <option value="">Select Payment Method</option>
                         <option value="Cash">Cash</option>
                         <option value="UPI">UPI</option>
                         <option value="Card">Card</option>
                         <option value="Wallet">Wallet</option>
                       </select>
+                      {posErrors.paymentMethod && <p className={CANTEEN_UI.fieldError}>{posErrors.paymentMethod}</p>}
                     </div>
                   </div>
 
@@ -755,13 +845,17 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
                     <input
                       type="text"
                       value={posNotes}
-                      onChange={(e) => setPosNotes(e.target.value)}
+                      onChange={(e) => {
+                        setPosNotes(e.target.value);
+                        setPosErrors((p) => ({ ...p, notes: '' }));
+                      }}
                       placeholder="e.g., Less spicy, No onion"
-                      className={CANTEEN_UI.input}
+                      className={`${CANTEEN_UI.input} ${posErrors.notes ? CANTEEN_UI.inputError : ''}`}
                     />
+                    {posErrors.notes && <p className={CANTEEN_UI.fieldError}>{posErrors.notes}</p>}
                   </div>
 
-                  <div className={CANTEEN_UI.subPanel}>
+                  <div className={`${CANTEEN_UI.subPanel} ${posErrors.cart ? CANTEEN_UI.inputError : ''}`}>
                     <div className="flex items-center justify-between mb-2">
                       <span className="font-extrabold text-xs flex items-center gap-1.5">
                         <ShoppingCart className="w-3.5 h-3.5 text-sky-500" />
@@ -789,6 +883,7 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
                         </div>
                       </div>
                     )}
+                    {posErrors.cart && <p className={CANTEEN_UI.fieldError}>{posErrors.cart}</p>}
                   </div>
                 </div>
               </div>
@@ -797,7 +892,7 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
                 <button type="button" disabled={posSubmitting} onClick={() => setPosOpen(false)} className={CANTEEN_UI.btnSecondary}>
                   Cancel
                 </button>
-                <button type="submit" disabled={posSubmitting || cartLines.length === 0} className={CANTEEN_UI.btnPrimary}>
+                <button type="submit" disabled={posSubmitting} className={CANTEEN_UI.btnPrimary}>
                   {posSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   {posSubmitting ? 'Creating Order...' : 'Place & Queue Order'}
                 </button>

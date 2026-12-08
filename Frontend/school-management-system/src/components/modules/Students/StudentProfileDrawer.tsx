@@ -3,7 +3,7 @@ import { formatCurrency } from '../../../utils/currency';
 import {
   X, User, Users, BookOpen, IndianRupee, Calendar, Award, FileText,
   Phone, Mail, MapPin, Bus, Camera, Trash2, CheckCircle, Shield,
-  Printer, Download, History, Upload, Edit3, Eye, Plus, Check, File, Home, Clock, Heart, Building, Globe
+  Printer, Download, History, Upload, Edit3, Eye, Plus, Check, File, Home
 } from 'lucide-react';
 import { Student, ExamMark } from '../../../types';
 import { useData } from '../../../context/DataContext';
@@ -13,6 +13,13 @@ import { PrintableIDCard } from './PrintableIDCard';
 import { AcademicHistoryImportModal } from './AcademicHistoryImportModal';
 import { formatToDDMMYYYY } from '../../../utils/dateValidation';
 import { resolveMediaUrl } from '../../../utils/mediaUtils';
+import { StudentIdCardRenderer, buildNormalizedStudentCardData } from '../../common/GlobalIdCards';
+import {
+  GLOBAL_ID_CARD_UPDATED_EVENT,
+  GlobalIdCardConfig,
+  loadGlobalIdCardConfig,
+  syncGlobalIdCardConfigFromServer,
+} from '../../../utils/idCardTemplates';
 
 interface StudentProfileDrawerProps {
   student: Student | null;
@@ -48,6 +55,22 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
   const [isIDCardModalOpen, setIsIDCardModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [idCardView, setIdCardView] = useState<'both' | 'front' | 'back'>('both');
+  const [globalIdCardConfig, setGlobalIdCardConfig] = useState<GlobalIdCardConfig>(() => loadGlobalIdCardConfig());
+
+  useEffect(() => {
+    let mounted = true;
+    syncGlobalIdCardConfigFromServer()
+      .then((cfg) => {
+        if (mounted) setGlobalIdCardConfig(cfg);
+      })
+      .catch(() => {});
+    const handleUpdated = () => setGlobalIdCardConfig(loadGlobalIdCardConfig());
+    window.addEventListener(GLOBAL_ID_CARD_UPDATED_EVENT, handleUpdated);
+    return () => {
+      mounted = false;
+      window.removeEventListener(GLOBAL_ID_CARD_UPDATED_EVENT, handleUpdated);
+    };
+  }, []);
 
   // Documents state & modal controls
   const [documents, setDocuments] = useState<StudentDocumentItem[]>([]);
@@ -408,30 +431,12 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
     matchingAdmission?.dropPoint ||
     'Not Assigned';
 
-  const renderBarcode = (val: string) => {
-    const clean = (val || 'STU-000').toUpperCase();
-    const bars = [];
-    let x = 4;
-    for (let i = 0; i < clean.length; i++) {
-      const c = clean.charCodeAt(i);
-      const w1 = (c % 3) + 1;
-      const w2 = ((c >> 1) % 2) + 1;
-      bars.push(<rect key={`b1-${i}`} x={x} y="0" width={w1} height="22" fill="currentColor" />);
-      x += w1 + 1.5;
-      bars.push(<rect key={`b2-${i}`} x={x} y="0" width={w2} height="22" fill="currentColor" />);
-      x += w2 + 2;
-    }
-    return (
-      <div className="flex flex-col items-center">
-        <svg viewBox={`0 0 ${Math.max(x + 4, 110)} 22`} className="h-5 w-28 text-slate-800 dark:text-slate-100">
-          {bars}
-        </svg>
-        <span className="font-mono text-[7.5px] tracking-widest text-slate-500 dark:text-slate-400 font-bold">{clean}</span>
-      </div>
-    );
-  };
-
-  const academicSession = (liveStudent as any)?.academicYear || schoolProfile?.academicYear || '2025-26';
+  const normalizedStudentCard = buildNormalizedStudentCardData({
+    student: liveStudent,
+    matchingAdmission,
+    transportAllocation,
+    schoolProfile,
+  });
 
   const tabs = [
     { id: 'personal', label: 'Personal', icon: User },
@@ -1279,229 +1284,26 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
                 </div>
               </div>
 
-              {/* ID Cards Showcase */}
+              {/* ID Cards Showcase (rendered from Global Settings Designer) */}
               <div className="flex flex-wrap items-start justify-center gap-6 py-2">
-                
-                {/* FRONT SIDE */}
                 {(idCardView === 'both' || idCardView === 'front') && (
-                  <div className="w-full max-w-[310px] rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden flex flex-col font-sans transition-all">
-                    {/* Top School Header */}
-                    <div className="p-3.5 bg-gradient-to-r from-brand-700 via-sky-700 to-sky-800 text-white relative text-center">
-                      <div className="flex items-center justify-center gap-2.5">
-                        {schoolProfile?.logoUrl ? (
-                          <img
-                            src={resolveMediaUrl(schoolProfile.logoUrl)}
-                            alt="School Logo"
-                            className="w-10 h-10 rounded-xl object-contain bg-white p-0.5 shadow-sm ring-1 ring-white/30 shrink-0"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 rounded-xl bg-white text-brand-700 font-black text-sm flex items-center justify-center shadow-sm shrink-0">
-                            {schoolProfile?.name ? schoolProfile.name.slice(0, 2).toUpperCase() : 'PS'}
-                          </div>
-                        )}
-                        <div className="text-left overflow-hidden">
-                          <h4 className="font-black text-xs uppercase tracking-wider leading-tight text-white truncate max-w-[200px]">
-                            {schoolProfile?.name || 'School Name'}
-                          </h4>
-                          <p className="text-[9px] text-sky-200 font-medium truncate max-w-[200px]">
-                            {liveStudent.branch || matchingAdmission?.branch ? `${liveStudent.branch || matchingAdmission?.branch} Campus` : (schoolProfile?.tagline || 'Empowering Minds, Shaping Tomorrow')}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Identity Banner */}
-                      <div className="mt-2.5 py-1 px-3 bg-white/15 backdrop-blur-sm rounded-lg flex items-center justify-between text-[9px] font-black tracking-wider uppercase text-white/95 border border-white/20">
-                        <span>STUDENT IDENTITY CARD</span>
-                        <span className="font-mono text-amber-300">{academicSession}</span>
-                      </div>
-                    </div>
-
-                    {/* Student Photo & Identity Section */}
-                    <div className="p-4 flex flex-col items-center flex-1 space-y-3">
-                      {/* Photo Frame */}
-                      <div className="relative group">
-                        <div className="w-24 h-28 rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-800 border-2 border-brand-500 shadow-md flex items-center justify-center shrink-0">
-                          {studentPhoto ? (
-                            <img
-                              src={studentPhoto}
-                              alt={`${liveStudent.firstName} ${liveStudent.lastName}`}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="flex flex-col items-center justify-center text-slate-400 p-2 text-center">
-                              <User className="w-10 h-10 text-slate-400 mb-1" />
-                              <span className="text-[9px] font-bold">No Photo</span>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Quick Camera Upload Overlay */}
-                        <label className="absolute inset-0 bg-slate-950/60 rounded-2xl opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white cursor-pointer transition-opacity text-[9px] font-bold gap-1">
-                          <Camera className="w-4 h-4" />
-                          <span>Change</span>
-                          <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
-                        </label>
-                      </div>
-
-                      {/* Student Name & Class */}
-                      <div className="text-center space-y-1 w-full">
-                        <h3 className="font-black text-slate-900 dark:text-white text-base leading-tight">
-                          {liveStudent.firstName} {liveStudent.lastName}
-                        </h3>
-                        <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                          <span className="px-2.5 py-0.5 rounded-full bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 text-[10px] font-extrabold border border-brand-200 dark:border-brand-800">
-                            Class: {liveStudent.className}-{liveStudent.section}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-mono font-bold">
-                            Roll #{liveStudent.rollNo}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Key Identity Data Grid */}
-                      <div className="w-full grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-[10px]">
-                        <div>
-                          <span className="text-slate-400 font-medium block">Student ID:</span>
-                          <span className="font-mono font-black text-brand-700 dark:text-brand-300">
-                            {(liveStudent.rollNo?.toUpperCase().startsWith('STU-') ? liveStudent.rollNo : (liveStudent.admissionNo?.toUpperCase().startsWith('STU-') ? liveStudent.admissionNo : ((liveStudent as any).studentId || liveStudent.admissionNo || liveStudent.rollNo || liveStudent.id)))}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-slate-400 font-medium block">Date of Birth:</span>
-                          <span className="font-bold text-slate-800 dark:text-slate-200">{formatToDDMMYYYY(liveStudent.dob || matchingAdmission?.dob || '', '-')}</span>
-                        </div>
-                        <div>
-                          <span className="text-slate-400 font-medium block">Blood Group:</span>
-                          <span className="font-black text-rose-500 flex items-center gap-1">
-                            <Heart className="w-2.5 h-2.5 fill-rose-500" />
-                            {liveStudent.bloodGroup || matchingAdmission?.bloodGroup || 'Not Specified'}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-slate-400 font-medium block">Emergency Contact:</span>
-                          <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                            {liveStudent.fatherPhone || matchingAdmission?.phone || liveStudent.phone || 'N/A'}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Barcode & Signature */}
-                      <div className="w-full flex items-end justify-between pt-1 border-t border-slate-100 dark:border-slate-800/80">
-                        <div className="shrink-0">
-                          {renderBarcode(liveStudent.id ? String(liveStudent.id) : (liveStudent.admissionNo || 'STU-000'))}
-                        </div>
-                        <div className="text-right">
-                          <div className="h-5 flex items-end justify-end">
-                            <span className="font-serif italic text-[11px] font-bold text-brand-700 dark:text-brand-300">
-                              {schoolProfile?.principalName || 'Principal'}
-                            </span>
-                          </div>
-                          <p className="text-[7.5px] font-bold uppercase tracking-wider text-slate-400 border-t border-slate-300 dark:border-slate-700 pt-0.5">
-                            Authorized Signatory
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                  <StudentIdCardRenderer
+                    student={normalizedStudentCard}
+                    school={schoolProfile}
+                    config={globalIdCardConfig.student}
+                    side="front"
+                    onPhotoUpload={handleAvatarUpload}
+                  />
                 )}
 
-                {/* BACK SIDE */}
                 {(idCardView === 'both' || idCardView === 'back') && (
-                  <div className="w-full max-w-[310px] rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden flex flex-col font-sans transition-all">
-                    {/* Top Header */}
-                    <div className="p-3 bg-gradient-to-r from-slate-800 via-slate-900 to-slate-950 text-white text-center border-b border-slate-700">
-                      <h4 className="font-black text-[11px] uppercase tracking-wider text-amber-300">
-                        PARENT & GUARDIAN DETAILS
-                      </h4>
-                      <p className="text-[9px] text-slate-300">{schoolProfile?.name || 'School Student Record'}</p>
-                    </div>
-
-                    {/* Parent Information Section */}
-                    <div className="p-4 flex-1 flex flex-col justify-between space-y-3 text-[10px]">
-                      <div className="space-y-2.5">
-                        {/* Parents Grid */}
-                        <div className="space-y-1.5 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                          <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-700/60 pb-1.5">
-                            <div>
-                              <span className="text-[9px] font-black uppercase text-brand-600 dark:text-brand-400 block">Father's Name</span>
-                              <span className="font-bold text-slate-900 dark:text-white text-xs">
-                                {liveStudent.fatherName || matchingAdmission?.parentName || 'N/A'}
-                              </span>
-                            </div>
-                            <div className="text-right">
-                              <span className="text-[8px] text-slate-400 block">Mobile</span>
-                              <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                                {liveStudent.fatherPhone || matchingAdmission?.phone || 'N/A'}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between pt-0.5">
-                            <div>
-                              <span className="text-[9px] font-black uppercase text-sky-600 dark:text-sky-400 block">Mother's Name</span>
-                              <span className="font-bold text-slate-900 dark:text-white text-xs">
-                                {liveStudent.motherName || matchingAdmission?.motherName || 'N/A'}
-                              </span>
-                            </div>
-                            <div className="text-right">
-                              <span className="text-[8px] text-slate-400 block">Mobile</span>
-                              <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                                {liveStudent.motherPhone || matchingAdmission?.motherPhone || liveStudent.alternatePhone || 'N/A'}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Residential Address */}
-                        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-1">
-                          <span className="text-[9px] font-black uppercase text-slate-400 flex items-center gap-1">
-                            <MapPin className="w-3 h-3 text-brand-600" /> Residential Address
-                          </span>
-                          <p className="font-medium text-slate-800 dark:text-slate-200 text-[10px] leading-relaxed">
-                            {liveStudent.address || matchingAdmission?.address || 'Address not specified'}
-                          </p>
-                        </div>
-
-                        {/* Transport or Hostel Details */}
-                        <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px]">
-                          {isHosteller ? (
-                            <>
-                              <span className="font-semibold text-slate-500">Hostel Allocation:</span>
-                              <span className="font-bold text-brand-600 dark:text-brand-400">
-                                {liveStudent.hostelBlock || matchingAdmission?.hostelBlock ? `${liveStudent.hostelBlock || matchingAdmission?.hostelBlock} ${liveStudent.hostelRoom ? `(Rm ${liveStudent.hostelRoom})` : ''}` : 'Hostel Resident'}
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <span className="font-semibold text-slate-500">Transport / Route:</span>
-                              <span className="font-bold text-slate-900 dark:text-white truncate max-w-[170px]">
-                                {assignedRouteName !== 'None' && assignedRouteName !== 'N/A'
-                                  ? `${assignedRouteName} (${assignedPickupPoint})`
-                                  : 'Self Transport'}
-                              </span>
-                            </>
-                          )}
-                        </div>
-
-                        {/* Important Terms */}
-                        <div className="p-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-900/60 text-[8.5px] text-amber-900 dark:text-amber-200/90 leading-tight space-y-0.5">
-                          <p className="font-bold">Instructions:</p>
-                          <p>1. This card must be carried daily and presented on demand.</p>
-                          <p>2. If lost or found, please return immediately to the school office.</p>
-                        </div>
-                      </div>
-
-                      {/* School Verification Footer */}
-                      <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-[8.5px] text-slate-500 text-center space-y-0.5">
-                        <p className="font-bold text-slate-700 dark:text-slate-300">{schoolProfile?.address || 'School Campus'}</p>
-                        <p className="font-mono">
-                          Ph: {schoolProfile?.phone || liveStudent.phone} • Email: {schoolProfile?.email || 'office@school.edu'}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
+                  <StudentIdCardRenderer
+                    student={normalizedStudentCard}
+                    school={schoolProfile}
+                    config={globalIdCardConfig.student}
+                    side="back"
+                  />
                 )}
-
               </div>
             </div>
           )}

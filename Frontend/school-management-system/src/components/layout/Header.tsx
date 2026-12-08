@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Search, Sun, Moon, Palette, Bell, Shield, LogOut, Key, Calendar, CheckCircle2,
-  Megaphone, Building2, Plus, Edit, Trash2, ChevronDown, X, Menu, User, Sparkles, MessageSquare, Phone, Video
+  Megaphone, Building2, Plus, Edit, Trash2, ChevronDown, X, Menu, User, Sparkles, MessageSquare, Phone, Video, CreditCard
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -1075,6 +1075,19 @@ export const Header: React.FC<HeaderProps> = ({
                   <p className="text-xs font-bold text-slate-900 dark:text-white">{displayName}</p>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{displayRole} • {currentStaff?.email || user?.email}</p>
                 </div>
+
+                {['student', 'parent'].includes((role || '').toLowerCase()) && (
+                  <button
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      onNavigate?.('virtual-id');
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-brand-500/12 dark:hover:bg-brand-500/20 hover:text-brand-600 dark:hover:text-brand-400 rounded-2xl transition-all cursor-pointer active:scale-98 group"
+                  >
+                    <CreditCard className="w-4 h-4 text-sky-500 group-hover:scale-110 transition-transform stroke-[2.2]" />
+                    <span>Virtual ID Card</span>
+                  </button>
+                )}
 
                 {['Admin', 'Super Admin', 'Principal', 'HR', 'Receptionist', 'Transport Manager', 'Teacher', 'Librarian', 'Hostel Warden', 'Accountant', 'Driver', 'Staff'].some(r => (role || '').toLowerCase().includes(r.toLowerCase())) && (
                   <button

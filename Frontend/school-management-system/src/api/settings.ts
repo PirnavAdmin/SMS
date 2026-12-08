@@ -18,11 +18,8 @@ export const uploadSchoolLogoApi = async (logoData: string, logoFormat?: string)
   });
 };
 
-export const uploadSchoolLogoFileApi = async (file: File) => {
+const uploadSettingsMultipartApi = async (endpoint: string, formData: FormData) => {
   const token = localStorage.getItem('auth_token');
-  const formData = new FormData();
-  formData.append('file', file);
-
   const headers: HeadersInit = {
     'ngrok-skip-browser-warning': 'true',
   };
@@ -32,7 +29,7 @@ export const uploadSchoolLogoFileApi = async (file: File) => {
 
   const rawBase = (import.meta.env.VITE_API_URL as string) || '';
   const baseUrl = rawBase.trim().replace(/\/+$/, '');
-  const url = `${baseUrl}/api/Settings/logo/upload`;
+  const url = `${baseUrl}${endpoint}`;
 
   try {
     const res = await fetch(url, {
@@ -44,16 +41,18 @@ export const uploadSchoolLogoFileApi = async (file: File) => {
     return await res.json();
   } catch (err) {
     const isTunnel = url.includes('ngrok') || url.includes('trycloudflare') || url.includes('cloudflare');
-    if (isTunnel && (typeof window !== 'undefined' && (
-      window.location.hostname === 'localhost' ||
-      window.location.hostname === '127.0.0.1' ||
-      window.location.hostname.startsWith('192.168.') ||
-      window.location.hostname.startsWith('10.') ||
-      window.location.hostname.startsWith('172.') ||
-      window.location.hostname.endsWith('.local')
-    ))) {
+    if (
+      isTunnel &&
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' ||
+        window.location.hostname === '127.0.0.1' ||
+        window.location.hostname.startsWith('192.168.') ||
+        window.location.hostname.startsWith('10.') ||
+        window.location.hostname.startsWith('172.') ||
+        window.location.hostname.endsWith('.local'))
+    ) {
       const localHost = window.location.hostname === '127.0.0.1' ? '127.0.0.1:5151' : 'localhost:5151';
-      const fallbackUrl = `http://${localHost}/api/Settings/logo/upload`;
+      const fallbackUrl = `http://${localHost}${endpoint}`;
       const fallbackRes = await fetch(fallbackUrl, {
         method: 'POST',
         headers,
@@ -63,6 +62,30 @@ export const uploadSchoolLogoFileApi = async (file: File) => {
     }
     throw err;
   }
+};
+
+export const uploadSchoolLogoFileApi = async (file: File) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  return uploadSettingsMultipartApi('/api/Settings/logo/upload', formData);
+};
+
+export const fetchIdCardTemplatesApi = async () => {
+  return apiClient('/api/Settings/id-card-templates', { method: 'GET' });
+};
+
+export const updateIdCardTemplatesApi = async (templates: any) => {
+  return apiClient('/api/Settings/id-card-templates', {
+    method: 'POST',
+    body: JSON.stringify(templates)
+  });
+};
+
+export const uploadIdCardSignatureFileApi = async (file: File, target: 'student' | 'staff') => {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('target', target);
+  return uploadSettingsMultipartApi('/api/Settings/id-card-signature/upload', formData);
 };
 
 export const updateCertificateTemplatesApi = async (templates: any) => {

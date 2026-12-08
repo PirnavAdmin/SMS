@@ -14,6 +14,7 @@ export const SUPERADMIN_MODULES = [
 
 export const SCHOOL_MODULES = [
   "dashboard",
+  "virtual-id",
   "ai-assistant",
   "students",
   "staff",
@@ -167,6 +168,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
   ],
   Student: [
     "dashboard",
+    "virtual-id",
     // "ai-assistant", /* Temporarily disabled */
     "attendance",
     "curriculum",
@@ -185,6 +187,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
   ],
   Parent: [
     "dashboard",
+    "virtual-id",
     // "ai-assistant", /* Temporarily disabled */
     "attendance",
     "curriculum",
@@ -376,7 +379,7 @@ export const hasModuleAccess = (
   if (moduleId === "teacher-profile" || moduleId === "teacher-my-profile" || moduleId === "staff-my-payslips" || moduleId === "teacher-payslips") moduleId = "staff";
   if (moduleId === "roles") moduleId = "users";
   if (moduleId === "chat" || moduleId === "meetings") moduleId = "communication";
-  const preserveFullId = moduleId === "student-promotion" || moduleId === "marks-entry" || moduleId === "report-cards";
+  const preserveFullId = moduleId === "student-promotion" || moduleId === "marks-entry" || moduleId === "report-cards" || moduleId === "virtual-id";
   const baseModule = (preserveFullId ? moduleId : moduleId.split("-")[0]) as ModuleId;
   const allowedModules =
     ROLE_PERMISSIONS[lookupRole] || ROLE_PERMISSIONS["Staff"] || [];
