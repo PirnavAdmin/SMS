@@ -12,7 +12,7 @@ import { UserRole } from '../../types';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { resolveMediaUrl, DEFAULT_USER_AVATAR, getInitialsAvatar } from '../../utils/mediaUtils';
 import { fetchBranchesApi, createBranchApi, updateBranchApi, deleteBranchApi } from '../../api/settings';
-import { fetchChatUnreadCountApi, UnreadChatMessageSummary } from '../../api/chatApi';
+import { fetchChatUnreadCountApi, markAllChatMessagesReadApi, UnreadChatMessageSummary } from '../../api/chatApi';
 import { isAnnouncementAudienceMatch } from '../../utils/rbac';
 
 interface HeaderProps {
@@ -492,13 +492,28 @@ export const Header: React.FC<HeaderProps> = ({
     setShowNotifMenu(prev => !prev);
   };
 
-  const markAllAsRead = () => {
+  const markAllAsRead = async () => {
     const allIds = userNotifications.map(a => String(a.id));
     const updated = Array.from(new Set([...(readNotifIds || []), ...allIds]));
     setReadNotifIds(updated);
     try {
       localStorage.setItem(userNotifStorageKey, JSON.stringify(updated));
     } catch {}
+
+    if (chatUnreadCount > 0 || unreadChatSenders.length > 0) {
+      const senderIds = Array.from(
+        new Set(unreadChatSenders.map(c => c.senderId).filter(Boolean))
+      );
+      setChatUnreadCount(0);
+      setUnreadChatSenders([]);
+      window.dispatchEvent(new Event('chat_marked_all_read'));
+      try {
+        await markAllChatMessagesReadApi(senderIds);
+      } catch {
+        // Ignore transient failures; polling will resync if backend is unreachable
+      }
+      window.dispatchEvent(new Event('chat_unread_updated'));
+    }
   };
 
   const markSingleAsRead = (id: string) => {
@@ -830,31 +845,41 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Bell className="w-4 sm:w-4.5 h-4 sm:h-4.5 text-slate-600 dark:text-slate-300 stroke-[2.2]" />
               {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[16px] sm:min-w-[18px] h-[16px] sm:h-[18px] px-1 rounded-full bg-rose-500 text-white text-[9px] sm:text-[10px] font-black leading-none flex items-center justify-center ring-2 ring-white dark:ring-slate-900 shadow-sm animate-in zoom-in-75">
+                <span
+                  className="absolute -top-1 -right-1 min-w-[16px] sm:min-w-[18px] h-[16px] sm:h-[18px] px-1 rounded-full text-white text-[9px] sm:text-[10px] font-black leading-none flex items-center justify-center ring-2 ring-white dark:ring-slate-900 shadow-sm animate-in zoom-in-75"
+                  style={{ backgroundColor: 'var(--secondary-color)' }}
+                >
                   {unreadCount > 9 ? '9+' : unreadCount}
                 </span>
               )}
             </button>
 
             {showNotifMenu && (
-              <div className="fixed left-1/2 -translate-x-1/2 top-[76px] w-[min(360px,calc(100vw-2rem))] lg:absolute lg:top-auto lg:left-1/2 lg:-translate-x-1/2 lg:right-auto lg:mt-2 lg:w-[360px] rounded-3xl glass-surface border border-white/60 dark:border-white/10 shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95">
+              <div className="fixed left-1/2 -translate-x-1/2 top-[76px] w-[min(360px,calc(100vw-2rem))] lg:absolute lg:top-auto lg:left-1/2 lg:-translate-x-1/2 lg:right-auto lg:mt-2 lg:w-[360px] rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/80 dark:border-slate-700/80 shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95">
                 {/* Header */}
-                <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-white/40 dark:bg-slate-900/40 backdrop-blur-md">
+                <div className="flex items-center justify-between px-3 py-2 border-b border-slate-100 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md">
                   <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-lg bg-sky-500/12 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                    <div
+                      className="w-6 h-6 rounded-lg bg-amber-500/12 flex items-center justify-center shrink-0"
+                      style={{ color: 'var(--secondary-color)' }}
+                    >
                       <Megaphone className="w-3.5 h-3.5 stroke-[2.2]" />
                     </div>
                     <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
                       Notifications
                     </h3>
                     {unreadCount > 0 && (
-                      <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                      <span
+                        className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-500/15 border border-amber-500/25"
+                        style={{ color: 'var(--secondary-color)' }}
+                      >
                         {unreadCount > 9 ? '9+' : unreadCount} new
                       </span>
                     )}
                   </div>
-                  {unreadNotifications.length > 0 && (
+                  {(unreadCount > 0 || unreadChatSenders.length > 0) && (
                     <button
+                      type="button"
                       onClick={markAllAsRead}
                       className="text-[11px] font-bold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 flex items-center gap-1 cursor-pointer transition-colors"
                     >
@@ -865,9 +890,9 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
 
                 {/* Notification List */}
-                <div className="max-h-72 overflow-y-auto p-2 space-y-1.5 no-scrollbar">
+                <div className="max-h-72 overflow-y-auto p-1.5 space-y-1 no-scrollbar">
                   {userNotifications.length === 0 && unreadChatSenders.length === 0 ? (
-                    <div className="text-center py-6 px-4">
+                    <div className="text-center py-4 px-3">
                       <Bell className="w-7 h-7 text-slate-300 dark:text-slate-600 mx-auto mb-1.5 opacity-60" />
                       <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">No notifications yet</p>
                       <p className="text-[11px] text-slate-400 dark:text-slate-500">You're all caught up!</p>
@@ -882,44 +907,48 @@ export const Header: React.FC<HeaderProps> = ({
                         <div
                           key={`chat-${chat.senderId}-${chat.messageId}`}
                           onClick={() => {
+                            try {
+                              sessionStorage.setItem('pending_chat_contact_id', String(chat.senderId || ''));
+                              sessionStorage.setItem('pending_chat_contact_name', chat.senderName || '');
+                            } catch {}
                             window.dispatchEvent(new CustomEvent('open_chat_contact', { detail: chat.senderId }));
                             setShowNotifMenu(false);
                             if (onNavigate) {
                               onNavigate('chat');
                             }
                           }}
-                          className={`p-3 rounded-2xl border shadow-2xs transition-all cursor-pointer ${
-                            isCallLog
-                              ? 'bg-emerald-500/10 border-emerald-500/25 hover:bg-emerald-500/15'
-                              : 'bg-indigo-500/10 border-indigo-500/25 hover:bg-indigo-500/15'
-                          }`}
+                          className="px-2.5 py-2 rounded-xl border shadow-2xs transition-all cursor-pointer bg-amber-500/10 border-amber-500/30 hover:bg-amber-500/15"
                         >
                           <div className="flex items-center justify-between gap-1.5 mb-1">
                             <div className="flex items-center gap-1.5 min-w-0">
-                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isCallLog ? 'bg-emerald-500' : 'bg-indigo-500'}`} />
+                              <span
+                                className="w-1.5 h-1.5 rounded-full shrink-0"
+                                style={{ backgroundColor: 'var(--secondary-color)' }}
+                              />
                               {isCallLog ? (
                                 isVideoCallLog ? (
-                                  <Video className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                                  <Video className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--secondary-color)' }} />
                                 ) : (
-                                  <Phone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                  <Phone className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--secondary-color)' }} />
                                 )
                               ) : (
-                                <MessageSquare className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                                <MessageSquare className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--secondary-color)' }} />
                               )}
                               <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
                                 {chat.senderName}
                               </span>
                             </div>
-                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md text-white shrink-0 tracking-wide uppercase ${
-                              isCallLog ? 'bg-emerald-600' : 'bg-indigo-600'
-                            }`}>
+                            <span
+                              className="text-[9px] font-bold px-1.5 py-0.5 rounded-md text-white shrink-0 tracking-wide uppercase"
+                              style={{ backgroundColor: 'var(--secondary-color)' }}
+                            >
                               {isCallLog
                                 ? (lowerText.includes('missed') ? 'Missed Call' : 'Call')
                                 : (chat.unreadCount > 1 ? `${chat.unreadCount} Messages` : 'Message')}
                             </span>
                           </div>
                           {chat.text && (
-                            <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed mb-1.5">
+                            <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed mb-1">
                               {chat.text}
                             </p>
                           )}
@@ -943,7 +972,7 @@ export const Header: React.FC<HeaderProps> = ({
                               onNavigate('communication');
                             }
                           }}
-                          className={`p-3 rounded-2xl border transition-all cursor-pointer ${
+                          className={`px-2.5 py-2 rounded-xl border transition-all cursor-pointer ${
                             isUnread
                               ? 'bg-sky-500/10 border-sky-500/25 hover:bg-sky-500/15 shadow-2xs'
                               : 'bg-white/40 dark:bg-slate-800/40 border-slate-100 dark:border-slate-800/60 hover:bg-white/70 dark:hover:bg-slate-800/70'
@@ -965,7 +994,7 @@ export const Header: React.FC<HeaderProps> = ({
                             )}
                           </div>
                           {ann.content && (
-                            <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed mb-1.5">
+                            <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed mb-1">
                               {ann.content}
                             </p>
                           )}
@@ -982,13 +1011,22 @@ export const Header: React.FC<HeaderProps> = ({
 
                 {/* Footer */}
                 {(userNotifications.length > 0 || unreadChatSenders.length > 0) && onNavigate && (
-                  <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-white/40 dark:bg-slate-900/40 text-center">
+                  <div className="px-2 py-1.5 border-t border-slate-100 dark:border-slate-800 bg-white/40 dark:bg-slate-900/40 text-center">
                     <button
                       onClick={() => {
+                        if (unreadChatSenders.length > 0 && userNotifications.length === 0) {
+                          const firstUnread = unreadChatSenders[0];
+                          try {
+                            sessionStorage.setItem('pending_chat_contact_id', String(firstUnread.senderId || ''));
+                            sessionStorage.setItem('pending_chat_contact_name', firstUnread.senderName || '');
+                          } catch {}
+                          window.dispatchEvent(new CustomEvent('open_chat_contact', { detail: firstUnread.senderId }));
+                        }
                         setShowNotifMenu(false);
                         onNavigate(unreadChatSenders.length > 0 && userNotifications.length === 0 ? 'chat' : 'communication');
                       }}
-                      className="w-full py-1.5 text-xs font-bold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:bg-sky-500/10 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1 active:scale-98"
+                      className="w-full py-1 text-xs font-bold hover:bg-amber-500/10 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1 active:scale-98"
+                      style={{ color: 'var(--secondary-color)' }}
                     >
                       <span>{unreadChatSenders.length > 0 && userNotifications.length === 0 ? 'Open Direct Chat' : 'View All in Communication Hub'}</span>
                       <span>→</span>

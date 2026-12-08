@@ -1820,6 +1820,33 @@ public class ChatController : ControllerBase
         });
     }
 
+    [HttpPost("mark-all-read")]
+    public async Task<IActionResult> MarkAllMessagesRead()
+    {
+        var (userId, _, _, userEmail, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
+        RecordPresence(myIds, effectiveMyId, userId, userEmail);
+
+        var myIdsList = myIds.ToList();
+        var unreadMessages = await _context.DirectChatMessages
+            .Where(m => myIdsList.Contains(m.ReceiverId) && !m.IsRead)
+            .ToListAsync();
+
+        if (unreadMessages.Count > 0)
+        {
+            foreach (var message in unreadMessages)
+            {
+                message.IsRead = true;
+            }
+            await _context.SaveChangesAsync();
+        }
+
+        return Ok(new
+        {
+            success = true,
+            markedCount = unreadMessages.Count
+        });
+    }
+
     // =========================================================
     // 6. HEARTBEAT / PRESENCE PING
     // =========================================================

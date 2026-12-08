@@ -199,11 +199,43 @@ export const ChatView: React.FC<ChatViewProps> = ({
           );
         }
 
-        const targetId = preserveSelectedId || selectedContactId || preselectedContactId;
-        if (targetId && incomingContacts.some(c => c.id === targetId)) {
-          if (selectedContactId !== targetId) {
-            setSelectedContactId(targetId);
+        const getPendingTarget = () => {
+          let storedId = '';
+          let storedName = '';
+          try {
+            storedId = sessionStorage.getItem('pending_chat_contact_id') || '';
+            storedName = sessionStorage.getItem('pending_chat_contact_name') || '';
+          } catch {}
+          return {
+            targetId: (preserveSelectedId || preselectedContactId || storedId || selectedContactId || '').trim(),
+            targetName: storedName.trim().toLowerCase(),
+          };
+        };
+
+        const { targetId: rawTargetId, targetName: pendingName } = getPendingTarget();
+        const lowerTargetId = rawTargetId.toLowerCase();
+        const matchedContact = rawTargetId || pendingName
+          ? incomingContacts.find(
+              (c) =>
+                (lowerTargetId &&
+                  (c.id.toLowerCase() === lowerTargetId ||
+                    (Array.isArray(c.aliases) &&
+                      c.aliases.some((a) => String(a).toLowerCase() === lowerTargetId)))) ||
+                (pendingName &&
+                  (c.name.trim().toLowerCase() === pendingName ||
+                    c.name.trim().toLowerCase().startsWith(`${pendingName} (`)))
+            )
+          : undefined;
+
+        if (matchedContact) {
+          if (selectedContactId !== matchedContact.id) {
+            setSelectedContactId(matchedContact.id);
           }
+          setMobileShowThread(true);
+          try {
+            sessionStorage.removeItem('pending_chat_contact_id');
+            sessionStorage.removeItem('pending_chat_contact_name');
+          } catch {}
         } else if (incomingContacts.length > 0 && !selectedContactId) {
           setSelectedContactId(incomingContacts[0].id);
         }
@@ -216,28 +248,76 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   useEffect(() => {
-    loadContacts(preselectedContactId);
-    if (preselectedContactId) {
-      setSelectedContactId(preselectedContactId);
+    let initialTargetId = preselectedContactId || '';
+    try {
+      if (!initialTargetId) {
+        initialTargetId = sessionStorage.getItem('pending_chat_contact_id') || '';
+      }
+    } catch {}
+    loadContacts(initialTargetId);
+    if (initialTargetId) {
+      setSelectedContactId(initialTargetId);
       setMobileShowThread(true);
     }
   }, [preselectedContactId]);
 
   useEffect(() => {
     const handleOpenChatContact = (e: Event) => {
-      const targetId = (e as CustomEvent<string>)?.detail;
-      if (targetId) {
-        setSelectedContactId(targetId);
+      const targetId = (e as CustomEvent<string>)?.detail || '';
+      let pendingName = '';
+      try {
+        pendingName = (sessionStorage.getItem('pending_chat_contact_name') || '').trim().toLowerCase();
+      } catch {}
+      const lowerTarget = targetId.trim().toLowerCase();
+      if (targetId || pendingName) {
+        const match = contacts.find(
+          (c) =>
+            (lowerTarget &&
+              (c.id.toLowerCase() === lowerTarget ||
+                (Array.isArray(c.aliases) &&
+                  c.aliases.some((a) => String(a).toLowerCase() === lowerTarget)))) ||
+            (pendingName &&
+              (c.name.trim().toLowerCase() === pendingName ||
+                c.name.trim().toLowerCase().startsWith(`${pendingName} (`)))
+        );
+        setSelectedContactId(match ? match.id : targetId);
         setMobileShowThread(true);
+        if (match) {
+          try {
+            sessionStorage.removeItem('pending_chat_contact_id');
+            sessionStorage.removeItem('pending_chat_contact_name');
+          } catch {}
+        }
       }
     };
     window.addEventListener('open_chat_contact', handleOpenChatContact);
     return () => window.removeEventListener('open_chat_contact', handleOpenChatContact);
-  }, []);
+  }, [contacts]);
 
   // 2. Resolve Active Contact & Live Presence Status
   const activeContact = useMemo(() => {
-    return contacts.find(c => c.id === selectedContactId) || contacts[0] || null;
+    const lowerSelected = (selectedContactId || '').trim().toLowerCase();
+    let pendingName = '';
+    try {
+      pendingName = (sessionStorage.getItem('pending_chat_contact_name') || '').trim().toLowerCase();
+    } catch {}
+    const matched =
+      (lowerSelected
+        ? contacts.find(
+            (c) =>
+              c.id.toLowerCase() === lowerSelected ||
+              (Array.isArray(c.aliases) &&
+                c.aliases.some((a) => String(a).toLowerCase() === lowerSelected))
+          )
+        : undefined) ||
+      (pendingName
+        ? contacts.find(
+            (c) =>
+              c.name.trim().toLowerCase() === pendingName ||
+              c.name.trim().toLowerCase().startsWith(`${pendingName} (`)
+          )
+        : undefined);
+    return matched || contacts[0] || null;
   }, [contacts, selectedContactId]);
 
   const isActiveContactOnline = useMemo(() => {
@@ -292,13 +372,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
           );
         }
 
-        // Clear unread badge on active contact only if it actually had unread messages
+        // Mark contact unread count as 0 locally and notify header unread count badge immediately
         setContacts(prev => {
           const target = prev.find(c => c.id === contactId);
           if (!target || target.unreadCount === 0) return prev;
-          window.dispatchEvent(new Event('chat_unread_updated'));
           return prev.map(c => (c.id === contactId ? { ...c, unreadCount: 0 } : c));
         });
+        if (!isSilent || hasNewMessage) {
+          window.dispatchEvent(new Event('chat_unread_updated'));
+        }
 
         if ((!isSilent || hasNewMessage) && shouldStickToBottom && incoming.length > 0) {
           requestAnimationFrame(() => scrollToBottom(isSilent ? 'smooth' : 'auto'));
@@ -336,10 +418,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   // 5. Periodic silent refresh of contacts every 15 seconds to keep presence/online status fresh across all contacts
   useEffect(() => {
+    const handleMarkedAllRead = () => {
+      setContacts(prev => prev.map(c => (c.unreadCount > 0 ? { ...c, unreadCount: 0 } : c)));
+    };
+    window.addEventListener('chat_marked_all_read', handleMarkedAllRead);
     const presenceInterval = setInterval(() => {
       loadContacts(selectedContactId, undefined, true);
     }, 15000);
-    return () => clearInterval(presenceInterval);
+    return () => {
+      window.removeEventListener('chat_marked_all_read', handleMarkedAllRead);
+      clearInterval(presenceInterval);
+    };
   }, [selectedContactId, selectedClassFilter]);
 
   // Scroll inner messages list when switching active contact
@@ -990,7 +1079,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         {/* Header & Role Badge */}
         <div className="p-3 sm:p-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-sky-500/20">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-500 to-sky-600 flex items-center justify-center text-white shadow-md shadow-sky-500/20">
               <MessageSquare className="w-4 h-4" />
             </div>
             <div>
@@ -1149,17 +1238,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   <div className="flex items-center gap-3 min-w-0">
                     {/* Avatar */}
                     <div className="relative shrink-0">
-                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-xs font-extrabold text-white shadow-xs ${
-                        isAdminContact
-                          ? 'bg-gradient-to-tr from-indigo-600 to-blue-700'
-                          : isNonTeachingContact
-                          ? 'bg-gradient-to-tr from-purple-500 to-pink-600'
-                          : isTeacherContact 
-                          ? 'bg-gradient-to-tr from-sky-500 to-indigo-600'
-                          : isStudentContact
-                          ? 'bg-gradient-to-tr from-emerald-500 to-teal-600'
-                          : 'bg-gradient-to-tr from-amber-500 to-orange-600'
-                      }`}>
+                      <div className="w-10 h-10 rounded-xl flex items-center justify-center text-xs font-extrabold text-white shadow-xs bg-gradient-to-tr from-sky-500 to-sky-600">
                         {contact.name.split(' ').map(n => n[0]).slice(0, 2).join('')}
                       </div>
                       {Boolean(resolveContactOnline(contact)) && (
@@ -1285,17 +1364,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   <ChevronLeft className="w-5 h-5" />
                 </button>
                 <div className="relative shrink-0">
-                  <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-xs font-black text-white shadow-xs ${
-                    activeContact.role === 'admin'
-                      ? 'bg-gradient-to-tr from-indigo-600 to-blue-700'
-                      : activeContact.role === 'teacher' && activeContact.staffCategory?.toLowerCase().includes('non-teaching')
-                      ? 'bg-gradient-to-tr from-purple-500 to-pink-600'
-                      : activeContact.role === 'teacher'
-                      ? 'bg-gradient-to-tr from-sky-600 to-indigo-600'
-                      : activeContact.role === 'student'
-                      ? 'bg-gradient-to-tr from-emerald-500 to-teal-600'
-                      : 'bg-gradient-to-tr from-amber-500 to-orange-600'
-                  }`}>
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-xs font-black text-white shadow-xs bg-gradient-to-tr from-sky-500 to-sky-600">
                     {activeContact.name.split(' ').map(n => n[0]).slice(0, 2).join('')}
                   </div>
                   {Boolean(isActiveContactOnline) && (
@@ -1567,7 +1636,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         )}
 
                         {!isMine && (
-                          <div className="w-7 h-7 rounded-lg bg-slate-300 dark:bg-slate-700 flex items-center justify-center text-xs font-bold text-slate-700 dark:text-slate-200 shrink-0 mb-1">
+                          <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-sky-500 to-sky-600 flex items-center justify-center text-xs font-bold text-white shadow-xs shrink-0 mb-1">
                             {msg.senderName.charAt(0)}
                           </div>
                         )}
@@ -1579,7 +1648,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                               : ''
                           }${
                             isMine
-                              ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white rounded-br-xs'
+                              ? 'bg-gradient-to-r from-sky-500 to-sky-600 text-white rounded-br-xs'
                               : 'bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-slate-900 dark:text-white rounded-bl-xs'
                           }`}
                         >
@@ -1731,7 +1800,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           {isReply && (
                             <div className={`mb-2 p-2 rounded-xl border-l-4 text-left text-xs ${
                               isMine 
-                                ? 'bg-black/15 border-sky-300 text-sky-50' 
+                                ? 'bg-black/15 border-white/60 text-white/95' 
                                 : 'bg-slate-100 dark:bg-slate-700/60 border-sky-500 text-slate-700 dark:text-slate-200'
                             }`}>
                               <div className="font-extrabold text-[10px] uppercase tracking-wide opacity-90">{replyTo}</div>
@@ -1760,7 +1829,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                   <div className="text-[11px] font-bold truncate">
                                     {body && body.trim() ? body : (msg.callType === 'audio' ? 'Voice call' : 'Video call')}
                                   </div>
-                                  <div className={`text-[9.5px] font-medium truncate ${isMine ? 'text-sky-100/80' : 'text-slate-400'}`}>
+                                  <div className={`text-[9.5px] font-medium truncate ${isMine ? 'text-white/80' : 'text-slate-400'}`}>
                                     {msg.callType === 'audio' ? 'Direct Voice Call' : 'Direct Video Call'}
                                   </div>
                                 </div>
@@ -1834,17 +1903,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
                           {/* Timestamp & Delivery status */}
                           <div className={`flex items-center justify-end gap-1 mt-1 text-[10px] ${
-                            isMine ? 'text-sky-100' : 'text-slate-400'
+                            isMine ? 'text-white/90' : 'text-slate-400'
                           }`}>
-                            {isPinned && <span title="Pinned"><Pin className="w-3 h-3 text-amber-300 fill-amber-300 shrink-0" /></span>}
-                            {isStarred && <span title="Starred"><Star className="w-3 h-3 text-amber-300 fill-amber-300 shrink-0" /></span>}
+                            {isPinned && <span title="Pinned"><Pin className={`w-3 h-3 shrink-0 ${isMine ? 'text-white fill-white' : 'text-amber-400 fill-amber-400'}`} /></span>}
+                            {isStarred && <span title="Starred"><Star className={`w-3 h-3 shrink-0 ${isMine ? 'text-white fill-white' : 'text-amber-400 fill-amber-400'}`} /></span>}
                             <span>{msg.timestamp}</span>
                             {isMine && (
                               msg.id < 0
-                                ? <Clock className="w-3 h-3 text-sky-200/80" />
+                                ? <Clock className="w-3 h-3 text-white/80" />
                                 : msg.isRead
-                                ? <CheckCheck className="w-3 h-3 text-sky-100" />
-                                : <Check className="w-3 h-3 text-sky-200/80" />
+                                ? <CheckCheck className="w-3 h-3 text-white" />
+                                : <Check className="w-3 h-3 text-white/80" />
                             )}
                           </div>
                         </div>
@@ -2259,7 +2328,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     className="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-sky-500 to-indigo-600 text-white font-black text-xs flex items-center justify-center shrink-0">
+                      <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-sky-500 to-sky-600 text-white font-black text-xs flex items-center justify-center shrink-0">
                         {contact.name.charAt(0)}
                       </div>
                       <div className="min-w-0">

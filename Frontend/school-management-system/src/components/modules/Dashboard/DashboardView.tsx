@@ -1240,7 +1240,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             <p className="text-lg sm:text-xl font-extrabold text-[#172334] dark:text-white leading-tight mt-0.5">
               <AnimatedCounter value={displayTotalStudents} duration={1400} />
             </p>
-            <span className="text-[10px] font-medium text-slate-500">Enrolled learners</span>
           </div>
           <div className="w-9 h-9 rounded-xl bg-[#087bae] text-white shadow-md shadow-sky-500/20 flex items-center justify-center shrink-0">
             <TrendingUp className="w-4 h-4 stroke-[2.2]" />
@@ -1254,7 +1253,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             <p className="text-lg sm:text-xl font-extrabold text-[#172334] dark:text-white leading-tight mt-0.5">
               <AnimatedCounter value={displayTeachingStaff} duration={1400} />
             </p>
-            <span className="text-[10px] font-medium text-slate-500">Active faculty</span>
           </div>
           <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white shadow-md shadow-emerald-500/20 flex items-center justify-center shrink-0">
             <UserCheck className="w-4 h-4 stroke-[2.2]" />
@@ -1268,7 +1266,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             <p className="text-lg sm:text-xl font-extrabold text-[#172334] dark:text-white leading-tight mt-0.5">
               <AnimatedCounter value={displayNonTeachingStaff} duration={1400} />
             </p>
-            <span className="text-[10px] font-medium text-slate-500">Support &amp; ops</span>
           </div>
           <div className="w-9 h-9 rounded-xl bg-rose-500 text-white shadow-md shadow-rose-500/20 flex items-center justify-center shrink-0">
             <Users className="w-4 h-4 stroke-[2.2]" />
@@ -1282,7 +1279,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             <p className="text-lg sm:text-xl font-extrabold text-[#172334] dark:text-white leading-tight mt-0.5">
               <AnimatedCounter value={hasSelectedBranch ? (summaryData ? summaryData.totalClasses : academicClasses.filter(isBranchMatch).length) : 0} duration={1400} />
             </p>
-            <span className="text-[10px] font-medium text-slate-500">Active grades</span>
           </div>
           <div className="w-9 h-9 rounded-xl bg-amber-500 text-white shadow-md shadow-amber-500/20 flex items-center justify-center shrink-0">
             <BookOpen className="w-4 h-4 stroke-[2.2]" />

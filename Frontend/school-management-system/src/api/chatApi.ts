@@ -22,6 +22,7 @@ export interface ChatContact {
   lastMessage?: string;
   lastMessageTime?: string;
   unreadCount: number;
+  aliases?: string[];
 }
 
 export interface ChatMessage {
@@ -215,6 +216,25 @@ export const fetchChatUnreadCountApi = async (): Promise<{
   recentMessages?: UnreadChatMessageSummary[];
 }> => {
   return apiClient('/api/chat/unread-count', { method: 'GET' });
+};
+
+/**
+ * Mark all incoming direct chat messages as read for the active user.
+ * Falls back to fetching per-sender threads if /mark-all-read is unavailable.
+ */
+export const markAllChatMessagesReadApi = async (senderIds: string[] = []): Promise<{
+  success: boolean;
+  markedCount?: number;
+}> => {
+  try {
+    return await apiClient('/api/chat/mark-all-read', { method: 'POST' });
+  } catch (err) {
+    if (senderIds.length > 0) {
+      await Promise.allSettled(senderIds.map((id) => fetchChatMessagesApi(id)));
+      return { success: true };
+    }
+    throw err;
+  }
 };
 
 /**

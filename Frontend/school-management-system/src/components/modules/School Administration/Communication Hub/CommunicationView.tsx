@@ -79,6 +79,14 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
       setActiveTab(initialTab);
     }
   }, [initialTab]);
+
+  useEffect(() => {
+    const handleOpenChatContact = () => {
+      setActiveTab('chat');
+    };
+    window.addEventListener('open_chat_contact', handleOpenChatContact);
+    return () => window.removeEventListener('open_chat_contact', handleOpenChatContact);
+  }, []);
   const [isComposeModalOpen, setIsComposeModalOpen] = useState(false);
   const [isEmergencyModalOpen, setIsEmergencyModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<AnnouncementItem | null>(null);
