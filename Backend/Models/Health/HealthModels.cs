@@ -244,17 +244,32 @@ public class InfirmaryVisit
     [Column("temperature")]
     public string? Temperature { get; set; }
 
+    [Column("temperature_c", TypeName = "decimal(4,1)")]
+    public decimal? TemperatureC { get; set; }
+
     [MaxLength(30)]
     [Column("blood_pressure")]
     public string? BloodPressure { get; set; }
+
+    [Column("systolic")]
+    public int? Systolic { get; set; }
+
+    [Column("diastolic")]
+    public int? Diastolic { get; set; }
 
     [MaxLength(30)]
     [Column("pulse")]
     public string? Pulse { get; set; }
 
+    [Column("pulse_bpm")]
+    public int? PulseBpm { get; set; }
+
     [MaxLength(30)]
     [Column("oxygen_saturation")]
     public string? OxygenSaturation { get; set; }
+
+    [Column("spo2")]
+    public int? Spo2 { get; set; }
 
     [Column("height_cm", TypeName = "decimal(6,2)")]
     public decimal? HeightCm { get; set; }

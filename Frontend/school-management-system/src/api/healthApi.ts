@@ -11,20 +11,28 @@ import type {
   InfirmaryVisit,
   MedicalDocument,
   MedicalPrescription,
+  PagedResult,
   StaffHealthSummary,
   StudentHealthDetailResponse,
   StudentHealthSummary,
 } from '../types/health';
 
-export const fetchHealthDashboardApi = () =>
-  apiClient<HealthDashboardResponse>('/api/health/dashboard');
+export const fetchHealthDashboardApi = (days = 30) =>
+  apiClient<HealthDashboardResponse>(`/api/health/dashboard?days=${days}`);
 
-export const fetchStudentHealthProfilesApi = (search?: string, bloodGroup?: string) => {
+export const fetchStudentHealthProfilesApi = (
+  search?: string,
+  bloodGroup?: string,
+  page = 1,
+  pageSize = 25
+) => {
   const params = new URLSearchParams();
   if (search) params.set('search', search);
   if (bloodGroup && bloodGroup !== 'All') params.set('bloodGroup', bloodGroup);
+  params.set('page', String(page));
+  params.set('pageSize', String(pageSize));
   const qs = params.toString();
-  return apiClient<StudentHealthSummary[]>(`/api/health/students${qs ? `?${qs}` : ''}`);
+  return apiClient<PagedResult<StudentHealthSummary>>(`/api/health/students?${qs}`);
 };
 
 export const fetchStudentHealthDetailApi = (studentId: number) =>
@@ -33,8 +41,13 @@ export const fetchStudentHealthDetailApi = (studentId: number) =>
 export const upsertStudentHealthProfileApi = (payload: Record<string, unknown>) =>
   apiClient('/api/health/students/profile', { method: 'POST', body: JSON.stringify(payload) });
 
-export const fetchStaffHealthProfilesApi = (search?: string) =>
-  apiClient<StaffHealthSummary[]>(`/api/health/staff${search ? `?search=${encodeURIComponent(search)}` : ''}`);
+export const fetchStaffHealthProfilesApi = (search?: string, page = 1, pageSize = 25) => {
+  const params = new URLSearchParams();
+  if (search) params.set('search', search);
+  params.set('page', String(page));
+  params.set('pageSize', String(pageSize));
+  return apiClient<PagedResult<StaffHealthSummary>>(`/api/health/staff?${params.toString()}`);
+};
 
 export const fetchStaffHealthDetailApi = (staffId: number) =>
   apiClient<any>(`/api/health/staff/${staffId}`);
@@ -42,58 +55,73 @@ export const fetchStaffHealthDetailApi = (staffId: number) =>
 export const upsertStaffHealthProfileApi = (payload: Record<string, unknown>) =>
   apiClient('/api/health/staff/profile', { method: 'POST', body: JSON.stringify(payload) });
 
-export const fetchHealthMeasurementsApi = (personType?: string, studentId?: number, staffId?: number) => {
+export const fetchHealthMeasurementsApi = (
+  personType?: string,
+  studentId?: number,
+  staffId?: number,
+  page = 1,
+  pageSize = 25
+) => {
   const params = new URLSearchParams();
   if (personType) params.set('personType', personType);
   if (studentId) params.set('studentId', String(studentId));
   if (staffId) params.set('staffId', String(staffId));
-  const qs = params.toString();
-  return apiClient<HealthMeasurement[]>(`/api/health/measurements${qs ? `?${qs}` : ''}`);
+  params.set('page', String(page));
+  params.set('pageSize', String(pageSize));
+  return apiClient<PagedResult<HealthMeasurement>>(`/api/health/measurements?${params.toString()}`);
 };
 
 export const recordHealthMeasurementApi = (payload: Record<string, unknown>) =>
   apiClient<HealthMeasurement>('/api/health/measurements', { method: 'POST', body: JSON.stringify(payload) });
 
-export const fetchInfirmaryVisitsApi = (personType?: string, category?: string) => {
+export const fetchInfirmaryVisitsApi = (
+  personType?: string,
+  category?: string,
+  page = 1,
+  pageSize = 25
+) => {
   const params = new URLSearchParams();
   if (personType && personType !== 'All') params.set('personType', personType);
   if (category && category !== 'All') params.set('category', category);
-  const qs = params.toString();
-  return apiClient<InfirmaryVisit[]>(`/api/health/visits${qs ? `?${qs}` : ''}`);
+  params.set('page', String(page));
+  params.set('pageSize', String(pageSize));
+  return apiClient<PagedResult<InfirmaryVisit>>(`/api/health/visits?${params.toString()}`);
 };
 
 export const createInfirmaryVisitApi = (payload: Record<string, unknown>) =>
   apiClient<InfirmaryVisit>('/api/health/visits', { method: 'POST', body: JSON.stringify(payload) });
 
-export const fetchMedicationRecordsApi = () =>
-  apiClient<InfirmaryMedicationRecord[]>('/api/health/medications');
+export const fetchMedicationRecordsApi = (page = 1, pageSize = 25) =>
+  apiClient<PagedResult<InfirmaryMedicationRecord>>(`/api/health/medications?page=${page}&pageSize=${pageSize}`);
 
 export const addMedicationRecordApi = (payload: Record<string, unknown>) =>
   apiClient<InfirmaryMedicationRecord>('/api/health/medications', { method: 'POST', body: JSON.stringify(payload) });
 
-export const fetchReferralsApi = () =>
-  apiClient<InfirmaryReferral[]>('/api/health/referrals');
+export const fetchReferralsApi = (page = 1, pageSize = 25) =>
+  apiClient<PagedResult<InfirmaryReferral>>(`/api/health/referrals?page=${page}&pageSize=${pageSize}`);
 
 export const createReferralApi = (payload: Record<string, unknown>) =>
   apiClient<InfirmaryReferral>('/api/health/referrals', { method: 'POST', body: JSON.stringify(payload) });
 
-export const fetchPrescriptionsApi = (studentId?: number, staffId?: number) => {
+export const fetchPrescriptionsApi = (studentId?: number, staffId?: number, page = 1, pageSize = 25) => {
   const params = new URLSearchParams();
   if (studentId) params.set('studentId', String(studentId));
   if (staffId) params.set('staffId', String(staffId));
-  const qs = params.toString();
-  return apiClient<MedicalPrescription[]>(`/api/health/prescriptions${qs ? `?${qs}` : ''}`);
+  params.set('page', String(page));
+  params.set('pageSize', String(pageSize));
+  return apiClient<PagedResult<MedicalPrescription>>(`/api/health/prescriptions?${params.toString()}`);
 };
 
 export const createPrescriptionApi = (payload: Record<string, unknown>) =>
   apiClient<MedicalPrescription>('/api/health/prescriptions', { method: 'POST', body: JSON.stringify(payload) });
 
-export const fetchMedicalDocumentsApi = (studentId?: number, staffId?: number) => {
+export const fetchMedicalDocumentsApi = (studentId?: number, staffId?: number, page = 1, pageSize = 25) => {
   const params = new URLSearchParams();
   if (studentId) params.set('studentId', String(studentId));
   if (staffId) params.set('staffId', String(staffId));
-  const qs = params.toString();
-  return apiClient<MedicalDocument[]>(`/api/health/documents${qs ? `?${qs}` : ''}`);
+  params.set('page', String(page));
+  params.set('pageSize', String(pageSize));
+  return apiClient<PagedResult<MedicalDocument>>(`/api/health/documents?${params.toString()}`);
 };
 
 export const uploadMedicalDocumentApi = async (formData: FormData): Promise<MedicalDocument> => {
@@ -159,8 +187,13 @@ export const recordCheckupResultApi = (payload: Record<string, unknown>) =>
 export const submitCheckupConsentApi = (payload: { scheduleId: number; studentId: number; consentStatus: string; remarks?: string }) =>
   apiClient('/api/health/checkups/consent', { method: 'POST', body: JSON.stringify(payload) });
 
-export const fetchHealthNotificationsApi = (studentId?: number) =>
-  apiClient<HealthNotification[]>(`/api/health/notifications${studentId ? `?studentId=${studentId}` : ''}`);
+export const fetchHealthNotificationsApi = (studentId?: number, page = 1, pageSize = 25) => {
+  const params = new URLSearchParams();
+  if (studentId) params.set('studentId', String(studentId));
+  params.set('page', String(page));
+  params.set('pageSize', String(pageSize));
+  return apiClient<PagedResult<HealthNotification>>(`/api/health/notifications?${params.toString()}`);
+};
 
 export const notifyParentForVisitApi = (visitId: number, message?: string) =>
   apiClient(`/api/health/visits/${visitId}/notify-parent`, { method: 'POST', body: JSON.stringify({ message }) });
@@ -194,13 +227,15 @@ export const updateHealthSettingsApi = (payload: Partial<HealthModuleSettings>) 
 
 export const fetchHealthReportApi = (
   reportType: string,
-  filters?: { fromDate?: string; toDate?: string; bloodGroup?: string; visitCategory?: string }
+  filters?: { fromDate?: string; toDate?: string; bloodGroup?: string; visitCategory?: string; page?: number; pageSize?: number }
 ) => {
   const params = new URLSearchParams();
   if (filters?.fromDate) params.set('fromDate', filters.fromDate);
   if (filters?.toDate) params.set('toDate', filters.toDate);
   if (filters?.bloodGroup && filters.bloodGroup !== 'All') params.set('bloodGroup', filters.bloodGroup);
   if (filters?.visitCategory && filters.visitCategory !== 'All') params.set('visitCategory', filters.visitCategory);
+  if (filters?.page) params.set('page', String(filters.page));
+  if (filters?.pageSize) params.set('pageSize', String(filters.pageSize));
   const qs = params.toString();
-  return apiClient<any[]>(`/api/health/reports/${reportType}${qs ? `?${qs}` : ''}`);
+  return apiClient<PagedResult<any>>(`/api/health/reports/${reportType}${qs ? `?${qs}` : ''}`);
 };

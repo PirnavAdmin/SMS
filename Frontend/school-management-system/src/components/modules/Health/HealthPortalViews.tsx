@@ -32,12 +32,12 @@ export const StudentHealthPortalView: React.FC = () => {
     Promise.all([
       fetchMyHealthPortalApi().catch(() => null),
       fetchCheckupSchedulesApi().catch(() => []),
-      fetchHealthNotificationsApi().catch(() => []),
+      fetchHealthNotificationsApi(undefined, 1, 25).catch(() => ({ items: [], total: 0, page: 1, pageSize: 25 })),
     ])
       .then(([d, s, n]) => {
         setDetail(d);
         setSchedules(s);
-        setNotifications(n);
+        setNotifications(n.items);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -182,11 +182,11 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
     const [d, s, n] = await Promise.all([
       fetchMyHealthPortalApi(sid).catch(() => null),
       fetchCheckupSchedulesApi().catch(() => []),
-      fetchHealthNotificationsApi(sid).catch(() => []),
+      fetchHealthNotificationsApi(sid, 1, 25).catch(() => ({ items: [], total: 0, page: 1, pageSize: 25 })),
     ]);
     setDetail(d);
     setSchedules(s);
-    setNotifications(n);
+    setNotifications(n.items);
   };
 
   useEffect(() => {

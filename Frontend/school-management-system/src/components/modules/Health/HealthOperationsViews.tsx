@@ -37,6 +37,7 @@ import {
   updateHealthSettingsApi,
   uploadMedicalDocumentApi,
 } from '../../../api/healthApi';
+import { PaginationBar } from './PaginationBar';
 import { useToast } from '../../../context/ToastContext';
 import { exportToExcel } from '../../../utils/excelExport';
 import type {
@@ -49,11 +50,16 @@ import type {
 
 export const BloodGroupRecordsView: React.FC = () => {
   const [rows, setRows] = useState<StudentHealthSummary[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
   const [bgFilter, setBgFilter] = useState('All');
 
   useEffect(() => {
-    fetchStudentHealthProfilesApi(undefined, bgFilter).then(setRows).catch(() => setRows([]));
-  }, [bgFilter]);
+    fetchStudentHealthProfilesApi(undefined, bgFilter, page, pageSize)
+      .then((res) => { setRows(res.items); setTotal(res.total); })
+      .catch(() => { setRows([]); setTotal(0); });
+  }, [bgFilter, page]);
 
   return (
     <div className="space-y-4">
@@ -123,6 +129,7 @@ export const BloodGroupRecordsView: React.FC = () => {
           </tbody>
         </table>
       </div>
+      <PaginationBar page={page} pageSize={pageSize} total={total} onPageChange={setPage} />
     </div>
   );
 };
@@ -134,8 +141,12 @@ export const HeightWeightMonitoringView: React.FC = () => {
   const [form, setForm] = useState({ studentId: '', heightCm: '', weightKg: '', notes: '' });
 
   const load = () => {
-    fetchHealthMeasurementsApi().then(setMeasurements).catch(() => setMeasurements([]));
-    fetchStudentHealthProfilesApi().then(setStudents).catch(() => setStudents([]));
+    fetchHealthMeasurementsApi(undefined, undefined, undefined, 1, 50)
+      .then((res) => setMeasurements(res.items))
+      .catch(() => setMeasurements([]));
+    fetchStudentHealthProfilesApi(undefined, undefined, 1, 100)
+      .then((res) => setStudents(res.items))
+      .catch(() => setStudents([]));
   };
 
   useEffect(() => {
@@ -201,6 +212,7 @@ export const HeightWeightMonitoringView: React.FC = () => {
           </tbody>
         </table>
       </div>
+      <PaginationBar page={page} pageSize={pageSize} total={total} onPageChange={setPage} />
     </div>
   );
 };
@@ -589,8 +601,12 @@ export const PrescriptionsView: React.FC = () => {
   });
 
   const load = () => {
-    fetchPrescriptionsApi().then(setList).catch(() => setList([]));
-    fetchStudentHealthProfilesApi().then(setStudents).catch(() => setStudents([]));
+    fetchPrescriptionsApi(undefined, undefined, 1, 50)
+      .then((res) => setList(res.items))
+      .catch(() => setList([]));
+    fetchStudentHealthProfilesApi(undefined, undefined, 1, 100)
+      .then((res) => setStudents(res.items))
+      .catch(() => setStudents([]));
   };
 
   useEffect(() => {
@@ -726,16 +742,32 @@ export const MedicalListsView: React.FC<{
   mode: 'assessments' | 'medications' | 'first-aid' | 'referrals' | 'notifications' | 'documents';
 }> = ({ mode }) => {
   const [items, setItems] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
+
   useEffect(() => {
-    if (mode === 'medications') fetchMedicationRecordsApi().then(setItems).catch(() => setItems([]));
-    else if (mode === 'referrals') fetchReferralsApi().then(setItems).catch(() => setItems([]));
-    else if (mode === 'notifications') fetchHealthNotificationsApi().then(setItems).catch(() => setItems([]));
-    else if (mode === 'documents') fetchMedicalDocumentsApi().then(setItems).catch(() => setItems([]));
-    else fetchInfirmaryVisitsApi().then((v) => setItems(mode === 'first-aid' ? v.filter((x) => x.firstAid) : v)).catch(() => setItems([]));
+    setPage(1);
   }, [mode]);
 
+  useEffect(() => {
+    if (mode === 'medications')
+      fetchMedicationRecordsApi(page, pageSize).then((r) => { setItems(r.items); setTotal(r.total); }).catch(() => { setItems([]); setTotal(0); });
+    else if (mode === 'referrals')
+      fetchReferralsApi(page, pageSize).then((r) => { setItems(r.items); setTotal(r.total); }).catch(() => { setItems([]); setTotal(0); });
+    else if (mode === 'notifications')
+      fetchHealthNotificationsApi(undefined, page, pageSize).then((r) => { setItems(r.items); setTotal(r.total); }).catch(() => { setItems([]); setTotal(0); });
+    else if (mode === 'documents')
+      fetchMedicalDocumentsApi(undefined, undefined, page, pageSize).then((r) => { setItems(r.items); setTotal(r.total); }).catch(() => { setItems([]); setTotal(0); });
+    else
+      fetchInfirmaryVisitsApi(undefined, undefined, page, pageSize)
+        .then((r) => { setItems(mode === 'first-aid' ? r.items.filter((x) => x.firstAid) : r.items); setTotal(r.total); })
+        .catch(() => { setItems([]); setTotal(0); });
+  }, [mode, page]);
+
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+    <div className="space-y-3">
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
       <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
         <thead className="bg-slate-50 font-semibold text-slate-600">
           <tr>
@@ -778,6 +810,8 @@ export const MedicalListsView: React.FC<{
           ))}
         </tbody>
       </table>
+      </div>
+      <PaginationBar page={page} pageSize={pageSize} total={total} onPageChange={setPage} />
     </div>
   );
 };
@@ -806,14 +840,19 @@ export const HealthReportsView: React.FC = () => {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [rows, setRows] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 50;
 
   const load = () => {
-    fetchHealthReportApi(reportType, { fromDate, toDate }).then(setRows).catch(() => setRows([]));
+    fetchHealthReportApi(reportType, { fromDate, toDate, page, pageSize })
+      .then((res) => { setRows(res.items); setTotal(res.total); })
+      .catch(() => { setRows([]); setTotal(0); });
   };
 
   useEffect(() => {
     load();
-  }, [reportType]);
+  }, [reportType, page]);
 
   return (
     <div className="space-y-4">
@@ -863,6 +902,7 @@ export const HealthReportsView: React.FC = () => {
           </table>
         )}
       </div>
+      <PaginationBar page={page} pageSize={pageSize} total={total} onPageChange={setPage} />
     </div>
   );
 };

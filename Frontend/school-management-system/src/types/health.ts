@@ -1,5 +1,12 @@
 export type BloodGroupStatus = 'Unknown' | 'Not Verified' | 'Verified';
 
+export interface PagedResult<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 export interface StudentHealthSummary {
   studentId: number;
   studentName: string;
@@ -96,6 +103,11 @@ export interface InfirmaryVisit {
   bloodPressure?: string;
   pulse?: string;
   oxygenSaturation?: string;
+  temperatureC?: number;
+  systolic?: number;
+  diastolic?: number;
+  pulseBpm?: number;
+  spo2?: number;
   heightCm?: number;
   weightKg?: number;
   assessmentNotes?: string;

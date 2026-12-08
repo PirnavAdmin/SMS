@@ -33,6 +33,7 @@ import {
   upsertStaffHealthProfileApi,
   upsertStudentHealthProfileApi,
 } from '../../../api/healthApi';
+import { PaginationBar } from './PaginationBar';
 import { useToast } from '../../../context/ToastContext';
 import type {
   HealthDashboardResponse,
@@ -198,6 +199,9 @@ export const HealthDashboardView: React.FC<{ onNavigateTab?: (tab: string) => vo
 export const InfirmaryVisitsView: React.FC = () => {
   const { addToast } = useToast();
   const [visits, setVisits] = useState<InfirmaryVisit[]>([]);
+  const [visitsTotal, setVisitsTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
   const [students, setStudents] = useState<StudentHealthSummary[]>([]);
   const [staff, setStaff] = useState<StaffHealthSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -218,6 +222,11 @@ export const InfirmaryVisitsView: React.FC = () => {
     bloodPressure: '',
     pulse: '',
     oxygenSaturation: '',
+    temperatureC: '',
+    systolic: '',
+    diastolic: '',
+    pulseBpm: '',
+    spo2: '',
     heightCm: '',
     weightKg: '',
     assessmentNotes: '',
@@ -234,13 +243,14 @@ export const InfirmaryVisitsView: React.FC = () => {
     setLoading(true);
     try {
       const [v, s, st] = await Promise.all([
-        fetchInfirmaryVisitsApi(filterType),
-        fetchStudentHealthProfilesApi().catch(() => []),
-        fetchStaffHealthProfilesApi().catch(() => []),
+        fetchInfirmaryVisitsApi(filterType, undefined, page, pageSize),
+        fetchStudentHealthProfilesApi(undefined, undefined, 1, 100).catch(() => ({ items: [], total: 0, page: 1, pageSize: 100 })),
+        fetchStaffHealthProfilesApi(undefined, 1, 100).catch(() => ({ items: [], total: 0, page: 1, pageSize: 100 })),
       ]);
-      setVisits(v);
-      setStudents(s);
-      setStaff(st);
+      setVisits(v.items);
+      setVisitsTotal(v.total);
+      setStudents(s.items);
+      setStaff(st.items);
     } finally {
       setLoading(false);
     }
@@ -248,7 +258,7 @@ export const InfirmaryVisitsView: React.FC = () => {
 
   useEffect(() => {
     loadAll();
-  }, [filterType]);
+  }, [filterType, page]);
 
   const handleCreateVisit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -260,10 +270,15 @@ export const InfirmaryVisitsView: React.FC = () => {
         complaintCategory: form.complaintCategory,
         symptoms: form.symptoms,
         injuryDetails: form.injuryDetails,
-        temperature: form.temperature,
-        bloodPressure: form.bloodPressure,
-        pulse: form.pulse,
-        oxygenSaturation: form.oxygenSaturation,
+        temperature: form.temperature || (form.temperatureC ? `${form.temperatureC} °C` : ''),
+        bloodPressure: form.bloodPressure || (form.systolic && form.diastolic ? `${form.systolic}/${form.diastolic}` : ''),
+        pulse: form.pulse || (form.pulseBpm ? `${form.pulseBpm} bpm` : ''),
+        oxygenSaturation: form.oxygenSaturation || (form.spo2 ? `${form.spo2}%` : ''),
+        temperatureC: form.temperatureC ? Number(form.temperatureC) : null,
+        systolic: form.systolic ? Number(form.systolic) : null,
+        diastolic: form.diastolic ? Number(form.diastolic) : null,
+        pulseBpm: form.pulseBpm ? Number(form.pulseBpm) : null,
+        spo2: form.spo2 ? Number(form.spo2) : null,
         heightCm: form.heightCm ? Number(form.heightCm) : null,
         weightKg: form.weightKg ? Number(form.weightKg) : null,
         assessmentNotes: form.assessmentNotes,
@@ -332,7 +347,7 @@ export const InfirmaryVisitsView: React.FC = () => {
             <button
               key={t}
               type="button"
-              onClick={() => setFilterType(t)}
+              onClick={() => { setFilterType(t); setPage(1); }}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
                 filterType === t ? 'bg-[#087bae] text-white' : 'bg-white border border-slate-200 text-slate-600'
               }`}
@@ -424,6 +439,8 @@ export const InfirmaryVisitsView: React.FC = () => {
         </table>
       </div>
 
+      <PaginationBar page={page} pageSize={pageSize} total={visitsTotal} onPageChange={setPage} />
+
       {showCreate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
           <form data-skip-global-validation="true" onSubmit={handleCreateVisit} className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl space-y-4">
@@ -474,10 +491,13 @@ export const InfirmaryVisitsView: React.FC = () => {
                   <option>Under Observation</option>
                 </select>
               </div>
-              <input placeholder="Temperature (e.g. 99.4 F)" value={form.temperature} onChange={(e) => setForm({ ...form, temperature: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
-              <input placeholder="Blood Pressure (e.g. 110/70)" value={form.bloodPressure} onChange={(e) => setForm({ ...form, bloodPressure: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
-              <input placeholder="Pulse (bpm)" value={form.pulse} onChange={(e) => setForm({ ...form, pulse: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
-              <input placeholder="SpO2 (%)" value={form.oxygenSaturation} onChange={(e) => setForm({ ...form, oxygenSaturation: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input type="number" step="0.1" min={30} max={45} placeholder="Temperature °C (e.g. 37.2)" value={form.temperatureC} onChange={(e) => setForm({ ...form, temperatureC: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <div className="grid grid-cols-2 gap-2">
+                <input type="number" min={40} max={260} placeholder="Systolic (mmHg)" value={form.systolic} onChange={(e) => setForm({ ...form, systolic: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+                <input type="number" min={20} max={180} placeholder="Diastolic (mmHg)" value={form.diastolic} onChange={(e) => setForm({ ...form, diastolic: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              </div>
+              <input type="number" min={20} max={250} placeholder="Pulse (bpm)" value={form.pulseBpm} onChange={(e) => setForm({ ...form, pulseBpm: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <input type="number" min={50} max={100} placeholder="SpO2 (%)" value={form.spo2} onChange={(e) => setForm({ ...form, spo2: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
               <input type="number" step="0.1" placeholder="Height (cm, optional)" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
               <input type="number" step="0.1" placeholder="Weight (kg, optional)" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
             </div>
@@ -536,6 +556,9 @@ export const InfirmaryVisitsView: React.FC = () => {
 export const StudentHealthProfilesView: React.FC = () => {
   const { addToast } = useToast();
   const [students, setStudents] = useState<StudentHealthSummary[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<StudentHealthDetailResponse | null>(null);
   const [measForm, setMeasForm] = useState({ heightCm: '', weightKg: '', notes: '' });
@@ -553,13 +576,19 @@ export const StudentHealthProfilesView: React.FC = () => {
   });
 
   const loadList = async () => {
-    const res = await fetchStudentHealthProfilesApi(search).catch(() => []);
-    setStudents(res);
+    const res = await fetchStudentHealthProfilesApi(search, undefined, page, pageSize).catch(() => ({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize,
+    }));
+    setStudents(res.items);
+    setTotal(res.total);
   };
 
   useEffect(() => {
     loadList();
-  }, [search]);
+  }, [search, page]);
 
   const openDetail = async (studentId: number) => {
     const detail = await fetchStudentHealthDetailApi(studentId);
@@ -626,7 +655,7 @@ export const StudentHealthProfilesView: React.FC = () => {
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="Search student by name, admission no..."
             className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs"
           />
@@ -655,6 +684,7 @@ export const StudentHealthProfilesView: React.FC = () => {
             </button>
           ))}
         </div>
+        <PaginationBar page={page} pageSize={pageSize} total={total} onPageChange={setPage} />
       </div>
 
       <div className="lg:col-span-7">
@@ -732,6 +762,9 @@ export const StudentHealthProfilesView: React.FC = () => {
 export const StaffHealthProfilesView: React.FC = () => {
   const { addToast } = useToast();
   const [staff, setStaff] = useState<StaffHealthSummary[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<any>(null);
   const [form, setForm] = useState({
@@ -746,13 +779,19 @@ export const StaffHealthProfilesView: React.FC = () => {
   });
 
   const load = async () => {
-    const res = await fetchStaffHealthProfilesApi(search).catch(() => []);
-    setStaff(res);
+    const res = await fetchStaffHealthProfilesApi(search, page, pageSize).catch(() => ({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize,
+    }));
+    setStaff(res.items);
+    setTotal(res.total);
   };
 
   useEffect(() => {
     load();
-  }, [search]);
+  }, [search, page]);
 
   const openDetail = async (staffId: number) => {
     const detail = await fetchStaffHealthDetailApi(staffId);
@@ -788,7 +827,7 @@ export const StaffHealthProfilesView: React.FC = () => {
       <div className="lg:col-span-5 space-y-3">
         <input
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           placeholder="Search teacher or staff..."
           className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
         />
@@ -810,6 +849,7 @@ export const StaffHealthProfilesView: React.FC = () => {
             </button>
           ))}
         </div>
+        <PaginationBar page={page} pageSize={pageSize} total={total} onPageChange={setPage} />
       </div>
 
       <div className="lg:col-span-7">
