@@ -587,22 +587,41 @@ using (var scope = app.Services.CreateScope())
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
                 ");
 
-                var masterSchemaAdditions = new[]
+                var masterSchemaAdditions = new (string Table, string Column, string Definition)[]
                 {
-                    "ALTER TABLE `app_tenants` ADD COLUMN `ApplicationType` varchar(30) NOT NULL DEFAULT 'SMS';",
-                    "ALTER TABLE `app_tenants` ADD COLUMN `DatabaseName` varchar(64) NULL;",
-                    "ALTER TABLE `app_tenants` ADD COLUMN `ConnectionConfigRef` varchar(64) NOT NULL DEFAULT 'DefaultTenantServer';",
-                    "ALTER TABLE `app_tenants` ADD COLUMN `ProvisioningStatus` varchar(30) NOT NULL DEFAULT 'Completed';",
-                    "ALTER TABLE `app_tenants` ADD COLUMN `SchemaVersion` varchar(120) NULL;",
-                    "ALTER TABLE `app_tenants` ADD COLUMN `FailureStage` varchar(64) NULL;",
-                    "ALTER TABLE `app_tenants` ADD COLUMN `FailureMessage` varchar(500) NULL;",
-                    "ALTER TABLE `app_tenants` ADD COLUMN `RetryCount` int NOT NULL DEFAULT 0;",
-                    "ALTER TABLE `schools` ADD COLUMN `ApplicationType` varchar(30) NOT NULL DEFAULT 'SMS';",
-                    "ALTER TABLE `Schools` ADD COLUMN `ApplicationType` varchar(30) NOT NULL DEFAULT 'SMS';"
+                    ("app_tenants", "ApplicationType", "varchar(30) NOT NULL DEFAULT 'SMS'"),
+                    ("app_tenants", "DatabaseName", "varchar(64) NULL"),
+                    ("app_tenants", "ConnectionConfigRef", "varchar(64) NOT NULL DEFAULT 'DefaultTenantServer'"),
+                    ("app_tenants", "ProvisioningStatus", "varchar(30) NOT NULL DEFAULT 'Completed'"),
+                    ("app_tenants", "SchemaVersion", "varchar(120) NULL"),
+                    ("app_tenants", "FailureStage", "varchar(64) NULL"),
+                    ("app_tenants", "FailureMessage", "varchar(500) NULL"),
+                    ("app_tenants", "RetryCount", "int NOT NULL DEFAULT 0"),
+                    ("schools", "ApplicationType", "varchar(30) NOT NULL DEFAULT 'SMS'"),
+                    ("Schools", "ApplicationType", "varchar(30) NOT NULL DEFAULT 'SMS'")
                 };
-                foreach (var ddl in masterSchemaAdditions)
+                var masterConn = tenantStore.Database.GetDbConnection();
+                if (masterConn.State != System.Data.ConnectionState.Open)
+                    masterConn.Open();
+                foreach (var (table, column, definition) in masterSchemaAdditions)
                 {
-                    try { tenantStore.Database.ExecuteSqlRaw(ddl); } catch { }
+                    try
+                    {
+                        using var checkCmd = masterConn.CreateCommand();
+                        checkCmd.CommandText = @"
+                            SELECT
+                                (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = @tbl),
+                                (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = @tbl AND COLUMN_NAME = @col);";
+                        var pTbl = checkCmd.CreateParameter(); pTbl.ParameterName = "@tbl"; pTbl.Value = table; checkCmd.Parameters.Add(pTbl);
+                        var pCol = checkCmd.CreateParameter(); pCol.ParameterName = "@col"; pCol.Value = column; checkCmd.Parameters.Add(pCol);
+                        using var rdr = checkCmd.ExecuteReader();
+                        if (rdr.Read() && Convert.ToInt32(rdr.GetValue(0)) > 0 && Convert.ToInt32(rdr.GetValue(1)) == 0)
+                        {
+                            rdr.Close();
+                            tenantStore.Database.ExecuteSqlRaw($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition};");
+                        }
+                    }
+                    catch { }
                 }
 
                 var defaultTenant = tenantStore.AppTenants.FirstOrDefault(t => t.Id == "tenant-default" || t.Identifier == "default");
