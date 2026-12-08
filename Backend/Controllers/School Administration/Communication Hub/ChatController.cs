@@ -66,15 +66,29 @@ public class ChatController : ControllerBase
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
 
                 // Upgrade existing direct_chat_messages table if new columns are missing
-                var alterStatements = new[]
+                var alterColumns = new (string Column, string Definition)[]
                 {
-                    "ALTER TABLE `direct_chat_messages` ADD COLUMN `is_pinned` tinyint(1) NOT NULL DEFAULT 0;",
-                    "ALTER TABLE `direct_chat_messages` ADD COLUMN `is_starred` tinyint(1) NOT NULL DEFAULT 0;",
-                    "ALTER TABLE `direct_chat_messages` ADD COLUMN `reactions_json` text NULL;"
+                    ("is_pinned", "tinyint(1) NOT NULL DEFAULT 0"),
+                    ("is_starred", "tinyint(1) NOT NULL DEFAULT 0"),
+                    ("reactions_json", "text NULL")
                 };
-                foreach (var sql in alterStatements)
+                var chatConn = _context.Database.GetDbConnection();
+                if (chatConn.State != System.Data.ConnectionState.Open)
+                    chatConn.Open();
+                foreach (var (colName, colDef) in alterColumns)
                 {
-                    try { _context.Database.ExecuteSqlRaw(sql); } catch { }
+                    try
+                    {
+                        using var checkCmd = chatConn.CreateCommand();
+                        checkCmd.CommandText = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'direct_chat_messages' AND COLUMN_NAME = @col;";
+                        var pCol = checkCmd.CreateParameter(); pCol.ParameterName = "@col"; pCol.Value = colName; checkCmd.Parameters.Add(pCol);
+                        var exists = Convert.ToInt32(checkCmd.ExecuteScalar()) > 0;
+                        if (!exists)
+                        {
+                            _context.Database.ExecuteSqlRaw($"ALTER TABLE `direct_chat_messages` ADD COLUMN `{colName}` {colDef};");
+                        }
+                    }
+                    catch { }
                 }
 
                 _tableEnsured = true;
