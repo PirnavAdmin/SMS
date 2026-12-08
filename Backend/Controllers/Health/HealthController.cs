@@ -484,11 +484,18 @@ public class HealthController : ControllerBase
         var branchId = GetBranchId();
 
         var student = await _db.Students.AsNoTracking()
-            .Include(s => s.ClassGrade)
-            .Include(s => s.ClassSection)
             .FirstOrDefaultAsync(s => s.StudentId == studentId && !s.IsDeleted && (!branchId.HasValue || s.BranchId == branchId.Value));
 
         if (student == null) return NotFound(new { message = "Student not found in active branch." });
+
+        var className = await _db.Classes.AsNoTracking()
+            .Where(c => c.ClassId == student.ClassId)
+            .Select(c => c.ClassName)
+            .FirstOrDefaultAsync() ?? "";
+        var sectionName = await _db.ClassSections.AsNoTracking()
+            .Where(sec => sec.SectionId == student.SectionId)
+            .Select(sec => sec.SectionName)
+            .FirstOrDefaultAsync() ?? "";
 
         var profile = await _db.StudentHealthProfiles.AsNoTracking()
             .FirstOrDefaultAsync(p => p.StudentId == studentId);
@@ -564,8 +571,8 @@ public class HealthController : ControllerBase
                 student.StudentName,
                 student.AdmissionNumber,
                 student.RollNumber,
-                ClassName = student.ClassGrade?.ClassName ?? "",
-                SectionName = student.ClassSection?.SectionName ?? "",
+                ClassName = className,
+                SectionName = sectionName,
                 student.DateOfBirth,
                 student.Gender,
                 student.FatherName,

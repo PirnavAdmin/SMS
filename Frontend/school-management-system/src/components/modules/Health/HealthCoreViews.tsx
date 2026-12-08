@@ -657,19 +657,23 @@ export const StudentHealthProfilesView: React.FC = () => {
   }, [search, page]);
 
   const openDetail = async (studentId: number) => {
-    const detail = await fetchStudentHealthDetailApi(studentId);
-    setSelected(detail);
-    setProfileForm({
-      bloodGroup: detail.profile.bloodGroup || 'Unknown',
-      bloodGroupStatus: detail.profile.bloodGroupStatus || 'Unknown',
-      knownAllergies: detail.profile.knownAllergies || '',
-      existingMedicalConditions: detail.profile.existingMedicalConditions || '',
-      chronicConditions: detail.profile.chronicConditions || '',
-      emergencyContactName: detail.profile.emergencyContactName || '',
-      emergencyContactPhone: detail.profile.emergencyContactPhone || '',
-      classroomSafetyAlert: detail.profile.classroomSafetyAlert || '',
-      shareSafetyAlertWithTeachers: Boolean(detail.profile.shareSafetyAlertWithTeachers),
-    });
+    try {
+      const detail = await fetchStudentHealthDetailApi(studentId);
+      setSelected(detail);
+      setProfileForm({
+        bloodGroup: detail.profile?.bloodGroup || 'Unknown',
+        bloodGroupStatus: detail.profile?.bloodGroupStatus || 'Unknown',
+        knownAllergies: detail.profile?.knownAllergies || '',
+        existingMedicalConditions: detail.profile?.existingMedicalConditions || '',
+        chronicConditions: detail.profile?.chronicConditions || '',
+        emergencyContactName: detail.profile?.emergencyContactName || '',
+        emergencyContactPhone: detail.profile?.emergencyContactPhone || '',
+        classroomSafetyAlert: detail.profile?.classroomSafetyAlert || '',
+        shareSafetyAlertWithTeachers: Boolean(detail.profile?.shareSafetyAlertWithTeachers),
+      });
+    } catch (err: any) {
+      addToast(err?.message || 'Unable to load student health profile.', 'error');
+    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -867,18 +871,22 @@ export const StaffHealthProfilesView: React.FC = () => {
   }, [search, page]);
 
   const openDetail = async (staffId: number) => {
-    const detail = await fetchStaffHealthDetailApi(staffId);
-    setSelected(detail);
-    setForm({
-      bloodGroup: detail.profile.bloodGroup || 'Unknown',
-      bloodGroupStatus: detail.profile.bloodGroupStatus || 'Unknown',
-      heightCm: detail.profile.heightCm?.toString() || '',
-      weightKg: detail.profile.weightKg?.toString() || '',
-      knownAllergies: detail.profile.knownAllergies || '',
-      existingMedicalInfo: detail.profile.existingMedicalInfo || '',
-      emergencyContactName: detail.profile.emergencyContactName || '',
-      emergencyContactPhone: detail.profile.emergencyContactPhone || '',
-    });
+    try {
+      const detail = await fetchStaffHealthDetailApi(staffId);
+      setSelected(detail);
+      setForm({
+        bloodGroup: detail.profile?.bloodGroup || 'Unknown',
+        bloodGroupStatus: detail.profile?.bloodGroupStatus || 'Unknown',
+        heightCm: detail.profile?.heightCm?.toString() || '',
+        weightKg: detail.profile?.weightKg?.toString() || '',
+        knownAllergies: detail.profile?.knownAllergies || '',
+        existingMedicalInfo: detail.profile?.existingMedicalInfo || '',
+        emergencyContactName: detail.profile?.emergencyContactName || '',
+        emergencyContactPhone: detail.profile?.emergencyContactPhone || '',
+      });
+    } catch (err: any) {
+      addToast(err?.message || 'Unable to load staff health profile.', 'error');
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
