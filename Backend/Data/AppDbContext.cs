@@ -7,6 +7,7 @@ using SMS.Api.Models.Ai;
 using SMS.Api.Models.Examination;
 using SMS.Api.Models.Sports;
 using SMS.Api.Models.Canteen;
+using SMS.Api.Models.Health;
 
 namespace SMS.Api.Data
 {
@@ -283,6 +284,25 @@ namespace SMS.Api.Data
         public DbSet<CanteenStockRequest> CanteenStockRequests { get; set; } = null!;
         public DbSet<CanteenFeedback> CanteenFeedbacks { get; set; } = null!;
         public DbSet<CanteenSetting> CanteenSettings { get; set; } = null!;
+
+        // =====================================================
+        // School Health & Infirmary Management Module
+        // =====================================================
+        public DbSet<StudentHealthProfile> StudentHealthProfiles { get; set; } = null!;
+        public DbSet<StaffHealthProfile> StaffHealthProfiles { get; set; } = null!;
+        public DbSet<HealthMeasurement> HealthMeasurements { get; set; } = null!;
+        public DbSet<InfirmaryVisit> InfirmaryVisits { get; set; } = null!;
+        public DbSet<InfirmaryMedicationRecord> InfirmaryMedicationRecords { get; set; } = null!;
+        public DbSet<InfirmaryReferral> InfirmaryReferrals { get; set; } = null!;
+        public DbSet<MedicalPrescription> MedicalPrescriptions { get; set; } = null!;
+        public DbSet<MedicalPrescriptionItem> MedicalPrescriptionItems { get; set; } = null!;
+        public DbSet<MedicalDocument> MedicalDocuments { get; set; } = null!;
+        public DbSet<HealthCheckupSchedule> HealthCheckupSchedules { get; set; } = null!;
+        public DbSet<HealthCheckupConsent> HealthCheckupConsents { get; set; } = null!;
+        public DbSet<HealthCheckupResult> HealthCheckupResults { get; set; } = null!;
+        public DbSet<HealthFollowUpAppointment> HealthFollowUpAppointments { get; set; } = null!;
+        public DbSet<InfirmaryParentNotification> InfirmaryParentNotifications { get; set; } = null!;
+        public DbSet<HealthModuleSettings> HealthModuleSettings { get; set; } = null!;
         //public DbSet<AdmissionApplication> AdmissionApplications { get; set; } = null!;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)

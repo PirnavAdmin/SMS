@@ -250,7 +250,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     userRole.includes('warden') ||
     ['driver', 'bus driver', 'chauffeur'].includes(userRole) ||
     ['accountant', 'accounts', 'finance'].includes(userRole) ||
-    ['transport manager', 'transport_manager', 'transport'].includes(userRole);
+    ['transport manager', 'transport_manager', 'transport'].includes(userRole) ||
+    userRole === 'canteen staff' ||
+    userRole.includes('canteen');
   const [loading, setLoading] = useState<boolean>(() => {
     return (students || []).length === 0 && (staff || []).length === 0 && (academicClasses || []).length === 0;
   });
@@ -1033,7 +1035,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
 
   if (userRole === 'student') return <StudentDashboardView onNavigate={onNavigate} />;
   if (userRole === 'parent') return <ParentDashboardView onNavigate={onNavigate} />;
-  if (['teacher', 'class-teacher', 'staff', 'non-teaching', 'non teaching'].includes(userRole)) return <TeacherDashboardView onNavigate={onNavigate} />;
+  if (['teacher', 'class-teacher', 'staff', 'non-teaching', 'non teaching', 'canteen staff'].includes(userRole) || userRole.includes('canteen')) {
+    return <TeacherDashboardView onNavigate={onNavigate} />;
+  }
   if (['librarian', 'library'].includes(userRole)) return <LibrarianDashboardView onNavigate={onNavigate} />;
   if (userRole.includes('warden') || userRole === 'hostel warden') return <WardenDashboardView onNavigate={onNavigate} />;
   if (['driver', 'bus driver', 'chauffeur'].includes(userRole)) return <DriverDashboardView onNavigate={onNavigate} />;
@@ -1228,56 +1232,60 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
         {/* Total Students */}
-        <div onClick={() => onNavigate('students')} className="glass-card border-primary-interactive hover-tilt py-3 px-3.5 sm:px-4 rounded-2xl flex items-center justify-between cursor-pointer group">
-          <div className="space-y-0.5 text-left">
-            <span className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-400 tracking-wider">Total Students</span>
-            <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
+        <div onClick={() => onNavigate('students')} className="bg-gradient-to-br from-sky-50/95 via-sky-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-sky-100/80 dark:border-slate-800 hover-tilt py-2.5 px-3.5 rounded-xl flex items-center justify-between cursor-pointer group shadow-sm hover:shadow-md transition-all">
+          <div className="space-y-0 text-left">
+            <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider">Total Students</span>
+            <p className="text-lg sm:text-xl font-extrabold text-[#172334] dark:text-white leading-tight mt-0.5">
               <AnimatedCounter value={displayTotalStudents} duration={1400} />
             </p>
+            <span className="text-[10px] font-medium text-slate-500">Enrolled learners</span>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 group-hover:bg-sky-600 group-hover:text-white transition-all duration-300 border border-sky-500/20 shadow-xs flex items-center justify-center shrink-0">
-            <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.2]" />
+          <div className="w-9 h-9 rounded-xl bg-[#087bae] text-white shadow-md shadow-sky-500/20 flex items-center justify-center shrink-0">
+            <TrendingUp className="w-4 h-4 stroke-[2.2]" />
           </div>
         </div>
         
         {/* Total Teaching Staff */}
-        <div onClick={() => onNavigate('staff')} className="glass-card border-primary-interactive hover-tilt py-3 px-3.5 sm:px-4 rounded-2xl flex items-center justify-between cursor-pointer group">
-          <div className="space-y-0.5 text-left">
-            <span className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-400 tracking-wider">Teaching Staff</span>
-            <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
+        <div onClick={() => onNavigate('staff')} className="bg-gradient-to-br from-emerald-50/95 via-emerald-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-emerald-100/80 dark:border-slate-800 hover-tilt py-2.5 px-3.5 rounded-xl flex items-center justify-between cursor-pointer group shadow-sm hover:shadow-md transition-all">
+          <div className="space-y-0 text-left">
+            <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider">Teaching Staff</span>
+            <p className="text-lg sm:text-xl font-extrabold text-[#172334] dark:text-white leading-tight mt-0.5">
               <AnimatedCounter value={displayTeachingStaff} duration={1400} />
             </p>
+            <span className="text-[10px] font-medium text-slate-500">Active faculty</span>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 group-hover:bg-emerald-600 group-hover:text-white transition-all duration-300 border border-emerald-500/20 shadow-xs flex items-center justify-center shrink-0">
-            <UserCheck className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.2]" />
+          <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white shadow-md shadow-emerald-500/20 flex items-center justify-center shrink-0">
+            <UserCheck className="w-4 h-4 stroke-[2.2]" />
           </div>
         </div>
 
         {/* Total Non-Teaching Staff */}
-        <div onClick={() => onNavigate('staff-non-teaching')} className="glass-card border-primary-interactive hover-tilt py-3 px-3.5 sm:px-4 rounded-2xl flex items-center justify-between cursor-pointer group">
-          <div className="space-y-0.5 text-left">
-            <span className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-400 tracking-wider">Non-Teaching Staff</span>
-            <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
+        <div onClick={() => onNavigate('staff-non-teaching')} className="bg-gradient-to-br from-rose-50/95 via-rose-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-rose-100/80 dark:border-slate-800 hover-tilt py-2.5 px-3.5 rounded-xl flex items-center justify-between cursor-pointer group shadow-sm hover:shadow-md transition-all">
+          <div className="space-y-0 text-left">
+            <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider">Non-Teaching Staff</span>
+            <p className="text-lg sm:text-xl font-extrabold text-[#172334] dark:text-white leading-tight mt-0.5">
               <AnimatedCounter value={displayNonTeachingStaff} duration={1400} />
             </p>
+            <span className="text-[10px] font-medium text-slate-500">Support &amp; ops</span>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 group-hover:bg-rose-600 group-hover:text-white transition-all duration-300 border border-rose-500/20 shadow-xs flex items-center justify-center shrink-0">
-            <Users className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.2]" />
+          <div className="w-9 h-9 rounded-xl bg-rose-500 text-white shadow-md shadow-rose-500/20 flex items-center justify-center shrink-0">
+            <Users className="w-4 h-4 stroke-[2.2]" />
           </div>
         </div>
 
         {/* Total Classes */}
-        <div onClick={() => onNavigate('academics')} className="glass-card border-primary-interactive hover-tilt py-3 px-3.5 sm:px-4 rounded-2xl flex items-center justify-between cursor-pointer group">
-          <div className="space-y-0.5 text-left">
-            <span className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-400 tracking-wider">Total Classes</span>
-            <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
+        <div onClick={() => onNavigate('academics')} className="bg-gradient-to-br from-amber-50/95 via-amber-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-amber-100/80 dark:border-slate-800 hover-tilt py-2.5 px-3.5 rounded-xl flex items-center justify-between cursor-pointer group shadow-sm hover:shadow-md transition-all">
+          <div className="space-y-0 text-left">
+            <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider">Total Classes</span>
+            <p className="text-lg sm:text-xl font-extrabold text-[#172334] dark:text-white leading-tight mt-0.5">
               <AnimatedCounter value={hasSelectedBranch ? (summaryData ? summaryData.totalClasses : academicClasses.filter(isBranchMatch).length) : 0} duration={1400} />
             </p>
+            <span className="text-[10px] font-medium text-slate-500">Active grades</span>
           </div>
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 group-hover:bg-amber-600 group-hover:text-white transition-all duration-300 border border-amber-500/20 shadow-xs flex items-center justify-center shrink-0">
-            <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.2]" />
+          <div className="w-9 h-9 rounded-xl bg-amber-500 text-white shadow-md shadow-amber-500/20 flex items-center justify-center shrink-0">
+            <BookOpen className="w-4 h-4 stroke-[2.2]" />
           </div>
         </div>
       </div>

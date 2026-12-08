@@ -311,6 +311,9 @@ export const StaffRegistrationPage: React.FC<StaffRegistrationPageProps> = ({ on
     const errorKeys = Object.keys(validationErrors);
     if (errorKeys.length > 0) {
       const firstErrorMsg = validationErrors[errorKeys[0]];
+      const step2OnlyFields = new Set(['branch', 'department', 'designation', 'joiningDate', 'employmentType']);
+      const targetStep = errorKeys.every((k) => step2OnlyFields.has(k)) ? 2 : 1;
+      setCurrentStep(targetStep);
       addToast('warning', 'Please complete required fields', firstErrorMsg || 'Check missing or invalid entries.');
       return;
     }
@@ -401,7 +404,7 @@ export const StaffRegistrationPage: React.FC<StaffRegistrationPageProps> = ({ on
           <button
             type="button"
             onClick={() => onNavigate(normalizeStaffType(form.employeeCategory) === 'Teaching Staff' ? 'staff-directory' : 'staff-non-teaching')}
-            className="p-2 -ml-2 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors"
+            className="p-2 -ml-2 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors cursor-pointer"
             title="Go Back"
           >
             <ArrowLeft className="h-5 w-5" />

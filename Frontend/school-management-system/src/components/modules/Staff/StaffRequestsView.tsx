@@ -8,6 +8,7 @@ import {
   Shield,
   Search,
   AlertCircle,
+  Check,
   CheckCircle2,
   X,
   Eye,
@@ -154,6 +155,23 @@ export const StaffRequestsView: React.FC<StaffRequestsViewProps> = ({ onNavigate
     setExistingRecordForView(existingLetter);
     setIsReadOnlyModal(false);
     setGeneratorOpen(true);
+  };
+
+  const handleApproveRequest = async (req: StaffLetterRequest) => {
+    if (isProcessingAction) return;
+    try {
+      setIsProcessingAction(true);
+      const res = await updateStaffLetterRequestStatusApi(req.id, 'Approved');
+      if (res?.success) {
+        addToast('success', 'Request Approved', `${req.staffName}'s ${req.requestType} request has been approved.`);
+        fetchAllData();
+        window.dispatchEvent(new Event('staff_requests_updated'));
+      }
+    } catch (err: any) {
+      addToast('error', 'Action Failed', err?.message || 'Failed to approve request.');
+    } finally {
+      setIsProcessingAction(false);
+    }
   };
 
   const handleConfirmRejectRequest = async () => {
@@ -312,19 +330,23 @@ export const StaffRequestsView: React.FC<StaffRequestsViewProps> = ({ onNavigate
       </div>
 
       {/* Requests Table */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl overflow-hidden border border-sky-300 dark:border-sky-800 shadow-sm p-4">
+      <div className="glass-card bg-white dark:bg-slate-900 rounded-3xl overflow-hidden border border-slate-200/80 dark:border-slate-800 shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full text-center border-collapse text-xs">
+          <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-100/70 dark:bg-slate-800/60 text-slate-500 font-bold uppercase border-b border-slate-200 dark:border-slate-800 text-[10px] tracking-wider">
-                <th className="py-3 px-3 text-center w-12">S.No</th>
-                <th className="py-3 px-3 text-center">Staff Member</th>
-                <th className="py-3 px-3 text-center">Department</th>
-                <th className="py-3 px-3 text-center">Request Type</th>
-                <th className="py-3 px-3 text-center">Reason / Purpose</th>
-                <th className="py-3 px-3 text-center">Requested At</th>
-                <th className="py-3 px-3 text-center">Status</th>
-                <th className="py-3 px-3 text-center">Actions</th>
+              <tr className="bg-slate-100/80 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 font-extrabold uppercase border-b border-slate-200 dark:border-slate-800 text-[10.5px] tracking-wider">
+                <th className="sticky left-0 z-20 bg-slate-100 dark:bg-slate-800 py-3.5 px-3 text-center w-[56px] min-w-[56px] max-w-[56px] whitespace-nowrap">
+                  S.No
+                </th>
+                <th className="sticky left-[56px] z-20 bg-slate-100 dark:bg-slate-800 py-3.5 px-4 text-left whitespace-nowrap border-r border-slate-200/80 dark:border-slate-700/80 shadow-[2px_0_5px_rgba(0,0,0,0.03)] dark:shadow-none">
+                  Staff Member
+                </th>
+                <th className="py-3.5 px-4 text-left whitespace-nowrap">Department</th>
+                <th className="py-3.5 px-4 text-center whitespace-nowrap">Request Type</th>
+                <th className="py-3.5 px-4 text-left whitespace-nowrap">Reason / Purpose</th>
+                <th className="py-3.5 px-4 text-center whitespace-nowrap">Requested At</th>
+                <th className="py-3.5 px-4 text-center whitespace-nowrap">Status</th>
+                <th className="py-3.5 px-4 text-center whitespace-nowrap w-28">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 font-medium">
@@ -342,21 +364,23 @@ export const StaffRequestsView: React.FC<StaffRequestsViewProps> = ({ onNavigate
                 </tr>
               ) : (
                 filteredRequests.map((req, idx) => (
-                  <tr key={req.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">
-                    <td className="py-3 px-3 text-center text-slate-400 font-bold">{idx + 1}</td>
-                    <td className="py-3 px-3 text-center">
-                      <p className="font-bold text-slate-900 dark:text-white">{req.staffName}</p>
-                      <p className="text-[10px] text-slate-400 font-mono">ID: {req.staffEmpId || req.staffId || 'N/A'}</p>
+                  <tr key={req.id} className="group hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                    <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 py-3.5 px-3 text-center text-slate-500 font-bold tabular-nums whitespace-nowrap align-middle w-[56px] min-w-[56px] max-w-[56px] transition-colors">
+                      {idx + 1}
                     </td>
-                    <td className="py-3 px-3 text-center">
-                      <p className="font-bold text-slate-800 dark:text-slate-200">{req.department || 'Academics'}</p>
+                    <td className="sticky left-[56px] z-10 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 py-3.5 px-4 text-left align-middle whitespace-nowrap border-r border-slate-200/80 dark:border-slate-800 shadow-[2px_0_5px_rgba(0,0,0,0.03)] dark:shadow-none transition-colors">
+                      <p className="font-bold text-slate-900 dark:text-white leading-snug">{req.staffName}</p>
+                      <p className="text-[10.5px] text-slate-400 font-mono mt-0.5">{req.staffEmpId || req.staffId || 'N/A'}</p>
+                    </td>
+                    <td className="py-3.5 px-4 text-left align-middle whitespace-nowrap">
+                      <p className="font-bold text-slate-800 dark:text-slate-200 leading-snug">{req.department || 'Academics'}</p>
                       {req.branch && (
-                        <p className="text-[10px] text-slate-400 mt-0.5">{req.branch}</p>
+                        <p className="text-[10.5px] text-slate-400 mt-0.5">{req.branch}</p>
                       )}
                     </td>
-                    <td className="py-3 px-3 text-center">
+                    <td className="py-3.5 px-4 text-center align-middle whitespace-nowrap">
                       <span
-                        className={`inline-block px-3 py-1 rounded-full text-[11px] font-bold border ${
+                        className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap ${
                           req.requestType === 'relieving'
                             ? 'bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
                             : 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
@@ -365,11 +389,11 @@ export const StaffRequestsView: React.FC<StaffRequestsViewProps> = ({ onNavigate
                         {req.requestType === 'relieving' ? 'Relieving Letter' : 'Experience Certificate'}
                       </span>
                     </td>
-                    <td className="py-3 px-3 text-center max-w-xs">
-                      <div className="flex flex-col items-center justify-center">
-                        {req.reason && req.reason.length > 20 ? (
-                          <p className="text-xs text-slate-800 dark:text-slate-200 font-medium">
-                            {req.reason.slice(0, 20)}...{' '}
+                    <td className="py-3.5 px-4 text-left align-middle min-w-[210px] max-w-xs">
+                      <div className="flex flex-col items-start justify-center gap-0.5">
+                        {req.reason && req.reason.length > 28 ? (
+                          <p className="text-xs text-slate-800 dark:text-slate-200 font-semibold leading-snug">
+                            {req.reason.slice(0, 28)}...{' '}
                             <button
                               type="button"
                               onClick={() => setReasonModalData({
@@ -380,35 +404,35 @@ export const StaffRequestsView: React.FC<StaffRequestsViewProps> = ({ onNavigate
                                 relievingDate: req.relievingDate,
                                 comments: req.comments,
                               })}
-                              className="text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300 font-bold underline cursor-pointer ml-1 inline-block"
+                              className="text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300 font-bold hover:underline cursor-pointer ml-0.5 inline-block"
                             >
                               Show
                             </button>
                           </p>
                         ) : (
-                          <p className="text-xs text-slate-800 dark:text-slate-200 font-medium">
+                          <p className="text-xs text-slate-800 dark:text-slate-200 font-semibold leading-snug">
                             {req.reason || 'Not specified'}
                           </p>
                         )}
                         {req.relievingDate && (
-                          <p className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold mt-0.5">
+                          <p className="text-[10.5px] text-amber-600 dark:text-amber-400 font-semibold whitespace-nowrap">
                             Proposed Relieving: {req.relievingDate}
                           </p>
                         )}
                         {req.comments && (
-                          <p className="text-[10px] text-slate-400 italic line-clamp-1 mt-0.5">Note: {req.comments}</p>
+                          <p className="text-[10.5px] text-slate-400 italic line-clamp-1">Note: {req.comments}</p>
                         )}
                         {req.rejectionReason && (
-                          <p className="text-[10px] text-rose-500 font-medium mt-0.5">Rejection Reason: {req.rejectionReason}</p>
+                          <p className="text-[10.5px] text-rose-500 font-medium">Rejection Reason: {req.rejectionReason}</p>
                         )}
                       </div>
                     </td>
-                    <td className="py-3 px-3 text-center text-slate-500 font-mono text-[11px]">
+                    <td className="py-3.5 px-4 text-center text-slate-500 font-mono text-[11px] whitespace-nowrap align-middle">
                       {req.createdAt ? String(req.createdAt).split('T')[0] : 'Today'}
                     </td>
-                    <td className="py-3 px-3 text-center">
+                    <td className="py-3.5 px-4 text-center whitespace-nowrap align-middle">
                       <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border ${
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase border whitespace-nowrap ${
                           req.status === 'Approved'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-400 dark:border-emerald-800'
                             : req.status === 'Rejected'
@@ -417,27 +441,28 @@ export const StaffRequestsView: React.FC<StaffRequestsViewProps> = ({ onNavigate
                         }`}
                       >
                         {req.status === 'Approved' ? (
-                          <CheckCircle2 className="w-3 h-3" />
+                          <CheckCircle2 className="w-3 h-3 shrink-0" />
                         ) : req.status === 'Rejected' ? (
-                          <AlertCircle className="w-3 h-3" />
+                          <AlertCircle className="w-3 h-3 shrink-0" />
                         ) : (
-                          <Clock className="w-3 h-3" />
+                          <Clock className="w-3 h-3 shrink-0" />
                         )}
                         {req.status}
                       </span>
                     </td>
-                    <td className="py-3 px-3 text-center">
+                    <td className="py-3.5 px-4 text-center whitespace-nowrap align-middle">
                       <div className="flex items-center justify-center gap-1.5">
                         {req.status === 'Pending' ? (
                           <>
                             <button
                               type="button"
-                              onClick={() => handleGenerateLetterForRequest(req)}
-                              className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-1 shadow-xs transition cursor-pointer"
-                              title="Open letter generator to issue official letter"
+                              onClick={() => handleApproveRequest(req)}
+                              disabled={isProcessingAction}
+                              className="p-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800 transition-colors cursor-pointer disabled:opacity-50"
+                              title="Approve Request"
+                              aria-label="Approve request"
                             >
-                              <FileText className="w-3.5 h-3.5" />
-                              <span>Generate & Issue</span>
+                              <Check className="w-4 h-4" />
                             </button>
                             <button
                               type="button"
@@ -445,24 +470,26 @@ export const StaffRequestsView: React.FC<StaffRequestsViewProps> = ({ onNavigate
                                 setRequestRejectTarget(req);
                                 setRejectionReasonInput('');
                               }}
-                              className="p-1.5 rounded-xl border border-rose-200 dark:border-rose-800 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold transition cursor-pointer"
-                              title="Reject request"
+                              disabled={isProcessingAction}
+                              className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800 transition-colors cursor-pointer disabled:opacity-50"
+                              title="Reject Request"
+                              aria-label="Reject request"
                             >
-                              <X className="w-3.5 h-3.5" />
+                              <X className="w-4 h-4" />
                             </button>
                           </>
                         ) : req.status === 'Approved' ? (
                           <button
                             type="button"
                             onClick={() => handleGenerateLetterForRequest(req)}
-                            className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center gap-1 transition cursor-pointer"
-                            title="View or Re-generate letter"
+                            className="p-2 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 text-sky-600 dark:text-sky-400 border border-sky-200/70 dark:border-sky-800 transition-colors cursor-pointer"
+                            title="View / Re-issue Letter"
+                            aria-label="View or re-issue letter"
                           >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>View / Re-issue</span>
+                            <Eye className="w-4 h-4" />
                           </button>
                         ) : (
-                          <span className="text-[11px] text-slate-400 italic">Rejected</span>
+                          <span className="text-[11px] text-slate-400 font-semibold">—</span>
                         )}
                       </div>
                     </td>

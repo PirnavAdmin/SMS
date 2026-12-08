@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   LayoutDashboard,
+  HeartPulse,
   Users,
   User,
   UserCheck,
@@ -52,6 +53,11 @@ import {
   Sparkles,
   Bot,
   Trophy,
+  UtensilsCrossed,
+  Flame,
+  QrCode,
+  Boxes,
+  Store,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useData } from "../../context/DataContext";
@@ -124,6 +130,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const safeRole = (role || user?.role || '').toLowerCase();
   const isSuperAdmin = safeRole.includes("super admin") || safeRole.includes("superadmin");
   const isAdmin = safeRole.includes("admin") || safeRole.includes("principal");
+  const staffIdentityText = `${safeRole} ${user?.role || ''} ${user?.designation || ''} ${user?.department || ''}`.toLowerCase();
+  const isCanteenUser = !isSuperAdmin && !isAdmin && (
+    staffIdentityText.includes("canteen") ||
+    staffIdentityText.includes("cafeteria") ||
+    staffIdentityText.includes("kitchen") ||
+    staffIdentityText.includes("mess supervisor") ||
+    staffIdentityText.includes("mess manager") ||
+    staffIdentityText.includes("chef")
+  );
+  const effectiveRbacRole = isCanteenUser ? "Canteen Staff" : (role || '');
   const dataCtx = useData() || {};
   const schoolProfile = dataCtx.schoolProfile;
   const admissions = Array.isArray(dataCtx.admissions) ? dataCtx.admissions : [];
@@ -554,6 +570,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     activeModule === "timetable";
   const isSportsActive =
     activeModule === "sports" || activeModule.startsWith("sports-");
+  const isCanteenActive =
+    activeModule === "canteen" || activeModule.startsWith("canteen-");
+  const isHealthActive =
+    activeModule === "health" || activeModule.startsWith("health-");
 
   const [financeExpanded, setFinanceExpanded] = useState(isFinanceActive);
   const [hostelExpanded, setHostelExpanded] = useState(isHostelActive);
@@ -563,6 +583,59 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [staffExpanded, setStaffExpanded] = useState(isStaffActive);
   const [academicsExpanded, setAcademicsExpanded] = useState(isAcademicsActive);
   const [sportsExpanded, setSportsExpanded] = useState(isSportsActive);
+  const [canteenExpanded, setCanteenExpanded] = useState(isCanteenActive);
+  const [healthExpanded, setHealthExpanded] = useState(isHealthActive);
+
+  const [hoverFlyout, setHoverFlyout] = useState<{
+    key: string;
+    title: string;
+    top: number;
+    left: number;
+    items: { id: string; label: string; icon: any }[];
+  } | null>(null);
+  const flyoutTimerRef = React.useRef<number | null>(null);
+  const flyoutRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!hoverFlyout) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setHoverFlyout(null);
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      if (flyoutRef.current && !flyoutRef.current.contains(e.target as Node)) {
+        setHoverFlyout(null);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onMouseDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onMouseDown);
+    };
+  }, [hoverFlyout]);
+
+  const openFlyout = (
+    key: string,
+    title: string,
+    el: HTMLElement,
+    items: { id: string; label: string; icon: any }[],
+  ) => {
+    if (flyoutTimerRef.current) window.clearTimeout(flyoutTimerRef.current);
+    if (!items || items.length === 0) return;
+    const rect = el.getBoundingClientRect();
+    const estHeight = Math.min(items.length * 38 + 48, 420);
+    const maxTop = Math.max(12, Math.min(rect.top, window.innerHeight - estHeight - 12));
+    setHoverFlyout({ key, title, top: maxTop, left: rect.right + 8, items });
+  };
+
+  const scheduleCloseFlyout = () => {
+    if (flyoutTimerRef.current) window.clearTimeout(flyoutTimerRef.current);
+    flyoutTimerRef.current = window.setTimeout(() => setHoverFlyout(null), 150);
+  };
+
+  const cancelCloseFlyout = () => {
+    if (flyoutTimerRef.current) window.clearTimeout(flyoutTimerRef.current);
+  };
 
   const navRef = React.useRef<HTMLDivElement>(null);
 
@@ -639,6 +712,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
       setLibraryExpanded(false);
       setStaffExpanded(false);
       setAcademicsExpanded(false);
+      setCanteenExpanded(false);
+    } else if (isCanteenActive) {
+      setCanteenExpanded(true);
+      setFinanceExpanded(false);
+      setHostelExpanded(false);
+      setTransportExpanded(false);
+      setUniformExpanded(false);
+      setLibraryExpanded(false);
+      setStaffExpanded(false);
+      setAcademicsExpanded(false);
+      setSportsExpanded(false);
     } else {
       setFinanceExpanded(false);
       setHostelExpanded(false);
@@ -648,6 +732,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       setStaffExpanded(false);
       setAcademicsExpanded(false);
       setSportsExpanded(false);
+      setCanteenExpanded(false);
     }
 
     const timer = setTimeout(() => {
@@ -670,6 +755,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     isStaffActive,
     isAcademicsActive,
     isSportsActive,
+    isCanteenActive,
   ]);
 
   const pendingAdmissions = (admissions || []).filter(
@@ -741,6 +827,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
             label: "Finance Reports",
             icon: FileText,
           },
+        ];
+
+  const healthSubItems =
+    ["student", "parent", "teacher", "staff", "librarian", "driver", "hostel warden", "warden", "accountant", "hr", "receptionist"].includes(safeRole)
+      ? []
+      : [
+          { id: "health-dashboard", label: "Health Dashboard", icon: LayoutDashboard },
+          { id: "health-profiles", label: "Health Profiles & Growth", icon: Users },
+          { id: "health-clinical", label: "Infirmary & Clinical Care", icon: Activity },
+          { id: "health-admin", label: "Reports & Settings", icon: FileSpreadsheet },
         ];
 
   const hostelSubItems =
@@ -847,7 +943,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           { id: "staff-leave", label: "Leave Management", icon: FileText },
           { id: "staff-my-payslips", label: "My Payslips", icon: IndianRupee },
         ]
-      : safeRole === "teacher" || safeRole.includes("warden") || safeRole.includes("accountant") || safeRole === "finance" || safeRole.includes("librarian")
+      : safeRole === "teacher" || safeRole.includes("warden") || safeRole.includes("accountant") || safeRole === "finance" || safeRole.includes("librarian") || safeRole.includes("canteen")
       ? [
           { id: "teacher-profile", label: "My Profile", icon: User },
           {
@@ -906,6 +1002,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: "sports-reports", label: "Sports Reports", icon: FileSpreadsheet },
   ].filter((sub) => hasModuleAccess(role || "", sub.id));
 
+  const canteenSubItems = [
+    { id: "canteen-dashboard", label: "Canteen Dashboard", icon: LayoutDashboard },
+    { id: "canteen-orders", label: "Order Management", icon: ClipboardList },
+    { id: "canteen-kitchen", label: "Kitchen Display (KDS)", icon: Flame },
+    { id: "canteen-verify", label: "Verify Pickup", icon: QrCode },
+    { id: "canteen-menu", label: "Menu & Categories", icon: UtensilsCrossed },
+    { id: "canteen-inventory", label: "Inventory & Expiry", icon: Boxes },
+    { id: "canteen-stock-requests", label: "Stock Requisitions", icon: AlertTriangle },
+    { id: "canteen-outlets", label: "Outlets & Settings", icon: Store },
+    { id: "canteen-reports", label: "Reports & Feedback", icon: BarChart3 },
+  ].filter((sub) => hasModuleAccess(role || "", sub.id));
+
   const transportSetupModules = [
     "transport-setup",
     "transport-masters",
@@ -962,6 +1070,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
           ],
         },
       ]
+    : isCanteenUser
+    ? [
+        {
+          title: "Core Operations",
+          items: [
+            { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+            { id: "staff", label: "My Details", icon: Users },
+          ],
+        },
+        {
+          title: "Canteen Management",
+          items: [
+            { id: "canteen-dashboard", label: "Canteen Dashboard", icon: LayoutDashboard },
+            { id: "canteen-orders", label: "Order Management", icon: ClipboardList },
+            { id: "canteen-kitchen", label: "Kitchen Display (KDS)", icon: Flame },
+            { id: "canteen-verify", label: "Verify Pickup", icon: QrCode },
+            { id: "canteen-menu", label: "Menu & Categories", icon: UtensilsCrossed },
+            { id: "canteen-inventory", label: "Inventory & Expiry", icon: Boxes },
+            { id: "canteen-stock-requests", label: "Stock Requisitions", icon: AlertTriangle },
+            { id: "canteen-outlets", label: "Outlets & Settings", icon: Store },
+            { id: "canteen-reports", label: "Reports & Feedback", icon: BarChart3 },
+          ],
+        },
+        {
+          title: "Notices & Calendar",
+          items: [
+            { id: "communication", label: "Communication Hub", icon: Megaphone },
+            { id: "events", label: "Events & Holidays", icon: Calendar },
+          ],
+        },
+      ]
     : [
         {
           title: "Core Operations",
@@ -973,13 +1112,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               label:
                 safeRole === "parent" || safeRole === "student"
                   ? "Teachers"
-                  : ["teacher", "driver", "warden", "librarian", "accountant", "staff"].some((r) =>
+                  : ["teacher", "driver", "warden", "librarian", "accountant", "staff", "canteen"].some((r) =>
                       safeRole.includes(r)
                     ) &&
                     !safeRole.includes("admin") &&
                     !safeRole.includes("principal")
                   ? "My Details"
-                  : "Faculty & Staff",
+                  : "Staff Management",
               icon: Users,
             },
           ],
@@ -1051,6 +1190,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               { id: "training", label: "Faculty Training", icon: GraduationCap }
             ]),
             { id: "communication", label: "Communication Hub", icon: Megaphone },
+            { id: "health", label: "Health & Wellness", icon: HeartPulse },
             { id: "events", label: "Events & Holidays", icon: Calendar },
             { id: "sports", label: "Sports Management", icon: Trophy },
             { id: "reports", label: "School Reports", icon: BarChart3 },
@@ -1060,7 +1200,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       ])
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => hasModuleAccess(role || '', item.id)),
+      items: group.items.filter((item) => hasModuleAccess(effectiveRbacRole, item.id)),
     }))
     .filter((group: any) => group.items.length > 0 || group.isFinanceSection);
 
@@ -1231,7 +1371,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             (hasModuleAccess(role || '', "fees") ||
               (hasModuleAccess(role || '', "hostel") && isHosteller) ||
               (hasModuleAccess(role || '', "transport") && usesTransport) ||
-              hasModuleAccess(role || '', "uniforms"));
+              hasModuleAccess(role || '', "uniforms") ||
+              hasModuleAccess(role || '', "canteen"));
 
           if (visibleItems.length === 0 && !hasCustomModules) return null;
 
@@ -1257,9 +1398,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       }`}
                     >
                       <button
+                        onMouseEnter={(e) => isDesktop && openFlyout("finance", "Finance & Fees", e.currentTarget, financeSubItems)}
+                        onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !financeExpanded;
-                          setFinanceExpanded(newExpanded);
+                          if (!isDesktop) {
+                            const newExpanded = !financeExpanded;
+                            setFinanceExpanded(newExpanded);
+                          }
                           if (newExpanded) {
                             setStaffExpanded(false);
                             setHostelExpanded(false);
@@ -1326,14 +1471,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             </span>
                           )}
                         </div>
-                        {!effectiveCollapsed && financeSubItems.length > 0 && (
+                        {!isDesktop && !effectiveCollapsed && financeSubItems.length > 0 && (
                           <ChevronDown
                             className={`w-3.5 h-3.5 transition-transform duration-200 ${financeExpanded ? "rotate-180" : ""}`}
                           />
                         )}
                       </button>
 
-                      {!effectiveCollapsed && financeExpanded && (
+                      {!isDesktop && !effectiveCollapsed && financeExpanded && (
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {financeSubItems.map((sub) => {
                             const SubIcon = sub.icon;
@@ -1413,8 +1558,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       }`}
                     >
                       <button
+                        onMouseEnter={(e) => isDesktop && openFlyout("hostel", "Hostel Management", e.currentTarget, hostelSubItems)}
+                        onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !hostelExpanded;
+                          const newExpanded = !isDesktop ? !hostelExpanded : false;
                           setHostelExpanded(newExpanded);
                           if (newExpanded) {
                             setStaffExpanded(false);
@@ -1482,14 +1629,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             </span>
                           )}
                         </div>
-                        {!effectiveCollapsed && hostelSubItems.length > 0 && (
+                        {!isDesktop && !effectiveCollapsed && hostelSubItems.length > 0 && (
                           <ChevronDown
                             className={`w-3.5 h-3.5 transition-transform duration-200 ${hostelExpanded ? "rotate-180" : ""}`}
                           />
                         )}
                       </button>
 
-                      {!effectiveCollapsed && hostelExpanded && (
+                      {!isDesktop && !effectiveCollapsed && hostelExpanded && (
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {hostelSubItems.map((sub) => {
                             const SubIcon = sub.icon;
@@ -1557,8 +1704,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       }`}
                     >
                       <button
+                        onMouseEnter={(e) => isDesktop && openFlyout("transport", "Transport Management", e.currentTarget, transportSubItems)}
+                        onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !transportExpanded;
+                          const newExpanded = !isDesktop ? !transportExpanded : false;
                           setTransportExpanded(newExpanded);
                           if (newExpanded) {
                             setStaffExpanded(false);
@@ -1634,14 +1783,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             </span>
                           )}
                         </div>
-                        {!effectiveCollapsed && transportSubItems.length > 0 && (
+                        {!isDesktop && !effectiveCollapsed && transportSubItems.length > 0 && (
                           <ChevronDown
                             className={`w-3.5 h-3.5 transition-transform duration-200 ${transportExpanded ? "rotate-180" : ""}`}
                           />
                         )}
                       </button>
 
-                      {!effectiveCollapsed && transportExpanded && (
+                      {!isDesktop && !effectiveCollapsed && transportExpanded && (
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {transportSubItems.map((sub) => {
                             const SubIcon = sub.icon;
@@ -1696,8 +1845,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       }`}
                     >
                       <button
+                        onMouseEnter={(e) => isDesktop && openFlyout("uniform", "Uniform Management", e.currentTarget, uniformSubItems)}
+                        onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !uniformExpanded;
+                          const newExpanded = !isDesktop ? !uniformExpanded : false;
                           setUniformExpanded(newExpanded);
                           if (newExpanded) {
                             setStaffExpanded(false);
@@ -1750,14 +1901,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             </span>
                           )}
                         </div>
-                        {!effectiveCollapsed && (
+                        {!isDesktop && !effectiveCollapsed && (
                           <ChevronDown
                             className={`w-3.5 h-3.5 transition-transform duration-200 ${uniformExpanded ? "rotate-180" : ""}`}
                           />
                         )}
                       </button>
 
-                      {!effectiveCollapsed && uniformExpanded && (
+                      {!isDesktop && !effectiveCollapsed && uniformExpanded && (
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {uniformSubItems.map((sub) => {
                             const SubIcon = sub.icon;
@@ -1816,8 +1967,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       }`}
                     >
                       <button
+                        onMouseEnter={(e) => isDesktop && openFlyout("library", "Library Management", e.currentTarget, librarySubItems)}
+                        onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !libraryExpanded;
+                          const newExpanded = !isDesktop ? !libraryExpanded : false;
                           setLibraryExpanded(newExpanded);
                           if (newExpanded) {
                             setStaffExpanded(false);
@@ -1872,14 +2025,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             </span>
                           )}
                         </div>
-                        {!effectiveCollapsed && (
+                        {!isDesktop && !effectiveCollapsed && (
                           <ChevronDown
                             className={`w-3.5 h-3.5 transition-transform duration-200 ${libraryExpanded ? "rotate-180" : ""}`}
                           />
                         )}
                       </button>
 
-                      {!effectiveCollapsed && libraryExpanded && (
+                      {!isDesktop && !effectiveCollapsed && libraryExpanded && (
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {librarySubItems.map((sub) => {
                             const SubIcon = sub.icon;
@@ -1898,6 +2051,105 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 ["librarian-attendance", "library-attendance"].includes(activeModule)) ||
                               (sub.id === "library-timetable" &&
                                 ["library-timetable"].includes(activeModule));
+                            return (
+                              <button
+                                key={sub.id}
+                                data-active={isSubActive ? "true" : undefined}
+                                onClick={() => handleNav(sub.id)}
+                                title={sub.label}
+                                className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                                  isSubActive
+                                    ? "btn-glass-primary font-bold shadow-xs"
+                                    : "text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                                }`}
+                              >
+                                <SubIcon
+                                  className={`w-3.5 h-3.5 shrink-0 ${isSubActive ? "text-white" : "text-slate-400 dark:text-slate-400"}`}
+                                />
+                                <span className="truncate text-left">{sub.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {hasModuleAccess(role, "canteen") && (
+                    <div
+                      className={`space-y-1 pt-1 ${
+                        effectiveCollapsed ? "w-full flex flex-col items-center" : ""
+                      }`}
+                    >
+                      <button
+                        onMouseEnter={(e) => isDesktop && openFlyout("canteen", "Canteen Management", e.currentTarget, canteenSubItems)}
+                        onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
+                        onClick={() => {
+                          const newExpanded = !isDesktop ? !canteenExpanded : false;
+                          setCanteenExpanded(newExpanded);
+                          if (newExpanded) {
+                            setStaffExpanded(false);
+                            setFinanceExpanded(false);
+                            setHostelExpanded(false);
+                            setTransportExpanded(false);
+                            setUniformExpanded(false);
+                            setLibraryExpanded(false);
+                            setAcademicsExpanded(false);
+                            setSportsExpanded(false);
+                          }
+                          if (!isCanteenActive) {
+                            setActiveModule("canteen-dashboard");
+                          }
+                        }}
+                        title={effectiveCollapsed ? "Canteen Management" : undefined}
+                        className={`flex items-center transition-all cursor-pointer ${
+                          effectiveCollapsed
+                            ? "w-11 h-11 p-0 rounded-2xl justify-center mx-auto"
+                            : "w-full justify-between px-3 py-2 rounded-xl text-xs"
+                        } ${
+                          isCanteenActive
+                            ? !isDesktop && canteenExpanded && canteenSubItems.length > 0 && !effectiveCollapsed
+                              ? "text-sky-700 dark:text-sky-400 font-bold"
+                              : "btn-glass-primary font-bold"
+                            : "text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white font-semibold"
+                        }`}
+                      >
+                        <div
+                          className={`flex items-center ${
+                            effectiveCollapsed ? "justify-center w-full h-full" : "gap-3 truncate"
+                          }`}
+                        >
+                          <UtensilsCrossed
+                            className={`${effectiveCollapsed ? "w-5 h-5" : "w-4 h-4"} shrink-0 ${
+                              isCanteenActive
+                                ? !isDesktop && canteenExpanded && canteenSubItems.length > 0 && !effectiveCollapsed
+                                  ? "text-sky-600 dark:text-sky-400"
+                                  : "text-white"
+                                : "text-sky-500"
+                            }`}
+                          />
+                          {!effectiveCollapsed && (
+                            <span className="font-bold">Canteen Management</span>
+                          )}
+                        </div>
+                        {!isDesktop && !effectiveCollapsed && canteenSubItems.length > 0 && (
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 transition-transform duration-200 ${canteenExpanded ? "rotate-180" : ""}`}
+                          />
+                        )}
+                      </button>
+
+                      {!isDesktop && !effectiveCollapsed && canteenExpanded && (
+                        <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
+                          {canteenSubItems.map((sub) => {
+                            const SubIcon = sub.icon;
+                            const isSubActive =
+                              activeModule === sub.id ||
+                              (sub.id === "canteen-dashboard" && activeModule === "canteen") ||
+                              (sub.id === "canteen-menu" && ["canteen-menu", "canteen-categories"].includes(activeModule)) ||
+                              (sub.id === "canteen-inventory" && ["canteen-inventory", "canteen-expiry"].includes(activeModule)) ||
+                              (sub.id === "canteen-outlets" && ["canteen-outlets", "canteen-settings"].includes(activeModule)) ||
+                              (sub.id === "canteen-reports" && ["canteen-reports", "canteen-feedback"].includes(activeModule));
                             return (
                               <button
                                 key={sub.id}
@@ -1957,8 +2209,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       }`}
                     >
                       <button
+                        onMouseEnter={(e) => isDesktop && openFlyout("academics", "Academic Management", e.currentTarget, academicSubItems)}
+                        onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !academicsExpanded;
+                          const newExpanded = !isDesktop ? !academicsExpanded : false;
                           setAcademicsExpanded(newExpanded);
                           if (newExpanded) {
                             setFinanceExpanded(false);
@@ -2012,14 +2266,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             </span>
                           )}
                         </div>
-                        {!effectiveCollapsed && academicSubItems.length > 0 && (
+                        {!isDesktop && !effectiveCollapsed && academicSubItems.length > 0 && (
                           <ChevronDown
                             className={`w-3.5 h-3.5 transition-transform duration-200 ${academicsExpanded ? "rotate-180" : ""}`}
                           />
                         )}
                       </button>
 
-                      {!effectiveCollapsed && academicsExpanded && (
+                      {!isDesktop && !effectiveCollapsed && academicsExpanded && (
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {academicSubItems.map((sub) => {
                             const SubIcon = sub.icon;
@@ -2079,8 +2333,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       }`}
                     >
                       <button
+                        onMouseEnter={(e) => isDesktop && openFlyout("staff", "Faculty & Staff", e.currentTarget, staffSubItems)}
+                        onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !staffExpanded;
+                          const newExpanded = !isDesktop ? !staffExpanded : false;
                           setStaffExpanded(newExpanded);
                           if (newExpanded) {
                             setFinanceExpanded(false);
@@ -2100,7 +2356,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               safeRole.includes("librarian") ||
                               safeRole.includes("accountant") ||
                               safeRole === "finance" ||
-                              safeRole === "driver"
+                              safeRole === "driver" ||
+                              safeRole.includes("canteen")
                             ) {
                               setActiveModule("teacher-profile");
                             } else {
@@ -2113,13 +2370,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             ? safeRole === "parent" ||
                               safeRole === "student"
                               ? "Teachers"
-                              : ["teacher", "driver", "warden", "librarian", "accountant", "staff"].some((r) =>
+                              : ["teacher", "driver", "warden", "librarian", "accountant", "staff", "canteen"].some((r) =>
                                   safeRole.includes(r)
                                 ) &&
                                 !safeRole.includes("admin") &&
                                 !safeRole.includes("principal")
                               ? "My Details"
-                              : "Faculty & Staff"
+                              : "Staff Management"
                             : undefined
                         }
                         className={`flex items-center relative transition-all ${
@@ -2161,13 +2418,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               {safeRole === "parent" ||
                               safeRole === "student"
                                 ? "Teachers"
-                                : ["teacher", "driver", "warden", "librarian", "accountant", "staff"].some((r) =>
+                                : ["teacher", "driver", "warden", "librarian", "accountant", "staff", "canteen"].some((r) =>
                                     safeRole.includes(r)
                                   ) &&
                                   !safeRole.includes("admin") &&
                                   !safeRole.includes("principal")
                                 ? "My Details"
-                                : "Faculty & Staff"}
+                                : "Staff Management"}
                             </span>
                           )}
                         </div>
@@ -2178,7 +2435,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 {pendingStaffRequestsCount}
                               </span>
                             )}
-                            {staffSubItems.length > 0 && (
+                            {!isDesktop && staffSubItems.length > 0 && (
                               <ChevronDown
                                 className={`w-3.5 h-3.5 transition-transform duration-200 ${staffExpanded ? "rotate-180" : ""}`}
                               />
@@ -2190,7 +2447,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         )}
                       </button>
 
-                      {!effectiveCollapsed && staffExpanded && (
+                      {!isDesktop && !effectiveCollapsed && staffExpanded && (
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {staffSubItems.map((sub) => {
                             const SubIcon = sub.icon;
@@ -2361,6 +2618,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 const isActive =
                   activeModule === item.id ||
                   (item.id === "dashboard" && activeModule === "dashboard") ||
+                  (item.id === "canteen-dashboard" && ["canteen", "canteen-dashboard"].includes(activeModule)) ||
+                  (item.id === "canteen-menu" && ["canteen-menu", "canteen-categories"].includes(activeModule)) ||
+                  (item.id === "canteen-inventory" && ["canteen-inventory", "canteen-expiry"].includes(activeModule)) ||
+                  (item.id === "canteen-outlets" && ["canteen-outlets", "canteen-settings"].includes(activeModule)) ||
+                  (item.id === "canteen-reports" && ["canteen-reports", "canteen-feedback"].includes(activeModule)) ||
                   (item.id === "admissions" && ["admissions", "admissions-add"].includes(activeModule)) ||
                   (item.id === "students" && ["students", "student-directory"].includes(activeModule)) ||
                   (item.id === "certificates" && ["certificates", "transfer-certificates"].includes(activeModule)) ||
@@ -2389,6 +2651,101 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   (item.id === "superadmin-tickets" && (activeModule === "superadmin-tickets" || activeModule === "tenant-tickets")) ||
                   (item.id === "superadmin-audit" && activeModule === "superadmin-audit") ||
                   (item.id === "superadmin-profile" && (activeModule === "superadmin-profile" || activeModule === "profile" || activeModule === "my-profile" || activeModule === "settings"));
+
+                if (item.id === "health" && healthSubItems.length > 0) {
+                  return (
+                    <div
+                      key={item.id}
+                      className={`space-y-1 pt-0.5 ${
+                        effectiveCollapsed ? "w-full flex flex-col items-center" : ""
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onMouseEnter={(e) => isDesktop && openFlyout("health", "Health & Wellness", e.currentTarget, healthSubItems)}
+                        onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
+                        onClick={() => {
+                          const next = !isDesktop ? !healthExpanded : false;
+                          setHealthExpanded(next);
+                          if (next) {
+                            setStaffExpanded(false);
+                            setFinanceExpanded(false);
+                            setHostelExpanded(false);
+                            setTransportExpanded(false);
+                            setUniformExpanded(false);
+                            setAcademicsExpanded(false);
+                          }
+                          if (!isHealthActive) {
+                            handleNav("health-dashboard");
+                          }
+                        }}
+                        title={effectiveCollapsed ? "Health & Wellness" : undefined}
+                        className={`flex items-center transition-all ${
+                          effectiveCollapsed
+                            ? "w-11 h-11 p-0 rounded-2xl justify-center mx-auto"
+                            : "w-full justify-between px-3 py-2 rounded-2xl text-xs"
+                        } ${
+                          isHealthActive
+                            ? healthExpanded && !effectiveCollapsed
+                              ? "text-sky-700 dark:text-sky-400 font-bold"
+                              : "btn-glass-primary font-bold"
+                            : "text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white font-semibold"
+                        }`}
+                      >
+                        <div
+                          className={`flex items-center ${
+                            effectiveCollapsed ? "justify-center w-full h-full" : "gap-3 truncate"
+                          }`}
+                        >
+                          <HeartPulse
+                            className={`${effectiveCollapsed ? "w-5 h-5" : "w-4 h-4"} shrink-0 ${
+                              isHealthActive
+                                ? healthExpanded && !effectiveCollapsed
+                                  ? "text-sky-600 dark:text-sky-400"
+                                  : "text-white"
+                                : "text-slate-400"
+                            }`}
+                          />
+                          {!effectiveCollapsed && <span className="truncate">Health &amp; Wellness</span>}
+                        </div>
+                        {!isDesktop && !effectiveCollapsed && (
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 transition-transform duration-200 ${healthExpanded ? "rotate-180" : ""}`}
+                          />
+                        )}
+                      </button>
+
+                      {!isDesktop && !effectiveCollapsed && healthExpanded && (
+                        <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
+                          {healthSubItems.map((sub) => {
+                            const SubIcon = sub.icon;
+                            const isSubActive =
+                              activeModule === sub.id ||
+                              (sub.id === "health-dashboard" && activeModule === "health") ||
+                              (sub.id === "health-profiles" && ["health-students", "health-staff", "health-blood-groups", "health-growth"].includes(activeModule)) ||
+                              (sub.id === "health-clinical" && ["health-visits", "health-checkups", "health-assessments", "health-prescriptions", "health-medications", "health-first-aid", "health-referrals"].includes(activeModule)) ||
+                              (sub.id === "health-admin" && ["health-notifications", "health-documents", "health-reports", "health-settings"].includes(activeModule));
+                            return (
+                              <button
+                                key={sub.id}
+                                type="button"
+                                onClick={() => handleNav(sub.id)}
+                                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs transition-all cursor-pointer ${
+                                  isSubActive
+                                    ? "btn-glass-primary font-bold"
+                                    : "text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/60 hover:text-slate-900 font-medium"
+                                }`}
+                              >
+                                <SubIcon className={`h-3.5 w-3.5 shrink-0 ${isSubActive ? "text-white" : "text-slate-400"}`} />
+                                <span className="truncate">{sub.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
 
                 return (
                   <button
@@ -2468,6 +2825,101 @@ export const Sidebar: React.FC<SidebarProps> = ({
         })}
       </div>
     </aside>
+
+    {isDesktop && hoverFlyout && (() => {
+      const flyoutMeta: Record<string, { subtitle: string; Icon: any }> = {
+        staff: { subtitle: "Staff Administration", Icon: Users },
+        academics: { subtitle: "Classes & Curriculum", Icon: Presentation },
+        finance: { subtitle: "Fees & Accounting", Icon: IndianRupee },
+        hostel: { subtitle: "Blocks & Allocations", Icon: Home },
+        transport: { subtitle: "Fleet & Routes", Icon: Bus },
+        uniform: { subtitle: "Inventory & Issue", Icon: Shirt },
+        library: { subtitle: "Catalog & Circulation", Icon: Library },
+        canteen: { subtitle: "Orders, Menu & Stock", Icon: UtensilsCrossed },
+        health: { subtitle: "Infirmary & Wellness", Icon: HeartPulse },
+      };
+      const meta = flyoutMeta[hoverFlyout.key] || { subtitle: "Module Navigation", Icon: LayoutDashboard };
+      const HeaderIcon = meta.Icon;
+
+      return (
+        <div
+          ref={flyoutRef}
+          onMouseEnter={cancelCloseFlyout}
+          onMouseLeave={scheduleCloseFlyout}
+          style={{ top: hoverFlyout.top, left: hoverFlyout.left }}
+          className="fixed z-[60] w-[228px] overflow-hidden rounded-[14px] border border-sky-100 bg-white shadow-[0_16px_38px_-10px_color-mix(in_srgb,var(--primary-color)_20%,transparent),0_4px_12px_rgba(15,23,42,0.06)] animate-in fade-in slide-in-from-left-1 duration-150 dark:border-slate-700 dark:bg-slate-900"
+        >
+          <div className="flex items-center gap-2.5 border-b border-sky-100/80 bg-gradient-to-r from-sky-50/70 to-white px-3 py-2 dark:border-slate-800 dark:from-slate-800 dark:to-slate-900">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600 border border-sky-100 dark:bg-slate-800 dark:text-sky-400 dark:border-slate-700">
+              <HeaderIcon className="h-3.5 w-3.5" />
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-[12px] leading-tight font-bold text-slate-900 dark:text-white">
+                {hoverFlyout.title}
+              </div>
+              <div className="truncate text-[10px] leading-tight font-medium text-slate-500 dark:text-slate-400">
+                {meta.subtitle}
+              </div>
+            </div>
+          </div>
+          <div className="max-h-[340px] overflow-y-auto p-1.5 space-y-0.5">
+            {hoverFlyout.items.map((sub) => {
+              const SubIcon = sub.icon;
+              const isSubActive =
+                activeModule === sub.id ||
+                (sub.id === "canteen-dashboard" && activeModule === "canteen");
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => {
+                    handleNav(sub.id);
+                    setHoverFlyout(null);
+                  }}
+                  className={`group relative flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[12px] transition-all duration-150 cursor-pointer ${
+                    isSubActive
+                      ? "bg-gradient-to-r from-sky-50 to-sky-100/80 dark:from-sky-950/60 dark:to-sky-900/40 text-sky-700 dark:text-sky-300 font-bold"
+                      : "text-slate-700 dark:text-slate-300 hover:bg-sky-50/50 dark:hover:bg-slate-800 hover:text-sky-700 dark:hover:text-sky-300 font-medium"
+                  }`}
+                >
+                  {isSubActive && (
+                    <span className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-[var(--primary-color)]" />
+                  )}
+                  <div className="flex items-center gap-2 min-w-0 pl-0.5">
+                    {SubIcon && (
+                      <span
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 ${
+                          isSubActive
+                            ? "bg-[var(--primary-color)] text-white shadow-xs"
+                            : "bg-sky-50 text-sky-600 group-hover:bg-sky-100 dark:bg-slate-800 dark:text-sky-400"
+                        }`}
+                      >
+                        <SubIcon className="h-3.5 w-3.5" />
+                      </span>
+                    )}
+                    <span className="truncate">{sub.label}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {sub.id === "staff-requests" && isAdmin && pendingStaffRequestsCount > 0 && (
+                      <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        {pendingStaffRequestsCount}
+                      </span>
+                    )}
+                    <ChevronRight
+                      className={`h-3.5 w-3.5 transition-opacity duration-150 ${
+                        isSubActive
+                          ? "text-sky-600 dark:text-sky-400 opacity-100"
+                          : "text-slate-300 opacity-0 group-hover:opacity-100 group-hover:text-sky-600 dark:group-hover:text-sky-400"
+                      }`}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
+    })()}
     </>
   );
 };

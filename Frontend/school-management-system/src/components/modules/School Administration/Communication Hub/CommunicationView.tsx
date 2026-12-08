@@ -92,7 +92,13 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
   const isLibrarianRole = userRole.includes('librarian') || userRole.includes('library');
   const isWardenRole = userRole.includes('warden');
   const isDriverRole = userRole.includes('driver') || userRole.includes('chauffeur');
-  const canModify = (userRole.includes('admin') || userRole.includes('teacher') || userRole.includes('principal') || userRole.includes('staff') || userRole.includes('super_admin')) && !isLibrarianRole && !isWardenRole && !isDriverRole;
+  const isCanteenRole =
+    /canteen|cafeteria|kitchen|mess supervisor|mess manager|chef/.test(
+      `${userRole} ${(user as any)?.designation || ''} ${(user as any)?.department || ''}`.toLowerCase()
+    ) &&
+    !userRole.includes('admin') &&
+    !userRole.includes('principal');
+  const canModify = (userRole.includes('admin') || userRole.includes('teacher') || userRole.includes('principal') || userRole.includes('staff') || userRole.includes('super_admin')) && !isLibrarianRole && !isWardenRole && !isDriverRole && !isCanteenRole;
 
   // Form State
   const [title, setTitle] = useState('');

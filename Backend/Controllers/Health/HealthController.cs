@@ -1,0 +1,2266 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Claims;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SMS.Api.Data;
+using SMS.Api.Dtos.Health;
+using SMS.Api.Helpers;
+using SMS.Api.Models;
+using SMS.Api.Models.Health;
+
+namespace SMS.Api.Controllers.Health;
+
+[ApiController]
+[Route("api/health")]
+[Authorize]
+[Tags("School Health & Infirmary Management")]
+public class HealthController : ControllerBase
+{
+    private readonly AppDbContext _db;
+    private readonly IWebHostEnvironment _env;
+
+    public HealthController(AppDbContext db, IWebHostEnvironment env)
+    {
+        _db = db;
+        _env = env;
+    }
+
+    #region Auth, Branch & Audit Helpers
+
+    private int? GetUserId()
+    {
+        var raw = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                  ?? User.FindFirst("UserId")?.Value
+                  ?? User.FindFirst("id")?.Value;
+        return int.TryParse(raw, out var id) ? id : null;
+    }
+
+    private string GetUserName() =>
+        User.FindFirst(ClaimTypes.Name)?.Value
+        ?? User.FindFirst("name")?.Value
+        ?? "System User";
+
+    private string GetUserRole()
+    {
+        var hdr = Request.Headers["X-User-Role"].FirstOrDefault();
+        var raw = !string.IsNullOrWhiteSpace(hdr)
+            ? hdr
+            : User.FindFirst(ClaimTypes.Role)?.Value ?? User.FindFirst("role")?.Value ?? string.Empty;
+        return RoleHelper.NormalizeRoleName(raw);
+    }
+
+    private int? GetBranchId()
+    {
+        var q = Request.Query["branchId"].FirstOrDefault();
+        if (int.TryParse(q, out var qId) && qId > 0) return qId;
+        var h = Request.Headers["X-Branch-Id"].FirstOrDefault();
+        return int.TryParse(h, out var hId) && hId > 0 ? hId : null;
+    }
+
+    private int? GetAcademicYearId()
+    {
+        var q = Request.Query["academicYearId"].FirstOrDefault();
+        if (int.TryParse(q, out var qId) && qId > 0) return qId;
+        var h = Request.Headers["X-Academic-Year-Id"].FirstOrDefault();
+        return int.TryParse(h, out var hId) && hId > 0 ? hId : null;
+    }
+
+    private bool IsMedicalStaff()
+    {
+        var r = GetUserRole();
+        return r == RoleHelper.Doctor || r == RoleHelper.Nurse || r == RoleHelper.MedicalStaff;
+    }
+
+    private bool IsHealthAdminOrPrincipal()
+    {
+        var r = GetUserRole();
+        return IsMedicalStaff()
+               || r == RoleHelper.SuperAdmin
+               || r == RoleHelper.CompanyAdmin
+               || r == RoleHelper.Admin
+               || r == RoleHelper.Principal;
+    }
+
+    private bool CanPrescribe() => IsMedicalStaff();
+
+    private async Task<int?> ResolveCurrentStudentIdAsync()
+    {
+        var email = User.FindFirst(ClaimTypes.Email)?.Value;
+        var phone = User.FindFirst(ClaimTypes.MobilePhone)?.Value;
+        var branchId = GetBranchId();
+
+        var query = _db.Students.AsNoTracking().Where(s => !s.IsDeleted);
+        if (branchId.HasValue) query = query.Where(s => s.BranchId == branchId.Value);
+
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            var byEmail = await query.Where(s => s.Email == email).Select(s => (int?)s.StudentId).FirstOrDefaultAsync();
+            if (byEmail.HasValue) return byEmail;
+        }
+        if (!string.IsNullOrWhiteSpace(phone))
+        {
+            var byPhone = await query.Where(s => s.MobileNumber == phone || s.FatherMobile == phone || s.MotherMobile == phone)
+                .Select(s => (int?)s.StudentId).FirstOrDefaultAsync();
+            if (byPhone.HasValue) return byPhone;
+        }
+        return null;
+    }
+
+    private async Task<List<int>> ResolveParentStudentIdsAsync()
+    {
+        var userId = GetUserId();
+        if (!userId.HasValue) return new List<int>();
+        return await _db.ParentStudentMappings
+            .AsNoTracking()
+            .Where(m => m.ParentUserId == userId.Value && m.Status == "Active")
+            .Select(m => m.StudentId)
+            .Distinct()
+            .ToListAsync();
+    }
+
+    private async Task<int?> ResolveCurrentStaffIdAsync()
+    {
+        var claimStaff = User.GetStaffId();
+        if (claimStaff.HasValue) return claimStaff;
+
+        var email = User.FindFirst(ClaimTypes.Email)?.Value;
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            return await _db.Staff.AsNoTracking()
+                .Where(s => s.Email == email && s.IsActive == true)
+                .Select(s => (int?)s.StaffId)
+                .FirstOrDefaultAsync();
+        }
+        return null;
+    }
+
+    private async Task<bool> CanAccessStudentAsync(int studentId)
+    {
+        if (IsHealthAdminOrPrincipal()) return true;
+        var role = GetUserRole();
+        if (role == RoleHelper.Student)
+        {
+            var ownId = await ResolveCurrentStudentIdAsync();
+            return ownId == studentId;
+        }
+        if (role == RoleHelper.Parent)
+        {
+            var wardIds = await ResolveParentStudentIdsAsync();
+            return wardIds.Contains(studentId);
+        }
+        return false;
+    }
+
+    private async Task<bool> CanAccessStaffAsync(int staffId)
+    {
+        if (IsHealthAdminOrPrincipal()) return true;
+        var ownStaffId = await ResolveCurrentStaffIdAsync();
+        return ownStaffId == staffId;
+    }
+
+    private async Task LogHealthAuditAsync(string action, string details)
+    {
+        _db.AuditLogs.Add(new AuditLog
+        {
+            UserId = GetUserId(),
+            UserName = GetUserName(),
+            UserRole = GetUserRole(),
+            Action = action,
+            Details = details,
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            Timestamp = DateTime.UtcNow
+        });
+        await _db.SaveChangesAsync();
+    }
+
+    private async Task<HealthModuleSettings> GetOrCreateSettingsAsync(int? branchId)
+    {
+        var settings = await _db.HealthModuleSettings
+            .FirstOrDefaultAsync(s => s.BranchId == branchId);
+        if (settings != null) return settings;
+
+        settings = new HealthModuleSettings { BranchId = branchId };
+        _db.HealthModuleSettings.Add(settings);
+        await _db.SaveChangesAsync();
+        return settings;
+    }
+
+    #endregion
+
+    #region Student & Staff Health Profiles
+
+    [HttpGet("students")]
+    public async Task<IActionResult> GetStudentProfiles([FromQuery] string? search = null, [FromQuery] string? bloodGroup = null)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+
+        var studentQuery = _db.Students.AsNoTracking().Where(s => !s.IsDeleted);
+        if (branchId.HasValue) studentQuery = studentQuery.Where(s => s.BranchId == branchId.Value);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            studentQuery = studentQuery.Where(s =>
+                s.StudentName.ToLower().Contains(term) ||
+                s.AdmissionNumber.ToLower().Contains(term) ||
+                s.RollNumber.ToLower().Contains(term));
+        }
+
+        var students = await studentQuery
+            .Include(s => s.ClassGrade)
+            .Include(s => s.ClassSection)
+            .OrderBy(s => s.StudentName)
+            .Take(250)
+            .ToListAsync();
+
+        var studentIds = students.Select(s => s.StudentId).ToList();
+        var profiles = await _db.StudentHealthProfiles.AsNoTracking()
+            .Where(p => studentIds.Contains(p.StudentId))
+            .ToDictionaryAsync(p => p.StudentId);
+
+        var latestMeasurements = await _db.HealthMeasurements.AsNoTracking()
+            .Where(m => m.PersonType == "Student" && m.StudentId.HasValue && studentIds.Contains(m.StudentId.Value))
+            .OrderByDescending(m => m.MeasurementDate)
+            .ToListAsync();
+
+        var measByStudent = latestMeasurements
+            .GroupBy(m => m.StudentId!.Value)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var rows = students.Select(s =>
+        {
+            profiles.TryGetValue(s.StudentId, out var p);
+            measByStudent.TryGetValue(s.StudentId, out var m);
+            return new
+            {
+                s.StudentId,
+                s.StudentName,
+                s.AdmissionNumber,
+                s.RollNumber,
+                ClassName = s.ClassGrade?.ClassName ?? "",
+                SectionName = s.ClassSection?.SectionName ?? "",
+                s.DateOfBirth,
+                s.Gender,
+                ParentName = s.FatherName ?? s.MotherName ?? "",
+                ParentPhone = s.FatherMobile ?? s.MotherMobile ?? s.MobileNumber ?? "",
+                HasProfile = p != null,
+                BloodGroup = p?.BloodGroup ?? "Unknown",
+                BloodGroupStatus = p?.BloodGroupStatus ?? "Unknown",
+                p?.KnownAllergies,
+                p?.ExistingMedicalConditions,
+                p?.ChronicConditions,
+                p?.DietaryRestrictions,
+                EmergencyContactName = p?.EmergencyContactName ?? s.FatherName ?? s.MotherName,
+                EmergencyContactPhone = p?.EmergencyContactPhone ?? s.FatherMobile ?? s.MotherMobile ?? s.MobileNumber,
+                p?.EmergencyContactRelation,
+                p?.ClassroomSafetyAlert,
+                p?.ShareSafetyAlertWithTeachers,
+                LatestHeightCm = m?.HeightCm,
+                LatestWeightKg = m?.WeightKg,
+                LatestBmi = m?.Bmi,
+                GrowthReferenceCategory = m?.GrowthReferenceCategory,
+                LastMeasuredAt = m?.MeasurementDate,
+                s.BranchId
+            };
+        });
+
+        if (!string.IsNullOrWhiteSpace(bloodGroup) && bloodGroup != "All")
+        {
+            rows = rows.Where(r => string.Equals(r.BloodGroup, bloodGroup, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return Ok(rows.ToList());
+    }
+
+    [HttpGet("students/{studentId:int}")]
+    public async Task<IActionResult> GetStudentHealthDetail(int studentId)
+    {
+        if (!await CanAccessStudentAsync(studentId)) return Forbid();
+        var branchId = GetBranchId();
+
+        var student = await _db.Students.AsNoTracking()
+            .Include(s => s.ClassGrade)
+            .Include(s => s.ClassSection)
+            .FirstOrDefaultAsync(s => s.StudentId == studentId && !s.IsDeleted && (!branchId.HasValue || s.BranchId == branchId.Value));
+
+        if (student == null) return NotFound(new { message = "Student not found in active branch." });
+
+        var profile = await _db.StudentHealthProfiles.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.StudentId == studentId);
+
+        var measurements = await _db.HealthMeasurements.AsNoTracking()
+            .Where(m => m.PersonType == "Student" && m.StudentId == studentId)
+            .OrderByDescending(m => m.MeasurementDate)
+            .ToListAsync();
+
+        var visits = await _db.InfirmaryVisits.AsNoTracking()
+            .Where(v => v.PersonType == "Student" && v.StudentId == studentId)
+            .OrderByDescending(v => v.VisitDateTime)
+            .ToListAsync();
+
+        var prescriptions = await _db.MedicalPrescriptions.AsNoTracking()
+            .Include(p => p.Items)
+            .Where(p => p.PersonType == "Student" && p.StudentId == studentId)
+            .OrderByDescending(p => p.PrescriptionDate)
+            .ToListAsync();
+
+        var checkupResults = await _db.HealthCheckupResults.AsNoTracking()
+            .Where(r => r.PersonType == "Student" && r.StudentId == studentId)
+            .OrderByDescending(r => r.ExaminationDate)
+            .ToListAsync();
+
+        var referrals = await _db.InfirmaryReferrals.AsNoTracking()
+            .Where(r => r.PersonType == "Student" && r.StudentId == studentId)
+            .OrderByDescending(r => r.ReferralDate)
+            .ToListAsync();
+
+        var documents = await _db.MedicalDocuments.AsNoTracking()
+            .Where(d => d.PersonType == "Student" && d.StudentId == studentId)
+            .OrderByDescending(d => d.UploadedAt)
+            .ToListAsync();
+
+        var followUps = await _db.HealthFollowUpAppointments.AsNoTracking()
+            .Where(f => f.PersonType == "Student" && f.StudentId == studentId)
+            .OrderBy(f => f.ScheduledDate)
+            .ToListAsync();
+
+        // Apply disclosure policy when accessed by Parent
+        var role = GetUserRole();
+        if (role == RoleHelper.Parent)
+        {
+            var settings = await GetOrCreateSettingsAsync(student.BranchId);
+            if (!settings.ShowTreatmentToParent)
+            {
+                visits = visits.Select(v =>
+                {
+                    v.Treatment = null;
+                    v.FirstAid = null;
+                    v.AssessmentNotes = null;
+                    return v;
+                }).ToList();
+            }
+            if (!settings.ShowMedicinesToParent)
+            {
+                visits = visits.Select(v =>
+                {
+                    v.MedicineAdministered = null;
+                    return v;
+                }).ToList();
+            }
+        }
+
+        await LogHealthAuditAsync("HEALTH_PROFILE_VIEW", $"Viewed health profile for StudentId={studentId}");
+
+        return Ok(new
+        {
+            student = new
+            {
+                student.StudentId,
+                student.StudentName,
+                student.AdmissionNumber,
+                student.RollNumber,
+                ClassName = student.ClassGrade?.ClassName ?? "",
+                SectionName = student.ClassSection?.SectionName ?? "",
+                student.DateOfBirth,
+                student.Gender,
+                student.FatherName,
+                student.FatherMobile,
+                student.MotherName,
+                student.MotherMobile,
+                student.Email,
+                student.MobileNumber,
+                student.BranchId
+            },
+            profile = profile ?? new StudentHealthProfile
+            {
+                StudentId = studentId,
+                BloodGroup = "Unknown",
+                BloodGroupStatus = "Unknown",
+                EmergencyContactName = student.FatherName ?? student.MotherName,
+                EmergencyContactPhone = student.FatherMobile ?? student.MotherMobile ?? student.MobileNumber,
+                BranchId = student.BranchId
+            },
+            measurements,
+            visits,
+            prescriptions,
+            checkupResults,
+            referrals,
+            documents,
+            followUps
+        });
+    }
+
+    [HttpPost("students/profile")]
+    public async Task<IActionResult> UpsertStudentProfile([FromBody] StudentHealthProfileUpsertDto dto)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+
+        var student = await _db.Students.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.StudentId == dto.StudentId && !s.IsDeleted && (!branchId.HasValue || s.BranchId == branchId.Value));
+        if (student == null) return NotFound(new { message = "Student not found in active branch." });
+
+        var profile = await _db.StudentHealthProfiles.FirstOrDefaultAsync(p => p.StudentId == dto.StudentId);
+        var isNew = profile == null;
+        if (profile == null)
+        {
+            profile = new StudentHealthProfile
+            {
+                StudentId = dto.StudentId,
+                BranchId = student.BranchId,
+                CreatedBy = GetUserName(),
+                CreatedAt = DateTime.UtcNow
+            };
+            _db.StudentHealthProfiles.Add(profile);
+        }
+
+        profile.BloodGroup = string.IsNullOrWhiteSpace(dto.BloodGroup) ? "Unknown" : dto.BloodGroup.Trim();
+        profile.BloodGroupStatus = profile.BloodGroup == "Unknown"
+            ? "Unknown"
+            : string.IsNullOrWhiteSpace(dto.BloodGroupStatus) ? "Not Verified" : dto.BloodGroupStatus.Trim();
+        profile.KnownAllergies = dto.KnownAllergies;
+        profile.ExistingMedicalConditions = dto.ExistingMedicalConditions;
+        profile.ChronicConditions = dto.ChronicConditions;
+        profile.DietaryRestrictions = dto.DietaryRestrictions;
+        profile.EmergencyContactName = dto.EmergencyContactName;
+        profile.EmergencyContactPhone = dto.EmergencyContactPhone;
+        profile.EmergencyContactRelation = dto.EmergencyContactRelation;
+        profile.ClassroomSafetyAlert = dto.ClassroomSafetyAlert;
+        profile.ShareSafetyAlertWithTeachers = dto.ShareSafetyAlertWithTeachers;
+        profile.ParentConsentRequired = dto.ParentConsentRequired;
+        profile.UpdatedBy = GetUserName();
+        profile.UpdatedAt = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+        await LogHealthAuditAsync(isNew ? "HEALTH_PROFILE_CREATE" : "HEALTH_PROFILE_UPDATE",
+            $"StudentId={dto.StudentId}, BloodGroup={profile.BloodGroup} ({profile.BloodGroupStatus})");
+
+        return Ok(profile);
+    }
+
+    [HttpGet("staff")]
+    public async Task<IActionResult> GetStaffProfiles([FromQuery] string? search = null)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+
+        var staffQuery = _db.Staff.AsNoTracking().Where(s => s.IsActive == true);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            staffQuery = staffQuery.Where(s =>
+                ((s.FirstName ?? "") + " " + (s.LastName ?? "")).ToLower().Contains(term) ||
+                (s.EmployeeId ?? "").ToLower().Contains(term) ||
+                (s.Department ?? "").ToLower().Contains(term));
+        }
+
+        var staffList = await staffQuery.OrderBy(s => s.FirstName).Take(250).ToListAsync();
+        var staffIds = staffList.Select(s => s.StaffId).ToList();
+
+        var profiles = await _db.StaffHealthProfiles.AsNoTracking()
+            .Where(p => staffIds.Contains(p.StaffId))
+            .ToDictionaryAsync(p => p.StaffId);
+
+        var rows = staffList.Select(s =>
+        {
+            profiles.TryGetValue(s.StaffId, out var p);
+            return new
+            {
+                s.StaffId,
+                s.EmployeeId,
+                FullName = $"{s.FirstName} {s.LastName}".Trim(),
+                s.Designation,
+                s.Department,
+                s.EmployeeCategory,
+                s.Email,
+                s.Phone,
+                BloodGroup = p?.BloodGroup ?? (string.IsNullOrWhiteSpace(s.BloodGroup) ? "Unknown" : s.BloodGroup),
+                BloodGroupStatus = p?.BloodGroupStatus ?? (string.IsNullOrWhiteSpace(s.BloodGroup) ? "Unknown" : "Not Verified"),
+                p?.HeightCm,
+                p?.WeightKg,
+                p?.Bmi,
+                p?.KnownAllergies,
+                p?.ExistingMedicalInfo,
+                p?.EmergencyContactName,
+                p?.EmergencyContactPhone,
+                HasProfile = p != null
+            };
+        });
+
+        return Ok(rows.ToList());
+    }
+
+    [HttpGet("staff/{staffId:int}")]
+    public async Task<IActionResult> GetStaffHealthDetail(int staffId)
+    {
+        if (!await CanAccessStaffAsync(staffId)) return Forbid();
+        var branchId = GetBranchId();
+
+        var staff = await _db.Staff.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.StaffId == staffId);
+        if (staff == null) return NotFound(new { message = "Staff member not found." });
+
+        var profile = await _db.StaffHealthProfiles.AsNoTracking().FirstOrDefaultAsync(p => p.StaffId == staffId);
+        var measurements = await _db.HealthMeasurements.AsNoTracking()
+            .Where(m => m.PersonType == "Staff" && m.StaffId == staffId)
+            .OrderByDescending(m => m.MeasurementDate)
+            .ToListAsync();
+        var visits = await _db.InfirmaryVisits.AsNoTracking()
+            .Where(v => v.PersonType == "Staff" && v.StaffId == staffId)
+            .OrderByDescending(v => v.VisitDateTime)
+            .ToListAsync();
+        var prescriptions = await _db.MedicalPrescriptions.AsNoTracking()
+            .Include(p => p.Items)
+            .Where(p => p.PersonType == "Staff" && p.StaffId == staffId)
+            .OrderByDescending(p => p.PrescriptionDate)
+            .ToListAsync();
+        var checkupResults = await _db.HealthCheckupResults.AsNoTracking()
+            .Where(r => r.PersonType == "Staff" && r.StaffId == staffId)
+            .OrderByDescending(r => r.ExaminationDate)
+            .ToListAsync();
+        var documents = await _db.MedicalDocuments.AsNoTracking()
+            .Where(d => d.PersonType == "Staff" && d.StaffId == staffId)
+            .OrderByDescending(d => d.UploadedAt)
+            .ToListAsync();
+
+        await LogHealthAuditAsync("STAFF_HEALTH_VIEW", $"Viewed health profile for StaffId={staffId}");
+
+        return Ok(new
+        {
+            staff = new
+            {
+                staff.StaffId,
+                staff.EmployeeId,
+                FullName = $"{staff.FirstName} {staff.LastName}".Trim(),
+                staff.Designation,
+                staff.Department,
+                staff.Email,
+                staff.Phone,
+                staff.DateOfBirth,
+                staff.Gender,
+                BranchId = GetBranchId()
+            },
+            profile = profile ?? new StaffHealthProfile
+            {
+                StaffId = staffId,
+                BloodGroup = string.IsNullOrWhiteSpace(staff.BloodGroup) ? "Unknown" : staff.BloodGroup,
+                BloodGroupStatus = string.IsNullOrWhiteSpace(staff.BloodGroup) ? "Unknown" : "Not Verified",
+                BranchId = GetBranchId()
+            },
+            measurements,
+            visits,
+            prescriptions,
+            checkupResults,
+            documents
+        });
+    }
+
+    [HttpPost("staff/profile")]
+    public async Task<IActionResult> UpsertStaffProfile([FromBody] StaffHealthProfileUpsertDto dto)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+
+        var staff = await _db.Staff.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.StaffId == dto.StaffId);
+        if (staff == null) return NotFound(new { message = "Staff member not found." });
+
+        var profile = await _db.StaffHealthProfiles.FirstOrDefaultAsync(p => p.StaffId == dto.StaffId);
+        if (profile == null)
+        {
+            profile = new StaffHealthProfile
+            {
+                StaffId = dto.StaffId,
+                BranchId = branchId,
+                CreatedBy = GetUserName(),
+                CreatedAt = DateTime.UtcNow
+            };
+            _db.StaffHealthProfiles.Add(profile);
+        }
+
+        profile.BloodGroup = string.IsNullOrWhiteSpace(dto.BloodGroup) ? "Unknown" : dto.BloodGroup.Trim();
+        profile.BloodGroupStatus = profile.BloodGroup == "Unknown"
+            ? "Unknown"
+            : string.IsNullOrWhiteSpace(dto.BloodGroupStatus) ? "Not Verified" : dto.BloodGroupStatus.Trim();
+        profile.HeightCm = dto.HeightCm;
+        profile.WeightKg = dto.WeightKg;
+        if (dto.HeightCm.HasValue && dto.WeightKg.HasValue && dto.HeightCm > 0 && dto.WeightKg > 0)
+        {
+            profile.Bmi = PediatricGrowthHelper.ComputeBmi(dto.HeightCm.Value, dto.WeightKg.Value);
+        }
+        profile.KnownAllergies = dto.KnownAllergies;
+        profile.ExistingMedicalInfo = dto.ExistingMedicalInfo;
+        profile.EmergencyContactName = dto.EmergencyContactName;
+        profile.EmergencyContactPhone = dto.EmergencyContactPhone;
+        profile.UpdatedBy = GetUserName();
+        profile.UpdatedAt = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+        await LogHealthAuditAsync("STAFF_HEALTH_UPDATE", $"Updated StaffId={dto.StaffId}");
+
+        return Ok(profile);
+    }
+
+    #endregion
+
+    #region Measurements & Pediatric Growth
+
+    [HttpGet("measurements")]
+    public async Task<IActionResult> GetMeasurements([FromQuery] string? personType = null, [FromQuery] int? studentId = null, [FromQuery] int? staffId = null)
+    {
+        var branchId = GetBranchId();
+        var role = GetUserRole();
+
+        if (!IsHealthAdminOrPrincipal())
+        {
+            if (role == RoleHelper.Student)
+            {
+                studentId = await ResolveCurrentStudentIdAsync();
+                if (!studentId.HasValue) return Ok(Array.Empty<object>());
+                personType = "Student";
+            }
+            else if (role == RoleHelper.Parent)
+            {
+                var wardIds = await ResolveParentStudentIdsAsync();
+                if (!studentId.HasValue || !wardIds.Contains(studentId.Value)) return Forbid();
+                personType = "Student";
+            }
+            else
+            {
+                staffId = await ResolveCurrentStaffIdAsync();
+                if (!staffId.HasValue) return Ok(Array.Empty<object>());
+                personType = "Staff";
+            }
+        }
+
+        var query = _db.HealthMeasurements.AsNoTracking().AsQueryable();
+        if (branchId.HasValue) query = query.Where(m => m.BranchId == branchId.Value);
+        if (!string.IsNullOrWhiteSpace(personType)) query = query.Where(m => m.PersonType == personType);
+        if (studentId.HasValue) query = query.Where(m => m.StudentId == studentId.Value);
+        if (staffId.HasValue) query = query.Where(m => m.StaffId == staffId.Value);
+
+        var list = await query.OrderByDescending(m => m.MeasurementDate).Take(300).ToListAsync();
+        var sIds = list.Where(m => m.StudentId.HasValue).Select(m => m.StudentId!.Value).Distinct().ToList();
+        var stIds = list.Where(m => m.StaffId.HasValue).Select(m => m.StaffId!.Value).Distinct().ToList();
+
+        var studentMap = await _db.Students.AsNoTracking().Where(s => sIds.Contains(s.StudentId))
+            .ToDictionaryAsync(s => s.StudentId, s => s.StudentName);
+        var staffMap = await _db.Staff.AsNoTracking().Where(s => stIds.Contains(s.StaffId))
+            .ToDictionaryAsync(s => s.StaffId, s => $"{s.FirstName} {s.LastName}".Trim());
+
+        var result = list.Select(m => new
+        {
+            m.Id,
+            m.PersonType,
+            m.StudentId,
+            m.StaffId,
+            PersonName = m.PersonType == "Student" && m.StudentId.HasValue
+                ? studentMap.GetValueOrDefault(m.StudentId.Value, $"Student #{m.StudentId}")
+                : m.StaffId.HasValue ? staffMap.GetValueOrDefault(m.StaffId.Value, $"Staff #{m.StaffId}") : "",
+            m.HeightCm,
+            m.WeightKg,
+            m.Bmi,
+            m.GrowthReferenceCategory,
+            m.MeasurementDate,
+            m.RecordedBy,
+            m.Source,
+            m.Notes
+        });
+
+        return Ok(result);
+    }
+
+    [HttpPost("measurements")]
+    public async Task<IActionResult> RecordMeasurement([FromBody] HealthMeasurementCreateDto dto)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        if (dto.HeightCm <= 0 || dto.WeightKg <= 0)
+            return BadRequest(new { message = "Height (cm) and Weight (kg) must be positive." });
+
+        var branchId = GetBranchId();
+        var ayId = GetAcademicYearId();
+        var bmi = PediatricGrowthHelper.ComputeBmi(dto.HeightCm, dto.WeightKg);
+        var measDate = dto.MeasurementDate ?? DateTime.UtcNow;
+
+        string category;
+        if (dto.PersonType == "Student" && dto.StudentId.HasValue)
+        {
+            var st = await _db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == dto.StudentId.Value && !s.IsDeleted);
+            if (st == null) return NotFound(new { message = "Student not found." });
+            category = PediatricGrowthHelper.ClassifyGrowthReference(bmi, st.DateOfBirth, st.Gender, measDate, false);
+        }
+        else if (dto.PersonType == "Staff" && dto.StaffId.HasValue)
+        {
+            var sf = await _db.Staff.AsNoTracking().FirstOrDefaultAsync(s => s.StaffId == dto.StaffId.Value);
+            if (sf == null) return NotFound(new { message = "Staff member not found." });
+            category = PediatricGrowthHelper.ClassifyGrowthReference(bmi, sf.DateOfBirth, sf.Gender, measDate, true);
+
+            var sp = await _db.StaffHealthProfiles.FirstOrDefaultAsync(p => p.StaffId == dto.StaffId.Value);
+            if (sp != null)
+            {
+                sp.HeightCm = dto.HeightCm;
+                sp.WeightKg = dto.WeightKg;
+                sp.Bmi = bmi;
+                sp.UpdatedAt = DateTime.UtcNow;
+            }
+        }
+        else
+        {
+            return BadRequest(new { message = "Valid StudentId or StaffId is required." });
+        }
+
+        var entity = new HealthMeasurement
+        {
+            PersonType = dto.PersonType,
+            StudentId = dto.StudentId,
+            StaffId = dto.StaffId,
+            HeightCm = dto.HeightCm,
+            WeightKg = dto.WeightKg,
+            Bmi = bmi,
+            GrowthReferenceCategory = category,
+            MeasurementDate = measDate,
+            RecordedBy = GetUserName(),
+            Source = string.IsNullOrWhiteSpace(dto.Source) ? "Manual" : dto.Source.Trim(),
+            Notes = dto.Notes,
+            BranchId = branchId,
+            AcademicYearId = ayId,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _db.HealthMeasurements.Add(entity);
+        await _db.SaveChangesAsync();
+        await LogHealthAuditAsync("HEALTH_MEASUREMENT_CREATE", $"{dto.PersonType} ID={dto.StudentId ?? dto.StaffId}, BMI={bmi}");
+
+        return Ok(entity);
+    }
+
+    #endregion
+
+    #region Infirmary Visits, Medication, First Aid & Referrals
+
+    [HttpGet("visits")]
+    public async Task<IActionResult> GetInfirmaryVisits([FromQuery] string? personType = null, [FromQuery] string? category = null, [FromQuery] DateTime? fromDate = null, [FromQuery] DateTime? toDate = null)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+
+        var query = _db.InfirmaryVisits.AsNoTracking().AsQueryable();
+        if (branchId.HasValue) query = query.Where(v => v.BranchId == branchId.Value);
+        if (!string.IsNullOrWhiteSpace(personType) && personType != "All") query = query.Where(v => v.PersonType == personType);
+        if (!string.IsNullOrWhiteSpace(category) && category != "All") query = query.Where(v => v.ComplaintCategory == category);
+        if (fromDate.HasValue) query = query.Where(v => v.VisitDateTime >= fromDate.Value.Date);
+        if (toDate.HasValue) query = query.Where(v => v.VisitDateTime <= toDate.Value.Date.AddDays(1).AddTicks(-1));
+
+        var visits = await query.OrderByDescending(v => v.VisitDateTime).Take(300).ToListAsync();
+        var sIds = visits.Where(v => v.StudentId.HasValue).Select(v => v.StudentId!.Value).Distinct().ToList();
+        var stIds = visits.Where(v => v.StaffId.HasValue).Select(v => v.StaffId!.Value).Distinct().ToList();
+        var visitIds = visits.Select(v => v.Id).ToList();
+
+        var students = await _db.Students.AsNoTracking().Include(s => s.ClassGrade).Include(s => s.ClassSection)
+            .Where(s => sIds.Contains(s.StudentId)).ToDictionaryAsync(s => s.StudentId);
+        var staffs = await _db.Staff.AsNoTracking().Where(s => stIds.Contains(s.StaffId)).ToDictionaryAsync(s => s.StaffId);
+        var meds = await _db.InfirmaryMedicationRecords.AsNoTracking().Where(m => visitIds.Contains(m.VisitId)).ToListAsync();
+        var medsByVisit = meds.GroupBy(m => m.VisitId).ToDictionary(g => g.Key, g => g.ToList());
+
+        var result = visits.Select(v =>
+        {
+            students.TryGetValue(v.StudentId ?? 0, out var st);
+            staffs.TryGetValue(v.StaffId ?? 0, out var sf);
+            medsByVisit.TryGetValue(v.Id, out var vMeds);
+            return new
+            {
+                v.Id,
+                v.VisitCode,
+                v.PersonType,
+                v.StudentId,
+                v.StaffId,
+                PatientName = v.PersonType == "Student" ? (st?.StudentName ?? $"Student #{v.StudentId}") : ($"{sf?.FirstName} {sf?.LastName}".Trim()),
+                PatientMeta = v.PersonType == "Student"
+                    ? $"{st?.ClassGrade?.ClassName} {st?.ClassSection?.SectionName}".Trim()
+                    : (sf?.Designation ?? sf?.Department ?? "Staff"),
+                v.VisitDateTime,
+                v.ComplaintCategory,
+                v.Symptoms,
+                v.InjuryDetails,
+                v.Temperature,
+                v.BloodPressure,
+                v.Pulse,
+                v.OxygenSaturation,
+                v.HeightCm,
+                v.WeightKg,
+                v.AssessmentNotes,
+                v.Treatment,
+                v.FirstAid,
+                v.MedicineAdministered,
+                v.ParentContacted,
+                v.ParentContactStatus,
+                v.DoctorReferralRequired,
+                v.VisitOutcome,
+                v.DischargeTime,
+                v.AttendingMedicalStaff,
+                Medications = vMeds ?? new List<InfirmaryMedicationRecord>()
+            };
+        });
+
+        return Ok(result);
+    }
+
+    [HttpPost("visits")]
+    public async Task<IActionResult> CreateInfirmaryVisit([FromBody] InfirmaryVisitCreateDto dto)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+        var ayId = GetAcademicYearId();
+
+        var countThisYear = await _db.InfirmaryVisits.CountAsync(v => v.VisitDateTime.Year == DateTime.UtcNow.Year);
+        var visitCode = $"INF-{DateTime.UtcNow:yyyy}-{(countThisYear + 1):D4}";
+
+        var visit = new InfirmaryVisit
+        {
+            VisitCode = visitCode,
+            PersonType = dto.PersonType,
+            StudentId = dto.StudentId,
+            StaffId = dto.StaffId,
+            VisitDateTime = dto.VisitDateTime ?? DateTime.UtcNow,
+            ComplaintCategory = dto.ComplaintCategory,
+            Symptoms = dto.Symptoms,
+            InjuryDetails = dto.InjuryDetails,
+            Temperature = dto.Temperature,
+            BloodPressure = dto.BloodPressure,
+            Pulse = dto.Pulse,
+            OxygenSaturation = dto.OxygenSaturation,
+            HeightCm = dto.HeightCm,
+            WeightKg = dto.WeightKg,
+            AssessmentNotes = dto.AssessmentNotes,
+            Treatment = dto.Treatment,
+            FirstAid = dto.FirstAid,
+            MedicineAdministered = dto.MedicineAdministered,
+            ParentContacted = dto.ParentContacted,
+            ParentContactStatus = dto.ParentContactStatus ?? (dto.ParentContacted ? "Contacted" : "Pending"),
+            DoctorReferralRequired = dto.DoctorReferralRequired,
+            VisitOutcome = dto.VisitOutcome ?? "Returned to Class",
+            DischargeTime = dto.DischargeTime,
+            AttendingMedicalStaff = GetUserName(),
+            AttendingUserId = GetUserId(),
+            BranchId = branchId,
+            AcademicYearId = ayId,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+
+        _db.InfirmaryVisits.Add(visit);
+        await _db.SaveChangesAsync();
+
+        if (dto.Medications != null && dto.Medications.Count > 0)
+        {
+            foreach (var m in dto.Medications.Where(x => !string.IsNullOrWhiteSpace(x.MedicineName)))
+            {
+                _db.InfirmaryMedicationRecords.Add(new InfirmaryMedicationRecord
+                {
+                    VisitId = visit.Id,
+                    MedicineName = m.MedicineName,
+                    Dosage = m.Dosage,
+                    Route = m.Route,
+                    Frequency = m.Frequency,
+                    AdministeredAt = DateTime.UtcNow,
+                    AdministeredBy = GetUserName(),
+                    Notes = m.Notes,
+                    BranchId = branchId
+                });
+            }
+            await _db.SaveChangesAsync();
+        }
+
+        // Auto-record measurement if height and weight were taken during visit
+        if (dto.HeightCm.HasValue && dto.WeightKg.HasValue && dto.HeightCm > 0 && dto.WeightKg > 0)
+        {
+            var bmi = PediatricGrowthHelper.ComputeBmi(dto.HeightCm.Value, dto.WeightKg.Value);
+            DateTime? dob = null;
+            string? gender = null;
+            if (dto.PersonType == "Student" && dto.StudentId.HasValue)
+            {
+                var st = await _db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == dto.StudentId.Value);
+                dob = st?.DateOfBirth;
+                gender = st?.Gender;
+            }
+            _db.HealthMeasurements.Add(new HealthMeasurement
+            {
+                PersonType = dto.PersonType,
+                StudentId = dto.StudentId,
+                StaffId = dto.StaffId,
+                HeightCm = dto.HeightCm.Value,
+                WeightKg = dto.WeightKg.Value,
+                Bmi = bmi,
+                GrowthReferenceCategory = PediatricGrowthHelper.ClassifyGrowthReference(bmi, dob, gender, visit.VisitDateTime, dto.PersonType == "Staff"),
+                MeasurementDate = visit.VisitDateTime,
+                RecordedBy = GetUserName(),
+                Source = "Infirmary",
+                BranchId = branchId,
+                AcademicYearId = ayId
+            });
+            await _db.SaveChangesAsync();
+        }
+
+        // Auto-notify linked parent for student visit (deduplicated)
+        if (dto.PersonType == "Student" && dto.StudentId.HasValue && dto.AutoNotifyParent)
+        {
+            var settings = await GetOrCreateSettingsAsync(branchId);
+            if (settings.NotifyParentOnInfirmaryVisit)
+            {
+                await SendParentVisitNotificationInternalAsync(visit, null, "InApp");
+            }
+        }
+
+        await LogHealthAuditAsync("INFIRMARY_VISIT_CREATE", $"Created visit {visit.VisitCode} for {visit.PersonType} ID={visit.StudentId ?? visit.StaffId}");
+        return Ok(visit);
+    }
+
+    [HttpGet("medications")]
+    public async Task<IActionResult> GetMedicationRecords()
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+        var q = _db.InfirmaryMedicationRecords.AsNoTracking().AsQueryable();
+        if (branchId.HasValue) q = q.Where(m => m.BranchId == branchId.Value);
+        var list = await q.OrderByDescending(m => m.AdministeredAt).Take(250).ToListAsync();
+        return Ok(list);
+    }
+
+    [HttpPost("medications")]
+    public async Task<IActionResult> AddMedicationRecord([FromBody] MedicationAdminCreateDto dto)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+        var rec = new InfirmaryMedicationRecord
+        {
+            VisitId = dto.VisitId,
+            MedicineName = dto.MedicineName,
+            Dosage = dto.Dosage,
+            Route = dto.Route,
+            Frequency = dto.Frequency,
+            AdministeredAt = DateTime.UtcNow,
+            AdministeredBy = GetUserName(),
+            Notes = dto.Notes,
+            BranchId = branchId
+        };
+        _db.InfirmaryMedicationRecords.Add(rec);
+        await _db.SaveChangesAsync();
+        return Ok(rec);
+    }
+
+    [HttpGet("referrals")]
+    public async Task<IActionResult> GetReferrals()
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+        var q = _db.InfirmaryReferrals.AsNoTracking().AsQueryable();
+        if (branchId.HasValue) q = q.Where(r => r.BranchId == branchId.Value);
+        var list = await q.OrderByDescending(r => r.ReferralDate).Take(250).ToListAsync();
+        return Ok(list);
+    }
+
+    [HttpPost("referrals")]
+    public async Task<IActionResult> CreateReferral([FromBody] InfirmaryReferralCreateDto dto)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+        var ayId = GetAcademicYearId();
+
+        var entity = new InfirmaryReferral
+        {
+            VisitId = dto.VisitId,
+            PersonType = dto.PersonType,
+            StudentId = dto.StudentId,
+            StaffId = dto.StaffId,
+            ReferredToHospital = dto.ReferredToHospital,
+            DoctorName = dto.DoctorName,
+            Reason = dto.Reason,
+            Urgency = dto.Urgency,
+            ReferralDate = dto.ReferralDate ?? DateTime.UtcNow,
+            Status = dto.Status ?? "Pending",
+            FollowUpNotes = dto.FollowUpNotes,
+            BranchId = branchId,
+            AcademicYearId = ayId
+        };
+        _db.InfirmaryReferrals.Add(entity);
+        await _db.SaveChangesAsync();
+
+        if (dto.PersonType == "Student" && dto.StudentId.HasValue)
+        {
+            await CreateDeduplicatedNotificationAsync(
+                dto.StudentId.Value,
+                null,
+                dto.VisitId,
+                null,
+                null,
+                "MedicalReferral",
+                "InApp",
+                "Medical Referral Issued",
+                $"Student referred to {dto.ReferredToHospital} ({dto.Urgency}). Reason: {dto.Reason}",
+                $"REFERRAL:{entity.Id}");
+        }
+
+        await LogHealthAuditAsync("MEDICAL_REFERRAL_CREATE", $"Referral #{entity.Id} to {entity.ReferredToHospital}");
+        return Ok(entity);
+    }
+
+    #endregion
+
+    #region Prescriptions & Protected Medical Documents
+
+    [HttpGet("prescriptions")]
+    public async Task<IActionResult> GetPrescriptions([FromQuery] int? studentId = null, [FromQuery] int? staffId = null)
+    {
+        var branchId = GetBranchId();
+        var role = GetUserRole();
+
+        var q = _db.MedicalPrescriptions.AsNoTracking().Include(p => p.Items).AsQueryable();
+        if (branchId.HasValue) q = q.Where(p => p.BranchId == branchId.Value);
+
+        if (!IsHealthAdminOrPrincipal())
+        {
+            if (role == RoleHelper.Student)
+            {
+                var ownId = await ResolveCurrentStudentIdAsync();
+                if (!ownId.HasValue) return Ok(Array.Empty<object>());
+                q = q.Where(p => p.PersonType == "Student" && p.StudentId == ownId.Value);
+            }
+            else if (role == RoleHelper.Parent)
+            {
+                var wardIds = await ResolveParentStudentIdsAsync();
+                q = q.Where(p => p.PersonType == "Student" && p.StudentId.HasValue && wardIds.Contains(p.StudentId.Value));
+            }
+            else
+            {
+                var ownStaffId = await ResolveCurrentStaffIdAsync();
+                if (!ownStaffId.HasValue) return Ok(Array.Empty<object>());
+                q = q.Where(p => p.PersonType == "Staff" && p.StaffId == ownStaffId.Value);
+            }
+        }
+        else
+        {
+            if (studentId.HasValue) q = q.Where(p => p.PersonType == "Student" && p.StudentId == studentId.Value);
+            if (staffId.HasValue) q = q.Where(p => p.PersonType == "Staff" && p.StaffId == staffId.Value);
+        }
+
+        var list = await q.OrderByDescending(p => p.PrescriptionDate).ThenByDescending(p => p.Version).Take(250).ToListAsync();
+        await LogHealthAuditAsync("PRESCRIPTION_LIST_VIEW", $"Listed {list.Count} prescriptions");
+        return Ok(list);
+    }
+
+    [HttpPost("prescriptions")]
+    public async Task<IActionResult> CreatePrescription([FromBody] PrescriptionCreateDto dto)
+    {
+        // Only qualified doctors or medical personnel (Doctor, Nurse, Medical Staff) can prescribe
+        if (!CanPrescribe())
+        {
+            return StatusCode(403, new { message = "Only authorized doctors or qualified medical personnel can record or upload prescriptions." });
+        }
+
+        var branchId = GetBranchId();
+        var ayId = GetAcademicYearId();
+
+        var version = 1;
+        if (dto.ParentPrescriptionId.HasValue)
+        {
+            var prevMax = await _db.MedicalPrescriptions
+                .Where(p => p.Id == dto.ParentPrescriptionId.Value || p.ParentPrescriptionId == dto.ParentPrescriptionId.Value)
+                .MaxAsync(p => (int?)p.Version) ?? 1;
+            version = prevMax + 1;
+        }
+
+        var count = await _db.MedicalPrescriptions.CountAsync() + 1;
+        var rx = new MedicalPrescription
+        {
+            PrescriptionCode = $"RX-{DateTime.UtcNow:yyyy}-{count:D4}",
+            PersonType = dto.PersonType,
+            StudentId = dto.StudentId,
+            StaffId = dto.StaffId,
+            RelatedVisitId = dto.RelatedVisitId,
+            DoctorName = string.IsNullOrWhiteSpace(dto.DoctorName) ? GetUserName() : dto.DoctorName,
+            DoctorRegistrationNo = dto.DoctorRegistrationNo,
+            PrescriptionDate = dto.PrescriptionDate ?? DateTime.UtcNow,
+            Diagnosis = dto.Diagnosis,
+            DocumentUrl = dto.DocumentUrl,
+            DocumentName = dto.DocumentName,
+            Version = version,
+            ParentPrescriptionId = dto.ParentPrescriptionId,
+            FollowUpDate = dto.FollowUpDate,
+            CreatedByUserId = GetUserId(),
+            CreatedByName = GetUserName(),
+            CreatedByRole = GetUserRole(),
+            ModifiedByUserId = GetUserId(),
+            ModifiedByName = GetUserName(),
+            BranchId = branchId,
+            AcademicYearId = ayId,
+            Items = dto.Items.Select(i => new MedicalPrescriptionItem
+            {
+                MedicineName = i.MedicineName,
+                Dosage = i.Dosage,
+                Route = i.Route,
+                Frequency = i.Frequency,
+                Duration = i.Duration,
+                Instructions = i.Instructions
+            }).ToList()
+        };
+
+        _db.MedicalPrescriptions.Add(rx);
+        await _db.SaveChangesAsync();
+
+        if (rx.FollowUpDate.HasValue)
+        {
+            _db.HealthFollowUpAppointments.Add(new HealthFollowUpAppointment
+            {
+                PersonType = rx.PersonType,
+                StudentId = rx.StudentId,
+                StaffId = rx.StaffId,
+                RelatedVisitId = rx.RelatedVisitId,
+                RelatedPrescriptionId = rx.Id,
+                ScheduledDate = rx.FollowUpDate.Value,
+                Reason = $"Prescription Follow-Up ({rx.PrescriptionCode})",
+                AssignedDoctor = rx.DoctorName,
+                Status = "Scheduled",
+                BranchId = branchId
+            });
+            await _db.SaveChangesAsync();
+        }
+
+        if (rx.PersonType == "Student" && rx.StudentId.HasValue)
+        {
+            await CreateDeduplicatedNotificationAsync(
+                rx.StudentId.Value,
+                null,
+                rx.RelatedVisitId,
+                null,
+                rx.Id,
+                "PrescriptionUploaded",
+                "InApp",
+                "New Prescription Recorded",
+                $"Dr. {rx.DoctorName} recorded prescription {rx.PrescriptionCode}.",
+                $"RX:{rx.Id}:v{rx.Version}");
+        }
+
+        await LogHealthAuditAsync("PRESCRIPTION_CREATE", $"Created {rx.PrescriptionCode} (v{rx.Version}) for {rx.PersonType} ID={rx.StudentId ?? rx.StaffId}");
+        return Ok(rx);
+    }
+
+    [HttpGet("documents")]
+    public async Task<IActionResult> GetMedicalDocuments([FromQuery] int? studentId = null, [FromQuery] int? staffId = null)
+    {
+        var branchId = GetBranchId();
+        var role = GetUserRole();
+
+        var q = _db.MedicalDocuments.AsNoTracking().AsQueryable();
+        if (branchId.HasValue) q = q.Where(d => d.BranchId == branchId.Value);
+
+        if (!IsHealthAdminOrPrincipal())
+        {
+            if (role == RoleHelper.Student)
+            {
+                var ownId = await ResolveCurrentStudentIdAsync();
+                if (!ownId.HasValue) return Ok(Array.Empty<object>());
+                q = q.Where(d => d.PersonType == "Student" && d.StudentId == ownId.Value);
+            }
+            else if (role == RoleHelper.Parent)
+            {
+                var wardIds = await ResolveParentStudentIdsAsync();
+                q = q.Where(d => d.PersonType == "Student" && d.StudentId.HasValue && wardIds.Contains(d.StudentId.Value));
+            }
+            else
+            {
+                var ownStaffId = await ResolveCurrentStaffIdAsync();
+                if (!ownStaffId.HasValue) return Ok(Array.Empty<object>());
+                q = q.Where(d => d.PersonType == "Staff" && d.StaffId == ownStaffId.Value);
+            }
+        }
+        else
+        {
+            if (studentId.HasValue) q = q.Where(d => d.PersonType == "Student" && d.StudentId == studentId.Value);
+            if (staffId.HasValue) q = q.Where(d => d.PersonType == "Staff" && d.StaffId == staffId.Value);
+        }
+
+        var docs = await q.OrderByDescending(d => d.UploadedAt).Take(250).ToListAsync();
+        return Ok(docs);
+    }
+
+    [HttpPost("documents/upload")]
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> UploadMedicalDocument(
+        IFormFile file,
+        [FromForm] string personType = "Student",
+        [FromForm] int? studentId = null,
+        [FromForm] int? staffId = null,
+        [FromForm] int? relatedVisitId = null,
+        [FromForm] int? relatedPrescriptionId = null,
+        [FromForm] string documentType = "Medical Report",
+        [FromForm] string title = "Medical Document")
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        if (file == null || file.Length == 0) return BadRequest(new { message = "File is required." });
+
+        var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+        var allowed = new[] { ".pdf", ".png", ".jpg", ".jpeg", ".webp" };
+        if (!allowed.Contains(ext))
+            return BadRequest(new { message = "Only PDF, PNG, JPG, JPEG, or WEBP files are supported." });
+
+        var rootDir = Path.Combine(_env.ContentRootPath, "PrivateMedicalFiles");
+        Directory.CreateDirectory(rootDir);
+
+        var safeName = $"{Guid.NewGuid():N}{ext}";
+        var fullPath = Path.Combine(rootDir, safeName);
+        using (var fs = new FileStream(fullPath, FileMode.Create))
+        {
+            await file.CopyToAsync(fs);
+        }
+
+        var branchId = GetBranchId();
+        var doc = new MedicalDocument
+        {
+            PersonType = personType,
+            StudentId = studentId,
+            StaffId = staffId,
+            RelatedVisitId = relatedVisitId,
+            RelatedPrescriptionId = relatedPrescriptionId,
+            DocumentType = documentType,
+            Title = string.IsNullOrWhiteSpace(title) ? file.FileName : title,
+            FileUrl = $"/api/health/documents/file/{safeName}",
+            FileName = file.FileName,
+            ContentType = file.ContentType,
+            FileSizeBytes = file.Length,
+            IsConfidential = true,
+            UploadedByUserId = GetUserId(),
+            UploadedByName = GetUserName(),
+            BranchId = branchId,
+            UploadedAt = DateTime.UtcNow
+        };
+
+        _db.MedicalDocuments.Add(doc);
+        await _db.SaveChangesAsync();
+
+        // Update FileUrl with protected ID download route
+        doc.FileUrl = $"/api/health/documents/{doc.Id}/download";
+        await _db.SaveChangesAsync();
+
+        if (personType == "Student" && studentId.HasValue)
+        {
+            await CreateDeduplicatedNotificationAsync(
+                studentId.Value,
+                null,
+                relatedVisitId,
+                null,
+                relatedPrescriptionId,
+                "DocumentUploaded",
+                "InApp",
+                "Medical Document Uploaded",
+                $"New {documentType} uploaded: {doc.Title}",
+                $"DOC:{doc.Id}");
+        }
+
+        await LogHealthAuditAsync("MEDICAL_DOCUMENT_UPLOAD", $"Uploaded {doc.Title} (DocId={doc.Id})");
+        return Ok(doc);
+    }
+
+    [HttpGet("documents/{id:int}/download")]
+    public async Task<IActionResult> DownloadMedicalDocument(int id)
+    {
+        var doc = await _db.MedicalDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id);
+        if (doc == null) return NotFound();
+
+        var allowed = doc.PersonType == "Student" && doc.StudentId.HasValue
+            ? await CanAccessStudentAsync(doc.StudentId.Value)
+            : doc.StaffId.HasValue && await CanAccessStaffAsync(doc.StaffId.Value);
+
+        if (!allowed) return Forbid();
+
+        var rootDir = Path.Combine(_env.ContentRootPath, "PrivateMedicalFiles");
+        var files = Directory.Exists(rootDir) ? Directory.GetFiles(rootDir) : Array.Empty<string>();
+        // Match by original stored name if present in FileUrl or fallback to FileName
+        var matched = files.FirstOrDefault(f => Path.GetFileName(f) == Path.GetFileName(doc.FileUrl))
+                      ?? files.FirstOrDefault(f => Path.GetExtension(f).Equals(Path.GetExtension(doc.FileName ?? ""), StringComparison.OrdinalIgnoreCase));
+
+        if (matched == null || !System.IO.File.Exists(matched))
+            return NotFound(new { message = "Stored document file not found." });
+
+        await LogHealthAuditAsync("MEDICAL_DOCUMENT_DOWNLOAD", $"Downloaded DocId={id} ({doc.Title})");
+        var bytes = await System.IO.File.ReadAllBytesAsync(matched);
+        return File(bytes, doc.ContentType ?? "application/octet-stream", doc.FileName ?? $"document-{id}");
+    }
+
+    #endregion
+
+    #region Periodic Health Checkup Scheduler & Results
+
+    [HttpGet("checkups/schedules")]
+    public async Task<IActionResult> GetCheckupSchedules()
+    {
+        var branchId = GetBranchId();
+        var q = _db.HealthCheckupSchedules.AsNoTracking().AsQueryable();
+        if (branchId.HasValue) q = q.Where(s => s.BranchId == branchId.Value);
+
+        var schedules = await q.OrderByDescending(s => s.ScheduledDate).ToListAsync();
+        var results = await _db.HealthCheckupResults.AsNoTracking()
+            .Where(r => !branchId.HasValue || r.BranchId == branchId.Value)
+            .ToListAsync();
+        var consents = await _db.HealthCheckupConsents.AsNoTracking()
+            .Where(c => !branchId.HasValue || c.BranchId == branchId.Value)
+            .ToListAsync();
+
+        var studentCount = await _db.Students.CountAsync(s => !s.IsDeleted && (!branchId.HasValue || s.BranchId == branchId.Value));
+
+        var payload = schedules.Select(s =>
+        {
+            var sResults = results.Where(r => r.ScheduleId == s.Id).ToList();
+            var completed = sResults.Count(r => r.Status == "Completed");
+            var missed = sResults.Count(r => r.Status == "Missed");
+            var pendingConsent = s.RequiresParentConsent
+                ? Math.Max(0, studentCount - consents.Count(c => c.ScheduleId == s.Id && c.ConsentStatus == "Approved"))
+                : 0;
+            var isOverdue = s.Status != "Completed" && s.Status != "Cancelled" && s.ScheduledDate.Date < DateTime.UtcNow.Date;
+            return new
+            {
+                s.Id,
+                s.ExaminationName,
+                s.Description,
+                s.ExaminationType,
+                s.TargetClasses,
+                s.TargetAudience,
+                s.FrequencyType,
+                s.CustomIntervalDays,
+                s.ScheduledDate,
+                s.StartDate,
+                s.EndDate,
+                s.AssignedMedicalStaff,
+                s.Location,
+                s.RequiresParentConsent,
+                s.NotifyParents,
+                s.Status,
+                s.NextAutoGenerateDate,
+                TotalApplicable = studentCount,
+                CompletedCount = completed,
+                MissedCount = missed,
+                PendingConsentCount = pendingConsent,
+                DueCount = Math.Max(0, studentCount - completed - missed),
+                IsOverdue = isOverdue
+            };
+        });
+
+        return Ok(payload);
+    }
+
+    [HttpPost("checkups/schedules")]
+    public async Task<IActionResult> CreateCheckupSchedule([FromBody] CheckupScheduleCreateDto dto)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+        var ayId = GetAcademicYearId();
+
+        DateTime? nextAuto = dto.FrequencyType switch
+        {
+            "Quarterly" => dto.ScheduledDate.AddMonths(3),
+            "SemiAnnual" => dto.ScheduledDate.AddMonths(6),
+            "Annual" => dto.ScheduledDate.AddYears(1),
+            "CustomDays" when dto.CustomIntervalDays.HasValue && dto.CustomIntervalDays.Value > 0
+                => dto.ScheduledDate.AddDays(dto.CustomIntervalDays.Value),
+            _ => null
+        };
+
+        var sched = new HealthCheckupSchedule
+        {
+            ExaminationName = dto.ExaminationName,
+            Description = dto.Description,
+            ExaminationType = dto.ExaminationType,
+            TargetClasses = string.IsNullOrWhiteSpace(dto.TargetClasses) ? "ALL" : dto.TargetClasses,
+            TargetAudience = dto.TargetAudience,
+            FrequencyType = dto.FrequencyType,
+            CustomIntervalDays = dto.CustomIntervalDays,
+            ScheduledDate = dto.ScheduledDate,
+            StartDate = dto.StartDate ?? dto.ScheduledDate,
+            EndDate = dto.EndDate,
+            AssignedMedicalStaff = dto.AssignedMedicalStaff ?? GetUserName(),
+            Location = dto.Location ?? "School Health Infirmary",
+            RequiresParentConsent = dto.RequiresParentConsent,
+            NotifyParents = dto.NotifyParents,
+            Status = "Scheduled",
+            NextAutoGenerateDate = nextAuto,
+            BranchId = branchId,
+            AcademicYearId = ayId
+        };
+
+        _db.HealthCheckupSchedules.Add(sched);
+        await _db.SaveChangesAsync();
+
+        if (sched.NotifyParents && sched.TargetAudience != "Staff")
+        {
+            var students = await _db.Students.AsNoTracking()
+                .Where(s => !s.IsDeleted && (!branchId.HasValue || s.BranchId == branchId.Value))
+                .Select(s => s.StudentId)
+                .Take(200)
+                .ToListAsync();
+
+            foreach (var sid in students)
+            {
+                await CreateDeduplicatedNotificationAsync(
+                    sid,
+                    null,
+                    null,
+                    sched.Id,
+                    null,
+                    "UpcomingCheckup",
+                    "InApp",
+                    $"Upcoming Health Checkup: {sched.ExaminationName}",
+                    $"Scheduled on {sched.ScheduledDate:dd MMM yyyy} at {sched.Location}.",
+                    $"CHECKUP:{sched.Id}:S:{sid}");
+            }
+        }
+
+        await LogHealthAuditAsync("CHECKUP_SCHEDULE_CREATE", $"Created schedule '{sched.ExaminationName}' ({sched.FrequencyType})");
+        return Ok(sched);
+    }
+
+    [HttpPut("checkups/schedules/{id:int}")]
+    public async Task<IActionResult> UpdateCheckupSchedule(int id, [FromBody] CheckupScheduleCreateDto dto)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var sched = await _db.HealthCheckupSchedules.FirstOrDefaultAsync(s => s.Id == id);
+        if (sched == null) return NotFound();
+
+        DateTime? nextAuto = dto.FrequencyType switch
+        {
+            "Quarterly" => dto.ScheduledDate.AddMonths(3),
+            "SemiAnnual" => dto.ScheduledDate.AddMonths(6),
+            "Annual" => dto.ScheduledDate.AddYears(1),
+            "CustomDays" when dto.CustomIntervalDays.HasValue && dto.CustomIntervalDays.Value > 0
+                => dto.ScheduledDate.AddDays(dto.CustomIntervalDays.Value),
+            _ => null
+        };
+
+        sched.ExaminationName = dto.ExaminationName;
+        sched.Description = dto.Description;
+        sched.ExaminationType = dto.ExaminationType;
+        sched.TargetClasses = string.IsNullOrWhiteSpace(dto.TargetClasses) ? "ALL" : dto.TargetClasses;
+        sched.TargetAudience = dto.TargetAudience;
+        sched.FrequencyType = dto.FrequencyType;
+        sched.CustomIntervalDays = dto.CustomIntervalDays;
+        sched.ScheduledDate = dto.ScheduledDate;
+        sched.StartDate = dto.StartDate ?? dto.ScheduledDate;
+        sched.EndDate = dto.EndDate;
+        sched.Location = string.IsNullOrWhiteSpace(dto.Location) ? sched.Location : dto.Location;
+        sched.RequiresParentConsent = dto.RequiresParentConsent;
+        sched.NotifyParents = dto.NotifyParents;
+        sched.NextAutoGenerateDate = nextAuto;
+        sched.UpdatedAt = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+        await LogHealthAuditAsync("CHECKUP_SCHEDULE_UPDATE", $"Updated schedule #{id} '{sched.ExaminationName}' ({sched.ScheduledDate:yyyy-MM-dd})");
+        return Ok(sched);
+    }
+
+    [HttpDelete("checkups/schedules/{id:int}")]
+    public async Task<IActionResult> DeleteCheckupSchedule(int id)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var sched = await _db.HealthCheckupSchedules.FirstOrDefaultAsync(s => s.Id == id);
+        if (sched == null) return NotFound();
+
+        var consents = await _db.HealthCheckupConsents.Where(c => c.ScheduleId == id).ToListAsync();
+        if (consents.Count > 0) _db.HealthCheckupConsents.RemoveRange(consents);
+
+        var results = await _db.HealthCheckupResults.Where(r => r.ScheduleId == id).ToListAsync();
+        if (results.Count > 0) _db.HealthCheckupResults.RemoveRange(results);
+
+        _db.HealthCheckupSchedules.Remove(sched);
+        await _db.SaveChangesAsync();
+        await LogHealthAuditAsync("CHECKUP_SCHEDULE_DELETE", $"Deleted schedule #{id} '{sched.ExaminationName}'");
+        return Ok(new { deleted = true, id });
+    }
+
+    [HttpPost("checkups/generate-upcoming")]
+    public async Task<IActionResult> GenerateUpcomingSchedules()
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+        var today = DateTime.UtcNow.Date;
+
+        var recurring = await _db.HealthCheckupSchedules
+            .Where(s => (!branchId.HasValue || s.BranchId == branchId.Value)
+                        && s.FrequencyType != "OneTime"
+                        && s.NextAutoGenerateDate.HasValue
+                        && s.NextAutoGenerateDate.Value.Date <= today.AddDays(30))
+            .ToListAsync();
+
+        var created = new List<HealthCheckupSchedule>();
+        foreach (var s in recurring)
+        {
+            var nextDate = s.NextAutoGenerateDate!.Value;
+            var exists = await _db.HealthCheckupSchedules.AnyAsync(x =>
+                x.ExaminationName == s.ExaminationName && x.ScheduledDate.Date == nextDate.Date && x.BranchId == s.BranchId);
+            if (exists) continue;
+
+            DateTime? following = s.FrequencyType switch
+            {
+                "Quarterly" => nextDate.AddMonths(3),
+                "SemiAnnual" => nextDate.AddMonths(6),
+                "Annual" => nextDate.AddYears(1),
+                "CustomDays" when s.CustomIntervalDays.HasValue && s.CustomIntervalDays.Value > 0
+                    => nextDate.AddDays(s.CustomIntervalDays.Value),
+                _ => null
+            };
+
+            var child = new HealthCheckupSchedule
+            {
+                ExaminationName = s.ExaminationName,
+                Description = s.Description,
+                ExaminationType = s.ExaminationType,
+                TargetClasses = s.TargetClasses,
+                TargetAudience = s.TargetAudience,
+                FrequencyType = s.FrequencyType,
+                CustomIntervalDays = s.CustomIntervalDays,
+                ScheduledDate = nextDate,
+                StartDate = nextDate,
+                AssignedMedicalStaff = s.AssignedMedicalStaff,
+                Location = s.Location,
+                RequiresParentConsent = s.RequiresParentConsent,
+                NotifyParents = s.NotifyParents,
+                Status = "Scheduled",
+                NextAutoGenerateDate = following,
+                BranchId = s.BranchId,
+                AcademicYearId = s.AcademicYearId
+            };
+            _db.HealthCheckupSchedules.Add(child);
+            s.NextAutoGenerateDate = following;
+            created.Add(child);
+        }
+
+        await _db.SaveChangesAsync();
+        return Ok(new { generatedCount = created.Count, schedules = created });
+    }
+
+    [HttpGet("checkups/schedules/{scheduleId:int}/tracking")]
+    public async Task<IActionResult> GetCheckupTracking(int scheduleId)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+        var sched = await _db.HealthCheckupSchedules.AsNoTracking().FirstOrDefaultAsync(s => s.Id == scheduleId);
+        if (sched == null) return NotFound();
+
+        var students = await _db.Students.AsNoTracking().Include(s => s.ClassGrade).Include(s => s.ClassSection)
+            .Where(s => !s.IsDeleted && (!branchId.HasValue || s.BranchId == branchId.Value))
+            .OrderBy(s => s.StudentName)
+            .Take(300)
+            .ToListAsync();
+
+        var results = await _db.HealthCheckupResults.AsNoTracking()
+            .Where(r => r.ScheduleId == scheduleId && r.PersonType == "Student")
+            .ToDictionaryAsync(r => r.StudentId ?? 0);
+
+        var consents = await _db.HealthCheckupConsents.AsNoTracking()
+            .Where(c => c.ScheduleId == scheduleId)
+            .ToDictionaryAsync(c => c.StudentId);
+
+        var isOverdue = sched.ScheduledDate.Date < DateTime.UtcNow.Date;
+        var list = students.Select(s =>
+        {
+            results.TryGetValue(s.StudentId, out var res);
+            consents.TryGetValue(s.StudentId, out var con);
+            var trackingStatus = res?.Status == "Completed"
+                ? "Completed"
+                : res?.Status == "Missed"
+                    ? "Missed"
+                    : sched.RequiresParentConsent && con?.ConsentStatus != "Approved"
+                        ? "AwaitingConsent"
+                        : isOverdue ? "Overdue" : "Due";
+
+            return new
+            {
+                s.StudentId,
+                s.StudentName,
+                s.AdmissionNumber,
+                ClassName = s.ClassGrade?.ClassName ?? "",
+                SectionName = s.ClassSection?.SectionName ?? "",
+                ConsentStatus = con?.ConsentStatus ?? (sched.RequiresParentConsent ? "Pending" : "Not Required"),
+                TrackingStatus = trackingStatus,
+                Result = res
+            };
+        });
+
+        return Ok(list);
+    }
+
+    [HttpPost("checkups/results")]
+    public async Task<IActionResult> RecordCheckupResult([FromBody] CheckupResultCreateDto dto)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+        var ayId = GetAcademicYearId();
+
+        decimal? bmi = null;
+        if (dto.HeightCm.HasValue && dto.WeightKg.HasValue && dto.HeightCm > 0 && dto.WeightKg > 0)
+        {
+            bmi = PediatricGrowthHelper.ComputeBmi(dto.HeightCm.Value, dto.WeightKg.Value);
+        }
+
+        var res = new HealthCheckupResult
+        {
+            ScheduleId = dto.ScheduleId,
+            PersonType = dto.PersonType,
+            StudentId = dto.StudentId,
+            StaffId = dto.StaffId,
+            ExaminationDate = dto.ExaminationDate ?? DateTime.UtcNow,
+            HeightCm = dto.HeightCm,
+            WeightKg = dto.WeightKg,
+            Bmi = bmi,
+            BloodPressure = dto.BloodPressure,
+            VisionResult = dto.VisionResult,
+            DentalResult = dto.DentalResult,
+            HearingResult = dto.HearingResult,
+            GeneralObservations = dto.GeneralObservations,
+            DoctorsFindings = dto.DoctorsFindings,
+            Recommendations = dto.Recommendations,
+            FollowUpRequired = dto.FollowUpRequired,
+            NextCheckupDate = dto.NextCheckupDate,
+            ExaminerName = GetUserName(),
+            ExaminerRole = GetUserRole(),
+            Status = string.IsNullOrWhiteSpace(dto.Status) ? "Completed" : dto.Status.Trim(),
+            BranchId = branchId,
+            AcademicYearId = ayId
+        };
+
+        _db.HealthCheckupResults.Add(res);
+        await _db.SaveChangesAsync();
+
+        if (bmi.HasValue && dto.HeightCm.HasValue && dto.WeightKg.HasValue)
+        {
+            DateTime? dob = null;
+            string? gender = null;
+            if (dto.PersonType == "Student" && dto.StudentId.HasValue)
+            {
+                var st = await _db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == dto.StudentId.Value);
+                dob = st?.DateOfBirth;
+                gender = st?.Gender;
+            }
+            _db.HealthMeasurements.Add(new HealthMeasurement
+            {
+                PersonType = dto.PersonType,
+                StudentId = dto.StudentId,
+                StaffId = dto.StaffId,
+                HeightCm = dto.HeightCm.Value,
+                WeightKg = dto.WeightKg.Value,
+                Bmi = bmi.Value,
+                GrowthReferenceCategory = PediatricGrowthHelper.ClassifyGrowthReference(bmi.Value, dob, gender, res.ExaminationDate, dto.PersonType == "Staff"),
+                MeasurementDate = res.ExaminationDate,
+                RecordedBy = GetUserName(),
+                Source = "Checkup",
+                BranchId = branchId,
+                AcademicYearId = ayId
+            });
+            await _db.SaveChangesAsync();
+        }
+
+        if (res.PersonType == "Student" && res.StudentId.HasValue)
+        {
+            await CreateDeduplicatedNotificationAsync(
+                res.StudentId.Value,
+                null,
+                null,
+                res.ScheduleId,
+                null,
+                "CheckupCompleted",
+                "InApp",
+                "Health Examination Result Available",
+                $"Examination completed on {res.ExaminationDate:dd MMM yyyy}. {res.Recommendations}",
+                $"RESULT:{res.Id}");
+        }
+
+        await LogHealthAuditAsync("CHECKUP_RESULT_CREATE", $"Recorded result #{res.Id} for ScheduleId={res.ScheduleId}");
+        return Ok(res);
+    }
+
+    [HttpPost("checkups/consent")]
+    public async Task<IActionResult> SubmitCheckupConsent([FromBody] CheckupConsentSubmitDto dto)
+    {
+        if (!await CanAccessStudentAsync(dto.StudentId)) return Forbid();
+        var branchId = GetBranchId();
+
+        var existing = await _db.HealthCheckupConsents
+            .FirstOrDefaultAsync(c => c.ScheduleId == dto.ScheduleId && c.StudentId == dto.StudentId);
+
+        if (existing == null)
+        {
+            existing = new HealthCheckupConsent
+            {
+                ScheduleId = dto.ScheduleId,
+                StudentId = dto.StudentId,
+                ParentUserId = GetUserId(),
+                BranchId = branchId
+            };
+            _db.HealthCheckupConsents.Add(existing);
+        }
+
+        existing.ConsentStatus = dto.ConsentStatus;
+        existing.Remarks = dto.Remarks;
+        existing.RespondedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        await LogHealthAuditAsync("CHECKUP_CONSENT_SUBMIT", $"ScheduleId={dto.ScheduleId}, StudentId={dto.StudentId}, Status={dto.ConsentStatus}");
+        return Ok(existing);
+    }
+
+    #endregion
+
+    #region Parent Notifications & Existing Chat/Calling Integration
+
+    [HttpGet("notifications")]
+    public async Task<IActionResult> GetHealthNotifications([FromQuery] int? studentId = null)
+    {
+        var branchId = GetBranchId();
+        var role = GetUserRole();
+
+        var q = _db.InfirmaryParentNotifications.AsNoTracking().AsQueryable();
+        if (branchId.HasValue) q = q.Where(n => n.BranchId == branchId.Value);
+
+        if (!IsHealthAdminOrPrincipal())
+        {
+            if (role == RoleHelper.Parent)
+            {
+                var wardIds = await ResolveParentStudentIdsAsync();
+                q = q.Where(n => n.StudentId.HasValue && wardIds.Contains(n.StudentId.Value));
+            }
+            else if (role == RoleHelper.Student)
+            {
+                var ownId = await ResolveCurrentStudentIdAsync();
+                if (!ownId.HasValue) return Ok(Array.Empty<object>());
+                q = q.Where(n => n.StudentId == ownId.Value);
+            }
+            else
+            {
+                var ownStaffId = await ResolveCurrentStaffIdAsync();
+                if (!ownStaffId.HasValue) return Ok(Array.Empty<object>());
+                q = q.Where(n => n.StaffId == ownStaffId.Value);
+            }
+        }
+        else if (studentId.HasValue)
+        {
+            q = q.Where(n => n.StudentId == studentId.Value);
+        }
+
+        var list = await q.OrderByDescending(n => n.SentAt).Take(200).ToListAsync();
+        return Ok(list);
+    }
+
+    [HttpPost("visits/{visitId:int}/notify-parent")]
+    public async Task<IActionResult> NotifyParentForVisit(int visitId, [FromBody] VisitCommunicationDto? dto = null)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var visit = await _db.InfirmaryVisits.FirstOrDefaultAsync(v => v.Id == visitId);
+        if (visit == null) return NotFound();
+
+        var notif = await SendParentVisitNotificationInternalAsync(visit, dto?.Message, "InApp");
+        visit.ParentContacted = true;
+        visit.ParentContactStatus = "Contacted";
+        await _db.SaveChangesAsync();
+
+        return Ok(notif);
+    }
+
+    [HttpPost("visits/{visitId:int}/chat")]
+    public async Task<IActionResult> SendVisitChatToParent(int visitId, [FromBody] VisitCommunicationDto dto)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var visit = await _db.InfirmaryVisits.FirstOrDefaultAsync(v => v.Id == visitId);
+        if (visit == null) return NotFound();
+        if (!visit.StudentId.HasValue) return BadRequest(new { message = "Visit is not linked to a student." });
+
+        var parentMapping = await _db.ParentStudentMappings.AsNoTracking()
+            .Include(m => m.ParentUser)
+            .Where(m => m.StudentId == visit.StudentId.Value && m.Status == "Active")
+            .OrderByDescending(m => m.IsPrimaryContact)
+            .FirstOrDefaultAsync();
+
+        if (parentMapping?.ParentUser == null)
+            return NotFound(new { message = "No linked parent user account found for this student." });
+
+        var senderId = GetUserId()?.ToString() ?? "infirmary";
+        var senderName = GetUserName();
+        var senderRole = GetUserRole();
+        var msgText = string.IsNullOrWhiteSpace(dto.Message)
+            ? $"[Infirmary Visit {visit.VisitCode}] Complaint: {visit.ComplaintCategory}. Outcome: {visit.VisitOutcome}."
+            : $"[Infirmary Visit {visit.VisitCode}] {dto.Message}";
+
+        var chatMsg = new DirectChatMessage
+        {
+            SenderId = senderId,
+            SenderName = senderName,
+            SenderRole = senderRole,
+            ReceiverId = parentMapping.ParentUser.UserId.ToString(),
+            ReceiverName = parentMapping.ParentUser.FullName,
+            ReceiverRole = "Parent",
+            MessageText = msgText,
+            AttachmentUrl = dto.AttachmentUrl,
+            AttachmentName = dto.AttachmentName,
+            AttachmentType = !string.IsNullOrWhiteSpace(dto.AttachmentUrl) ? "application/pdf" : null,
+            IsRead = false,
+            CreatedAt = DateTime.UtcNow
+        };
+        _db.DirectChatMessages.Add(chatMsg);
+
+        visit.ParentContacted = true;
+        visit.ParentContactStatus = "Contacted";
+        await _db.SaveChangesAsync();
+
+        await CreateDeduplicatedNotificationAsync(
+            visit.StudentId.Value,
+            parentMapping.ParentUserId,
+            visit.Id,
+            null,
+            null,
+            "ParentChat",
+            "Chat",
+            $"Infirmary Chat ({visit.VisitCode})",
+            msgText,
+            null);
+
+        await LogHealthAuditAsync("INFIRMARY_PARENT_CHAT", $"Sent chat for VisitId={visitId} to ParentUserId={parentMapping.ParentUserId}");
+        return Ok(new { success = true, chatMessage = chatMsg, receiverId = parentMapping.ParentUser.UserId.ToString() });
+    }
+
+    [HttpPost("visits/{visitId:int}/call")]
+    public async Task<IActionResult> InitiateVisitCallToParent(int visitId, [FromBody] VisitCommunicationDto dto)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var visit = await _db.InfirmaryVisits.FirstOrDefaultAsync(v => v.Id == visitId);
+        if (visit == null) return NotFound();
+        if (!visit.StudentId.HasValue) return BadRequest(new { message = "Visit is not linked to a student." });
+
+        var parentMapping = await _db.ParentStudentMappings.AsNoTracking()
+            .Include(m => m.ParentUser)
+            .Where(m => m.StudentId == visit.StudentId.Value && m.Status == "Active")
+            .OrderByDescending(m => m.IsPrimaryContact)
+            .FirstOrDefaultAsync();
+
+        if (parentMapping?.ParentUser == null)
+            return NotFound(new { message = "No linked parent user account found for this student." });
+
+        var callType = string.Equals(dto.CallType, "video", StringComparison.OrdinalIgnoreCase) ? "video" : "audio";
+        var roomSlug = $"SMS-INF-{visit.Id}-{Guid.NewGuid().ToString("N")[..8]}";
+        var meetingUrl = $"https://meet.jit.si/{roomSlug}";
+
+        var chatMsg = new DirectChatMessage
+        {
+            SenderId = GetUserId()?.ToString() ?? "infirmary",
+            SenderName = GetUserName(),
+            SenderRole = GetUserRole(),
+            ReceiverId = parentMapping.ParentUser.UserId.ToString(),
+            ReceiverName = parentMapping.ParentUser.FullName,
+            ReceiverRole = "Parent",
+            MessageText = $"[Infirmary {callType.ToUpperInvariant()} Call - {visit.VisitCode}] Please join the medical call.",
+            CallType = callType,
+            CallMeetingUrl = meetingUrl,
+            IsRead = false,
+            CreatedAt = DateTime.UtcNow
+        };
+        _db.DirectChatMessages.Add(chatMsg);
+
+        visit.ParentContacted = true;
+        visit.ParentContactStatus = "Contacted";
+        await _db.SaveChangesAsync();
+
+        await CreateDeduplicatedNotificationAsync(
+            visit.StudentId.Value,
+            parentMapping.ParentUserId,
+            visit.Id,
+            null,
+            null,
+            "ParentCall",
+            "Call",
+            $"Infirmary {callType} Call ({visit.VisitCode})",
+            $"Call initiated with parent ({meetingUrl})",
+            null);
+
+        await LogHealthAuditAsync("INFIRMARY_PARENT_CALL", $"Initiated {callType} call for VisitId={visitId} -> {meetingUrl}");
+        return Ok(new { success = true, callType, meetingUrl, chatMessage = chatMsg });
+    }
+
+    [HttpGet("visits/{visitId:int}/communication-history")]
+    public async Task<IActionResult> GetVisitCommunicationHistory(int visitId)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var visit = await _db.InfirmaryVisits.AsNoTracking().FirstOrDefaultAsync(v => v.Id == visitId);
+        if (visit == null) return NotFound();
+
+        var notifs = await _db.InfirmaryParentNotifications.AsNoTracking()
+            .Where(n => n.RelatedVisitId == visitId)
+            .OrderByDescending(n => n.SentAt)
+            .ToListAsync();
+
+        var chats = await _db.DirectChatMessages.AsNoTracking()
+            .Where(m => m.MessageText.Contains(visit.VisitCode))
+            .OrderByDescending(m => m.CreatedAt)
+            .ToListAsync();
+
+        return Ok(new { notifications = notifs, chats });
+    }
+
+    private async Task<InfirmaryParentNotification?> SendParentVisitNotificationInternalAsync(InfirmaryVisit visit, string? customMessage, string channel)
+    {
+        if (!visit.StudentId.HasValue) return null;
+        var parentMapping = await _db.ParentStudentMappings.AsNoTracking()
+            .Where(m => m.StudentId == visit.StudentId.Value && m.Status == "Active")
+            .OrderByDescending(m => m.IsPrimaryContact)
+            .FirstOrDefaultAsync();
+
+        var msg = string.IsNullOrWhiteSpace(customMessage)
+            ? $"Infirmary Visit ({visit.VisitCode}): {visit.ComplaintCategory}. Outcome: {visit.VisitOutcome}."
+            : customMessage;
+
+        return await CreateDeduplicatedNotificationAsync(
+            visit.StudentId.Value,
+            parentMapping?.ParentUserId,
+            visit.Id,
+            null,
+            null,
+            "InfirmaryVisit",
+            channel,
+            $"Infirmary Visit Alert ({visit.VisitCode})",
+            msg,
+            $"VISIT:{visit.Id}:{channel}");
+    }
+
+    private async Task<InfirmaryParentNotification> CreateDeduplicatedNotificationAsync(
+        int studentId,
+        int? parentUserId,
+        int? visitId,
+        int? checkupId,
+        int? prescriptionId,
+        string type,
+        string channel,
+        string title,
+        string message,
+        string? dedupKey)
+    {
+        if (!string.IsNullOrWhiteSpace(dedupKey))
+        {
+            var existing = await _db.InfirmaryParentNotifications
+                .FirstOrDefaultAsync(n => n.DedupKey == dedupKey);
+            if (existing != null) return existing;
+        }
+
+        var branchId = GetBranchId();
+        var notif = new InfirmaryParentNotification
+        {
+            StudentId = studentId,
+            ParentUserId = parentUserId,
+            RelatedVisitId = visitId,
+            RelatedCheckupId = checkupId,
+            RelatedPrescriptionId = prescriptionId,
+            NotificationType = type,
+            Channel = channel,
+            Title = title,
+            Message = message,
+            DeliveryStatus = "Sent",
+            DedupKey = dedupKey,
+            SentByUserId = GetUserId(),
+            BranchId = branchId,
+            SentAt = DateTime.UtcNow
+        };
+        _db.InfirmaryParentNotifications.Add(notif);
+
+        _db.SystemNotifications.Add(new SystemNotification
+        {
+            Title = title,
+            Message = message,
+            Type = "Health",
+            IsRead = false,
+            CreatedAt = DateTime.UtcNow
+        });
+
+        await _db.SaveChangesAsync();
+        return notif;
+    }
+
+    #endregion
+
+    #region Restricted Teacher Classroom Safety Alerts & Self-Service Portals
+
+    [HttpGet("teacher/safety-alerts")]
+    public async Task<IActionResult> GetTeacherClassroomSafetyAlerts()
+    {
+        var branchId = GetBranchId();
+        var settings = await GetOrCreateSettingsAsync(branchId);
+        if (!settings.AllowTeacherHealthAlerts)
+            return Ok(Array.Empty<object>());
+
+        // Minimum necessary classroom safety info only — never prescriptions, diagnoses, or full records
+        var alerts = await (from p in _db.StudentHealthProfiles.AsNoTracking()
+                            join s in _db.Students.AsNoTracking().Include(x => x.ClassGrade).Include(x => x.ClassSection)
+                                on p.StudentId equals s.StudentId
+                            where !s.IsDeleted
+                                  && p.ShareSafetyAlertWithTeachers
+                                  && !string.IsNullOrEmpty(p.ClassroomSafetyAlert)
+                                  && (!branchId.HasValue || s.BranchId == branchId.Value)
+                            select new
+                            {
+                                s.StudentId,
+                                s.StudentName,
+                                ClassName = s.ClassGrade != null ? s.ClassGrade.ClassName : "",
+                                SectionName = s.ClassSection != null ? s.ClassSection.SectionName : "",
+                                p.ClassroomSafetyAlert
+                            }).ToListAsync();
+
+        return Ok(alerts);
+    }
+
+    [HttpGet("portal/me")]
+    public async Task<IActionResult> GetMyHealthPortal([FromQuery] int? studentId = null)
+    {
+        var role = GetUserRole();
+        if (role == RoleHelper.Student)
+        {
+            var ownId = await ResolveCurrentStudentIdAsync();
+            if (!ownId.HasValue) return NotFound(new { message = "Student record not linked to your account." });
+            return await GetStudentHealthDetail(ownId.Value);
+        }
+        if (role == RoleHelper.Parent)
+        {
+            var wardIds = await ResolveParentStudentIdsAsync();
+            if (wardIds.Count == 0) return Ok(new { wards = Array.Empty<object>() });
+            var targetId = studentId.HasValue && wardIds.Contains(studentId.Value) ? studentId.Value : wardIds[0];
+            return await GetStudentHealthDetail(targetId);
+        }
+        var ownStaffId = await ResolveCurrentStaffIdAsync();
+        if (!ownStaffId.HasValue) return NotFound(new { message = "Staff record not linked to your account." });
+        return await GetStaffHealthDetail(ownStaffId.Value);
+    }
+
+    #endregion
+
+    #region Settings, Dashboard KPIs/Charts & 16 Reports
+
+    [HttpGet("settings")]
+    public async Task<IActionResult> GetSettings()
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        return Ok(await GetOrCreateSettingsAsync(GetBranchId()));
+    }
+
+    [HttpPut("settings")]
+    public async Task<IActionResult> UpdateSettings([FromBody] HealthSettingsUpdateDto dto)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var s = await GetOrCreateSettingsAsync(GetBranchId());
+        s.NotifyParentOnInfirmaryVisit = dto.NotifyParentOnInfirmaryVisit;
+        s.ShowTreatmentToParent = dto.ShowTreatmentToParent;
+        s.ShowMedicinesToParent = dto.ShowMedicinesToParent;
+        s.AllowTeacherHealthAlerts = dto.AllowTeacherHealthAlerts;
+        s.RequireConsentForCheckups = dto.RequireConsentForCheckups;
+        s.DefaultCheckupReminderDays = dto.DefaultCheckupReminderDays;
+        s.AutoGenerateRecurringCheckups = dto.AutoGenerateRecurringCheckups;
+        s.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        await LogHealthAuditAsync("HEALTH_SETTINGS_UPDATE", $"Updated health settings for BranchId={s.BranchId}");
+        return Ok(s);
+    }
+
+    [HttpGet("dashboard")]
+    public async Task<IActionResult> GetDashboard()
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+        var today = DateTime.UtcNow.Date;
+
+        var visitsQ = _db.InfirmaryVisits.AsNoTracking().Where(v => !branchId.HasValue || v.BranchId == branchId.Value);
+        var visits = await visitsQ.ToListAsync();
+
+        var totalProfiles = await _db.StudentHealthProfiles.AsNoTracking()
+            .CountAsync(p => !branchId.HasValue || p.BranchId == branchId.Value);
+
+        var schedules = await _db.HealthCheckupSchedules.AsNoTracking()
+            .Where(s => !branchId.HasValue || s.BranchId == branchId.Value)
+            .ToListAsync();
+
+        var results = await _db.HealthCheckupResults.AsNoTracking()
+            .Where(r => !branchId.HasValue || r.BranchId == branchId.Value)
+            .ToListAsync();
+
+        var consents = await _db.HealthCheckupConsents.AsNoTracking()
+            .Where(c => (!branchId.HasValue || c.BranchId == branchId.Value) && c.ConsentStatus == "Pending")
+            .CountAsync();
+
+        var referrals = await _db.InfirmaryReferrals.AsNoTracking()
+            .Where(r => !branchId.HasValue || r.BranchId == branchId.Value)
+            .ToListAsync();
+
+        var totalStudents = await _db.Students.AsNoTracking()
+            .CountAsync(s => !s.IsDeleted && (!branchId.HasValue || s.BranchId == branchId.Value));
+
+        var dueSchedules = schedules.Where(s => s.Status == "Scheduled" && s.ScheduledDate.Date >= today).ToList();
+        var overdueSchedules = schedules.Where(s => s.Status != "Completed" && s.Status != "Cancelled" && s.ScheduledDate.Date < today).ToList();
+
+        var monthlyVisits = visits
+            .GroupBy(v => new { v.VisitDateTime.Year, v.VisitDateTime.Month })
+            .OrderBy(g => g.Key.Year).ThenBy(g => g.Key.Month)
+            .TakeLast(6)
+            .Select(g => new { Label = $"{g.Key.Year}-{g.Key.Month:D2}", Count = g.Count() })
+            .ToList();
+
+        var commonComplaints = visits
+            .GroupBy(v => v.ComplaintCategory)
+            .OrderByDescending(g => g.Count())
+            .Take(6)
+            .Select(g => new { Category = g.Key, Count = g.Count() })
+            .ToList();
+
+        var firstAidCases = visits
+            .Where(v => !string.IsNullOrWhiteSpace(v.FirstAid))
+            .GroupBy(v => v.ComplaintCategory)
+            .Select(g => new { Category = g.Key, Count = g.Count() })
+            .ToList();
+
+        var referralTrends = referrals
+            .GroupBy(r => r.Urgency)
+            .Select(g => new { Urgency = g.Key, Count = g.Count() })
+            .ToList();
+
+        return Ok(new
+        {
+            kpis = new
+            {
+                totalInfirmaryVisits = visits.Count,
+                todaysVisits = visits.Count(v => v.VisitDateTime.Date == today),
+                totalStudentsWithProfiles = totalProfiles,
+                studentsDueForCheckups = dueSchedules.Count > 0 ? Math.Max(0, totalStudents - results.Count(r => r.Status == "Completed")) : 0,
+                overdueExaminations = overdueSchedules.Count,
+                completedExaminations = results.Count(r => r.Status == "Completed"),
+                pendingParentConsent = consents,
+                hospitalReferrals = referrals.Count
+            },
+            charts = new
+            {
+                monthlyVisits,
+                commonComplaints,
+                firstAidCases,
+                referralTrends
+            }
+        });
+    }
+
+    [HttpGet("reports/{reportType}")]
+    public async Task<IActionResult> GetReport(
+        string reportType,
+        [FromQuery] DateTime? fromDate = null,
+        [FromQuery] DateTime? toDate = null,
+        [FromQuery] string? bloodGroup = null,
+        [FromQuery] string? visitCategory = null)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+        var key = reportType.Trim().ToLowerInvariant();
+
+        await LogHealthAuditAsync("HEALTH_REPORT_VIEW", $"Generated report '{reportType}'");
+
+        switch (key)
+        {
+            case "daily-register":
+            case "monthly-infirmary":
+            case "annual-infirmary":
+            case "first-aid":
+            {
+                var q = _db.InfirmaryVisits.AsNoTracking().Where(v => !branchId.HasValue || v.BranchId == branchId.Value);
+                if (key == "daily-register")
+                {
+                    var d = (fromDate ?? DateTime.UtcNow).Date;
+                    q = q.Where(v => v.VisitDateTime.Date == d);
+                }
+                else
+                {
+                    if (fromDate.HasValue) q = q.Where(v => v.VisitDateTime >= fromDate.Value.Date);
+                    if (toDate.HasValue) q = q.Where(v => v.VisitDateTime <= toDate.Value.Date.AddDays(1).AddTicks(-1));
+                }
+                if (key == "first-aid") q = q.Where(v => !string.IsNullOrEmpty(v.FirstAid));
+                if (!string.IsNullOrWhiteSpace(visitCategory) && visitCategory != "All")
+                    q = q.Where(v => v.ComplaintCategory == visitCategory);
+
+                return Ok(await q.OrderByDescending(v => v.VisitDateTime).Take(500).ToListAsync());
+            }
+
+            case "blood-group":
+            {
+                var q = _db.StudentHealthProfiles.AsNoTracking().Where(p => !branchId.HasValue || p.BranchId == branchId.Value);
+                if (!string.IsNullOrWhiteSpace(bloodGroup) && bloodGroup != "All")
+                    q = q.Where(p => p.BloodGroup == bloodGroup);
+                var data = await q.GroupBy(p => new { p.BloodGroup, p.BloodGroupStatus })
+                    .Select(g => new { g.Key.BloodGroup, g.Key.BloodGroupStatus, Count = g.Count() })
+                    .ToListAsync();
+                return Ok(data);
+            }
+
+            case "growth":
+            {
+                var q = _db.HealthMeasurements.AsNoTracking().Where(m => !branchId.HasValue || m.BranchId == branchId.Value);
+                return Ok(await q.OrderByDescending(m => m.MeasurementDate).Take(500).ToListAsync());
+            }
+
+            case "checkup-results":
+            case "checkup-completion":
+            {
+                var q = _db.HealthCheckupResults.AsNoTracking().Where(r => !branchId.HasValue || r.BranchId == branchId.Value);
+                return Ok(await q.OrderByDescending(r => r.ExaminationDate).Take(500).ToListAsync());
+            }
+
+            case "overdue-checkups":
+            {
+                var today = DateTime.UtcNow.Date;
+                var q = _db.HealthCheckupSchedules.AsNoTracking()
+                    .Where(s => (!branchId.HasValue || s.BranchId == branchId.Value) && s.Status != "Completed" && s.ScheduledDate.Date < today);
+                return Ok(await q.ToListAsync());
+            }
+
+            case "medicines":
+            {
+                var q = _db.InfirmaryMedicationRecords.AsNoTracking().Where(m => !branchId.HasValue || m.BranchId == branchId.Value);
+                return Ok(await q.OrderByDescending(m => m.AdministeredAt).Take(500).ToListAsync());
+            }
+
+            case "prescriptions":
+            {
+                var q = _db.MedicalPrescriptions.AsNoTracking().Include(p => p.Items).Where(p => !branchId.HasValue || p.BranchId == branchId.Value);
+                return Ok(await q.OrderByDescending(p => p.PrescriptionDate).Take(500).ToListAsync());
+            }
+
+            case "referrals":
+            {
+                var q = _db.InfirmaryReferrals.AsNoTracking().Where(r => !branchId.HasValue || r.BranchId == branchId.Value);
+                return Ok(await q.OrderByDescending(r => r.ReferralDate).Take(500).ToListAsync());
+            }
+
+            case "parent-notifications":
+            {
+                var q = _db.InfirmaryParentNotifications.AsNoTracking().Where(n => !branchId.HasValue || n.BranchId == branchId.Value);
+                return Ok(await q.OrderByDescending(n => n.SentAt).Take(500).ToListAsync());
+            }
+
+            case "follow-ups":
+            {
+                var q = _db.HealthFollowUpAppointments.AsNoTracking().Where(f => !branchId.HasValue || f.BranchId == branchId.Value);
+                return Ok(await q.OrderBy(f => f.ScheduledDate).Take(500).ToListAsync());
+            }
+
+            default:
+                return Ok(await _db.InfirmaryVisits.AsNoTracking()
+                    .Where(v => !branchId.HasValue || v.BranchId == branchId.Value)
+                    .OrderByDescending(v => v.VisitDateTime)
+                    .Take(500)
+                    .ToListAsync());
+        }
+    }
+
+    #endregion
+}

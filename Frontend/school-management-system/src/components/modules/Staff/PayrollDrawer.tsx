@@ -44,9 +44,9 @@ const DrawerCard: React.FC<{
   children: React.ReactNode;
   className?: string;
 }> = ({ title, subtitle, children, className = '' }) => (
-  <section className={`space-y-4 pt-2 ${className}`}>
-    <div className="mb-2">
-      <h4 className="text-sm font-black text-slate-900 dark:text-white">{title}</h4>
+  <section className={`rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900/60 ${className}`}>
+    <div className="mb-3 border-b border-slate-100 pb-2.5 dark:border-slate-800">
+      <h4 className="text-sm font-bold text-slate-900 dark:text-white">{title}</h4>
       {subtitle && <p className="mt-0.5 text-[11px] text-slate-500">{subtitle}</p>}
     </div>
     {children}
@@ -226,26 +226,29 @@ export const PayrollDrawer: React.FC<PayrollDrawerProps> = ({ staff, isOpen, onC
       ];
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
-      <div className="flex w-full max-w-5xl h-full flex-col border-l border-slate-200 bg-white shadow-2xl overflow-hidden dark:border-slate-800 dark:bg-slate-950 animate-in slide-in-from-right-16">
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-sm animate-in fade-in" onClick={onClose}>
+      <div
+        className="flex w-full max-w-3xl h-full flex-col border-l border-slate-200 bg-slate-50/50 shadow-2xl overflow-hidden dark:border-slate-800 dark:bg-slate-950 animate-in slide-in-from-right-16"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200/80 bg-white px-5 py-3.5 dark:border-slate-800 dark:bg-slate-950">
           <div className="flex min-w-0 items-center gap-3">
             <StaffAvatar staff={staff} />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant={staff.employeeCategory === 'Teacher' || (staff.employeeCategory as string) === 'Teaching Staff' || staff.role === 'Teacher' ? 'info' : 'neutral'} size="sm">{staff.employeeCategory === 'Teacher' || (staff.employeeCategory as string) === 'Teaching Staff' || staff.role === 'Teacher' ? 'Teaching Staff' : 'Non-Teaching Staff'}</Badge>
-                <span className="text-[10px] font-black uppercase tracking-[0.35em] text-slate-400">{staff.empId}</span>
+                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">{staff.empId}</span>
               </div>
-              <h2 className="mt-1 truncate text-base font-black text-slate-900 dark:text-white">{staff.firstName} {staff.lastName}</h2>
-              <p className="text-xs font-bold text-slate-500">{staff.designation} | {staff.department}</p>
+              <h2 className="mt-0.5 truncate text-base font-extrabold text-slate-900 dark:text-white">{staff.firstName} {staff.lastName}</h2>
+              <p className="text-xs font-medium text-slate-500">{staff.designation} | {staff.department}</p>
             </div>
           </div>
-          <button onClick={onClose} className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
+          <button onClick={onClose} className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="border-b border-slate-100 px-3 py-2.5 dark:border-slate-800">
+        <div className="border-b border-slate-200/80 bg-white px-5 py-2.5 dark:border-slate-800 dark:bg-slate-950">
           <div className="flex flex-wrap gap-1.5">
             {tabs.map(tab => {
               const Icon = tab.icon;
@@ -264,67 +267,67 @@ export const PayrollDrawer: React.FC<PayrollDrawerProps> = ({ staff, isOpen, onC
                   <div className={`flex h-5 w-5 shrink-0 items-center justify-center rounded ${active ? 'bg-white/15' : 'bg-slate-100 dark:bg-slate-800'}`}>
                     <Icon className="h-3 w-3" />
                   </div>
-                  <span className="text-[9px] font-black uppercase tracking-[0.2em]">{tab.label}</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider">{tab.label}</span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-4">
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
           {activeTab === 'overview' && (
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(360px,0.7fr)]">
-              <div className="space-y-6">
+            <div className="space-y-4">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <DrawerCard title="Payroll Snapshot" subtitle="Current payroll values pulled from the static ERP data.">
-                  <div className="space-y-3 text-sm">
-                    <div className="flex items-center justify-between"><span className="text-slate-500">Structure</span><span className="font-bold text-slate-900 dark:text-white">{structure?.structureName || 'N/A'}</span></div>
-                    <div className="flex items-center justify-between"><span className="text-slate-500">Gross Salary</span><span className="font-black text-brand-600">{formatCurrency(grossSalary)}</span></div>
-                    <div className="flex items-center justify-between"><span className="text-slate-500">Net Salary</span><span className="font-black text-emerald-600">{formatCurrency(netSalary)}</span></div>
-                    <div className="flex items-center justify-between"><span className="text-slate-500">Status</span><Badge variant={employeePayslips[0]?.status === 'Generated' ? 'warning' : 'success'} size="sm">{employeePayslips[0]?.status || 'Ready'}</Badge></div>
+                <DrawerCard title="Payroll Snapshot" subtitle="Current payroll values pulled from the ERP data.">
+                  <div className="space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-3"><span className="text-slate-500">Structure</span><span className="text-right font-bold text-slate-900 dark:text-white">{structure?.structureName || 'N/A'}</span></div>
+                    <div className="flex items-center justify-between gap-3"><span className="text-slate-500">Gross Salary</span><span className="text-right font-extrabold text-brand-600">{formatCurrency(grossSalary)}</span></div>
+                    <div className="flex items-center justify-between gap-3"><span className="text-slate-500">Net Salary</span><span className="text-right font-extrabold text-emerald-600">{formatCurrency(netSalary)}</span></div>
+                    <div className="flex items-center justify-between gap-3"><span className="text-slate-500">Status</span><Badge variant={employeePayslips[0]?.status === 'Generated' ? 'warning' : 'success'} size="sm">{employeePayslips[0]?.status || 'Ready'}</Badge></div>
                   </div>
                 </DrawerCard>
                 <DrawerCard title="Employment Info" subtitle="Core profile and payroll mapping.">
-                  <div className="space-y-3 text-sm">
-                    <div className="flex items-center justify-between"><span className="text-slate-500">Branch</span><span className="font-bold text-slate-900 dark:text-white">{staff.branch || '-'}</span></div>
-                    <div className="flex items-center justify-between"><span className="text-slate-500">Joining Date</span><span className="font-bold text-slate-900 dark:text-white">{formatShortDate(staff.joiningDate)}</span></div>
-                    <div className="flex items-center justify-between"><span className="text-slate-500">Current Assignment</span><span className="font-bold text-slate-900 dark:text-white">{assignment?.salaryStructureName || 'Unassigned'}</span></div>
-                    <div className="flex items-center justify-between"><span className="text-slate-500">Bank</span><span className="font-bold text-slate-900 dark:text-white">{staff.bankDetails?.bankName || 'N/A'}</span></div>
+                  <div className="space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-3"><span className="text-slate-500">Branch</span><span className="text-right font-bold text-slate-900 dark:text-white">{staff.branch || '-'}</span></div>
+                    <div className="flex items-center justify-between gap-3"><span className="text-slate-500">Joining Date</span><span className="text-right font-bold text-slate-900 dark:text-white">{formatShortDate(staff.joiningDate)}</span></div>
+                    <div className="flex items-center justify-between gap-3"><span className="text-slate-500">Current Assignment</span><span className="text-right font-bold text-slate-900 dark:text-white">{assignment?.salaryStructureName || 'Unassigned'}</span></div>
+                    <div className="flex items-center justify-between gap-3"><span className="text-slate-500">Bank</span><span className="text-right font-bold text-slate-900 dark:text-white">{staff.bankDetails?.bankName || 'N/A'}</span></div>
                   </div>
                 </DrawerCard>
               </div>
 
-                <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-                  {[
-                    { label: 'Payslips', value: String(employeePayslips.length) },
-                    { label: 'Gross', value: formatCurrency(grossSalary) },
-                    { label: 'Net', value: formatCurrency(netSalary) },
-                    { label: 'Status', value: employeePayslips[0]?.status || 'Ready' }
-                  ].map(card => (
-                    <div key={card.label} className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center dark:border-slate-800 dark:bg-slate-950">
-                      <p className="text-[10px] font-black uppercase tracking-[0.28em] text-slate-400">{card.label}</p>
-                      <p className="mt-2 text-2xl font-black text-slate-900 dark:text-white">{card.value}</p>
-                    </div>
-                  ))}
-                </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[
+                  { label: 'Payslips', value: String(employeePayslips.length) },
+                  { label: 'Gross', value: formatCurrency(grossSalary) },
+                  { label: 'Net', value: formatCurrency(netSalary) },
+                  { label: 'Status', value: employeePayslips[0]?.status || 'Ready' }
+                ].map(card => (
+                  <div key={card.label} className="rounded-xl border border-slate-200/80 bg-white p-3 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900/60">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{card.label}</p>
+                    <p className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">{card.value}</p>
+                  </div>
+                ))}
               </div>
 
               <DrawerCard title="Payroll Actions" subtitle="Fast payroll operations from the employee drawer.">
-                <div className="space-y-3">
-                  {[
-                    'Preview Payslip',
-                    'Download PDF'
-                  ].map(action => (
-                    <button
-                      key={action}
-                      type="button"
-                      onClick={() => handleQuickAction(action)}
-                      className="flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-bold text-slate-900 transition-all hover:border-brand-300 dark:border-slate-800 dark:bg-slate-900 dark:text-white cursor-pointer"
-                    >
-                      <span>{action}</span>
-                      <Eye className="h-4 w-4 text-slate-400" />
-                    </button>
-                  ))}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => handleQuickAction('Preview Payslip')}
+                    className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-left text-xs font-bold text-slate-900 transition-all hover:border-brand-300 hover:bg-sky-50/60 dark:border-slate-800 dark:bg-slate-900 dark:text-white cursor-pointer"
+                  >
+                    <span>Preview Payslip</span>
+                    <Eye className="h-4 w-4 text-[#087bae]" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickAction('Download PDF')}
+                    className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-left text-xs font-bold text-slate-900 transition-all hover:border-brand-300 hover:bg-sky-50/60 dark:border-slate-800 dark:bg-slate-900 dark:text-white cursor-pointer"
+                  >
+                    <span>Download PDF</span>
+                    <Download className="h-4 w-4 text-[#087bae]" />
+                  </button>
                 </div>
               </DrawerCard>
             </div>

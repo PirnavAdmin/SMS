@@ -82,6 +82,9 @@ export const normalizeUserRole = (roleStr: string): UserRole => {
   if (clean === "receptionist") return "Receptionist";
   if (clean === "parent") return "Parent";
   if (clean === "student") return "Student";
+  if (clean === "sports hod" || clean === "head of physical education") return "Sports HOD";
+  if (clean === "sports coach" || clean === "assistant sports coach" || clean === "athletics coach") return "Sports Coach";
+  if (clean.includes("canteen") || clean.includes("cafeteria") || clean.includes("mess supervisor") || clean.includes("mess manager") || clean.includes("kitchen") || clean === "chef" || clean === "cook") return "Canteen Staff";
   if (clean === "staff" || clean === "non teaching" || clean === "non-teaching") return "Staff";
   return "Staff";
 };
@@ -197,10 +200,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const parsed = JSON.parse(saved);
         if (parsed) {
           parsed.isFirstLogin = false;
-          const normRole = normalizeUserRole(parsed.role || '');
+          const staffMetaStr = `${parsed.designation || ''} ${parsed.department || ''}`;
+          const staffMetaRole = staffMetaStr.trim() ? normalizeUserRole(staffMetaStr) : null;
+          const normRole = staffMetaRole === 'Canteen Staff' ? 'Canteen Staff' : normalizeUserRole(parsed.role || '');
           if (normRole === 'Parent' || (!parsed.role && parsed.email && parsed.email.toLowerCase().includes('parent'))) {
             parsed.role = 'Parent';
-          } else if (parsed.role) {
+          } else if (parsed.role || normRole === 'Canteen Staff') {
             parsed.role = normRole;
           }
 
@@ -254,6 +259,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [role, setRoleState] = useState<UserRole>(() => {
     if (!user?.role && user?.email && user.email.toLowerCase().includes('parent')) return 'Parent';
+    const metaRole = `${user?.designation || ''} ${user?.department || ''}`.trim();
+    if (metaRole && normalizeUserRole(metaRole) === 'Canteen Staff') return 'Canteen Staff';
     return user ? normalizeUserRole(user.role) : 'Admin';
   });
 
@@ -595,6 +602,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           'Super Admin',
           'Admin',
           'Principal',
+          'Sports HOD',
+          'Sports Coach',
+          'Canteen Staff',
           'Hostel Warden',
           'Transport Manager',
           'Driver',
@@ -639,6 +649,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const staffDesignation = response?.designation || undefined;
       const staffDepartment = response?.department || undefined;
       const staffCategory = response?.employeeCategory || undefined;
+      if (staffDesignation || staffDepartment) {
+        const staffMetaRole = normalizeUserRole(`${staffDesignation || ''} ${staffDepartment || ''}`);
+        if (staffMetaRole === 'Canteen Staff') {
+          mappedRole = 'Canteen Staff';
+        }
+      }
       const studentIdVal = response?.studentId ? Number(response.studentId) : undefined;
       const studentAdmNo = response?.admissionNo || (response as any)?.admissionNumber || undefined;
       const studentRollNo = response?.rollNo || response?.employeeId || (response as any)?.rollNumber || undefined;

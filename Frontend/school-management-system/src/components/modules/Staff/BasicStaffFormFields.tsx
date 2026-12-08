@@ -956,11 +956,10 @@ export const BasicStaffFormFields: React.FC<BasicStaffFormFieldsProps> = ({
                 type="button"
                 key={step.number}
                 onClick={() => {
-                  if (idx <= currentStepIndex || validateStep(activeStep)) {
-                    setActiveStep(step.number);
-                  }
+                  setLocalErrors({});
+                  setActiveStep(step.number);
                 }}
-                className={`flex-auto shrink-0 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl font-bold transition-all ${
+                className={`flex-auto shrink-0 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl font-bold transition-all cursor-pointer ${
                   isActive
                     ? 'bg-brand-600 text-white shadow-xs'
                     : isCompleted
@@ -2824,10 +2823,11 @@ export const BasicStaffFormFields: React.FC<BasicStaffFormFieldsProps> = ({
           disabled={currentStepIndex <= 0}
           onClick={() => {
             if (currentStepIndex > 0) {
+              setLocalErrors({});
               setActiveStep(steps[currentStepIndex - 1].number);
             }
           }}
-          className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs disabled:opacity-40"
+          className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         >
           Previous Step
         </button>
@@ -2841,7 +2841,7 @@ export const BasicStaffFormFields: React.FC<BasicStaffFormFieldsProps> = ({
             key="submit-staff-btn"
             type="submit"
             disabled={isSubmitting}
-            className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-black text-xs shadow-xs disabled:opacity-40"
+            className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-black text-xs shadow-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {isSubmitting
               ? 'Saving...'
@@ -2862,7 +2862,7 @@ export const BasicStaffFormFields: React.FC<BasicStaffFormFieldsProps> = ({
                 }
               }
             }}
-            className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-black text-xs shadow-xs"
+            className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-black text-xs shadow-xs cursor-pointer"
           >
             Save & Next
           </button>

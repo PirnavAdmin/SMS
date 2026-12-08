@@ -560,6 +560,7 @@ export const Header: React.FC<HeaderProps> = ({
     if (userRole === 'driver') return isBusAttendant ? 'Bus Attendant' : 'Driver';
     if (userRole === 'hostel warden' || userRole === 'warden') return 'Hostel Warden';
     if (userRole === 'receptionist') return 'Receptionist';
+    if (userRole === 'canteen staff' || userRole.includes('canteen')) return staffDesignation || 'Canteen Staff';
     if (userRole === 'staff') return staffDesignation || (isBusAttendant ? 'Bus Attendant' : 'Staff');
     if (staffDesignation) return staffDesignation;
     if (role) return role.charAt(0).toUpperCase() + role.slice(1);
@@ -836,7 +837,7 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
 
             {showNotifMenu && (
-              <div className="absolute right-0 mt-2 w-72 sm:w-[360px] max-w-[calc(100vw-1.5rem)] rounded-3xl glass-surface border border-white/60 dark:border-white/10 shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95">
+              <div className="fixed left-1/2 -translate-x-1/2 top-[76px] w-[min(360px,calc(100vw-2rem))] lg:absolute lg:top-auto lg:left-1/2 lg:-translate-x-1/2 lg:right-auto lg:mt-2 lg:w-[360px] rounded-3xl glass-surface border border-white/60 dark:border-white/10 shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95">
                 {/* Header */}
                 <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-white/40 dark:bg-slate-900/40 backdrop-blur-md">
                   <div className="flex items-center gap-2">
