@@ -34,6 +34,7 @@ import {
   upsertStudentHealthProfileApi,
 } from '../../../api/healthApi';
 import { PaginationBar } from './PaginationBar';
+import { PersonSearchPicker, SafetyBadges } from './PersonSearchPicker';
 import { useToast } from '../../../context/ToastContext';
 import type {
   HealthDashboardResponse,
@@ -311,6 +312,7 @@ export const InfirmaryVisitsView: React.FC = () => {
 
   const handleSendChat = async () => {
     if (!commModalVisit) return;
+    if (!window.confirm(`Send this message to ${commModalVisit.patientName}'s parent?`)) return;
     try {
       await sendVisitChatToParentApi(commModalVisit.id, commMessage);
       addToast('Message sent via existing PIRNAV Chat.', 'success');
@@ -341,6 +343,30 @@ export const InfirmaryVisitsView: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-sky-700">Today in the Infirmary</div>
+          <div className="mt-1 text-xl font-bold text-slate-900">
+            {visits.filter((v) => new Date(v.visitDateTime).toDateString() === new Date().toDateString()).length}
+          </div>
+          <div className="text-[11px] text-slate-600">Visits logged today</div>
+        </div>
+        <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">Currently Resting / Observation</div>
+          <div className="mt-1 text-xl font-bold text-slate-900">
+            {visits.filter((v) => v.visitOutcome === 'Rest in Infirmary' || v.visitOutcome === 'Under Observation').length}
+          </div>
+          <div className="text-[11px] text-slate-600">Active infirmary care on this page</div>
+        </div>
+        <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-rose-700">Referrals / Sent Home</div>
+          <div className="mt-1 text-xl font-bold text-slate-900">
+            {visits.filter((v) => v.doctorReferralRequired || v.visitOutcome === 'Sent Home' || v.visitOutcome === 'Hospital Referral').length}
+          </div>
+          <div className="text-[11px] text-slate-600">Requires parent/doctor follow-up</div>
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           {['All', 'Student', 'Staff'].map((t) => (
@@ -419,6 +445,7 @@ export const InfirmaryVisitsView: React.FC = () => {
                       <button
                         type="button"
                         onClick={async () => {
+                          if (!window.confirm(`Send parent notification for ${v.patientName} (${v.visitCode})?`)) return;
                           await notifyParentForVisitApi(v.id);
                           addToast('Parent notification sent.', 'success');
                           loadAll();
@@ -457,39 +484,74 @@ export const InfirmaryVisitsView: React.FC = () => {
                 </select>
               </div>
               <div>
-                <label className="font-semibold text-slate-700">{form.personType === 'Student' ? 'Select Student' : 'Select Staff'}</label>
-                {form.personType === 'Student' ? (
-                  <select required value={form.studentId} onChange={(e) => setForm({ ...form, studentId: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 p-2">
-                    <option value="">Choose student...</option>
-                    {students.map((s) => <option key={s.studentId} value={s.studentId}>{s.studentName} ({s.admissionNumber})</option>)}
-                  </select>
-                ) : (
-                  <select required value={form.staffId} onChange={(e) => setForm({ ...form, staffId: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 p-2">
-                    <option value="">Choose staff...</option>
-                    {staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.fullName} ({s.employeeId})</option>)}
-                  </select>
-                )}
+                <label className="font-semibold text-slate-700">{form.personType === 'Student' ? 'Search & Select Student' : 'Search & Select Staff'}</label>
+                <div className="mt-1">
+                  <PersonSearchPicker
+                    personType={form.personType}
+                    selectedId={form.personType === 'Student' ? form.studentId : form.staffId}
+                    required
+                    onSelect={(person) => {
+                      if (!person) {
+                        setForm({ ...form, studentId: '', staffId: '' });
+                      } else if (person.kind === 'Student') {
+                        setForm({ ...form, studentId: String(person.data.studentId), staffId: '' });
+                      } else {
+                        setForm({ ...form, staffId: String(person.data.staffId), studentId: '' });
+                      }
+                    }}
+                  />
+                </div>
               </div>
-              <div>
-                <label className="font-semibold text-slate-700">Complaint Category</label>
-                <select value={form.complaintCategory} onChange={(e) => setForm({ ...form, complaintCategory: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 p-2">
-                  <option>Fever / Cold</option>
-                  <option>Sports / Playground Injury</option>
-                  <option>Headache / Migraine</option>
-                  <option>Stomach Ache</option>
-                  <option>Allergic Reaction</option>
-                  <option>General</option>
-                </select>
+              <div className="sm:col-span-2">
+                <label className="font-semibold text-slate-700">Quick Complaint Chips</label>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {['Fever / Cold', 'Headache / Migraine', 'Stomach Ache', 'Sports / Playground Injury', 'Allergic Reaction', 'Dizziness / Fatigue'].map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setForm({ ...form, complaintCategory: c })}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-medium border cursor-pointer ${
+                        form.complaintCategory === c ? 'bg-[#087bae] text-white border-[#087bae]' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div>
-                <label className="font-semibold text-slate-700">Visit Outcome</label>
-                <select value={form.visitOutcome} onChange={(e) => setForm({ ...form, visitOutcome: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 p-2">
-                  <option>Returned to Class</option>
-                  <option>Rest in Infirmary</option>
-                  <option>Sent Home</option>
-                  <option>Hospital Referral</option>
-                  <option>Under Observation</option>
-                </select>
+              <div className="sm:col-span-2">
+                <label className="font-semibold text-slate-700">Quick Outcome Chips</label>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {['Returned to Class', 'Rest in Infirmary', 'Sent Home', 'Hospital Referral', 'Under Observation'].map((o) => (
+                    <button
+                      key={o}
+                      type="button"
+                      onClick={() => setForm({ ...form, visitOutcome: o, doctorReferralRequired: o === 'Hospital Referral' })}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-medium border cursor-pointer ${
+                        form.visitOutcome === o ? 'bg-sky-700 text-white border-sky-700' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {o}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="font-semibold text-slate-700">Quick First Aid Chips</label>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {['Rest & Hydration', 'Ice Pack', 'Antiseptic & Bandage', 'ORS Solution', 'Temperature Monitoring'].map((fa) => (
+                    <button
+                      key={fa}
+                      type="button"
+                      onClick={() => setForm({ ...form, firstAid: fa, treatment: form.treatment || fa })}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-medium border cursor-pointer ${
+                        form.firstAid === fa ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {fa}
+                    </button>
+                  ))}
+                </div>
               </div>
               <input type="number" step="0.1" min={30} max={45} placeholder="Temperature °C (e.g. 37.2)" value={form.temperatureC} onChange={(e) => setForm({ ...form, temperatureC: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
               <div className="grid grid-cols-2 gap-2">
@@ -681,6 +743,13 @@ export const StudentHealthProfilesView: React.FC = () => {
               <div className="mt-1 text-xs text-slate-500">
                 {s.admissionNumber} • {s.className} {s.sectionName} {s.latestBmi ? `• BMI ${s.latestBmi}` : ''}
               </div>
+              <div className="mt-1.5">
+                <SafetyBadges
+                  allergies={s.knownAllergies}
+                  chronic={s.chronicConditions || s.existingMedicalConditions}
+                  safetyAlert={s.classroomSafetyAlert}
+                />
+              </div>
             </button>
           ))}
         </div>
@@ -846,6 +915,9 @@ export const StaffHealthProfilesView: React.FC = () => {
                 <span className="text-xs text-sky-700">{s.bloodGroup}</span>
               </div>
               <div className="text-xs text-slate-500">{s.employeeId} • {s.designation || s.department}</div>
+              <div className="mt-1.5">
+                <SafetyBadges allergies={s.knownAllergies} chronic={s.existingMedicalInfo} />
+              </div>
             </button>
           ))}
         </div>

@@ -38,6 +38,7 @@ import {
   uploadMedicalDocumentApi,
 } from '../../../api/healthApi';
 import { PaginationBar } from './PaginationBar';
+import { PersonSearchPicker } from './PersonSearchPicker';
 import { useToast } from '../../../context/ToastContext';
 import { exportToExcel } from '../../../utils/excelExport';
 import type {
@@ -173,11 +174,13 @@ export const HeightWeightMonitoringView: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <form data-skip-global-validation="true" onSubmit={handleSubmit} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-5 text-xs">
-        <select required value={form.studentId} onChange={(e) => setForm({ ...form, studentId: e.target.value })} className="rounded-lg border border-slate-200 p-2">
-          <option value="">Select Student...</option>
-          {students.map((s) => <option key={s.studentId} value={s.studentId}>{s.studentName}</option>)}
-        </select>
+      <form data-skip-global-validation="true" onSubmit={handleSubmit} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-5 text-xs">
+        <PersonSearchPicker
+          personType="Student"
+          selectedId={form.studentId}
+          required
+          onSelect={(p) => setForm({ ...form, studentId: p?.kind === 'Student' ? String(p.data.studentId) : '' })}
+        />
         <input required type="number" step="0.1" placeholder="Height (cm)" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
         <input required type="number" step="0.1" placeholder="Weight (kg)" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
         <input placeholder="Notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
@@ -707,10 +710,12 @@ export const PrescriptionsView: React.FC = () => {
               <h3 className="text-base font-bold text-slate-900">Record / Upload Doctor Prescription</h3>
               <button type="button" onClick={() => setShowNew(false)}><X className="h-5 w-5 text-slate-400" /></button>
             </div>
-            <select required value={form.studentId} onChange={(e) => setForm({ ...form, studentId: e.target.value })} className="w-full rounded-lg border border-slate-200 p-2">
-              <option value="">Select Student...</option>
-              {students.map((s) => <option key={s.studentId} value={s.studentId}>{s.studentName} ({s.admissionNumber})</option>)}
-            </select>
+            <PersonSearchPicker
+              personType="Student"
+              selectedId={form.studentId}
+              required
+              onSelect={(p) => setForm({ ...form, studentId: p?.kind === 'Student' ? String(p.data.studentId) : '' })}
+            />
             <div className="grid grid-cols-2 gap-2">
               <input required placeholder="Doctor Name" value={form.doctorName} onChange={(e) => setForm({ ...form, doctorName: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
               <input placeholder="Medical Reg. No" value={form.doctorRegistrationNo} onChange={(e) => setForm({ ...form, doctorRegistrationNo: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
