@@ -1052,6 +1052,34 @@ public class ChatController : ControllerBase
                     (s.ClassId.ToString() == cf));
             }
 
+            // Preload Parent <-> Student mappings & user phone/email lookups so parent USR-{id} senders link cleanly to PAR-{StudentId}
+            var parentMapList = await _context.ParentStudentMappings.AsNoTracking()
+                .Where(m => m.Status != "Inactive")
+                .Select(m => new { m.StudentId, m.ParentUserId })
+                .ToListAsync();
+            var parentUsersByStudent = parentMapList
+                .GroupBy(m => m.StudentId)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.ParentUserId).Distinct().ToList());
+
+            var usersLookupList = await _context.Users.AsNoTracking()
+                .Where(u => u.MobileNumber != null)
+                .Select(u => new { u.UserId, u.MobileNumber })
+                .ToListAsync();
+            var userIdsByPhone = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var ul in usersLookupList)
+            {
+                if (!string.IsNullOrWhiteSpace(ul.MobileNumber))
+                {
+                    var key = ul.MobileNumber.Trim();
+                    if (!userIdsByPhone.TryGetValue(key, out var list))
+                    {
+                        list = new List<int>();
+                        userIdsByPhone[key] = list;
+                    }
+                    list.Add(ul.UserId);
+                }
+            }
+
             var studentList = await studentsQuery.Take(250).ToListAsync();
             foreach (var s in studentList)
             {
@@ -1096,6 +1124,23 @@ public class ChatController : ControllerBase
                     IsOnline = IsEntityOnline(parContactId, s.FatherMobile, s.MotherMobile, s.MobileNumber)
                 });
                 RegisterAliases(parContactId, s.FatherMobile, s.MotherMobile);
+                if (parentUsersByStudent.TryGetValue(s.StudentId, out var mappedParentUids))
+                {
+                    foreach (var pUid in mappedParentUids)
+                    {
+                        RegisterAliases(parContactId, $"USR-{pUid}");
+                    }
+                }
+                foreach (var pPhone in new[] { s.FatherMobile, s.MotherMobile })
+                {
+                    if (!string.IsNullOrWhiteSpace(pPhone) && userIdsByPhone.TryGetValue(pPhone.Trim(), out var phoneUids))
+                    {
+                        foreach (var pUid in phoneUids)
+                        {
+                            RegisterAliases(parContactId, $"USR-{pUid}");
+                        }
+                    }
+                }
             }
 
             // Also include students from Admissions table if not already represented
@@ -1153,6 +1198,13 @@ public class ChatController : ControllerBase
                     IsOnline = IsEntityOnline(parAdmContactId, a.FatherMobile)
                 });
                 RegisterAliases(parAdmContactId, a.FatherMobile);
+                if (!string.IsNullOrWhiteSpace(a.FatherMobile) && userIdsByPhone.TryGetValue(a.FatherMobile.Trim(), out var admPhoneUids))
+                {
+                    foreach (var pUid in admPhoneUids)
+                    {
+                        RegisterAliases(parAdmContactId, $"USR-{pUid}");
+                    }
+                }
             }
         }
 
@@ -1184,6 +1236,8 @@ public class ChatController : ControllerBase
                 aliases.Contains(m.SenderId) &&
                 myIds.Contains(m.ReceiverId) &&
                 !m.IsRead);
+
+            contact.Aliases = aliases.ToList();
         }
 
         string? currentClassName = studentUser?.ClassGrade?.ClassName;
