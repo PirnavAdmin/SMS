@@ -173,6 +173,9 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
 
   useEffect(() => {
     loadData();
+    const handleRegSync = () => loadData();
+    window.addEventListener('sports_registrations_updated', handleRegSync);
+    return () => window.removeEventListener('sports_registrations_updated', handleRegSync);
   }, [loadData]);
 
   const studentOptions = useMemo(
@@ -308,6 +311,7 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
         addToast('success', 'Student Registered', 'Sports registration submitted for approval.');
       }
       setIsModalOpen(false);
+      window.dispatchEvent(new CustomEvent('sports_events_updated'));
       await loadData();
       onChanged?.();
     } catch (err: any) {
@@ -318,9 +322,23 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
   };
 
   const handleQuickStatus = async (reg: SportsRegistrationDto, status: 'Approved' | 'Rejected') => {
+    if (
+      status === 'Approved' &&
+      reg.eventId &&
+      reg.eventMaxParticipants != null &&
+      (reg.eventApprovedCount ?? 0) >= reg.eventMaxParticipants
+    ) {
+      addToast(
+        'error',
+        'Maximum Limit Reached',
+        `Event "${reg.eventName}" allows a maximum of ${reg.eventMaxParticipants} approved student(s). No further approvals are allowed.`,
+      );
+      return;
+    }
     try {
       await updateRegistrationStatusApi(reg.registrationId, { status });
-      addToast('success', `Registration ${status}`, `${reg.studentName} (${reg.sportName}) marked ${status}.`);
+      addToast('success', `Registration ${status}`, `${reg.studentName} (${reg.eventName || reg.sportName}) marked ${status}.`);
+      window.dispatchEvent(new CustomEvent('sports_events_updated'));
       await loadData();
       onChanged?.();
     } catch (err: any) {
@@ -372,12 +390,13 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
     if (!deletingItem) return;
     try {
       await deleteSportsRegistrationApi(deletingItem.registrationId);
-      addToast('info', 'Registration Deleted', 'Removed student sports registration.');
+      addToast('info', 'Registration Cancelled', 'Student unregistered successfully.');
+      window.dispatchEvent(new CustomEvent('sports_events_updated'));
       setDeletingItem(null);
       await loadData();
       onChanged?.();
     } catch (err: any) {
-      addToast('error', 'Delete Failed', err?.message || 'Failed to delete registration.');
+      addToast('error', 'Cancel Failed', err?.message || 'Failed to cancel registration.');
     }
   };
 
@@ -477,6 +496,24 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
                     <td className={SPORTS_UI.td}>
                       <div className="font-bold text-sky-600 dark:text-sky-400">{reg.sportName}</div>
                       <div className="text-[11px] text-slate-400">{reg.skillLevel}</div>
+                      {reg.eventName && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          <span className="inline-block px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
+                            {reg.eventName}
+                          </span>
+                          {reg.eventMaxParticipants != null && (
+                            <span
+                              className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                (reg.eventApprovedCount ?? 0) >= reg.eventMaxParticipants
+                                  ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                                  : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                              }`}
+                            >
+                              {reg.eventApprovedCount ?? 0}/{reg.eventMaxParticipants} Approved
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className={SPORTS_UI.td}>
                       <div className="flex items-center gap-1.5">
@@ -518,16 +555,37 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
                             <ShieldCheck className="w-3.5 h-3.5" />
                           </button>
                         )}
-                        {canApprove && reg.registrationStatus === 'Pending' && (
-                          <>
-                            <button type="button" onClick={() => handleQuickStatus(reg, 'Approved')} className="p-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 transition-colors cursor-pointer" title="Approve">
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button type="button" onClick={() => handleQuickStatus(reg, 'Rejected')} className={SPORTS_UI.iconBtnDelete} title="Reject">
-                              <XCircle className="w-3.5 h-3.5" />
-                            </button>
-                          </>
-                        )}
+                        {canApprove && reg.registrationStatus === 'Pending' && (() => {
+                          const isEventCapReached =
+                            !!reg.eventId &&
+                            reg.eventMaxParticipants != null &&
+                            (reg.eventApprovedCount ?? 0) >= reg.eventMaxParticipants;
+                          return (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleQuickStatus(reg, 'Approved')}
+                                disabled={isEventCapReached}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                                title={
+                                  isEventCapReached
+                                    ? `Maximum limit (${reg.eventMaxParticipants}) reached for ${reg.eventName}`
+                                    : 'Approve Registration'
+                                }
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleQuickStatus(reg, 'Rejected')}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-[11px] font-bold transition-colors cursor-pointer"
+                                title="Reject Registration"
+                              >
+                                <XCircle className="w-3.5 h-3.5" /> Reject
+                              </button>
+                            </>
+                          );
+                        })()}
                         {canApprove && (
                           <>
                             <button type="button" onClick={() => openEdit(reg)} className={SPORTS_UI.iconBtnEdit} title="Edit">
@@ -537,6 +595,16 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </>
+                        )}
+                        {!canApprove && canRegister && (reg.registrationStatus === 'Pending' || !!reg.eventId) && (
+                          <button
+                            type="button"
+                            onClick={() => setDeletingItem(reg)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-[11px] font-bold transition-colors cursor-pointer"
+                            title="Cancel registration and unregister"
+                          >
+                            <XCircle className="w-3.5 h-3.5" /> Cancel
+                          </button>
                         )}
                       </div>
                     </td>
@@ -801,9 +869,13 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
 
       <ConfirmModal
         isOpen={!!deletingItem}
-        title="Delete Registration"
-        message={`Remove sports registration for "${deletingItem?.studentName}" (${deletingItem?.sportName})?`}
-        confirmLabel="Delete"
+        title={canApprove ? 'Delete Registration' : 'Cancel Registration'}
+        message={
+          canApprove
+            ? `Remove sports registration for "${deletingItem?.studentName}" (${deletingItem?.eventName || deletingItem?.sportName})?`
+            : `Cancel registration and unregister "${deletingItem?.studentName}" from "${deletingItem?.eventName || deletingItem?.sportName}"?`
+        }
+        confirmLabel={canApprove ? 'Delete' : 'Unregister'}
         variant="danger"
         onCancel={() => setDeletingItem(null)}
         onConfirm={handleDelete}

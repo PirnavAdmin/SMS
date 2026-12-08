@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Calendar, Plus, Search, Edit2, Trash2, Users, MapPin, Clock, Download, UserPlus, Trophy, Swords, X
+  Calendar, Plus, Search, Edit2, Trash2, Users, MapPin, Clock, Download, UserPlus, Trophy, Swords, X, CheckCircle2
 } from 'lucide-react';
 import {
   CompetitionMatchDto,
@@ -20,8 +20,10 @@ import {
   fetchEventParticipantsApi,
   fetchSportsEventsApi,
   fetchSportsTeamsApi,
+  getClassOrderRank,
   getLocalTodayIso,
   removeEventParticipantApi,
+  sortClassesAscending,
   updateCompetitionMatchApi,
   updateEventParticipantAttendanceApi,
   updateSportsEventApi,
@@ -86,6 +88,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
   const [participantEvent, setParticipantEvent] = useState<SportsEventDto | null>(null);
   const [participants, setParticipants] = useState<EventParticipantDto[]>([]);
   const [loadingParticipants, setLoadingParticipants] = useState(false);
+  const [submittingParticipant, setSubmittingParticipant] = useState(false);
   const [pType, setPType] = useState<'Individual' | 'Team'>('Individual');
   const [pStudentId, setPStudentId] = useState('');
   const [pTeamId, setPTeamId] = useState('');
@@ -249,12 +252,20 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
     setIsModalOpen(true);
   };
 
+  const sortedClasses = useMemo(
+    () => sortClassesAscending(lookups.classes),
+    [lookups.classes],
+  );
+
   const toggleEligibleClass = (cls: string) => {
     setForm((prev) => ({
       ...prev,
       eligibleClasses: prev.eligibleClasses.includes(cls)
         ? prev.eligibleClasses.filter((c) => c !== cls)
-        : [...prev.eligibleClasses, cls],
+        : [...prev.eligibleClasses, cls].sort((a, b) => {
+            const diff = getClassOrderRank(a) - getClassOrderRank(b);
+            return diff !== 0 ? diff : a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+          }),
     }));
   };
 
@@ -342,6 +353,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
         await createSportsEventApi(payload);
         addToast('Sports event created.', 'success');
       }
+      window.dispatchEvent(new CustomEvent('sports_events_updated'));
       setIsModalOpen(false);
       await loadData();
       onChanged?.();
@@ -358,6 +370,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
     try {
       await deleteSportsEventApi(deletingEvent.eventId);
       addToast('Event deleted.', 'success');
+      window.dispatchEvent(new CustomEvent('sports_events_updated'));
       setDeletingEvent(null);
       await loadData();
       onChanged?.();
@@ -368,10 +381,51 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
     }
   };
 
-  const openParticipantsModal = async (ev: SportsEventDto) => {
+  const eligibleStudentOptions = useMemo(() => {
+    const eligible = Array.isArray(participantEvent?.eligibleClasses)
+      ? participantEvent!.eligibleClasses.map((c) => c.trim().toLowerCase()).filter(Boolean)
+      : [];
+    const filtered = eligible.length > 0
+      ? lookups.students.filter((s) => eligible.includes((s.className || '').trim().toLowerCase()))
+      : lookups.students;
+    return filtered.map((s) => ({
+      value: String(s.studentId),
+      label: `${s.studentName} (${s.admissionNumber}) - ${s.className} ${s.sectionName}`,
+    }));
+  }, [lookups.students, participantEvent]);
+
+  const isAlreadyRegisteredSelection = useMemo(() => {
+    if (!participantEvent) return false;
+    if (pType === 'Individual') {
+      const targetStudentId = Number(pStudentId || 0);
+      if (!targetStudentId) return false;
+      return participants.some(
+        (p) =>
+          p.participantType === 'Individual' &&
+          Number(p.studentId || 0) === targetStudentId &&
+          p.approvalStatus !== 'Rejected',
+      );
+    }
+    const targetTeamId = Number(pTeamId || 0);
+    if (!targetTeamId) return false;
+    return participants.some(
+      (p) =>
+        p.participantType === 'Team' &&
+        Number(p.teamId || 0) === targetTeamId &&
+        p.approvalStatus !== 'Rejected',
+    );
+  }, [participantEvent, pType, pStudentId, pTeamId, participants]);
+
+  const openParticipantsModal = useCallback(async (ev: SportsEventDto) => {
     setParticipantEvent(ev);
     setPType('Individual');
-    setPStudentId('');
+    const eligible = Array.isArray(ev.eligibleClasses)
+      ? ev.eligibleClasses.map((c) => c.trim().toLowerCase()).filter(Boolean)
+      : [];
+    const matchingStudents = eligible.length > 0
+      ? lookups.students.filter((s) => eligible.includes((s.className || '').trim().toLowerCase()))
+      : lookups.students;
+    setPStudentId(!canManage && matchingStudents.length === 1 ? String(matchingStudents[0].studentId) : '');
     setPTeamId('');
     setPRound('Round 1 / Heats');
     setPRemarks('');
@@ -384,7 +438,54 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
     } finally {
       setLoadingParticipants(false);
     }
-  };
+  }, [addToast, canManage, lookups.students]);
+
+  const tryOpenPendingEventRegistration = useCallback(async (targetIdRaw?: number | string | null) => {
+    const raw = targetIdRaw != null
+      ? String(targetIdRaw)
+      : (() => {
+          try {
+            return sessionStorage.getItem('sms_pending_sports_event_registration_id');
+          } catch {
+            return null;
+          }
+        })();
+    const targetId = raw ? Number(raw) : 0;
+    if (!targetId || loading) return;
+
+    let match = items.find((ev) => ev.eventId === targetId);
+    if (!match) {
+      try {
+        const res = await fetchSportsEventsApi({ branch, page: 1, pageSize: 100 });
+        const allItems: SportsEventDto[] = Array.isArray(res?.data) ? res.data : [];
+        match = allItems.find((ev) => ev.eventId === targetId);
+      } catch {
+        // Ignore lookup fallback errors
+      }
+    }
+
+    if (match) {
+      try {
+        sessionStorage.removeItem('sms_pending_sports_event_registration_id');
+      } catch {}
+      openParticipantsModal(match);
+    }
+  }, [branch, items, loading, openParticipantsModal]);
+
+  useEffect(() => {
+    tryOpenPendingEventRegistration(null);
+  }, [tryOpenPendingEventRegistration]);
+
+  useEffect(() => {
+    const onOpenEventReg = (e: Event) => {
+      const detailId = (e as CustomEvent<{ eventId?: number }>)?.detail?.eventId;
+      if (detailId) {
+        tryOpenPendingEventRegistration(detailId);
+      }
+    };
+    window.addEventListener('open_sports_event_registration', onOpenEventReg);
+    return () => window.removeEventListener('open_sports_event_registration', onOpenEventReg);
+  }, [tryOpenPendingEventRegistration]);
 
   const isOutsideRegWindow = (ev: SportsEventDto) => {
     const today = getLocalTodayIso();
@@ -397,7 +498,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
 
   const handleAddParticipant = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!participantEvent) return;
+    if (!participantEvent || submittingParticipant || isAlreadyRegisteredSelection) return;
     if (pType === 'Individual' && !pStudentId) {
       addToast('Please select a student.', 'warning');
       return;
@@ -407,23 +508,31 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       return;
     }
 
+    setSubmittingParticipant(true);
     try {
-      await addEventParticipantApi(participantEvent.eventId, {
+      const addRes = await addEventParticipantApi(participantEvent.eventId, {
         participantType: pType,
         studentId: pType === 'Individual' ? Number(pStudentId) : null,
         teamId: pType === 'Team' ? Number(pTeamId) : null,
         matchRound: pRound.trim() || null,
         remarks: pRemarks.trim() || null,
       });
-      addToast('Participant registered to event.', 'success');
-      setPStudentId('');
+      addToast(addRes?.message || 'Participant registered to event.', 'success');
+      window.dispatchEvent(new CustomEvent('sports_registrations_updated'));
+      window.dispatchEvent(new CustomEvent('sports_events_updated'));
+      if (canManage || eligibleStudentOptions.length !== 1) {
+        setPStudentId('');
+      }
       setPTeamId('');
       setPRemarks('');
       const res = await fetchEventParticipantsApi(participantEvent.eventId);
       setParticipants(Array.isArray(res?.data) ? res.data : []);
       await loadData();
+      onChanged?.();
     } catch (err: any) {
       addToast(err?.message || 'Registration failed.', 'error');
+    } finally {
+      setSubmittingParticipant(false);
     }
   };
 
@@ -440,15 +549,29 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
     }
   };
 
-  const handleRemoveParticipant = async (participantId: number) => {
+  const handleRemoveParticipant = async (participantId: number, registrationId?: number) => {
     if (!participantEvent) return;
     try {
-      await removeEventParticipantApi(participantEvent.eventId, participantId);
-      setParticipants((prev) => prev.filter((p) => p.participantId !== participantId));
-      addToast('Participant removed.', 'success');
+      const res = await removeEventParticipantApi(participantEvent.eventId, participantId, registrationId);
+      setParticipants((prev) =>
+        prev.filter((p) =>
+          participantId > 0
+            ? p.participantId !== participantId
+            : p.registrationId !== registrationId,
+        ),
+      );
+      if (participantId > 0) {
+        setParticipantEvent((prev) =>
+          prev ? { ...prev, participantsCount: Math.max(0, (prev.participantsCount || 0) - 1) } : prev,
+        );
+      }
+      addToast(res?.message || 'Unregistered from event.', 'success');
+      window.dispatchEvent(new CustomEvent('sports_registrations_updated'));
+      window.dispatchEvent(new CustomEvent('sports_events_updated'));
       await loadData();
+      onChanged?.();
     } catch (err: any) {
-      addToast(err?.message || 'Failed to remove participant.', 'error');
+      addToast(err?.message || 'Failed to cancel registration.', 'error');
     }
   };
 
@@ -718,8 +841,18 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
             <div className="p-5 sm:p-6 overflow-y-auto space-y-5 text-xs">
               {canRegisterParticipant && (
                 <form onSubmit={handleAddParticipant} className={`${SPORTS_UI.subPanel} space-y-3`}>
-                  <div className="flex items-center justify-between">
-                    <h4 className={SPORTS_UI.groupLabel}>Register Individual / Team</h4>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className={SPORTS_UI.groupLabel}>Register Individual / Team</h4>
+                      <span className="px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
+                        {participantEvent.participantsCount}/{participantEvent.maxParticipants} Approved
+                      </span>
+                      {Array.isArray(participantEvent.eligibleClasses) && participantEvent.eligibleClasses.length > 0 && (
+                        <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                          Eligible: {participantEvent.eligibleClasses.join(', ')}
+                        </span>
+                      )}
+                    </div>
                     {isOutsideRegWindow(participantEvent) && (
                       <span className="text-[11px] font-bold text-rose-600 dark:text-rose-400">{isOutsideRegWindow(participantEvent)}</span>
                     )}
@@ -735,7 +868,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                     <div className="md:col-span-2">
                       <label className={SPORTS_UI.filterLabel}>{pType === 'Individual' ? 'Student *' : 'Team *'}</label>
                       {pType === 'Individual' ? (
-                        <SearchableSelect options={studentOptions} value={pStudentId} onChange={setPStudentId} placeholder="Search student..." />
+                        <SearchableSelect options={eligibleStudentOptions} value={pStudentId} onChange={setPStudentId} placeholder="Search eligible student..." />
                       ) : (
                         <select value={pTeamId} onChange={(e) => setPTeamId(e.target.value)} className={SPORTS_UI.select}>
                           <option value="">-- Select Team --</option>
@@ -752,8 +885,13 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <input type="text" value={pRemarks} onChange={(e) => setPRemarks(e.target.value)} placeholder="Optional lane / jersey note..." className={`${SPORTS_UI.input} flex-1 min-w-[200px]`} />
-                    <button type="submit" disabled={!!isOutsideRegWindow(participantEvent)} className={SPORTS_UI.btnPrimary}>
-                      <UserPlus className="w-3.5 h-3.5" /> Add Participant
+                    <button
+                      type="submit"
+                      disabled={!!isOutsideRegWindow(participantEvent) || isAlreadyRegisteredSelection || submittingParticipant}
+                      className={`${SPORTS_UI.btnPrimary} disabled:opacity-50 disabled:cursor-not-allowed`}
+                    >
+                      {isAlreadyRegisteredSelection ? <CheckCircle2 className="w-3.5 h-3.5" /> : <UserPlus className="w-3.5 h-3.5" />}
+                      {isAlreadyRegisteredSelection ? 'Registered' : submittingParticipant ? 'Registering...' : 'Add Participant'}
                     </button>
                   </div>
                 </form>
@@ -774,36 +912,80 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                           <th className={SPORTS_UI.th}>Class / Adm No</th>
                           <th className={SPORTS_UI.th}>Match / Round</th>
                           <th className={SPORTS_UI.th}>Event Attendance</th>
-                          {canManage && <th className={`${SPORTS_UI.th} text-right`}>Remove</th>}
+                          {(canManage || canRegisterParticipant) && <th className={`${SPORTS_UI.th} text-right`}>Action</th>}
                         </tr>
                       </thead>
                       <tbody className={SPORTS_UI.tbody}>
-                        {participants.map((p) => (
-                          <tr key={p.participantId} className={SPORTS_UI.tr}>
-                            <td className={SPORTS_UI.td}>{p.participantType}</td>
-                            <td className={`${SPORTS_UI.td} font-bold text-slate-900 dark:text-white`}>{p.participantType === 'Team' ? p.teamName : p.studentName}</td>
-                            <td className={`${SPORTS_UI.td} text-slate-500 dark:text-slate-400`}>{p.participantType === 'Individual' ? `${p.className || ''} (${p.admissionNumber || ''})` : 'Squad Entry'}</td>
-                            <td className={SPORTS_UI.td}>{p.matchRound || '—'}</td>
-                            <td className={SPORTS_UI.td}>
-                              {canManage ? (
-                                <select value={p.attendanceStatus} onChange={(e) => handleAttendanceUpdate(p.participantId, e.target.value)} className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:border-sky-500 cursor-pointer">
-                                  <option value="Registered">Registered</option>
-                                  <option value="Present">Present</option>
-                                  <option value="Absent">Absent</option>
-                                </select>
-                              ) : (
-                                <Badge size="sm" variant={p.attendanceStatus === 'Present' ? 'success' : p.attendanceStatus === 'Absent' ? 'danger' : 'neutral'}>
-                                  {p.attendanceStatus}
-                                </Badge>
-                              )}
-                            </td>
-                            {canManage && (
-                              <td className={`${SPORTS_UI.td} text-right`}>
-                                <button onClick={() => handleRemoveParticipant(p.participantId)} className={SPORTS_UI.iconBtnDelete}><Trash2 className="w-3.5 h-3.5" /></button>
+                        {participants.map((p) => {
+                          const isApprovedParticipant = p.participantId > 0 && p.approvalStatus !== 'Pending' && p.approvalStatus !== 'Rejected';
+                          const canCancelThisRow =
+                            participantEvent.eventStatus !== 'Completed' &&
+                            participantEvent.eventStatus !== 'Cancelled' &&
+                            p.approvalStatus !== 'Rejected';
+                          return (
+                            <tr key={p.participantId > 0 ? `p-${p.participantId}` : `reg-${p.registrationId ?? p.studentId}`} className={SPORTS_UI.tr}>
+                              <td className={SPORTS_UI.td}>{p.participantType}</td>
+                              <td className={`${SPORTS_UI.td} font-bold text-slate-900 dark:text-white`}>{p.participantType === 'Team' ? p.teamName : p.studentName}</td>
+                              <td className={`${SPORTS_UI.td} text-slate-500 dark:text-slate-400`}>{p.participantType === 'Individual' ? `${p.className || ''} (${p.admissionNumber || ''})` : 'Squad Entry'}</td>
+                              <td className={SPORTS_UI.td}>{p.matchRound || '—'}</td>
+                              <td className={SPORTS_UI.td}>
+                                {!isApprovedParticipant ? (
+                                  <Badge size="sm" variant={p.approvalStatus === 'Rejected' ? 'danger' : 'warning'}>
+                                    {p.approvalStatus === 'Rejected' ? 'Rejected' : 'Pending Approval'}
+                                  </Badge>
+                                ) : canManage ? (
+                                  <select value={p.attendanceStatus} onChange={(e) => handleAttendanceUpdate(p.participantId, e.target.value)} className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:border-sky-500 cursor-pointer">
+                                    <option value="Registered">Registered</option>
+                                    <option value="Present">Present</option>
+                                    <option value="Absent">Absent</option>
+                                  </select>
+                                ) : (
+                                  <Badge size="sm" variant={p.attendanceStatus === 'Present' ? 'success' : p.attendanceStatus === 'Absent' ? 'danger' : 'neutral'}>
+                                    {p.attendanceStatus}
+                                  </Badge>
+                                )}
                               </td>
-                            )}
-                          </tr>
-                        ))}
+                              {(canManage || canRegisterParticipant) && (
+                                <td className={`${SPORTS_UI.td} text-right`}>
+                                  {canManage ? (
+                                    isApprovedParticipant ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemoveParticipant(p.participantId, p.registrationId)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-[11px] font-bold transition-colors cursor-pointer"
+                                        title="Cancel / Unregister Participant"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" /> Cancel
+                                      </button>
+                                    ) : p.registrationId ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemoveParticipant(0, p.registrationId)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-[11px] font-bold transition-colors cursor-pointer"
+                                        title="Cancel Pending Registration"
+                                      >
+                                        <X className="w-3.5 h-3.5" /> Cancel
+                                      </button>
+                                    ) : (
+                                      <span className="text-[10px] font-semibold text-slate-400">Review in Student Reg.</span>
+                                    )
+                                  ) : canCancelThisRow ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveParticipant(p.participantId, p.registrationId)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-[11px] font-bold transition-colors cursor-pointer"
+                                      title="Cancel registration and unregister from event"
+                                    >
+                                      <X className="w-3.5 h-3.5" /> Cancel
+                                    </button>
+                                  ) : (
+                                    <span className="text-[10px] font-semibold text-slate-400">—</span>
+                                  )}
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -1102,7 +1284,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
               <div>
                 <label className={`${SPORTS_UI.label} mb-1.5`}>Eligible Classes (Multi-select)</label>
                 <div className="flex flex-wrap gap-1.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 max-h-28 overflow-y-auto">
-                  {lookups.classes.map((cl) => {
+                  {sortedClasses.map((cl) => {
                     const active = form.eligibleClasses.includes(cl.className);
                     return (
                       <button

@@ -108,6 +108,11 @@ export interface SportsRegistrationDto {
   dateOfBirth?: string;
   sportId: number;
   sportName: string;
+  eventId?: number;
+  eventCode?: string;
+  eventName?: string;
+  eventMaxParticipants?: number;
+  eventApprovedCount?: number;
   registrationDate: string;
   participationCategory?: string;
   skillLevel: 'Beginner' | 'Intermediate' | 'Advanced';
@@ -215,6 +220,8 @@ export interface EventParticipantDto {
   matchRound?: string;
   registrationDate: string;
   attendanceStatus: string;
+  registrationId?: number;
+  approvalStatus?: 'Pending' | 'Approved' | 'Rejected' | string;
   remarks?: string;
 }
 
@@ -481,9 +488,35 @@ const qs = (params: Record<string, any>) => {
   return s ? `?${s}` : '';
 };
 
+export function getClassOrderRank(className?: string | null): number {
+  const normalized = (className || '').trim().toLowerCase();
+  if (!normalized) return 9999;
+  if (normalized.includes('nursery') || normalized.includes('play')) return 1;
+  if (normalized.includes('lkg') || normalized.includes('pp1') || normalized.includes('pre-kg') || normalized.includes('pre kg')) return 2;
+  if (normalized.includes('ukg') || normalized.includes('pp2') || normalized === 'kg' || normalized.endsWith(' kg')) return 3;
+
+  const match = normalized.match(/\d+/);
+  if (match) {
+    return 10 + parseInt(match[0], 10);
+  }
+  return 999;
+}
+
+export function sortClassesAscending<T extends { className?: string | null; classId?: number }>(classes: T[]): T[] {
+  return [...(classes || [])].sort((a, b) => {
+    const rankDiff = getClassOrderRank(a.className) - getClassOrderRank(b.className);
+    if (rankDiff !== 0) return rankDiff;
+    return (a.className || '').localeCompare(b.className || '', undefined, { numeric: true, sensitivity: 'base' });
+  });
+}
+
 export const fetchSportsLookupsApi = async (params: { branch?: string; academicYear?: string } = {}): Promise<SportsLookupsResponse> => {
   const res = await apiClient(`/api/sports/lookups${qs(params)}`);
-  return res?.data ?? res;
+  const data: SportsLookupsResponse = res?.data ?? res;
+  if (data && Array.isArray(data.classes)) {
+    return { ...data, classes: sortClassesAscending(data.classes) };
+  }
+  return data;
 };
 
 export const uploadSportsFileApi = async (file: File, folder = 'general'): Promise<string> => {
@@ -569,8 +602,8 @@ export const addEventParticipantApi = async (eventId: number, payload: any) =>
   apiClient(`/api/sports/events/${eventId}/participants`, { method: 'POST', body: JSON.stringify(payload) });
 export const updateEventParticipantAttendanceApi = async (eventId: number, participantId: number, attendanceStatus: string) =>
   apiClient(`/api/sports/events/${eventId}/participants/${participantId}/attendance`, { method: 'PATCH', body: JSON.stringify({ attendanceStatus }) });
-export const removeEventParticipantApi = async (eventId: number, participantId: number) =>
-  apiClient(`/api/sports/events/${eventId}/participants/${participantId}`, { method: 'DELETE' });
+export const removeEventParticipantApi = async (eventId: number, participantId: number, registrationId?: number) =>
+  apiClient(`/api/sports/events/${eventId}/participants/${participantId}/cancel${registrationId ? `?registrationId=${registrationId}` : ''}`, { method: 'POST' });
 
 // Competition Matches & Fixtures
 export const fetchCompetitionMatchesApi = async (eventId: number) =>

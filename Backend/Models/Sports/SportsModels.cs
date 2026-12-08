@@ -173,6 +173,10 @@ namespace SMS.Api.Models.Sports
         [ForeignKey(nameof(SportId))]
         public Sport Sport { get; set; } = null!;
 
+        public int? EventId { get; set; }
+        [ForeignKey(nameof(EventId))]
+        public SportsEvent? Event { get; set; }
+
         public DateTime RegistrationDate { get; set; } = DateTime.UtcNow;
 
         [MaxLength(80)]

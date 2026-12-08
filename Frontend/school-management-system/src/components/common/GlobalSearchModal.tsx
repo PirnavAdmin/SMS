@@ -141,7 +141,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
       { name: 'Communication Hub', module: 'communication', icon: Layers, desc: 'Announcements & SMS/Email broadcasts' },
       { name: 'Events & Holidays', module: 'events', icon: Layers, desc: 'School academic calendar' },
       { name: 'Sports Management → Dashboard', module: 'sports-dashboard', icon: Layers, desc: 'Sports KPIs, participation analytics & events' },
-      { name: 'Sports Management → Sports Master', module: 'sports-master', icon: Layers, desc: 'Configure school sports disciplines' },
+      { name: 'Sports Management → Sports Management', module: 'sports-master', icon: Layers, desc: 'Configure school sports disciplines' },
       { name: 'Sports Management → Coach Management', module: 'sports-coaches', icon: Layers, desc: 'PE coaches, certifications & sport assignments' },
       { name: 'Sports Management → Student Registration', module: 'sports-registration', icon: Layers, desc: 'Student sports enrollment, consent & medical fitness' },
       { name: 'Sports Management → Team Management', module: 'sports-teams', icon: Layers, desc: 'Squads, captains & player rosters' },

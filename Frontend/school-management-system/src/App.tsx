@@ -371,6 +371,22 @@ const MainLayout: React.FC = () => {
   const { setIsSuperAdminScreen, setIsLandingPage } = useTheme();
   const [activeModule, setActiveModuleState] = useState<string>(() => {
     try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlModule = urlParams.get("module");
+      const urlRegEventId = urlParams.get("registerEventId");
+      if (urlModule === "sports-events" || urlRegEventId) {
+        if (urlRegEventId) {
+          sessionStorage.setItem("sms_pending_sports_event_registration_id", urlRegEventId);
+        }
+        const targetUrlMod = urlModule || "sports-events";
+        localStorage.setItem("active_module", targetUrlMod);
+        urlParams.delete("module");
+        urlParams.delete("registerEventId");
+        const remaining = urlParams.toString();
+        const cleanedUrl = `${window.location.pathname}${remaining ? `?${remaining}` : ""}${window.location.hash}`;
+        window.history.replaceState(window.history.state, "", cleanedUrl);
+        return targetUrlMod;
+      }
       const isTimeout =
         localStorage.getItem("session_timeout_occurred") === "true";
       const resume = isTimeout
@@ -602,8 +618,19 @@ const MainLayout: React.FC = () => {
         const resumeMod = isTimeout
           ? localStorage.getItem("session_resume_module")
           : null;
+        const pendingRegEventId = (() => {
+          try {
+            return sessionStorage.getItem("sms_pending_sports_event_registration_id");
+          } catch {
+            return null;
+          }
+        })();
         const targetMod =
-          resumeMod && resumeMod !== "dashboard" ? resumeMod : "dashboard";
+          pendingRegEventId
+            ? "sports-events"
+            : resumeMod && resumeMod !== "dashboard"
+            ? resumeMod
+            : "dashboard";
         setActiveModuleState(targetMod);
         try {
           localStorage.setItem("active_module", targetMod);

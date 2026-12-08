@@ -113,6 +113,11 @@ namespace SMS.Api.Dtos.Sports
         public DateTime? DateOfBirth { get; set; }
         public int SportId { get; set; }
         public string SportName { get; set; } = string.Empty;
+        public int? EventId { get; set; }
+        public string? EventCode { get; set; }
+        public string? EventName { get; set; }
+        public int? EventMaxParticipants { get; set; }
+        public int? EventApprovedCount { get; set; }
         public DateTime RegistrationDate { get; set; }
         public string? ParticipationCategory { get; set; }
         public string SkillLevel { get; set; } = "Beginner";
@@ -142,6 +147,7 @@ namespace SMS.Api.Dtos.Sports
         public int StudentId { get; set; }
         [Required]
         public int SportId { get; set; }
+        public int? EventId { get; set; }
         public DateTime? RegistrationDate { get; set; }
         public string? ParticipationCategory { get; set; }
         public string SkillLevel { get; set; } = "Beginner";
@@ -330,6 +336,8 @@ namespace SMS.Api.Dtos.Sports
         public string? MatchRound { get; set; }
         public DateTime RegistrationDate { get; set; }
         public string AttendanceStatus { get; set; } = "Registered";
+        public int? RegistrationId { get; set; }
+        public string? ApprovalStatus { get; set; }
         public string? Remarks { get; set; }
     }
 

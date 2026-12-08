@@ -92,6 +92,22 @@ namespace SMS.Api.Controllers.Sports
 
         private bool IsAdminOrCoach() => IsFullSportsAdmin() || IsSportsCoachRole();
 
+        private static int GetNaturalClassRank(string? className)
+        {
+            var normalized = (className ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(normalized)) return 9999;
+            if (normalized.Contains("nursery") || normalized.Contains("play")) return 1;
+            if (normalized.Contains("lkg") || normalized.Contains("pp1") || normalized.Contains("pre-kg") || normalized.Contains("pre kg")) return 2;
+            if (normalized.Contains("ukg") || normalized.Contains("pp2") || normalized == "kg" || normalized.EndsWith(" kg")) return 3;
+
+            var match = System.Text.RegularExpressions.Regex.Match(normalized, @"\d+");
+            if (match.Success && int.TryParse(match.Value, out var gradeNum))
+            {
+                return 10 + gradeNum;
+            }
+            return 999;
+        }
+
         private async Task<List<int>?> GetScopedStudentIdsAsync()
         {
             if (IsStudentRole())
@@ -391,7 +407,7 @@ namespace SMS.Api.Controllers.Sports
             BranchName = c.BranchName
         };
 
-        private static RegistrationDto MapRegistrationToDto(SportsRegistration r, bool canSeeMedical) => new()
+        private static RegistrationDto MapRegistrationToDto(SportsRegistration r, bool canSeeMedical, int? eventApprovedCount = null) => new()
         {
             RegistrationId = r.RegistrationId,
             RegistrationCode = r.RegistrationCode,
@@ -405,6 +421,11 @@ namespace SMS.Api.Controllers.Sports
             DateOfBirth = r.Student?.DateOfBirth,
             SportId = r.SportId,
             SportName = r.Sport?.SportName ?? "",
+            EventId = r.EventId,
+            EventCode = r.Event?.EventCode,
+            EventName = r.Event?.EventName,
+            EventMaxParticipants = r.Event?.MaxParticipants,
+            EventApprovedCount = eventApprovedCount,
             RegistrationDate = r.RegistrationDate,
             ParticipationCategory = r.ParticipationCategory,
             SkillLevel = r.SkillLevel,
@@ -686,6 +707,16 @@ namespace SMS.Api.Controllers.Sports
             var coachName = r.AssignedCoachId.HasValue
                 ? await _context.CoachAssignments.AsNoTracking().Where(c => c.CoachId == r.AssignedCoachId.Value).Select(c => c.CoachName).FirstOrDefaultAsync()
                 : null;
+            SportsEvent? ev = null;
+            int? eventApprovedCount = null;
+            if (r.EventId.HasValue)
+            {
+                ev = await _context.SportsEvents.AsNoTracking().FirstOrDefaultAsync(e => e.EventId == r.EventId.Value && !e.IsDeleted);
+                if (ev != null)
+                {
+                    eventApprovedCount = await GetEventApprovedParticipantCountAsync(ev.EventId);
+                }
+            }
 
             return new RegistrationDto
             {
@@ -701,6 +732,11 @@ namespace SMS.Api.Controllers.Sports
                 DateOfBirth = dob,
                 SportId = r.SportId,
                 SportName = sportName,
+                EventId = r.EventId,
+                EventCode = ev?.EventCode,
+                EventName = ev?.EventName,
+                EventMaxParticipants = ev?.MaxParticipants,
+                EventApprovedCount = eventApprovedCount,
                 RegistrationDate = r.RegistrationDate,
                 ParticipationCategory = r.ParticipationCategory,
                 SkillLevel = r.SkillLevel,
@@ -965,17 +1001,27 @@ namespace SMS.Api.Controllers.Sports
                     c.AcademicYear.StartsWith(startYear));
             }
 
-            var classes = await classesQuery
-                .OrderBy(c => c.DisplayOrder ?? int.MaxValue)
-                .ThenBy(c => c.ClassName)
+            var classes = (await classesQuery
                 .Select(c => new
                 {
                     classId = c.ClassId,
                     className = c.ClassName!.Trim(),
                     academicYear = c.AcademicYear,
-                    campusLocation = c.CampusLocation
+                    campusLocation = c.CampusLocation,
+                    displayOrder = c.DisplayOrder
                 })
-                .ToListAsync();
+                .ToListAsync())
+                .OrderBy(c => c.displayOrder ?? int.MaxValue)
+                .ThenBy(c => GetNaturalClassRank(c.className))
+                .ThenBy(c => c.className, StringComparer.OrdinalIgnoreCase)
+                .Select(c => new
+                {
+                    c.classId,
+                    c.className,
+                    c.academicYear,
+                    c.campusLocation
+                })
+                .ToList();
 
             var sections = await _context.ClassSections
                 .AsNoTracking()
@@ -1841,9 +1887,9 @@ namespace SMS.Api.Controllers.Sports
 
             var query = _context.SportsRegistrations
                 .AsNoTracking()
-                .Include(r => r.Student).ThenInclude(st => st.ClassGrade)
-                .Include(r => r.Student).ThenInclude(st => st.ClassSection)
+                .Include(r => r.Student)
                 .Include(r => r.Sport)
+                .Include(r => r.Event)
                 .Include(r => r.AssignedCoach)
                 .Where(r => !r.IsDeleted);
 
@@ -1852,9 +1898,21 @@ namespace SMS.Api.Controllers.Sports
             if (sportId.HasValue) query = query.Where(r => r.SportId == sportId.Value);
             if (!string.IsNullOrWhiteSpace(status) && status != "All") query = query.Where(r => r.RegistrationStatus == status);
             if (!string.IsNullOrWhiteSpace(className) && className != "All")
-                query = query.Where(r => r.Student.ClassGrade != null && r.Student.ClassGrade.ClassName == className);
+            {
+                var matchingClassIds = await _context.Classes.AsNoTracking()
+                    .Where(c => c.ClassName == className)
+                    .Select(c => c.ClassId)
+                    .ToListAsync();
+                query = query.Where(r => matchingClassIds.Contains(r.Student.ClassId));
+            }
             if (!string.IsNullOrWhiteSpace(section) && section != "All")
-                query = query.Where(r => r.Student.ClassSection != null && r.Student.ClassSection.SectionName == section);
+            {
+                var matchingSectionIds = await _context.ClassSections.AsNoTracking()
+                    .Where(s => s.SectionName == section)
+                    .Select(s => s.SectionId)
+                    .ToListAsync();
+                query = query.Where(r => matchingSectionIds.Contains(r.Student.SectionId));
+            }
 
             var scopedIds = await GetScopedStudentIdsAsync();
             if (scopedIds != null)
@@ -1878,7 +1936,29 @@ namespace SMS.Api.Controllers.Sports
                 .ToListAsync();
 
             var canSeeMedical = IsAdminOrCoach() || scopedIds != null;
-            var data = list.Select(r => MapRegistrationToDto(r, canSeeMedical)).ToList();
+            var studentMap = await LoadStudentInfoMapAsync(list.Select(r => r.StudentId));
+            var eventIds = list.Where(r => r.EventId.HasValue).Select(r => r.EventId!.Value).Distinct().ToList();
+            var eventApprovedCounts = new Dictionary<int, int>();
+            foreach (var eid in eventIds)
+            {
+                eventApprovedCounts[eid] = await GetEventApprovedParticipantCountAsync(eid);
+            }
+            var data = list.Select(r =>
+            {
+                var dto = MapRegistrationToDto(
+                    r,
+                    canSeeMedical,
+                    r.EventId.HasValue && eventApprovedCounts.TryGetValue(r.EventId.Value, out var cnt) ? cnt : null);
+                if (studentMap.TryGetValue(r.StudentId, out var stInfo))
+                {
+                    if (string.IsNullOrEmpty(dto.AdmissionNumber)) dto.AdmissionNumber = stInfo.AdmissionNumber;
+                    if (string.IsNullOrEmpty(dto.StudentName)) dto.StudentName = stInfo.StudentName;
+                    if (string.IsNullOrEmpty(dto.ClassName)) dto.ClassName = stInfo.ClassName;
+                    if (string.IsNullOrEmpty(dto.SectionName)) dto.SectionName = stInfo.SectionName;
+                    if (string.IsNullOrEmpty(dto.Gender)) dto.Gender = stInfo.Gender;
+                }
+                return dto;
+            }).ToList();
 
             return Ok(new { success = true, data, total });
         }
@@ -1950,6 +2030,94 @@ namespace SMS.Api.Controllers.Sports
             return Ok(new { success = true, data = new { registrations = regs, achievements, incidents } });
         }
 
+        private async Task<int> GetEventApprovedParticipantCountAsync(int eventId, int? excludeStudentId = null)
+        {
+            var participantStudentIds = await _context.SportsEventParticipants.AsNoTracking()
+                .Where(p => !p.IsDeleted && p.EventId == eventId && p.StudentId.HasValue
+                    && (!excludeStudentId.HasValue || p.StudentId.Value != excludeStudentId.Value))
+                .Select(p => p.StudentId!.Value)
+                .ToListAsync();
+
+            var teamParticipantCount = await _context.SportsEventParticipants.AsNoTracking()
+                .CountAsync(p => !p.IsDeleted && p.EventId == eventId && !p.StudentId.HasValue);
+
+            var approvedRegStudentIds = await _context.SportsRegistrations.AsNoTracking()
+                .Where(r => !r.IsDeleted && r.EventId == eventId && r.RegistrationStatus == "Approved"
+                    && (!excludeStudentId.HasValue || r.StudentId != excludeStudentId.Value))
+                .Select(r => r.StudentId)
+                .ToListAsync();
+
+            return participantStudentIds.Union(approvedRegStudentIds).Distinct().Count() + teamParticipantCount;
+        }
+
+        private async Task<(bool Ok, string? ErrorMessage, Student? Student)> ValidateStudentEventEligibilityAsync(
+            SportsEvent evt,
+            int studentId,
+            bool checkRegistrationWindow = true)
+        {
+            var student = await _context.Students.AsNoTracking()
+                .Include(s => s.ClassGrade)
+                .FirstOrDefaultAsync(s => s.StudentId == studentId && !s.IsDeleted);
+            if (student == null)
+                return (false, "Selected student does not exist.", null);
+
+            if (evt.EventStatus == "Completed" || evt.EventStatus == "Cancelled")
+                return (false, $"Cannot register participants when event status is {evt.EventStatus}.", student);
+
+            if (checkRegistrationWindow)
+            {
+                var today = DateTime.UtcNow.Date;
+                if (evt.RegistrationStartDate.HasValue && today < evt.RegistrationStartDate.Value.Date)
+                    return (false, $"Registrations open on {evt.RegistrationStartDate.Value:dd-MMM-yyyy}.", student);
+                if (evt.RegistrationDeadline.HasValue && today > evt.RegistrationDeadline.Value.Date)
+                    return (false, $"Registration closed on {evt.RegistrationDeadline.Value:dd-MMM-yyyy}.", student);
+            }
+
+            var eligibleClasses = DeserializeList(evt.EligibleClassesJson);
+            if (eligibleClasses.Count > 0)
+            {
+                var studentClassName = (student.ClassGrade?.ClassName ?? string.Empty).Trim();
+                var isEligible = eligibleClasses.Any(c => string.Equals(c.Trim(), studentClassName, StringComparison.OrdinalIgnoreCase));
+                if (!isEligible)
+                {
+                    return (false, $"Only students from eligible classes ({string.Join(", ", eligibleClasses)}) can register for {evt.EventName}.", student);
+                }
+            }
+
+            return (true, null, student);
+        }
+
+        private async Task SyncEventParticipantStatusAsync(SportsRegistration reg, SportsEvent evt, string? matchRound = null)
+        {
+            var existingParticipants = await _context.SportsEventParticipants
+                .Where(p => !p.IsDeleted && p.EventId == evt.EventId && p.StudentId == reg.StudentId)
+                .ToListAsync();
+
+            if (reg.RegistrationStatus == "Approved")
+            {
+                if (existingParticipants.Count == 0)
+                {
+                    _context.SportsEventParticipants.Add(new SportsEventParticipant
+                    {
+                        EventId = evt.EventId,
+                        ParticipantType = "Individual",
+                        StudentId = reg.StudentId,
+                        MatchRound = matchRound,
+                        RegistrationDate = reg.RegistrationDate,
+                        AttendanceStatus = "Registered",
+                        Remarks = reg.Remarks
+                    });
+                }
+            }
+            else
+            {
+                foreach (var p in existingParticipants)
+                {
+                    p.IsDeleted = true;
+                }
+            }
+        }
+
         [HttpPost("registrations")]
         public async Task<IActionResult> CreateRegistration([FromBody] UpsertRegistrationDto dto)
         {
@@ -1958,14 +2126,36 @@ namespace SMS.Api.Controllers.Sports
             if (!IsAdminOrCoach() && !IsTeacherRole() && !isStudentOrParent) return Forbid();
             if (!await CanAccessStudentAsync(dto.StudentId)) return Forbid();
 
-            var student = await _context.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == dto.StudentId && !s.IsDeleted);
+            var student = await _context.Students.AsNoTracking()
+                .Include(s => s.ClassGrade)
+                .FirstOrDefaultAsync(s => s.StudentId == dto.StudentId && !s.IsDeleted);
             if (student == null) return BadRequest(new { success = false, message = "Selected student does not exist." });
             var sport = await _context.Sports.AsNoTracking().FirstOrDefaultAsync(sp => sp.SportId == dto.SportId && !sp.IsDeleted);
             if (sport == null) return BadRequest(new { success = false, message = "Selected sport does not exist." });
 
-            var duplicate = await _context.SportsRegistrations.AnyAsync(r =>
-                !r.IsDeleted && r.StudentId == dto.StudentId && r.SportId == dto.SportId && r.AcademicYear == dto.AcademicYear.Trim());
-            if (duplicate) return Conflict(new { success = false, message = $"{student.StudentName} is already registered for {sport.SportName} in {dto.AcademicYear}." });
+            SportsEvent? linkedEvent = null;
+            if (dto.EventId.HasValue)
+            {
+                linkedEvent = await _context.SportsEvents.FirstOrDefaultAsync(e => e.EventId == dto.EventId.Value && !e.IsDeleted);
+                if (linkedEvent == null) return BadRequest(new { success = false, message = "Selected sports event does not exist." });
+
+                var (ok, errMsg, _) = await ValidateStudentEventEligibilityAsync(linkedEvent, dto.StudentId);
+                if (!ok) return BadRequest(new { success = false, message = errMsg });
+
+                var duplicateEventReg = await _context.SportsRegistrations.AnyAsync(r =>
+                    !r.IsDeleted && r.StudentId == dto.StudentId && r.EventId == dto.EventId.Value && r.RegistrationStatus != "Rejected");
+                if (duplicateEventReg) return Conflict(new { success = false, message = $"{student.StudentName} is already registered for {linkedEvent.EventName}." });
+
+                var approvedCount = await GetEventApprovedParticipantCountAsync(linkedEvent.EventId);
+                if (approvedCount >= linkedEvent.MaxParticipants)
+                    return BadRequest(new { success = false, message = $"Maximum participant limit ({linkedEvent.MaxParticipants}) for {linkedEvent.EventName} has already been reached." });
+            }
+            else
+            {
+                var duplicate = await _context.SportsRegistrations.AnyAsync(r =>
+                    !r.IsDeleted && r.StudentId == dto.StudentId && r.EventId == null && r.SportId == dto.SportId && r.AcademicYear == dto.AcademicYear.Trim());
+                if (duplicate) return Conflict(new { success = false, message = $"{student.StudentName} is already registered for {sport.SportName} in {dto.AcademicYear}." });
+            }
 
             // Always default consent cleanly; only explicit true Consent counts as Provided (Student role cannot self-grant parent consent)
             var consent = !IsStudentRole() && dto.ParentConsent;
@@ -1983,9 +2173,10 @@ namespace SMS.Api.Controllers.Sports
                 RegistrationCode = code,
                 AcademicYear = dto.AcademicYear.Trim(),
                 StudentId = dto.StudentId,
-                SportId = dto.SportId,
+                SportId = linkedEvent != null ? linkedEvent.SportId : dto.SportId,
+                EventId = linkedEvent?.EventId,
                 RegistrationDate = dto.RegistrationDate ?? DateTime.UtcNow,
-                ParticipationCategory = dto.ParticipationCategory?.Trim(),
+                ParticipationCategory = string.IsNullOrWhiteSpace(dto.ParticipationCategory) ? linkedEvent?.EventName : dto.ParticipationCategory.Trim(),
                 SkillLevel = dto.SkillLevel,
                 PreviousExperience = dto.PreviousExperience?.Trim(),
                 PreviousAchievements = dto.PreviousAchievements?.Trim(),
@@ -1998,7 +2189,7 @@ namespace SMS.Api.Controllers.Sports
                 ConsentStatus = consentStatus,
                 ConsentDate = consentDate,
                 ConsentDocumentUrl = dto.ConsentDocumentUrl,
-                AssignedCoachId = dto.AssignedCoachId,
+                AssignedCoachId = dto.AssignedCoachId ?? linkedEvent?.AssignedCoachId,
                 RegistrationStatus = status,
                 Remarks = dto.Remarks?.Trim(),
                 BranchName = ResolveBranch(dto.BranchName),
@@ -2006,6 +2197,10 @@ namespace SMS.Api.Controllers.Sports
                 CreatedAt = DateTime.UtcNow
             };
             _context.SportsRegistrations.Add(entity);
+            if (linkedEvent != null && entity.RegistrationStatus == "Approved")
+            {
+                await SyncEventParticipantStatusAsync(entity, linkedEvent);
+            }
             await _context.SaveChangesAsync();
             return Ok(new { success = true, data = await BuildRegistrationDtoAsync(entity, IsAdminOrCoach() || isStudentOrParent), message = "Student sports registration submitted." });
         }
@@ -2017,14 +2212,42 @@ namespace SMS.Api.Controllers.Sports
             var entity = await _context.SportsRegistrations.FirstOrDefaultAsync(r => r.RegistrationId == id && !r.IsDeleted);
             if (entity == null) return NotFound();
 
-            var duplicate = await _context.SportsRegistrations.AnyAsync(r =>
-                !r.IsDeleted && r.RegistrationId != id && r.StudentId == dto.StudentId && r.SportId == dto.SportId && r.AcademicYear == dto.AcademicYear.Trim());
-            if (duplicate) return Conflict(new { success = false, message = "Duplicate registration exists for this student, sport, and academic year." });
+            var effectiveEventId = dto.EventId ?? entity.EventId;
+            SportsEvent? linkedEvent = null;
+            if (effectiveEventId.HasValue)
+            {
+                linkedEvent = await _context.SportsEvents.FirstOrDefaultAsync(e => e.EventId == effectiveEventId.Value && !e.IsDeleted);
+                if (linkedEvent == null) return BadRequest(new { success = false, message = "Linked sports event does not exist." });
+
+                var duplicateEvent = await _context.SportsRegistrations.AnyAsync(r =>
+                    !r.IsDeleted && r.RegistrationId != id && r.StudentId == dto.StudentId && r.EventId == effectiveEventId.Value);
+                if (duplicateEvent) return Conflict(new { success = false, message = "Duplicate registration exists for this student and event." });
+            }
+            else
+            {
+                var duplicate = await _context.SportsRegistrations.AnyAsync(r =>
+                    !r.IsDeleted && r.RegistrationId != id && r.EventId == null && r.StudentId == dto.StudentId && r.SportId == dto.SportId && r.AcademicYear == dto.AcademicYear.Trim());
+                if (duplicate) return Conflict(new { success = false, message = "Duplicate registration exists for this student, sport, and academic year." });
+            }
+
+            if (linkedEvent != null && IsAdminOrCoach() && dto.RegistrationStatus == "Approved")
+            {
+                var existingApproved = await GetEventApprovedParticipantCountAsync(linkedEvent.EventId, excludeStudentId: dto.StudentId);
+                if (existingApproved >= linkedEvent.MaxParticipants)
+                {
+                    return BadRequest(new
+                    {
+                        success = false,
+                        message = $"Cannot approve: event '{linkedEvent.EventName}' has reached its maximum limit of {linkedEvent.MaxParticipants} approved student(s)."
+                    });
+                }
+            }
 
             entity.AcademicYear = dto.AcademicYear.Trim();
             entity.StudentId = dto.StudentId;
-            entity.SportId = dto.SportId;
-            entity.ParticipationCategory = dto.ParticipationCategory?.Trim();
+            entity.SportId = linkedEvent != null ? linkedEvent.SportId : dto.SportId;
+            entity.EventId = effectiveEventId;
+            entity.ParticipationCategory = dto.ParticipationCategory?.Trim() ?? entity.ParticipationCategory;
             entity.SkillLevel = dto.SkillLevel;
             entity.PreviousExperience = dto.PreviousExperience?.Trim();
             entity.PreviousAchievements = dto.PreviousAchievements?.Trim();
@@ -2048,6 +2271,11 @@ namespace SMS.Api.Controllers.Sports
             entity.UpdatedBy = GetUserName();
             entity.UpdatedAt = DateTime.UtcNow;
 
+            if (linkedEvent != null)
+            {
+                await SyncEventParticipantStatusAsync(entity, linkedEvent);
+            }
+
             await _context.SaveChangesAsync();
             return Ok(new { success = true, data = await BuildRegistrationDtoAsync(entity, canSeeMedical: true), message = "Registration updated." });
         }
@@ -2059,16 +2287,45 @@ namespace SMS.Api.Controllers.Sports
             var entity = await _context.SportsRegistrations.FirstOrDefaultAsync(r => r.RegistrationId == id && !r.IsDeleted);
             if (entity == null) return NotFound();
 
-            if (dto.Status == "Approved" && !entity.ParentConsent)
+            if (dto.Status == "Approved" && !entity.EventId.HasValue && !entity.ParentConsent)
                 return BadRequest(new { success = false, message = "Parent / Guardian consent must be obtained before approving registration." });
+
+            SportsEvent? linkedEvent = null;
+            if (entity.EventId.HasValue)
+            {
+                linkedEvent = await _context.SportsEvents.FirstOrDefaultAsync(e => e.EventId == entity.EventId.Value && !e.IsDeleted);
+                if (linkedEvent != null && dto.Status == "Approved")
+                {
+                    var existingApprovedCount = await GetEventApprovedParticipantCountAsync(linkedEvent.EventId, excludeStudentId: entity.StudentId);
+                    if (existingApprovedCount >= linkedEvent.MaxParticipants)
+                    {
+                        return BadRequest(new
+                        {
+                            success = false,
+                            message = $"Cannot approve: event '{linkedEvent.EventName}' allows a maximum of {linkedEvent.MaxParticipants} approved student(s), and all slots are filled."
+                        });
+                    }
+                }
+            }
 
             entity.RegistrationStatus = dto.Status;
             if (dto.AssignedCoachId.HasValue) entity.AssignedCoachId = dto.AssignedCoachId;
             if (dto.Remarks != null) entity.Remarks = dto.Remarks;
             entity.UpdatedBy = GetUserName();
             entity.UpdatedAt = DateTime.UtcNow;
+
+            if (linkedEvent != null)
+            {
+                await SyncEventParticipantStatusAsync(entity, linkedEvent);
+            }
+
             await _context.SaveChangesAsync();
-            return Ok(new { success = true, message = $"Registration marked as {dto.Status}." });
+            return Ok(new
+            {
+                success = true,
+                data = await BuildRegistrationDtoAsync(entity, canSeeMedical: true),
+                message = $"Registration marked as {dto.Status}."
+            });
         }
 
         [HttpPatch("registrations/{id:int}/consent")]
@@ -2096,13 +2353,42 @@ namespace SMS.Api.Controllers.Sports
         [HttpDelete("registrations/{id:int}")]
         public async Task<IActionResult> DeleteRegistration(int id)
         {
-            if (!IsFullSportsAdmin()) return Forbid();
+            var isFullAdmin = IsFullSportsAdmin();
+            var isSelfCancelRole = IsAdminOrCoach() || IsTeacherRole() || IsStudentRole() || IsParentRole();
+            if (!isFullAdmin && !isSelfCancelRole) return Forbid();
+
             var entity = await _context.SportsRegistrations.FirstOrDefaultAsync(r => r.RegistrationId == id && !r.IsDeleted);
             if (entity == null) return NotFound();
+
+            if (!isFullAdmin)
+            {
+                if (!await CanAccessStudentAsync(entity.StudentId)) return Forbid();
+                if (!entity.EventId.HasValue && entity.RegistrationStatus != "Pending")
+                    return Forbid();
+                if (entity.EventId.HasValue)
+                {
+                    var linkedEvent = await _context.SportsEvents.AsNoTracking()
+                        .FirstOrDefaultAsync(e => e.EventId == entity.EventId.Value && !e.IsDeleted);
+                    if (linkedEvent != null && linkedEvent.EventStatus == "Completed")
+                        return BadRequest(new { success = false, message = "Cannot cancel registration after the event is completed." });
+                }
+            }
+
             entity.IsDeleted = true;
+            entity.UpdatedBy = GetUserName();
             entity.UpdatedAt = DateTime.UtcNow;
+            if (entity.EventId.HasValue)
+            {
+                var linkedParticipants = await _context.SportsEventParticipants
+                    .Where(p => !p.IsDeleted && p.EventId == entity.EventId.Value && p.StudentId == entity.StudentId)
+                    .ToListAsync();
+                foreach (var p in linkedParticipants)
+                {
+                    p.IsDeleted = true;
+                }
+            }
             await _context.SaveChangesAsync();
-            return Ok(new { success = true, message = "Registration deleted." });
+            return Ok(new { success = true, message = "Registration cancelled." });
         }
 
         // =========================================================
@@ -2492,7 +2778,7 @@ namespace SMS.Api.Controllers.Sports
                 query = query.Where(p => p.StudentId.HasValue && scopedIds.Contains(p.StudentId.Value));
             }
 
-            var list = await query
+            var approvedParticipants = await query
                 .Select(p => new EventParticipantDto
                 {
                     ParticipantId = p.ParticipantId,
@@ -2507,8 +2793,43 @@ namespace SMS.Api.Controllers.Sports
                     MatchRound = p.MatchRound,
                     RegistrationDate = p.RegistrationDate,
                     AttendanceStatus = p.AttendanceStatus,
+                    ApprovalStatus = "Approved",
                     Remarks = p.Remarks
                 }).ToListAsync();
+
+            var approvedStudentIds = approvedParticipants
+                .Where(p => p.StudentId.HasValue)
+                .Select(p => p.StudentId!.Value)
+                .ToHashSet();
+
+            var regQuery = _context.SportsRegistrations.AsNoTracking()
+                .Include(r => r.Student).ThenInclude(st => st.ClassGrade)
+                .Where(r => !r.IsDeleted && r.EventId == eventId && !approvedStudentIds.Contains(r.StudentId));
+
+            if (scopedIds != null)
+            {
+                regQuery = regQuery.Where(r => scopedIds.Contains(r.StudentId));
+            }
+
+            var pendingOrRejectedRegs = await regQuery
+                .OrderByDescending(r => r.RegistrationDate)
+                .Select(r => new EventParticipantDto
+                {
+                    ParticipantId = 0,
+                    RegistrationId = r.RegistrationId,
+                    EventId = eventId,
+                    ParticipantType = "Individual",
+                    StudentId = r.StudentId,
+                    StudentName = r.Student != null ? r.Student.StudentName : null,
+                    AdmissionNumber = r.Student != null ? r.Student.AdmissionNumber : null,
+                    ClassName = r.Student != null && r.Student.ClassGrade != null ? r.Student.ClassGrade.ClassName : null,
+                    RegistrationDate = r.RegistrationDate,
+                    AttendanceStatus = r.RegistrationStatus == "Rejected" ? "Rejected" : "Pending Approval",
+                    ApprovalStatus = r.RegistrationStatus,
+                    Remarks = r.Remarks
+                }).ToListAsync();
+
+            var list = approvedParticipants.Concat(pendingOrRejectedRegs).ToList();
             return Ok(new { success = true, data = list });
         }
 
@@ -2521,6 +2842,100 @@ namespace SMS.Api.Controllers.Sports
 
             var evt = await _context.SportsEvents.Include(e => e.Participants.Where(p => !p.IsDeleted)).FirstOrDefaultAsync(e => e.EventId == eventId && !e.IsDeleted);
             if (evt == null) return NotFound();
+
+            if (dto.ParticipantType == "Individual")
+            {
+                if (!dto.StudentId.HasValue || dto.StudentId.Value <= 0)
+                    return BadRequest(new { success = false, message = "Student selection is required." });
+
+                var (eligibleOk, errMsg, student) = await ValidateStudentEventEligibilityAsync(evt, dto.StudentId.Value);
+                if (!eligibleOk || student == null)
+                    return BadRequest(new { success = false, message = errMsg ?? "Student is not eligible for this event." });
+
+                var approvedCount = await GetEventApprovedParticipantCountAsync(eventId);
+                if (approvedCount >= evt.MaxParticipants)
+                    return BadRequest(new { success = false, message = $"Event has reached its maximum limit of {evt.MaxParticipants} approved participant(s)." });
+
+                if (evt.Participants.Any(p => p.StudentId == dto.StudentId.Value))
+                    return Conflict(new { success = false, message = "Student is already registered and approved for this event." });
+
+                var existingReg = await _context.SportsRegistrations
+                    .FirstOrDefaultAsync(r => !r.IsDeleted && r.EventId == eventId && r.StudentId == dto.StudentId.Value);
+                if (existingReg != null && existingReg.RegistrationStatus != "Rejected")
+                {
+                    var stateMsg = existingReg.RegistrationStatus == "Approved"
+                        ? "Student is already approved for this event."
+                        : "Student registration is already pending approval in Student Registration.";
+                    return Conflict(new { success = false, message = stateMsg });
+                }
+
+                var isParent = IsParentRole();
+                var regRemarks = string.IsNullOrWhiteSpace(dto.Remarks)
+                    ? $"Event Registration: {evt.EventName} ({evt.EventCode})"
+                    : dto.Remarks.Trim();
+
+                if (existingReg != null)
+                {
+                    existingReg.RegistrationStatus = "Pending";
+                    existingReg.RegistrationDate = DateTime.UtcNow;
+                    existingReg.Remarks = regRemarks;
+                    existingReg.UpdatedBy = GetUserName();
+                    existingReg.UpdatedAt = DateTime.UtcNow;
+                }
+                else
+                {
+                    existingReg = new SportsRegistration
+                    {
+                        RegistrationCode = $"SREG-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}",
+                        AcademicYear = evt.AcademicYear,
+                        StudentId = dto.StudentId.Value,
+                        SportId = evt.SportId,
+                        EventId = evt.EventId,
+                        RegistrationDate = DateTime.UtcNow,
+                        ParticipationCategory = evt.EventName,
+                        SkillLevel = "Beginner",
+                        MedicalFitnessStatus = "Fit",
+                        ParentConsent = isParent,
+                        ConsentStatus = isParent ? "Provided" : "Pending",
+                        ConsentDate = isParent ? DateTime.UtcNow : null,
+                        AssignedCoachId = evt.AssignedCoachId,
+                        RegistrationStatus = "Pending",
+                        Remarks = regRemarks,
+                        BranchName = evt.BranchName ?? ResolveBranch(null),
+                        CreatedBy = GetUserName(),
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    _context.SportsRegistrations.Add(existingReg);
+                }
+
+                await _context.SaveChangesAsync();
+
+                var pendingDto = new EventParticipantDto
+                {
+                    ParticipantId = 0,
+                    RegistrationId = existingReg.RegistrationId,
+                    EventId = evt.EventId,
+                    ParticipantType = "Individual",
+                    StudentId = student.StudentId,
+                    StudentName = student.StudentName,
+                    AdmissionNumber = student.AdmissionNumber,
+                    ClassName = student.ClassGrade?.ClassName ?? string.Empty,
+                    MatchRound = dto.MatchRound?.Trim(),
+                    RegistrationDate = existingReg.RegistrationDate,
+                    AttendanceStatus = "Pending Approval",
+                    ApprovalStatus = "Pending",
+                    Remarks = existingReg.Remarks
+                };
+                return Ok(new
+                {
+                    success = true,
+                    pendingApproval = true,
+                    registrationId = existingReg.RegistrationId,
+                    data = pendingDto,
+                    message = "Registration submitted and sent to Student Registration tab for approval."
+                });
+            }
+
             if (evt.EventStatus == "Completed" || evt.EventStatus == "Cancelled")
                 return BadRequest(new { success = false, message = $"Cannot register participants when event status is {evt.EventStatus}." });
 
@@ -2531,8 +2946,6 @@ namespace SMS.Api.Controllers.Sports
                 return BadRequest(new { success = false, message = $"Registration closed on {evt.RegistrationDeadline.Value:dd-MMM-yyyy}." });
             if (evt.Participants.Count >= evt.MaxParticipants)
                 return BadRequest(new { success = false, message = "Event has reached maximum participant capacity." });
-            if (dto.ParticipantType == "Individual" && dto.StudentId.HasValue && evt.Participants.Any(p => p.StudentId == dto.StudentId))
-                return Conflict(new { success = false, message = "Student is already registered for this event." });
             if (dto.ParticipantType == "Team" && dto.TeamId.HasValue)
             {
                 if (evt.Participants.Any(p => p.TeamId == dto.TeamId))
@@ -2546,7 +2959,7 @@ namespace SMS.Api.Controllers.Sports
             {
                 EventId = eventId,
                 ParticipantType = dto.ParticipantType,
-                StudentId = dto.ParticipantType == "Individual" ? dto.StudentId : null,
+                StudentId = null,
                 TeamId = dto.ParticipantType == "Team" ? dto.TeamId : null,
                 MatchRound = dto.MatchRound?.Trim(),
                 Remarks = dto.Remarks?.Trim(),
@@ -2555,17 +2968,7 @@ namespace SMS.Api.Controllers.Sports
             };
             _context.SportsEventParticipants.Add(pEntity);
             await _context.SaveChangesAsync();
-            string? studentName = null, admissionNumber = null, className = null, teamName = null;
-            if (pEntity.StudentId.HasValue)
-            {
-                var studentMap = await LoadStudentInfoMapAsync(new[] { pEntity.StudentId.Value });
-                if (studentMap.TryGetValue(pEntity.StudentId.Value, out var st))
-                {
-                    studentName = st.StudentName;
-                    admissionNumber = st.AdmissionNumber;
-                    className = st.ClassName;
-                }
-            }
+            string? teamName = null;
             if (pEntity.TeamId.HasValue)
             {
                 teamName = await _context.SportsTeams.AsNoTracking().Where(t => t.TeamId == pEntity.TeamId.Value).Select(t => t.TeamName).FirstOrDefaultAsync();
@@ -2575,15 +2978,12 @@ namespace SMS.Api.Controllers.Sports
                 ParticipantId = pEntity.ParticipantId,
                 EventId = pEntity.EventId,
                 ParticipantType = pEntity.ParticipantType,
-                StudentId = pEntity.StudentId,
-                StudentName = studentName,
-                AdmissionNumber = admissionNumber,
-                ClassName = className,
                 TeamId = pEntity.TeamId,
                 TeamName = teamName,
                 MatchRound = pEntity.MatchRound,
                 RegistrationDate = pEntity.RegistrationDate,
                 AttendanceStatus = pEntity.AttendanceStatus,
+                ApprovalStatus = "Approved",
                 Remarks = pEntity.Remarks
             };
             return Ok(new { success = true, data = createdParticipant, message = "Participant registered." });
@@ -2603,14 +3003,70 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpDelete("events/{eventId:int}/participants/{participantId:int}")]
-        public async Task<IActionResult> RemoveEventParticipant(int eventId, int participantId)
+        [HttpPost("events/{eventId:int}/participants/{participantId:int}/cancel")]
+        public async Task<IActionResult> RemoveEventParticipant(int eventId, int participantId, [FromQuery] int? registrationId = null)
         {
-            if (!IsAdminOrCoach()) return Forbid();
-            var p = await _context.SportsEventParticipants.FirstOrDefaultAsync(x => x.ParticipantId == participantId && x.EventId == eventId && !x.IsDeleted);
-            if (p == null) return NotFound();
-            p.IsDeleted = true;
-            await _context.SaveChangesAsync();
-            return Ok(new { success = true });
+            var isAdminOrCoach = IsAdminOrCoach();
+            if (!isAdminOrCoach && !IsTeacherRole() && !IsStudentRole() && !IsParentRole()) return Forbid();
+
+            var evt = await _context.SportsEvents.AsNoTracking().FirstOrDefaultAsync(e => e.EventId == eventId && !e.IsDeleted);
+            if (evt == null) return NotFound();
+            if (!isAdminOrCoach && evt.EventStatus == "Completed")
+                return BadRequest(new { success = false, message = "Cannot unregister after event is completed." });
+
+            if (participantId > 0)
+            {
+                var p = await _context.SportsEventParticipants.FirstOrDefaultAsync(x => x.ParticipantId == participantId && x.EventId == eventId && !x.IsDeleted);
+                if (p == null) return NotFound();
+
+                if (!isAdminOrCoach)
+                {
+                    if (!p.StudentId.HasValue || !await CanAccessStudentAsync(p.StudentId.Value))
+                        return Forbid();
+                }
+
+                p.IsDeleted = true;
+                if (p.StudentId.HasValue)
+                {
+                    var linkedRegs = await _context.SportsRegistrations
+                        .Where(r => !r.IsDeleted && r.EventId == eventId && r.StudentId == p.StudentId.Value)
+                        .ToListAsync();
+                    foreach (var reg in linkedRegs)
+                    {
+                        reg.IsDeleted = true;
+                        reg.UpdatedBy = GetUserName();
+                        reg.UpdatedAt = DateTime.UtcNow;
+                    }
+                }
+                await _context.SaveChangesAsync();
+                return Ok(new { success = true, message = "Unregistered from event." });
+            }
+
+            if (registrationId.HasValue && registrationId.Value > 0)
+            {
+                var reg = await _context.SportsRegistrations.FirstOrDefaultAsync(r => r.RegistrationId == registrationId.Value && r.EventId == eventId && !r.IsDeleted);
+                if (reg == null) return NotFound();
+
+                if (!isAdminOrCoach && !await CanAccessStudentAsync(reg.StudentId))
+                    return Forbid();
+
+                reg.IsDeleted = true;
+                reg.UpdatedBy = GetUserName();
+                reg.UpdatedAt = DateTime.UtcNow;
+
+                var linkedParticipants = await _context.SportsEventParticipants
+                    .Where(p => !p.IsDeleted && p.EventId == eventId && p.StudentId == reg.StudentId)
+                    .ToListAsync();
+                foreach (var p in linkedParticipants)
+                {
+                    p.IsDeleted = true;
+                }
+
+                await _context.SaveChangesAsync();
+                return Ok(new { success = true, message = "Event registration cancelled." });
+            }
+
+            return NotFound();
         }
 
         // INTER-SCHOOL / COMPETITION MATCHES & FIXTURES

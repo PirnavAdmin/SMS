@@ -4,7 +4,7 @@ import {
   Clock, MapPin, Users, FileText, Download, Printer, Bell, CheckCircle2, AlertTriangle,
   X, Eye, Edit, Trash2, Tag, BookOpen, GraduationCap, Briefcase, UserCheck, Share2,
   Paperclip, Send, Layers, LayoutGrid, List, HelpCircle, Shield, Award, Megaphone,
-  Landmark, Sun, PartyPopper, Check, CalendarDays, Settings2
+  Landmark, Sun, PartyPopper, Check, CalendarDays, Settings2, ExternalLink, Copy, Trophy
 } from 'lucide-react';
 import { useData } from '../../../../context/DataContext';
 import { useAuth } from '../../../../context/AuthContext';
@@ -13,6 +13,18 @@ import {
   Holiday, SchoolEvent, UnifiedCalendarEvent, UnifiedEventType, HolidayType, EventCategory, Student, Staff
 } from '../../../../types';
 import { fetchHolidaysApi, fetchSchoolEventsApi } from '../../../../api/events';
+import {
+  SportsEventDto,
+  SportsRegistrationDto,
+  fetchSportsEventsApi,
+  fetchSportsLookupsApi,
+  fetchSportsRegistrationsApi,
+  getClassOrderRank,
+  getLocalTodayIso,
+  removeEventParticipantApi,
+} from '../../../../api/sports';
+import { formatToDDMMYYYY } from '../../../../utils/dateValidation';
+import { hasModuleAccess } from '../../../../utils/rbac';
 import { Pagination } from '../../../common/Pagination';
 
 const isValidCalendarYear = (val: string): boolean => {
@@ -50,8 +62,150 @@ export const EventsView: React.FC = () => {
   const { role, user } = useAuth();
   const cleanRole = (role || user?.role || '').toLowerCase().trim();
   const canManageEvents = cleanRole === 'admin' || cleanRole === 'super admin' || cleanRole === 'superadmin' || cleanRole === 'principal';
+  const isStudentOrParentRole = cleanRole === 'student' || cleanRole === 'parent';
+  const canAccessSportsRegistration = hasModuleAccess(role || user?.role || '', 'sports-events');
 
   const { addToast } = useToast();
+
+  // Active Sports Events (live sync so School Events displays registration links during open registration windows)
+  const [sportsEvents, setSportsEvents] = useState<SportsEventDto[]>([]);
+  const [viewerStudentClasses, setViewerStudentClasses] = useState<string[]>([]);
+  const [viewerSportsRegistrations, setViewerSportsRegistrations] = useState<SportsRegistrationDto[]>([]);
+  const [cancellingEventRegId, setCancellingEventRegId] = useState<number | null>(null);
+
+  const loadSportsEventsForSchoolCalendar = React.useCallback(async () => {
+    try {
+      const activeBr = selectedBranch && selectedBranch !== 'All' && selectedBranch !== 'All Branches' ? selectedBranch : undefined;
+      const [evRes, lkRes, regRes] = await Promise.all([
+        fetchSportsEventsApi({
+          academicYear: selectedAcademicYear || undefined,
+          branch: activeBr,
+          page: 1,
+          pageSize: 100,
+        }),
+        isStudentOrParentRole
+          ? fetchSportsLookupsApi({ branch: activeBr, academicYear: selectedAcademicYear || undefined })
+          : Promise.resolve(null),
+        isStudentOrParentRole
+          ? fetchSportsRegistrationsApi({ academicYear: selectedAcademicYear || undefined, branch: activeBr, page: 1, pageSize: 200 })
+          : Promise.resolve(null),
+      ]);
+      setSportsEvents(Array.isArray(evRes?.data) ? evRes.data : []);
+      if (lkRes && Array.isArray(lkRes.students)) {
+        const cls = Array.from(
+          new Set(
+            lkRes.students
+              .map((s) => (s.className || '').trim())
+              .filter(Boolean),
+          ),
+        );
+        setViewerStudentClasses(cls);
+      }
+      if (regRes && Array.isArray(regRes.data)) {
+        setViewerSportsRegistrations(regRes.data);
+      } else if (!isStudentOrParentRole) {
+        setViewerSportsRegistrations([]);
+      }
+    } catch {
+      // Keep existing list silently if sports module is unavailable
+    }
+  }, [selectedAcademicYear, selectedBranch, isStudentOrParentRole]);
+
+  const activeRegByEventId = React.useMemo(() => {
+    const map = new Map<number, SportsRegistrationDto>();
+    for (const r of viewerSportsRegistrations) {
+      if (r.eventId && r.registrationStatus !== 'Rejected' && !map.has(r.eventId)) {
+        map.set(r.eventId, r);
+      }
+    }
+    return map;
+  }, [viewerSportsRegistrations]);
+
+  const isViewerEligibleForSportsEvent = React.useCallback((ev: SportsEventDto): boolean => {
+    if (!isStudentOrParentRole) return true;
+    const eligible = Array.isArray(ev.eligibleClasses) ? ev.eligibleClasses.map((c) => c.trim()).filter(Boolean) : [];
+    if (eligible.length === 0) return true;
+    if (viewerStudentClasses.length === 0) return false;
+    return viewerStudentClasses.some((vc) =>
+      eligible.some((ec) => ec.toLowerCase() === vc.toLowerCase()),
+    );
+  }, [isStudentOrParentRole, viewerStudentClasses]);
+
+  React.useEffect(() => {
+    loadSportsEventsForSchoolCalendar();
+    const handleSportsUpdate = () => loadSportsEventsForSchoolCalendar();
+    window.addEventListener('sports_events_updated', handleSportsUpdate);
+    window.addEventListener('sports_registrations_updated', handleSportsUpdate);
+    return () => {
+      window.removeEventListener('sports_events_updated', handleSportsUpdate);
+      window.removeEventListener('sports_registrations_updated', handleSportsUpdate);
+    };
+  }, [loadSportsEventsForSchoolCalendar]);
+
+  const handleCancelSportsRegistration = React.useCallback(async (ev: SportsEventDto, reg: SportsRegistrationDto) => {
+    setCancellingEventRegId(reg.registrationId);
+    try {
+      await removeEventParticipantApi(ev.eventId, 0, reg.registrationId);
+      setViewerSportsRegistrations((prev) => prev.filter((r) => r.registrationId !== reg.registrationId));
+      window.dispatchEvent(new CustomEvent('sports_registrations_updated'));
+      window.dispatchEvent(new CustomEvent('sports_events_updated'));
+      addToast('success', 'Registration Cancelled', `Unregistered from ${ev.eventName}.`);
+      await loadSportsEventsForSchoolCalendar();
+    } catch (err: any) {
+      addToast('error', 'Cancellation Failed', err?.message || 'Unable to cancel registration.');
+    } finally {
+      setCancellingEventRegId(null);
+    }
+  }, [addToast, loadSportsEventsForSchoolCalendar]);
+
+  const getSportsEventRegistrationInfo = React.useCallback((ev: SportsEventDto) => {
+    const today = getLocalTodayIso();
+    const start = ev.registrationStartDate ? String(ev.registrationStartDate).split('T')[0] : '';
+    const deadline = ev.registrationDeadline ? String(ev.registrationDeadline).split('T')[0] : '';
+    const eventDate = ev.eventDate ? String(ev.eventDate).split('T')[0] : '';
+    const status = (ev.eventStatus || '').trim();
+    const isCancelledOrCompleted = status === 'Completed' || status === 'Cancelled';
+    const isFull = typeof ev.maxParticipants === 'number' && typeof ev.participantsCount === 'number' && ev.participantsCount >= ev.maxParticipants;
+
+    let closedReason: string | null = null;
+    if (isCancelledOrCompleted) {
+      closedReason = `Event ${status}`;
+    } else if (start && today < start) {
+      closedReason = `Registrations open ${formatToDDMMYYYY(start)}`;
+    } else if (deadline && today > deadline) {
+      closedReason = `Registration closed ${formatToDDMMYYYY(deadline)}`;
+    } else if (!deadline && eventDate && today > eventDate) {
+      closedReason = `Event ended ${formatToDDMMYYYY(eventDate)}`;
+    } else if (isFull) {
+      closedReason = 'Registration full';
+    }
+
+    const isOpen = !closedReason;
+    return { isOpen, closedReason, start, deadline };
+  }, []);
+
+  const getSportsRegUrl = React.useCallback((ev: SportsEventDto) => {
+    if (typeof window === 'undefined') return `?module=sports-events&registerEventId=${ev.eventId}`;
+    return `${window.location.origin}${window.location.pathname}?module=sports-events&registerEventId=${ev.eventId}`;
+  }, []);
+
+  const handleOpenSportsRegistration = React.useCallback((ev: SportsEventDto) => {
+    try {
+      sessionStorage.setItem('sms_pending_sports_event_registration_id', String(ev.eventId));
+    } catch {}
+    window.dispatchEvent(new CustomEvent('navigate_module', { detail: 'sports-events' }));
+    window.dispatchEvent(new CustomEvent('open_sports_event_registration', { detail: { eventId: ev.eventId } }));
+  }, []);
+
+  const handleCopySportsRegistrationLink = React.useCallback(async (ev: SportsEventDto) => {
+    const url = getSportsRegUrl(ev);
+    try {
+      await navigator.clipboard.writeText(url);
+      addToast('success', 'Registration Link Copied', `Copied registration link for ${ev.eventName}.`);
+    } catch {
+      addToast('info', 'Registration Link', url);
+    }
+  }, [addToast, getSportsRegUrl]);
 
   // Active Sub-Tab: 'calendar' | 'holidays' | 'school-events'
   const [activeTab, setActiveTab] = useState<'calendar' | 'holidays' | 'school-events'>('calendar');
@@ -228,6 +382,29 @@ export const EventsView: React.FC = () => {
       });
     });
 
+    // 1b. Sports Events (Blue) — surfaces open registration links inside School Events & Calendar
+    (sportsEvents || []).forEach(ev => {
+      if ((ev.eventStatus || '').trim() === 'Cancelled') return;
+      const dateIso = ev.eventDate ? String(ev.eventDate).split('T')[0] : '';
+      if (!dateIso) return;
+      eventsList.push({
+        id: `SEVT-${ev.eventId}`,
+        title: `${ev.eventName} (${ev.sportName})`,
+        date: dateIso,
+        endDate: dateIso,
+        time: `${ev.startTime || ''} ${ev.endTime ? `- ${ev.endTime}` : ''}`.trim(),
+        type: 'School Event',
+        category: ev.eventType || 'Sports Event',
+        venue: ev.venue,
+        organizer: ev.assignedCoachName || 'Sports Department',
+        description: ev.eventDescription || `${ev.sportName} • ${ev.competitionLevel} • ${ev.genderCategory}`,
+        color: 'blue',
+        sourceModule: 'Sports Management',
+        branch: ev.branchName,
+        rawItem: { ...ev, __isSportsEvent: true }
+      });
+    });
+
     // 2. Government & School Holidays (Green / Emerald)
     (displayHolidays || []).forEach(hol => {
       eventsList.push({
@@ -392,7 +569,7 @@ export const EventsView: React.FC = () => {
     });
 
     return deduplicatedEventsList;
-  }, [schoolEvents, displayHolidays, exams, examSchedules, meetings, admissions, announcements, students, staff, currentDate]);
+  }, [schoolEvents, sportsEvents, displayHolidays, exams, examSchedules, meetings, admissions, announcements, students, staff, currentDate]);
 
   // Filtered Events for Calendar & Agenda
   const filteredEvents = useMemo(() => {
@@ -1017,11 +1194,54 @@ export const EventsView: React.FC = () => {
                           {evt.type === 'Holiday' ? <Landmark className="w-4 h-4" /> : evt.type === 'Examination' ? <BookOpen className="w-4 h-4" /> : <Award className="w-4 h-4" />}
                         </div>
                         <div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-extrabold text-xs text-slate-900 dark:text-white">{evt.title}</span>
                             <span className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider border ${getBadgeStyle(evt.color)}`}>
                               {evt.type}
                             </span>
+                            {evt.rawItem?.__isSportsEvent && canAccessSportsRegistration && (() => {
+                              const rawEv = evt.rawItem as SportsEventDto;
+                              const info = getSportsEventRegistrationInfo(rawEv);
+                              const activeReg = isStudentOrParentRole ? activeRegByEventId.get(rawEv.eventId) : undefined;
+                              const isEligible = isViewerEligibleForSportsEvent(rawEv);
+                              if (activeReg) {
+                                return (
+                                  <span className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                    <button
+                                      type="button"
+                                      disabled
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-100 text-slate-500 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700 cursor-not-allowed opacity-80"
+                                    >
+                                      <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" /> Registered
+                                    </button>
+                                    {rawEv.eventStatus !== 'Completed' && rawEv.eventStatus !== 'Cancelled' && (
+                                      <button
+                                        type="button"
+                                        disabled={cancellingEventRegId === activeReg.registrationId}
+                                        onClick={() => handleCancelSportsRegistration(rawEv, activeReg)}
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 dark:bg-rose-950/50 dark:text-rose-400 dark:border-rose-800 transition cursor-pointer disabled:opacity-50"
+                                      >
+                                        <X className="w-3 h-3" /> Cancel
+                                      </button>
+                                    )}
+                                  </span>
+                                );
+                              }
+                              if (!isEligible || !info.isOpen) return null;
+                              return (
+                                <a
+                                  href={getSportsRegUrl(rawEv)}
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    handleOpenSportsRegistration(rawEv);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800 transition"
+                                >
+                                  <ExternalLink className="w-3 h-3" /> Register Now
+                                </a>
+                              );
+                            })()}
                           </div>
                           <p className="text-[11px] text-slate-500 mt-0.5">
                             {evt.description} {evt.venue && `• Venue: ${evt.venue}`}
@@ -1252,6 +1472,128 @@ export const EventsView: React.FC = () => {
       {activeTab === 'school-events' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-semibold">
+            {sportsEvents
+              .filter(ev => (ev.eventStatus || '').trim() !== 'Cancelled')
+              .map(ev => {
+                const regInfo = getSportsEventRegistrationInfo(ev);
+                const regHref = getSportsRegUrl(ev);
+                const isEligible = isViewerEligibleForSportsEvent(ev);
+                const activeReg = isStudentOrParentRole ? activeRegByEventId.get(ev.eventId) : undefined;
+                const sortedEligible = [...(ev.eligibleClasses || [])].sort((a, b) => {
+                  const diff = getClassOrderRank(a) - getClassOrderRank(b);
+                  return diff !== 0 ? diff : a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+                });
+                return (
+                  <div key={`sports-${ev.eventId}`} className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-sky-400 dark:border-sky-500 shadow-sm space-y-3.5 hover:border-sky-500 dark:hover:border-sky-400 transition">
+                    <div className="flex justify-between items-start gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                          <Trophy className="w-3 h-3" /> Sports • {ev.eventType}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          {ev.competitionLevel}
+                        </span>
+                      </div>
+                      {regInfo.isOpen && isEligible ? (
+                        <span className="px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 shrink-0">
+                          Registration Open
+                        </span>
+                      ) : regInfo.isOpen && !isEligible ? (
+                        <span className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 shrink-0">
+                          Other Classes Only
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 shrink-0">
+                          {regInfo.closedReason}
+                        </span>
+                      )}
+                    </div>
+
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="font-extrabold text-sm text-slate-900 dark:text-white leading-snug">{ev.eventName}</h4>
+                        <span className="text-[10px] font-mono font-bold text-slate-400">{ev.eventCode}</span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">
+                        {ev.eventDescription || `${ev.sportName} • ${ev.genderCategory}${ev.ageCategory ? ` (${ev.ageCategory})` : ''}`}
+                      </p>
+                      {sortedEligible.length > 0 && (
+                        <p className="text-[11px] text-sky-700 dark:text-sky-300 font-semibold mt-1">
+                          Eligible Classes: {sortedEligible.join(', ')}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5 text-[11px] text-slate-600 dark:text-slate-300 pt-3 border-t border-slate-100 dark:border-slate-800 font-medium">
+                      <span>📅 <strong>Date:</strong> {formatToDDMMYYYY(ev.eventDate)}</span>
+                      <span>⏰ <strong>Time:</strong> {ev.startTime && ev.endTime ? `${ev.startTime} - ${ev.endTime}` : ev.startTime || 'All Day'}</span>
+                      <span>📍 <strong>Venue:</strong> {ev.venue}</span>
+                      <span>👤 <strong>Organizer:</strong> {ev.assignedCoachName || 'Sports Department'}</span>
+                    </div>
+
+                    {((regInfo.isOpen && isEligible) || !!activeReg) && canAccessSportsRegistration && (
+                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-emerald-50/70 dark:bg-emerald-950/30 -mx-2 px-3 py-2.5 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/60">
+                        <div className="text-[11px] text-emerald-800 dark:text-emerald-300 font-semibold">
+                          <span className="block font-extrabold">
+                            {activeReg ? `Registration ${activeReg.registrationStatus}` : 'Registration Link Open'}
+                          </span>
+                          <span className="text-[10px] opacity-85">
+                            {regInfo.start && regInfo.deadline
+                              ? `${formatToDDMMYYYY(regInfo.start)} to ${formatToDDMMYYYY(regInfo.deadline)}`
+                              : regInfo.deadline
+                                ? `Until ${formatToDDMMYYYY(regInfo.deadline)}`
+                                : `Until ${formatToDDMMYYYY(ev.eventDate)}`}
+                            {' '}• {ev.participantsCount}/{ev.maxParticipants} approved
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleCopySportsRegistrationLink(ev)}
+                            className="p-1.5 rounded-xl bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-sky-600 border border-emerald-200 dark:border-slate-700 transition cursor-pointer"
+                            title="Copy registration link"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                          {activeReg ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs font-extrabold cursor-not-allowed opacity-80"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Registered
+                              </button>
+                              {ev.eventStatus !== 'Completed' && ev.eventStatus !== 'Cancelled' && (
+                                <button
+                                  type="button"
+                                  disabled={cancellingEventRegId === activeReg.registrationId}
+                                  onClick={() => handleCancelSportsRegistration(ev, activeReg)}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 text-xs font-extrabold transition cursor-pointer disabled:opacity-50"
+                                >
+                                  <X className="w-3.5 h-3.5" /> {cancellingEventRegId === activeReg.registrationId ? 'Cancelling...' : 'Cancel'}
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <a
+                              href={regHref}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                handleOpenSportsRegistration(ev);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" /> Register Now
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
             {displaySchoolEvents.map(evt => (
               <div key={evt.id} className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-sky-400 dark:border-sky-500 shadow-sm space-y-3.5 hover:border-sky-500 dark:hover:border-sky-400 transition">
                 <div className="flex justify-between items-start">
@@ -1289,7 +1631,7 @@ export const EventsView: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5 text-[11px] text-slate-600 dark:text-slate-300 pt-3 border-t border-slate-100 dark:border-slate-800 font-medium">
-                  <span>📅 <strong>Date:</strong> {evt.startDate}</span>
+                  <span>📅 <strong>Date:</strong> {formatToDDMMYYYY(evt.startDate)}</span>
                   <span>⏰ <strong>Time:</strong> {evt.startTime || 'All Day'}</span>
                   <span>📍 <strong>Venue:</strong> {evt.venue}</span>
                   <span>👤 <strong>Organizer:</strong> {evt.organizer}</span>
@@ -1359,6 +1701,65 @@ export const EventsView: React.FC = () => {
                 <span>{selectedEventForDetail.branch || defaultBranch || 'All Branches'}</span>
               </div>
             </div>
+
+            {selectedEventForDetail.rawItem?.__isSportsEvent && canAccessSportsRegistration && (() => {
+              const sportsEv = selectedEventForDetail.rawItem as SportsEventDto;
+              const info = getSportsEventRegistrationInfo(sportsEv);
+              const activeReg = isStudentOrParentRole ? activeRegByEventId.get(sportsEv.eventId) : undefined;
+              const isEligible = isViewerEligibleForSportsEvent(sportsEv);
+              if (!activeReg && (!isEligible || !info.isOpen)) return null;
+              return (
+                <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-extrabold text-emerald-800 dark:text-emerald-300 block">
+                      {activeReg ? `Registration ${activeReg.registrationStatus}` : 'Registration Open'}
+                    </span>
+                    <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                      {info.start && info.deadline
+                        ? `${formatToDDMMYYYY(info.start)} – ${formatToDDMMYYYY(info.deadline)}`
+                        : info.deadline
+                          ? `Until ${formatToDDMMYYYY(info.deadline)}`
+                          : `Until ${formatToDDMMYYYY(selectedEventForDetail.date)}`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {activeReg ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-extrabold cursor-not-allowed opacity-80"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Registered
+                        </button>
+                        {sportsEv.eventStatus !== 'Completed' && sportsEv.eventStatus !== 'Cancelled' && (
+                          <button
+                            type="button"
+                            disabled={cancellingEventRegId === activeReg.registrationId}
+                            onClick={() => handleCancelSportsRegistration(sportsEv, activeReg)}
+                            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 font-extrabold transition cursor-pointer disabled:opacity-50"
+                          >
+                            <X className="w-3.5 h-3.5" /> {cancellingEventRegId === activeReg.registrationId ? 'Cancelling...' : 'Cancel'}
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <a
+                        href={getSportsRegUrl(sportsEv)}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setSelectedEventForDetail(null);
+                          handleOpenSportsRegistration(sportsEv);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow-xs transition cursor-pointer"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" /> Register Now
+                      </a>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
               <button
