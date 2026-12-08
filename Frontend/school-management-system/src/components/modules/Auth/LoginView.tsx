@@ -701,7 +701,16 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
       addToast('success', 'Authentication Successful', `Welcome back to ${effectiveName || 'the portal'}!`);
     } catch (err: any) {
       const errorMessage = err?.message || '';
-      if (errorMessage.includes('502') || errorMessage.includes('503') || errorMessage.includes('Failed to fetch') || errorMessage.includes('NetworkError')) {
+      const status = Number(err?.status || 0);
+      if (
+        [502, 503, 504, 530].includes(status) ||
+        errorMessage.includes('502') ||
+        errorMessage.includes('503') ||
+        errorMessage.includes('530') ||
+        errorMessage.toLowerCase().includes('unavailable') ||
+        errorMessage.includes('Failed to fetch') ||
+        errorMessage.includes('NetworkError')
+      ) {
         setError('Server unreachable. Please try again.');
       } else if (errorMessage.toLowerCase().includes('password') || errorMessage.toLowerCase().includes('credential') || errorMessage.toLowerCase().includes('user not found')) {
         setError('Invalid email/phone or password');

@@ -103,7 +103,12 @@ export const EmployeesByDepartmentChart: React.FC<EmployeesByDepartmentChartProp
         {onNavigate && (
           <button
             type="button"
-            onClick={() => onNavigate('staff')}
+            onClick={() => {
+              try {
+                sessionStorage.removeItem('staff_directory_filter_dept');
+              } catch {}
+              onNavigate('staff-directory');
+            }}
             className="text-xs font-bold text-sky-600 dark:text-sky-400 hover:text-sky-700 flex items-center gap-1 cursor-pointer transition-colors shrink-0 ml-2"
           >
             <span>View Directory</span>
@@ -142,7 +147,13 @@ export const EmployeesByDepartmentChart: React.FC<EmployeesByDepartmentChartProp
                   className="flex items-center group cursor-pointer relative"
                   onMouseEnter={() => setHoveredDept(dept.name)}
                   onMouseLeave={() => setHoveredDept(null)}
-                  onClick={() => onNavigate && onNavigate('staff')}
+                  onClick={() => {
+                    try {
+                      sessionStorage.setItem('staff_directory_filter_dept', dept.name);
+                      window.dispatchEvent(new CustomEvent('staff_directory_filter_dept', { detail: dept.name }));
+                    } catch {}
+                    onNavigate?.('staff-directory');
+                  }}
                 >
                   {/* Left Label */}
                   <span

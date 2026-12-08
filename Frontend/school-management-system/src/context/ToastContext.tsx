@@ -54,6 +54,24 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       message = arg2 ? String(arg2) : undefined;
     }
 
+    if (message) {
+      const lowerMsg = message.toLowerCase();
+      if (
+        lowerMsg.includes('proxy tunnel') ||
+        lowerMsg.includes('port 5151') ||
+        lowerMsg.includes('http 530') ||
+        lowerMsg.includes('502 bad gateway') ||
+        lowerMsg.includes('failed to fetch') ||
+        lowerMsg.includes('networkerror') ||
+        lowerMsg.includes('network request failed') ||
+        lowerMsg.includes('econnrefused')
+      ) {
+        message = 'Unable to connect to the server. Please try again shortly.';
+      } else if (lowerMsg.startsWith('http error! status:')) {
+        message = 'Something went wrong. Please try again.';
+      }
+    }
+
     if (message && message.trim().toLowerCase() === title.trim().toLowerCase()) {
       message = undefined;
     }
@@ -71,6 +89,9 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setToasts(prev => {
       // Remove any existing success toasts so multiple success banners never display simultaneously
       const filtered = type === 'success' ? prev.filter(t => t.type !== 'success') : prev;
+      if (filtered.some(t => t.type === type && t.title === title && t.message === message)) {
+        return filtered;
+      }
       return [...filtered, { id, type, title, message }];
     });
 

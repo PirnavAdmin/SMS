@@ -181,6 +181,78 @@ export const StaffList: React.FC<{
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
+  const applyIncomingDepartmentFilter = (rawDept: string) => {
+    const deptName = rawDept.trim();
+    if (!deptName) return;
+
+    const deptLower = deptName.toLowerCase();
+    const activeMatching = (staff || []).filter(
+      (s) =>
+        s.status !== "Inactive" &&
+        (s.department || "").trim().toLowerCase() === deptLower,
+    );
+
+    const teachingMatches = activeMatching.filter(
+      (s) => getStaffCategory(s) === "Teaching Staff",
+    );
+    const nonTeachingMatches = activeMatching.filter(
+      (s) => getStaffCategory(s) === "Non-Teaching Staff",
+    );
+
+    let targetCategory: string;
+    if (nonTeachingMatches.length > teachingMatches.length) {
+      targetCategory = "Non-Teaching Staff";
+    } else if (teachingMatches.length > 0) {
+      targetCategory = "Teaching Staff";
+    } else if (
+      nonTeachingDeptNames.some((d) => d.trim().toLowerCase() === deptLower)
+    ) {
+      targetCategory = "Non-Teaching Staff";
+    } else {
+      targetCategory = "Teaching Staff";
+    }
+
+    const matchedRecord =
+      (targetCategory === "Non-Teaching Staff"
+        ? nonTeachingMatches[0]
+        : teachingMatches[0]) || activeMatching[0];
+
+    setActiveCategory(targetCategory);
+    setFilterDept((matchedRecord?.department || deptName).trim());
+    setFilterDesignation("All");
+    setFilterStatus("All");
+    setCurrentPage(1);
+    setDeptDropdownOpen(false);
+    setDeptSearch("");
+  };
+
+  useEffect(() => {
+    try {
+      const pendingDept = sessionStorage.getItem("staff_directory_filter_dept");
+      if (pendingDept) {
+        applyIncomingDepartmentFilter(pendingDept);
+        if ((staff || []).length > 0) {
+          sessionStorage.removeItem("staff_directory_filter_dept");
+        }
+      }
+    } catch {}
+
+    const handleDeptEvent = (e: Event) => {
+      const dept = (e as CustomEvent<string>)?.detail;
+      if (dept) {
+        applyIncomingDepartmentFilter(dept);
+        try {
+          if ((staff || []).length > 0) {
+            sessionStorage.removeItem("staff_directory_filter_dept");
+          }
+        } catch {}
+      }
+    };
+    window.addEventListener("staff_directory_filter_dept", handleDeptEvent);
+    return () =>
+      window.removeEventListener("staff_directory_filter_dept", handleDeptEvent);
+  }, [staff]);
+
   const handleSearchChange = (val: string) => {
     const clamped = val.slice(0, 30);
     setQuery(clamped);
@@ -319,7 +391,9 @@ export const StaffList: React.FC<{
       (s.empId || '').toLowerCase().includes(q) ||
       (s.department || '').toLowerCase().includes(q) ||
       (s.designation || '').toLowerCase().includes(q);
-    const deptMatch = filterDept === "All" || s.department === filterDept;
+    const deptMatch =
+      filterDept === "All" ||
+      (s.department || "").trim().toLowerCase() === filterDept.trim().toLowerCase();
 
     const desigMatch =
       filterDesignation === "All" || s.designation === filterDesignation;

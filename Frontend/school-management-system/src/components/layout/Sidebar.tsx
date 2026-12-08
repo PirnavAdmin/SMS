@@ -148,14 +148,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const studentTransports = Array.isArray(dataCtx.studentTransports) ? dataCtx.studentTransports : [];
 
   const [superAdminLogo, setSuperAdminLogo] = useState<string>("");
+  const [superAdminName, setSuperAdminName] = useState<string>("");
 
   React.useEffect(() => {
     if (isSuperAdmin) {
       fetchCompanyProfileApi()
         .then((res) => {
           setSuperAdminLogo(res?.logoUrl || "");
+          setSuperAdminName(res?.companyName || "");
         })
-        .catch(() => setSuperAdminLogo(""));
+        .catch(() => {
+          setSuperAdminLogo("");
+          setSuperAdminName("");
+        });
     }
   }, [isSuperAdmin]);
 
@@ -165,8 +170,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         fetchCompanyProfileApi()
           .then((res) => {
             setSuperAdminLogo(res?.logoUrl || "");
+            setSuperAdminName(res?.companyName || "");
           })
-          .catch(() => setSuperAdminLogo(""));
+          .catch(() => {
+            setSuperAdminLogo("");
+            setSuperAdminName("");
+          });
       }
     };
     window.addEventListener("superadmin_profile_updated", handleSuperAdminUpdate);
@@ -585,6 +594,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [sportsExpanded, setSportsExpanded] = useState(isSportsActive);
   const [canteenExpanded, setCanteenExpanded] = useState(isCanteenActive);
   const [healthExpanded, setHealthExpanded] = useState(isHealthActive);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+
+  const toggleGroupCollapse = (title: string) => {
+    setCollapsedGroups((prev) => ({ ...prev, [title]: !prev[title] }));
+  };
 
   const [hoverFlyout, setHoverFlyout] = useState<{
     key: string;
@@ -723,6 +737,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
       setStaffExpanded(false);
       setAcademicsExpanded(false);
       setSportsExpanded(false);
+      setHealthExpanded(false);
+    } else if (isHealthActive) {
+      setHealthExpanded(true);
+      setFinanceExpanded(false);
+      setHostelExpanded(false);
+      setTransportExpanded(false);
+      setUniformExpanded(false);
+      setLibraryExpanded(false);
+      setStaffExpanded(false);
+      setAcademicsExpanded(false);
+      setSportsExpanded(false);
+      setCanteenExpanded(false);
     } else {
       setFinanceExpanded(false);
       setHostelExpanded(false);
@@ -733,6 +759,64 @@ export const Sidebar: React.FC<SidebarProps> = ({
       setAcademicsExpanded(false);
       setSportsExpanded(false);
       setCanteenExpanded(false);
+      setHealthExpanded(false);
+    }
+
+    const activeGroupTitle = (() => {
+      if (isCanteenUser) {
+        if (isCanteenActive) return "Canteen Management";
+        if (["communication", "chat", "meetings", "events"].includes(activeModule)) return "Notices & Calendar";
+        if (isStaffActive || activeModule === "dashboard") return "Core Operations";
+        return null;
+      }
+      if (isSuperAdmin) return "Super Admin";
+      if (isStaffActive || activeModule === "dashboard") return "Core Operations";
+      if (
+        [
+          "admissions",
+          "admissions-add",
+          "students",
+          "student-directory",
+          "attendance",
+          "student-promotion",
+          "certificates",
+          "transfer-certificates",
+          "alumni",
+        ].includes(activeModule)
+      ) {
+        return "Student Management";
+      }
+      if (
+        isAcademicsActive ||
+        ["examination", "exam-results", "marks-entry", "report-cards", "examination-report-cards", "homework"].includes(activeModule)
+      ) {
+        return "Academics";
+      }
+      if (
+        isFinanceActive ||
+        isHostelActive ||
+        isTransportActive ||
+        isUniformActive ||
+        isLibraryActive ||
+        isCanteenActive ||
+        activeModule === "inventory"
+      ) {
+        return "Finance & Logistics";
+      }
+      if (
+        isSportsActive ||
+        isHealthActive ||
+        ["training", "communication", "chat", "meetings", "events", "reports", "settings"].includes(activeModule)
+      ) {
+        return "School Administration";
+      }
+      return null;
+    })();
+
+    if (activeGroupTitle) {
+      setCollapsedGroups((prev) =>
+        prev[activeGroupTitle] ? { ...prev, [activeGroupTitle]: false } : prev
+      );
     }
 
     const timer = setTimeout(() => {
@@ -756,6 +840,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     isAcademicsActive,
     isSportsActive,
     isCanteenActive,
+    isHealthActive,
   ]);
 
   const pendingAdmissions = (admissions || []).filter(
@@ -1053,6 +1138,185 @@ export const Sidebar: React.FC<SidebarProps> = ({
     "transport-maintenance-reports",
   ];
 
+  const isSidebarSubActive = (groupKey: string, subId: string): boolean => {
+    if (activeModule === subId) return true;
+    switch (groupKey) {
+      case "finance":
+        if (subId === "finance-student-fees") {
+          return [
+            "finance-student-fees",
+            "finance-student-assignment",
+            "finance-student-fee-assignment",
+            "finance-due-fees",
+            "finance-due",
+            "finance-dues",
+            "finance-student-ledger",
+          ].includes(activeModule);
+        }
+        if (subId === "finance-fee-collection") {
+          return [
+            "finance-fee-collection",
+            "finance-fee-receipts",
+            "finance-promoted-dues",
+            "fees",
+          ].includes(activeModule);
+        }
+        if (subId === "finance-masters") {
+          return [
+            "finance-masters",
+            "finance-fee-heads",
+            "finance-fee-structure",
+            "finance-student-fee-assignment",
+            "finance-scholarships",
+            "finance-discounts",
+            "finance-fine-rules",
+            "finance-transport-config",
+            "finance-student-transport",
+            "finance-hostel-config",
+            "finance-student-hostel",
+            "finance-refund-management",
+            "finance-settings",
+          ].includes(activeModule);
+        }
+        if (subId === "finance-ledger" || subId === "finance-transactions") {
+          return ["finance-transactions", "finance-ledger", "finance-master-ledger"].includes(activeModule);
+        }
+        return false;
+      case "hostel":
+        if (subId === "hostel-dashboard") return ["hostel-dashboard", "hostel"].includes(activeModule);
+        if (subId === "hostel-masters") {
+          return [
+            "hostel-masters",
+            "hostel-master",
+            "hostel-blocks",
+            "hostel-room-type",
+            "hostel-room-master",
+            "hostel-rooms",
+            "hostel-wardens",
+          ].includes(activeModule);
+        }
+        if (subId === "hostel-student-hostel") {
+          return [
+            "hostel-student-hostel",
+            "hostel-student-assignment",
+            "hostel-attendance",
+            "hostel-outpass",
+            "hostel-outpass-leave",
+            "hostel-leave",
+            "hostel-room-allocation",
+            "hostel-room-allocations",
+            "hostel-allocation",
+            "hostel-allocations",
+            "hostel-student-room-allocation",
+            "room-allocation",
+            "outpass",
+            "student-hostel",
+          ].includes(activeModule);
+        }
+        return false;
+      case "transport":
+        if (subId === "transport-dashboard") return ["transport-dashboard", "transport"].includes(activeModule);
+        if (subId === "transport-setup") return transportSetupModules.includes(activeModule);
+        if (subId === "transport-operations") return transportOperationsModules.includes(activeModule);
+        if (subId === "transport-reports") return transportReportModules.includes(activeModule);
+        return false;
+      case "uniform":
+        if (subId === "uniform-dashboard") return ["uniform-dashboard", "uniforms", "uniform"].includes(activeModule);
+        if (subId === "uniform-masters") {
+          return [
+            "uniform-masters",
+            "uniform-master",
+            "uniform-categories",
+            "uniform-sizes",
+            "uniform-suppliers",
+            "uniform-inventory",
+          ].includes(activeModule);
+        }
+        if (subId === "uniform-student-uniform") {
+          return ["uniform-student-uniform", "uniform-issues", "uniform-distribution"].includes(activeModule);
+        }
+        return false;
+      case "library":
+        if (subId === "library") {
+          return [
+            "library",
+            "library-books",
+            "library-issue",
+            "library-return",
+            "library-fines",
+            "digital-library",
+          ].includes(activeModule);
+        }
+        if (subId === "librarian-attendance") {
+          return ["librarian-attendance", "library-attendance"].includes(activeModule);
+        }
+        return false;
+      case "canteen":
+        if (subId === "canteen-dashboard") return activeModule === "canteen";
+        if (subId === "canteen-menu") return ["canteen-menu", "canteen-categories"].includes(activeModule);
+        if (subId === "canteen-inventory") return ["canteen-inventory", "canteen-expiry"].includes(activeModule);
+        if (subId === "canteen-outlets") return ["canteen-outlets", "canteen-settings"].includes(activeModule);
+        if (subId === "canteen-reports") return ["canteen-reports", "canteen-feedback"].includes(activeModule);
+        return false;
+      case "academics":
+        if (subId === "academic-dashboard") return ["academic-dashboard", "academics"].includes(activeModule);
+        if (subId === "academic-class") {
+          return [
+            "academic-class",
+            "academic-sections",
+            "academic-settings",
+            "academic-year",
+            "academic-mapping",
+            "academic-class-teacher",
+            "academic-subject-teacher",
+            "academic-student-assignment",
+            "academic-publish",
+          ].includes(activeModule);
+        }
+        if (subId === "subjects") return ["subjects", "academic-subjects"].includes(activeModule);
+        if (subId === "curriculum") return ["curriculum", "academic-curriculum"].includes(activeModule);
+        if (subId === "timetable") return ["timetable", "academic-timetable"].includes(activeModule);
+        return false;
+      case "staff":
+        if (subId === "teacher-profile" || subId === "warden-profile" || subId === "driver-profile") {
+          return [
+            "teacher-profile",
+            "warden-profile",
+            "driver-profile",
+            "teacher-my-profile",
+            "staff-teachers",
+            "staff",
+          ].includes(activeModule);
+        }
+        if (subId === "staff-directory") {
+          return ["staff-add", "staff-teachers", "staff", "staff-directory", "staff-non-teaching"].includes(activeModule);
+        }
+        if (subId === "staff-attendance" || subId === "librarian-attendance" || subId === "driver-attendance") {
+          return ["staff-attendance", "attendance-staff", "librarian-attendance", "library-attendance", "driver-attendance"].includes(activeModule);
+        }
+        if (subId === "staff-leave" || subId === "driver-leave") {
+          return ["staff-leave", "leave-management", "driver-leave"].includes(activeModule);
+        }
+        if (subId === "staff-my-payslips" || subId === "driver-payslips") {
+          return ["staff-my-payslips", "teacher-payslips", "driver-payslips"].includes(activeModule);
+        }
+        if (subId === "staff-payroll") {
+          return activeModule === "staff-payroll" || activeModule.startsWith("staff-payroll-") || activeModule === "payroll";
+        }
+        return false;
+      case "sports":
+        return subId === "sports-dashboard" && activeModule === "sports";
+      case "health":
+        if (subId === "health-dashboard") return activeModule === "health";
+        if (subId === "health-profiles") return ["health-students", "health-staff", "health-blood-groups", "health-growth"].includes(activeModule);
+        if (subId === "health-clinical") return ["health-visits", "health-checkups", "health-assessments", "health-prescriptions", "health-medications", "health-first-aid", "health-referrals"].includes(activeModule);
+        if (subId === "health-admin") return ["health-notifications", "health-documents", "health-reports", "health-settings"].includes(activeModule);
+        return false;
+      default:
+        return false;
+    }
+  };
+
   const menuGroups: { title: string; isFinanceSection?: boolean; items: { id: string; label: string; icon: any; badge?: string }[] }[] = (isSuperAdmin
     ? [
         {
@@ -1226,21 +1490,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
       >
         {/* Brand Header */}
         <div
-          className="h-16 flex items-center justify-center border-b border-brand-200/60 dark:border-brand-800/40 px-3 relative"
+          className="h-14 sm:h-16 flex items-center justify-center border-b border-brand-200/60 dark:border-brand-800/40 px-2.5 sm:px-3 shrink-0"
         >
           {effectiveCollapsed ? (
             <div
-              className="flex items-center justify-center w-10 h-10 rounded-xl cursor-pointer hover:bg-slate-100/60 dark:hover:bg-slate-800/60 overflow-hidden p-1 active:scale-95 transition-all mx-auto"
+              className="flex items-center justify-center w-10 h-10 rounded-xl bg-white dark:bg-slate-800/90 shadow-xs ring-1 ring-slate-900/5 dark:ring-white/10 cursor-pointer hover:ring-sky-500/30 overflow-hidden p-1 active:scale-95 transition-all mx-auto"
               onClick={() => setCollapsed(false)}
-              title={isSuperAdmin ? "Super Admin Portal" : (schoolProfile?.name || "School Dashboard")}
+              title={isSuperAdmin ? (superAdminName || "Super Admin") : (schoolProfile?.name || "School Dashboard")}
             >
               {currentLogoUrl && !logoLoadError ? (
                 <img
                   src={resolveMediaUrl(currentLogoUrl)}
-                  alt=""
+                  alt={isSuperAdmin ? (superAdminName || "Super Admin") : (schoolProfile?.name || "School Logo")}
                   onError={handleSidebarLogoError}
                   onLoad={handleSidebarLogoLoad}
-                  className="max-h-8 max-w-8 object-contain mx-auto"
+                  className="w-full h-full object-contain"
                 />
               ) : isSuperAdmin ? (
                 <Building2 className="w-5 h-5 text-sky-600 dark:text-sky-400 stroke-[2.2]" />
@@ -1248,63 +1512,56 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <School className="w-5 h-5 text-sky-600 dark:text-sky-400 stroke-[2.2]" />
               )}
             </div>
-          ) : (
-            <div className="flex items-center justify-center w-full min-w-0 relative">
-              <div
-                className={`flex items-center justify-center select-none cursor-pointer transition-all overflow-hidden active:scale-98 mx-auto ${
-                  isSuperAdmin
-                    ? "w-full max-w-[210px] py-1.5 px-2 rounded-xl hover:bg-slate-100/60 dark:hover:bg-slate-800/60"
-                    : logoMeta && Math.abs(logoMeta.ratio - 1) < 0.3
-                    ? "w-12 h-12 rounded-2xl p-1.5 shrink-0 btn-glass-secondary"
-                    : "h-12 w-auto max-w-[190px] px-3 py-1 rounded-2xl shrink-0 btn-glass-secondary"
-                }`}
-                onClick={() => handleNav(isSuperAdmin ? "superadmin-dashboard" : "dashboard")}
-                title={isSuperAdmin ? "Super Admin Portal" : (schoolProfile?.name || "School Dashboard")}
-              >
-                {currentLogoUrl && !logoLoadError ? (
-                  <img
-                    src={resolveMediaUrl(currentLogoUrl)}
-                    alt=""
-                    onError={handleSidebarLogoError}
-                    onLoad={handleSidebarLogoLoad}
-                    className={`object-contain mx-auto ${
-                      isSuperAdmin
-                        ? "max-h-10 max-w-[170px]"
-                        : logoMeta && Math.abs(logoMeta.ratio - 1) < 0.3
-                        ? "max-h-9 max-w-9"
-                        : "max-h-10 max-w-full w-auto"
-                    }`}
-                  />
-                ) : isSuperAdmin ? (
-                  <div className="flex items-center justify-center gap-2.5 px-2 mx-auto">
-                    <div className="w-8 h-8 rounded-lg bg-sky-500/10 dark:bg-sky-500/20 flex items-center justify-center shrink-0">
-                      <Building2 className="w-4 h-4 text-sky-600 dark:text-sky-400 stroke-[2.2]" />
-                    </div>
-                    <span className="font-extrabold text-xs text-slate-800 dark:text-white truncate max-w-[140px] tracking-wide">
-                      Super Admin
-                    </span>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-center gap-2 px-2 mx-auto">
-                    <School className="w-6 h-6 text-sky-600 dark:text-sky-400 shrink-0" />
-                    <span className="font-extrabold text-xs text-slate-800 dark:text-white truncate max-w-[145px]">
-                      {schoolProfile?.name || "School Portal"}
-                    </span>
-                  </div>
-                )}
-              </div>
+          ) : (() => {
+            const brandName = isSuperAdmin
+              ? (superAdminName?.trim() || "Super Admin")
+              : (schoolProfile?.name?.trim() || "School Portal");
+            const isWideLogo = Boolean(logoMeta && logoMeta.ratio > 1.45);
 
-              {/* Mobile Drawer Close Button */}
-              <button
-                type="button"
-                onClick={() => setMobileOpen?.(false)}
-                className="lg:hidden absolute right-0 p-2 rounded-2xl btn-glass-secondary text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 transition-colors shrink-0 active:scale-95 cursor-pointer"
-                title="Close menu"
-              >
-                <X className="w-5 h-5 stroke-[2.2]" />
-              </button>
-            </div>
-          )}
+            return (
+              <div className="flex items-center gap-2 w-full min-w-0">
+                <button
+                  type="button"
+                  onClick={() => handleNav(isSuperAdmin ? "superadmin-dashboard" : "dashboard")}
+                  title={brandName}
+                  className="no-glass flex-1 min-w-0 flex items-center gap-2.5 px-1.5 py-1 rounded-xl hover:bg-white/60 dark:hover:bg-slate-800/50 cursor-pointer transition-colors active:scale-98 text-left"
+                >
+                  <div
+                    className={`${
+                      isWideLogo ? "w-11 h-9" : "w-9 h-9"
+                    } rounded-xl bg-white dark:bg-slate-800/90 shadow-xs ring-1 ring-slate-900/5 dark:ring-white/10 flex items-center justify-center shrink-0 overflow-hidden p-0.5`}
+                  >
+                    {currentLogoUrl && !logoLoadError ? (
+                      <img
+                        src={resolveMediaUrl(currentLogoUrl)}
+                        alt={brandName}
+                        onError={handleSidebarLogoError}
+                        onLoad={handleSidebarLogoLoad}
+                        className="w-full h-full object-contain"
+                      />
+                    ) : isSuperAdmin ? (
+                      <Building2 className="w-4.5 h-4.5 text-sky-600 dark:text-sky-400 stroke-[2.2]" />
+                    ) : (
+                      <School className="w-4.5 h-4.5 text-sky-600 dark:text-sky-400 stroke-[2.2]" />
+                    )}
+                  </div>
+                  <span className="min-w-0 flex-1 font-extrabold text-[13px] leading-tight text-slate-900 dark:text-white line-clamp-2 break-words tracking-tight">
+                    {brandName}
+                  </span>
+                </button>
+
+                {/* Mobile Drawer Close Button */}
+                <button
+                  type="button"
+                  onClick={() => setMobileOpen?.(false)}
+                  className="lg:hidden shrink-0 p-2 rounded-2xl btn-glass-secondary text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 transition-colors active:scale-95 cursor-pointer"
+                  title="Close menu"
+                >
+                  <X className="w-5 h-5 stroke-[2.2]" />
+                </button>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Mobile Campus & Academic Year Context Chip */}
@@ -1376,6 +1633,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           if (visibleItems.length === 0 && !hasCustomModules) return null;
 
+          const isGroupCollapsed = Boolean(collapsedGroups[group.title]);
+
           return (
             <div
               key={idx}
@@ -1384,10 +1643,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }`}
             >
               {!effectiveCollapsed && (
-                <h3 className="px-3 text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                  {group.title}
-                </h3>
+                <button
+                  type="button"
+                  onClick={() => toggleGroupCollapse(group.title)}
+                  aria-expanded={!isGroupCollapsed}
+                  className="w-full flex items-center justify-between px-3 py-1 rounded-lg text-[11px] font-black text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-white/40 dark:hover:bg-slate-800/40 uppercase tracking-wider transition-colors cursor-pointer"
+                >
+                  <span className="truncate">{group.title}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                      isGroupCollapsed ? "-rotate-90" : ""
+                    }`}
+                  />
+                </button>
               )}
+
+              {(effectiveCollapsed || !isGroupCollapsed) && (
+                <>
 
               {Boolean((group as any).isFinanceSection) && (
                 <>
@@ -1401,10 +1673,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onMouseEnter={(e) => isDesktop && openFlyout("finance", "Finance & Fees", e.currentTarget, financeSubItems)}
                         onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          if (!isDesktop) {
-                            const newExpanded = !financeExpanded;
-                            setFinanceExpanded(newExpanded);
-                          }
+                          const newExpanded = !isDesktop ? !financeExpanded : false;
+                          setFinanceExpanded(newExpanded);
                           if (newExpanded) {
                             setStaffExpanded(false);
                             setHostelExpanded(false);
@@ -1434,7 +1704,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             : "w-full justify-between px-3 py-2 rounded-xl text-xs"
                         } ${
                           isFinanceActive
-                            ? financeExpanded &&
+                            ? !isDesktop &&
+                              financeExpanded &&
                               financeSubItems.length > 0 &&
                               !effectiveCollapsed
                               ? "text-sky-700 dark:text-sky-400 font-bold"
@@ -1454,7 +1725,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               effectiveCollapsed ? "w-5 h-5" : "w-4 h-4"
                             } shrink-0 ${
                               isFinanceActive
-                                ? financeExpanded &&
+                                ? !isDesktop &&
+                                  financeExpanded &&
                                   financeSubItems.length > 0 &&
                                   !effectiveCollapsed
                                   ? "text-sky-600 dark:text-sky-400"
@@ -1482,51 +1754,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {financeSubItems.map((sub) => {
                             const SubIcon = sub.icon;
-                            const isSubActive =
-                              activeModule === sub.id ||
-                              (sub.id === "finance-student-fees" &&
-                                [
-                                  "finance-student-fees",
-                                  "finance-student-assignment",
-                                  "finance-student-fee-assignment",
-                                  "finance-due-fees",
-                                  "finance-due",
-                                  "finance-dues",
-                                  "finance-student-ledger",
-                                ].includes(activeModule)) ||
-                              (sub.id === "finance-fee-collection" &&
-                                [
-                                  "finance-fee-collection",
-                                  "finance-fee-receipts",
-                                  "finance-promoted-dues",
-                                  "fees",
-                                ].includes(activeModule)) ||
-                              (sub.id === "finance-masters" &&
-                                [
-                                  "finance-masters",
-                                  "finance-fee-heads",
-                                  "finance-fee-structure",
-                                  "finance-student-fee-assignment",
-                                  "finance-scholarships",
-                                  "finance-discounts",
-                                  "finance-fine-rules",
-                                  "finance-transport-config",
-                                  "finance-student-transport",
-                                  "finance-hostel-config",
-                                  "finance-student-hostel",
-                                  "finance-refund-management",
-                                  "finance-settings",
-                                ].includes(activeModule)) ||
-                              ((sub.id === "finance-ledger" || sub.id === "finance-transactions") &&
-                                [
-                                  "finance-transactions",
-                                  "finance-ledger",
-                                  "finance-master-ledger",
-                                ].includes(activeModule)) ||
-                              (sub.id === "finance-reports" &&
-                                [
-                                  "finance-reports",
-                                ].includes(activeModule));
+                            const isSubActive = isSidebarSubActive("finance", sub.id);
                             return (
                               <button
                                 key={sub.id}
@@ -1592,7 +1820,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             : "w-full justify-between px-3 py-2 rounded-xl text-xs"
                         } ${
                           isHostelActive
-                            ? hostelExpanded &&
+                            ? !isDesktop &&
+                              hostelExpanded &&
                               hostelSubItems.length > 0 &&
                               !effectiveCollapsed
                               ? "text-sky-700 dark:text-sky-400 font-bold"
@@ -1612,7 +1841,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               effectiveCollapsed ? "w-5 h-5" : "w-4 h-4"
                             } shrink-0 ${
                               isHostelActive
-                                ? hostelExpanded &&
+                                ? !isDesktop &&
+                                  hostelExpanded &&
                                   hostelSubItems.length > 0 &&
                                   !effectiveCollapsed
                                   ? "text-sky-600 dark:text-sky-400"
@@ -1640,39 +1870,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {hostelSubItems.map((sub) => {
                             const SubIcon = sub.icon;
-                            const isSubActive =
-                              activeModule === sub.id ||
-                              (sub.id === "hostel-dashboard" &&
-                                ["hostel-dashboard", "hostel"].includes(activeModule)) ||
-                              (sub.id === "hostel-masters" &&
-                                [
-                                  "hostel-masters",
-                                  "hostel-master",
-                                  "hostel-blocks",
-                                  "hostel-room-type",
-                                  "hostel-room-master",
-                                  "hostel-rooms",
-                                  "hostel-wardens",
-                                ].includes(activeModule)) ||
-                              (sub.id === "hostel-student-hostel" &&
-                                [
-                                  "hostel-student-hostel",
-                                  "hostel-student-assignment",
-                                  "hostel-attendance",
-                                  "hostel-outpass",
-                                  "hostel-outpass-leave",
-                                  "hostel-leave",
-                                  "hostel-room-allocation",
-                                  "hostel-room-allocations",
-                                  "hostel-allocation",
-                                  "hostel-allocations",
-                                  "hostel-student-room-allocation",
-                                  "room-allocation",
-                                  "outpass",
-                                  "student-hostel",
-                                ].includes(activeModule)) ||
-                              (sub.id === "hostel-reports" &&
-                                ["hostel-reports"].includes(activeModule));
+                            const isSubActive = isSidebarSubActive("hostel", sub.id);
                             return (
                               <button
                                 key={sub.id}
@@ -1744,7 +1942,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             : "w-full justify-between px-3 py-2 rounded-xl text-xs"
                         } ${
                           isTransportActive
-                            ? transportExpanded &&
+                            ? !isDesktop &&
+                              transportExpanded &&
                               transportSubItems.length > 0 &&
                               !effectiveCollapsed
                               ? "text-sky-700 dark:text-sky-400 font-bold"
@@ -1764,7 +1963,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               effectiveCollapsed ? "w-5 h-5" : "w-4 h-4"
                             } shrink-0 ${
                               isTransportActive
-                                ? transportExpanded &&
+                                ? !isDesktop &&
+                                  transportExpanded &&
                                   transportSubItems.length > 0 &&
                                   !effectiveCollapsed
                                   ? "text-sky-600 dark:text-sky-400"
@@ -1794,26 +1994,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {transportSubItems.map((sub) => {
                             const SubIcon = sub.icon;
-                            const isSubActive =
-                              (sub.id === "transport-dashboard" &&
-                                ["transport-dashboard", "transport"].includes(
-                                  activeModule,
-                                )) ||
-                              (sub.id === "transport-setup" &&
-                                (activeModule === "transport-setup" ||
-                                  transportSetupModules.includes(
-                                    activeModule,
-                                  ))) ||
-                              (sub.id === "transport-operations" &&
-                                (activeModule === "transport-operations" ||
-                                  transportOperationsModules.includes(
-                                    activeModule,
-                                  ))) ||
-                              (sub.id === "transport-reports" &&
-                                (activeModule === "transport-reports" ||
-                                  transportReportModules.includes(
-                                    activeModule,
-                                  )));
+                            const isSubActive = isSidebarSubActive("transport", sub.id);
                             return (
                               <button
                                 key={sub.id}
@@ -1867,7 +2048,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             : "w-full justify-between px-3 py-2 rounded-xl text-xs"
                         } ${
                           isUniformActive
-                            ? uniformExpanded &&
+                            ? !isDesktop &&
+                              uniformExpanded &&
                               uniformSubItems.length > 0 &&
                               !effectiveCollapsed
                               ? "text-sky-700 dark:text-sky-400 font-bold"
@@ -1887,7 +2069,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               effectiveCollapsed ? "w-5 h-5" : "w-4 h-4"
                             } shrink-0 ${
                               isUniformActive
-                                ? uniformExpanded &&
+                                ? !isDesktop &&
+                                  uniformExpanded &&
                                   uniformSubItems.length > 0 &&
                                   !effectiveCollapsed
                                   ? "text-sky-600 dark:text-sky-400"
@@ -1912,27 +2095,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {uniformSubItems.map((sub) => {
                             const SubIcon = sub.icon;
-                            const isSubActive =
-                              activeModule === sub.id ||
-                              (sub.id === "uniform-dashboard" &&
-                                ["uniform-dashboard", "uniforms", "uniform"].includes(activeModule)) ||
-                              (sub.id === "uniform-masters" &&
-                                [
-                                  "uniform-masters",
-                                  "uniform-master",
-                                  "uniform-categories",
-                                  "uniform-sizes",
-                                  "uniform-suppliers",
-                                  "uniform-inventory",
-                                ].includes(activeModule)) ||
-                              (sub.id === "uniform-student-uniform" &&
-                                [
-                                  "uniform-student-uniform",
-                                  "uniform-issues",
-                                  "uniform-distribution",
-                                ].includes(activeModule)) ||
-                              (sub.id === "uniform-reports" &&
-                                ["uniform-reports"].includes(activeModule));
+                            const isSubActive = isSidebarSubActive("uniform", sub.id);
                             return (
                               <button
                                 key={sub.id}
@@ -1991,7 +2154,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             : "w-full justify-between px-3 py-2 rounded-xl text-xs"
                         } ${
                           isLibraryActive
-                            ? libraryExpanded &&
+                            ? !isDesktop &&
+                              libraryExpanded &&
                               librarySubItems.length > 0 &&
                               !effectiveCollapsed
                               ? "text-sky-700 dark:text-sky-400 font-bold"
@@ -2011,7 +2175,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               effectiveCollapsed ? "w-5 h-5" : "w-4 h-4"
                             } shrink-0 ${
                               isLibraryActive
-                                ? libraryExpanded &&
+                                ? !isDesktop &&
+                                  libraryExpanded &&
                                   librarySubItems.length > 0 &&
                                   !effectiveCollapsed
                                   ? "text-sky-600 dark:text-sky-400"
@@ -2036,21 +2201,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {librarySubItems.map((sub) => {
                             const SubIcon = sub.icon;
-                            const isSubActive =
-                              activeModule === sub.id ||
-                              (sub.id === "library" &&
-                                [
-                                  "library",
-                                  "library-books",
-                                  "library-issue",
-                                  "library-return",
-                                  "library-fines",
-                                  "digital-library",
-                                ].includes(activeModule)) ||
-                              (sub.id === "librarian-attendance" &&
-                                ["librarian-attendance", "library-attendance"].includes(activeModule)) ||
-                              (sub.id === "library-timetable" &&
-                                ["library-timetable"].includes(activeModule));
+                            const isSubActive = isSidebarSubActive("library", sub.id);
                             return (
                               <button
                                 key={sub.id}
@@ -2143,13 +2294,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {canteenSubItems.map((sub) => {
                             const SubIcon = sub.icon;
-                            const isSubActive =
-                              activeModule === sub.id ||
-                              (sub.id === "canteen-dashboard" && activeModule === "canteen") ||
-                              (sub.id === "canteen-menu" && ["canteen-menu", "canteen-categories"].includes(activeModule)) ||
-                              (sub.id === "canteen-inventory" && ["canteen-inventory", "canteen-expiry"].includes(activeModule)) ||
-                              (sub.id === "canteen-outlets" && ["canteen-outlets", "canteen-settings"].includes(activeModule)) ||
-                              (sub.id === "canteen-reports" && ["canteen-reports", "canteen-feedback"].includes(activeModule));
+                            const isSubActive = isSidebarSubActive("canteen", sub.id);
                             return (
                               <button
                                 key={sub.id}
@@ -2232,7 +2377,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             : "w-full justify-between px-3 py-2 rounded-xl text-xs"
                         } ${
                           isAcademicsActive
-                            ? academicsExpanded &&
+                            ? !isDesktop &&
+                              academicsExpanded &&
                               academicSubItems.length > 0 &&
                               !effectiveCollapsed
                               ? "text-sky-700 dark:text-sky-400 font-bold"
@@ -2252,7 +2398,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               effectiveCollapsed ? "w-5 h-5" : "w-4 h-4"
                             } shrink-0 ${
                               isAcademicsActive
-                                ? academicsExpanded &&
+                                ? !isDesktop &&
+                                  academicsExpanded &&
                                   academicSubItems.length > 0 &&
                                   !effectiveCollapsed
                                   ? "text-sky-600 dark:text-sky-400"
@@ -2277,28 +2424,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {academicSubItems.map((sub) => {
                             const SubIcon = sub.icon;
-                            const isSubActive =
-                              activeModule === sub.id ||
-                              (sub.id === "academic-dashboard" &&
-                                ["academic-dashboard", "academics"].includes(activeModule)) ||
-                              (sub.id === "academic-class" &&
-                                [
-                                  "academic-class",
-                                  "academic-sections",
-                                  "academic-settings",
-                                  "academic-year",
-                                  "academic-mapping",
-                                  "academic-class-teacher",
-                                  "academic-subject-teacher",
-                                  "academic-student-assignment",
-                                  "academic-publish",
-                                ].includes(activeModule)) ||
-                              (sub.id === "subjects" &&
-                                ["subjects", "academic-subjects"].includes(activeModule)) ||
-                              (sub.id === "curriculum" &&
-                                ["curriculum", "academic-curriculum"].includes(activeModule)) ||
-                              (sub.id === "timetable" &&
-                                ["timetable", "academic-timetable"].includes(activeModule));
+                            const isSubActive = isSidebarSubActive("academics", sub.id);
                             return (
                               <button
                                 key={sub.id}
@@ -2385,7 +2511,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             : "w-full justify-between px-3 py-2 rounded-xl text-xs"
                         } ${
                           isStaffActive
-                            ? staffExpanded &&
+                            ? !isDesktop &&
+                              staffExpanded &&
                               staffSubItems.length > 0 &&
                               !effectiveCollapsed
                               ? "text-sky-700 dark:text-sky-400 font-bold"
@@ -2405,7 +2532,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               effectiveCollapsed ? "w-5 h-5" : "w-4 h-4"
                             } shrink-0 ${
                               isStaffActive
-                                ? staffExpanded &&
+                                ? !isDesktop &&
+                                  staffExpanded &&
                                   staffSubItems.length > 0 &&
                                   !effectiveCollapsed
                                   ? "text-sky-600 dark:text-sky-400"
@@ -2430,7 +2558,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </div>
                         {!effectiveCollapsed && (
                           <div className="flex items-center gap-1.5 shrink-0">
-                            {isAdmin && pendingStaffRequestsCount > 0 && !staffExpanded && (
+                            {isAdmin && pendingStaffRequestsCount > 0 && (isDesktop || !staffExpanded) && (
                               <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white shadow-xs animate-pulse">
                                 {pendingStaffRequestsCount}
                               </span>
@@ -2451,36 +2579,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {staffSubItems.map((sub) => {
                             const SubIcon = sub.icon;
-                            const isPayroll = sub.id === "staff-payroll";
-                            const isSubActive =
-                              activeModule === sub.id ||
-                              ((sub.id === "teacher-profile" || sub.id === "warden-profile" || sub.id === "driver-profile") &&
-                                [
-                                  "teacher-profile",
-                                  "warden-profile",
-                                  "driver-profile",
-                                  "teacher-my-profile",
-                                  "staff-teachers",
-                                  "staff",
-                                ].includes(activeModule)) ||
-                              (sub.id === "staff-directory" &&
-                                [
-                                  "staff-add",
-                                  "staff-teachers",
-                                  "staff",
-                                  "staff-directory",
-                                  "staff-non-teaching",
-                                ].includes(activeModule)) ||
-                              ((sub.id === "staff-attendance" || sub.id === "librarian-attendance" || sub.id === "driver-attendance") &&
-                                ["staff-attendance", "attendance-staff", "librarian-attendance", "library-attendance", "driver-attendance"].includes(activeModule)) ||
-                              ((sub.id === "staff-leave" || sub.id === "driver-leave") &&
-                                ["staff-leave", "leave-management", "driver-leave"].includes(activeModule)) ||
-                              ((sub.id === "staff-my-payslips" || sub.id === "driver-payslips") &&
-                                ["staff-my-payslips", "teacher-payslips", "driver-payslips"].includes(activeModule)) ||
-                              (isPayroll &&
-                                (activeModule === "staff-payroll" ||
-                                  activeModule.startsWith("staff-payroll-") ||
-                                  activeModule === "payroll"));
+                            const isSubActive = isSidebarSubActive("staff", sub.id);
                             return (
                               <button
                                 key={sub.id}
@@ -2528,8 +2627,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       }`}
                     >
                       <button
+                        onMouseEnter={(e) => isDesktop && openFlyout("sports", "Sports Management", e.currentTarget, sportsSubItems)}
+                        onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !sportsExpanded;
+                          const newExpanded = !isDesktop ? !sportsExpanded : false;
                           setSportsExpanded(newExpanded);
                           if (newExpanded) {
                             setStaffExpanded(false);
@@ -2539,9 +2640,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             setUniformExpanded(false);
                             setLibraryExpanded(false);
                             setAcademicsExpanded(false);
+                            setHealthExpanded(false);
                           }
                           if (!isSportsActive) {
-                            setActiveModule("sports-dashboard");
+                            handleNav("sports-dashboard");
                           }
                         }}
                         title={effectiveCollapsed ? "Sports Management" : undefined}
@@ -2551,7 +2653,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             : "w-full justify-between px-3 py-2 rounded-xl text-xs"
                         } ${
                           isSportsActive
-                            ? sportsExpanded && sportsSubItems.length > 0 && !effectiveCollapsed
+                            ? !isDesktop && sportsExpanded && sportsSubItems.length > 0 && !effectiveCollapsed
                               ? "text-sky-700 dark:text-sky-400 font-bold"
                               : "btn-glass-primary font-bold"
                             : "text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white font-semibold"
@@ -2565,7 +2667,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <Trophy
                             className={`${effectiveCollapsed ? "w-5 h-5" : "w-4 h-4"} shrink-0 ${
                               isSportsActive
-                                ? sportsExpanded && sportsSubItems.length > 0 && !effectiveCollapsed
+                                ? !isDesktop && sportsExpanded && sportsSubItems.length > 0 && !effectiveCollapsed
                                   ? "text-sky-600 dark:text-sky-400"
                                   : "text-white"
                                 : "text-amber-500"
@@ -2575,20 +2677,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             <span className="font-bold">Sports Management</span>
                           )}
                         </div>
-                        {!effectiveCollapsed && sportsSubItems.length > 0 && (
+                        {!isDesktop && !effectiveCollapsed && sportsSubItems.length > 0 && (
                           <ChevronDown
                             className={`w-3.5 h-3.5 transition-transform duration-200 ${sportsExpanded ? "rotate-180" : ""}`}
                           />
                         )}
                       </button>
 
-                      {!effectiveCollapsed && sportsExpanded && (
+                      {!isDesktop && !effectiveCollapsed && sportsExpanded && (
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 dark:border-[var(--primary-color)]/40 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {sportsSubItems.map((sub) => {
                             const SubIcon = sub.icon;
-                            const isSubActive =
-                              activeModule === sub.id ||
-                              (sub.id === "sports-dashboard" && activeModule === "sports");
+                            const isSubActive = isSidebarSubActive("sports", sub.id);
                             return (
                               <button
                                 key={sub.id}
@@ -2686,7 +2786,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             : "w-full justify-between px-3 py-2 rounded-2xl text-xs"
                         } ${
                           isHealthActive
-                            ? healthExpanded && !effectiveCollapsed
+                            ? !isDesktop && healthExpanded && !effectiveCollapsed
                               ? "text-sky-700 dark:text-sky-400 font-bold"
                               : "btn-glass-primary font-bold"
                             : "text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white font-semibold"
@@ -2700,7 +2800,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <HeartPulse
                             className={`${effectiveCollapsed ? "w-5 h-5" : "w-4 h-4"} shrink-0 ${
                               isHealthActive
-                                ? healthExpanded && !effectiveCollapsed
+                                ? !isDesktop && healthExpanded && !effectiveCollapsed
                                   ? "text-sky-600 dark:text-sky-400"
                                   : "text-white"
                                 : "text-slate-400"
@@ -2719,12 +2819,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <div className="pl-3 border-l-2 border-[var(--primary-color)]/35 ml-3 space-y-0.5 my-1 animate-rollout origin-top">
                           {healthSubItems.map((sub) => {
                             const SubIcon = sub.icon;
-                            const isSubActive =
-                              activeModule === sub.id ||
-                              (sub.id === "health-dashboard" && activeModule === "health") ||
-                              (sub.id === "health-profiles" && ["health-students", "health-staff", "health-blood-groups", "health-growth"].includes(activeModule)) ||
-                              (sub.id === "health-clinical" && ["health-visits", "health-checkups", "health-assessments", "health-prescriptions", "health-medications", "health-first-aid", "health-referrals"].includes(activeModule)) ||
-                              (sub.id === "health-admin" && ["health-notifications", "health-documents", "health-reports", "health-settings"].includes(activeModule));
+                            const isSubActive = isSidebarSubActive("health", sub.id);
                             return (
                               <button
                                 key={sub.id}
@@ -2820,6 +2915,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </button>
                 );
               })}
+                </>
+              )}
             </div>
           );
         })}
@@ -2837,6 +2934,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         library: { subtitle: "Catalog & Circulation", Icon: Library },
         canteen: { subtitle: "Orders, Menu & Stock", Icon: UtensilsCrossed },
         health: { subtitle: "Infirmary & Wellness", Icon: HeartPulse },
+        sports: { subtitle: "Teams, Events & Athletics", Icon: Trophy },
       };
       const meta = flyoutMeta[hoverFlyout.key] || { subtitle: "Module Navigation", Icon: LayoutDashboard };
       const HeaderIcon = meta.Icon;
@@ -2865,9 +2963,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="max-h-[340px] overflow-y-auto p-1.5 space-y-0.5">
             {hoverFlyout.items.map((sub) => {
               const SubIcon = sub.icon;
-              const isSubActive =
-                activeModule === sub.id ||
-                (sub.id === "canteen-dashboard" && activeModule === "canteen");
+              const isSubActive = isSidebarSubActive(hoverFlyout.key, sub.id);
               return (
                 <button
                   key={sub.id}

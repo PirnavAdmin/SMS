@@ -284,14 +284,21 @@ export const apiClient = async <T = any>(endpoint: string, options: RequestInit 
       }
     }
 
-    let errorMessage = `HTTP error! status: ${response.status}`;
-    if (response.status === 530) {
-      errorMessage = `Backend Service Unavailable (HTTP 530): The proxy tunnel or backend server is unreachable. Please ensure the backend server is running on port 5151.`;
-    } else if (response.status === 502) {
-      errorMessage = `Gateway Error (502 Bad Gateway): The proxy server could not reach the backend API. Please make sure your backend dotnet server is running on port 5151.`;
-    } else if (response.status === 503) {
-      errorMessage = `Service Unavailable (503): Backend service is currently unavailable or restarting.`;
-    }
+    let errorMessage =
+      response.status === 530 ||
+      response.status === 502 ||
+      response.status === 503 ||
+      response.status === 504
+        ? 'Server is currently unavailable. Please try again shortly.'
+        : response.status === 401
+        ? 'Your session has expired. Please sign in again.'
+        : response.status === 403
+        ? 'You do not have permission to perform this action.'
+        : response.status === 404
+        ? 'Requested information was not found.'
+        : response.status >= 500
+        ? 'Something went wrong on the server. Please try again shortly.'
+        : 'Request could not be completed. Please try again.';
 
     try {
       const errorBody = await response.text();
@@ -328,7 +335,7 @@ export const apiClient = async <T = any>(endpoint: string, options: RequestInit 
   } catch (parseError: any) {
     console.warn(`[apiClient] JSON parse warning for endpoint "${endpoint}":`, parseError?.message);
     if (text.trim().startsWith('<') || text.includes('530') || text.includes('Error')) {
-      const err: any = new Error(`Server returned non-JSON response (Status ${response.status})`);
+      const err: any = new Error('Server is currently unavailable. Please try again shortly.');
       err.status = response.status;
       throw err;
     }

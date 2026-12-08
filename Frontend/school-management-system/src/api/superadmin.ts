@@ -706,10 +706,13 @@ export const submitDemoRequestApi = async (
     return item;
   } catch (err: any) {
     const msg = String(err?.message || '').toLowerCase();
+    const status = Number(err?.status || 0);
     const isRouteMissingOrOffline =
+      [404, 502, 503, 504, 530].includes(status) ||
       msg.includes('404') ||
       msg.includes('not found') ||
       msg.includes('network') ||
+      msg.includes('unavailable') ||
       msg.includes('failed to fetch') ||
       msg.includes('502') ||
       msg.includes('503') ||
