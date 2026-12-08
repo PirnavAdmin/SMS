@@ -1830,12 +1830,6 @@ export const StudentList: React.FC<{ onNavigate?: (module: string) => void }> = 
                       </div>
                     </div>
                   </div>
-
-                  {/* Footer subtext */}
-                  <div className="mt-3.5 pt-2.5 border-t border-slate-200/50 dark:border-slate-800/60 flex items-center justify-between text-[10px] text-slate-400">
-                    <span>Click section to open list</span>
-                    <span className="font-mono font-bold text-slate-500">{selectedAcademicYear || ""}</span>
-                  </div>
                 </div>
               ))}
             </div>

@@ -947,6 +947,25 @@ namespace Backend.Tests.Controllers
 
             Assert.IsType<ForbidResult>(await studentController.RemoveEventParticipant(eventId, otherParticipant.ParticipantId));
             Assert.IsType<ForbidResult>(await studentController.RemoveEventParticipant(eventId, 0, otherReg.RegistrationId));
+
+            // 4. Student's GetRegistrations (Student Registration tab) returns status including synced approved event participants
+            var legacyParticipant = new SportsEventParticipant
+            {
+                EventId = eventId,
+                ParticipantType = "Individual",
+                StudentId = studentSelf.StudentId,
+                AttendanceStatus = "Registered",
+                RegistrationDate = DateTime.UtcNow
+            };
+            db.SportsEventParticipants.Add(legacyParticipant);
+            await db.SaveChangesAsync();
+
+            var studentRegsOk = Assert.IsType<OkObjectResult>(await studentController.GetRegistrations(academicYear: "2026-27"));
+            using var studentRegsDoc = JsonDocument.Parse(JsonSerializer.Serialize(studentRegsOk.Value, CamelJson));
+            var studentRegsData = studentRegsDoc.RootElement.GetProperty("data");
+            Assert.Equal(1, studentRegsData.GetArrayLength());
+            Assert.Equal("Approved", studentRegsData[0].GetProperty("registrationStatus").GetString());
+            Assert.Equal(eventId, studentRegsData[0].GetProperty("eventId").GetInt32());
         }
     }
 }

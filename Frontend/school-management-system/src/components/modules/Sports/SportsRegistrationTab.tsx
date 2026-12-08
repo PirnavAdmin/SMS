@@ -452,6 +452,18 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
         )}
       </div>
 
+      {isStudentRole && !loading && items.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 rounded-2xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-800 text-xs">
+          <span className="font-extrabold text-slate-700 dark:text-slate-200 mr-1">Registration Status:</span>
+          <Badge variant="neutral" size="sm" showDot={false}>Total: {items.length}</Badge>
+          <Badge variant="success" size="sm">Approved: {items.filter((i) => i.registrationStatus === 'Approved').length}</Badge>
+          <Badge variant="warning" size="sm">Pending: {items.filter((i) => i.registrationStatus === 'Pending').length}</Badge>
+          {items.some((i) => i.registrationStatus === 'Rejected') && (
+            <Badge variant="danger" size="sm">Rejected: {items.filter((i) => i.registrationStatus === 'Rejected').length}</Badge>
+          )}
+        </div>
+      )}
+
       {/* Table */}
       <div className={SPORTS_UI.tableWrapper}>
         {loading ? (
@@ -468,17 +480,17 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className={`${SPORTS_UI.table} whitespace-nowrap`}>
+            <table className={SPORTS_UI.table}>
               <thead>
                 <tr className={SPORTS_UI.theadTr}>
-                  <th className={SPORTS_UI.th}>Reg ID</th>
+                  <th className={`${SPORTS_UI.th} whitespace-nowrap`}>Reg ID</th>
                   <th className={SPORTS_UI.th}>Student Details</th>
                   <th className={SPORTS_UI.th}>Class / Gender</th>
                   <th className={SPORTS_UI.th}>Sport</th>
                   <th className={SPORTS_UI.th}>Medical & Parent Consent</th>
                   <th className={SPORTS_UI.th}>Coach</th>
-                  <th className={SPORTS_UI.th}>Status</th>
-                  <th className={`${SPORTS_UI.th} text-right`}>Actions</th>
+                  <th className={`${SPORTS_UI.th} whitespace-nowrap`}>Status</th>
+                  <th className={`${SPORTS_UI.th} text-right whitespace-nowrap`}>Actions</th>
                 </tr>
               </thead>
               <tbody className={SPORTS_UI.tbody}>

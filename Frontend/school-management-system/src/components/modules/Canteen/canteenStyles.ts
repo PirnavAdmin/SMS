@@ -1,9 +1,26 @@
 import { SPORTS_UI } from '../Sports/sportsStyles';
+import { validateSearchQuery } from '../../../utils/validation';
 
 export const CANTEEN_UI = {
   ...SPORTS_UI,
+  modalBox: 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl w-full shadow-2xl flex flex-col max-h-[92vh] overflow-hidden',
+  modalHeader: 'bg-white dark:bg-slate-900 px-5 sm:px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0',
+  modalBody: 'bg-white dark:bg-slate-900 p-5 sm:p-6 overflow-y-auto space-y-4 text-xs',
+  modalFooter: 'flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900',
+  fieldError: 'text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-1',
+  inputError: '!border-rose-400 dark:!border-rose-500 focus:!border-rose-500 focus:!ring-rose-500/20',
   badgeBase: 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold border whitespace-nowrap',
 } as const;
+
+/**
+ * Validates search text in Canteen filters and token verification inputs
+ * using the ERP-wide validateSearchQuery helper (rejects gibberish, special characters,
+ * whitespace-only, excessive digits, and overly long strings).
+ */
+export const validateCanteenSearchInput = (raw: string): string => {
+  const res = validateSearchQuery(raw, 50);
+  return res.isValid ? '' : (res.error || 'Please enter a valid search keyword.');
+};
 
 export const formatInr = (val?: number | null): string => {
   const n = Number(val ?? 0);

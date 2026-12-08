@@ -3,7 +3,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import {
   User, Mail, Phone, Building, GraduationCap, Briefcase, MapPin, Calendar, 
   Shield, Edit2, X, Check, AlertCircle, BookOpen, Heart, Save, Camera, CheckCircle2, Upload, Trash2,
-  FileText, Download, Eye, Award, ExternalLink, Send, Clock, Loader2, UploadCloud
+  FileText, Download, Eye, Award, ExternalLink, Send, Clock, Loader2, UploadCloud, CreditCard
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { useData } from '../../../context/DataContext';
@@ -14,6 +14,7 @@ import { Staff } from '../../../types';
 import { getSortOrderForClass } from '../../../utils/classSorter';
 import { StaffLetterModal } from './Letters/StaffLetterModal';
 import { StaffFormModal } from './StaffFormModal';
+import { StaffVirtualIdModal } from './StaffVirtualIdModal';
 import { getLettersForStaff, refreshStaffLettersFromApi } from '../../../utils/staffLetterTemplates';
 import { StaffLetterType, GeneratedStaffLetterRecord, StaffLetterRequest } from '../../../types/staffLetter';
 import { fetchStaffLetterRequestsApi, createStaffLetterRequestApi } from '../../../api/staffLetters';
@@ -82,7 +83,7 @@ const DEFAULT_DRIVER_DUTIES = [
 
 export const TeacherProfileView: React.FC = () => {
   const { user } = useAuth();
-  const { staff = [], driverMasters = [], teacherAssignments = [], timetable = [], academicClasses = [], updateStaff, updateDriverMaster } = useData();
+  const { staff = [], driverMasters = [], teacherAssignments = [], timetable = [], academicClasses = [], schoolProfile, updateStaff, updateDriverMaster } = useData();
   const { addToast } = useToast();
 
   const userRoleStr = (user?.role || '').toLowerCase().trim();
@@ -650,6 +651,38 @@ export const TeacherProfileView: React.FC = () => {
     };
   }, [dbTeacher, user, dynamicAssignedClasses, dynamicAssignedSections, dynamicAssignedSubjects, localEdit]);
 
+  const staffForVirtualId = useMemo(() => ({
+    ...(dbTeacher || {}),
+    id: profile.staffId || dbTeacher?.id || '',
+    staffId: profile.staffId || dbTeacher?.staffId || '',
+    empId: profile.employeeId || dbTeacher?.empId || '',
+    employeeId: profile.employeeId || dbTeacher?.employeeId || '',
+    name: profile.fullName,
+    firstName: dbTeacher?.firstName || (profile.fullName || '').split(' ')[0] || '',
+    lastName: dbTeacher?.lastName || (profile.fullName || '').split(' ').slice(1).join(' ') || '',
+    designation: profile.designation || profile.role,
+    role: profile.role || profile.designation,
+    department: profile.department,
+    joiningDate: profile.joiningDate,
+    phone: profile.mobile,
+    mobileNumber: profile.mobile,
+    email: profile.email,
+    emergencyContactPhone:
+      profile.emergencyContact ||
+      (dbTeacher as any)?.emergencyContactPhone ||
+      (dbTeacher as any)?.alternateMobile ||
+      profile.mobile ||
+      '',
+    bloodGroup: profile.bloodGroup && profile.bloodGroup !== 'Not Specified' ? profile.bloodGroup : '',
+    branch: profile.branch,
+    address: profile.address,
+    avatar: profile.profilePhoto || profile.avatar,
+    profilePhoto: profile.profilePhoto || profile.avatar,
+  }), [dbTeacher, profile]);
+
+  // Virtual ID Modal State
+  const [isVirtualIdOpen, setIsVirtualIdOpen] = useState(false);
+
   // Edit Modal State using Staff ERP Full Modal (identical to Admin StaffFormModal)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editModalInitialStep, setEditModalInitialStep] = useState<number>(1);
@@ -965,7 +998,8 @@ export const TeacherProfileView: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12 animate-in fade-in duration-300">
+    <>
+    <div className={`space-y-6 max-w-7xl mx-auto pb-12 animate-in fade-in duration-300 ${isVirtualIdOpen ? 'print:hidden' : ''}`}>
       
       {/* Header Banner & Hero Card - Compact Clean White Theme */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-4 shadow-sm border border-sky-200 dark:border-slate-700/80">
@@ -1051,14 +1085,24 @@ export const TeacherProfileView: React.FC = () => {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleOpenEditModal}
-            className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-bold text-xs flex items-center gap-2 shadow-xs transition-all active:scale-95 cursor-pointer shrink-0 self-center sm:self-center"
-          >
-            <Edit2 className="w-3.5 h-3.5" />
-            <span>Edit Profile</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0 self-center sm:self-center">
+            <button
+              type="button"
+              onClick={() => setIsVirtualIdOpen(true)}
+              className="px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 font-bold text-xs flex items-center gap-2 shadow-xs transition-all active:scale-95 cursor-pointer"
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>Virtual ID Card</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenEditModal}
+              className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-bold text-xs flex items-center gap-2 shadow-xs transition-all active:scale-95 cursor-pointer"
+            >
+              <Edit2 className="w-3.5 h-3.5" />
+              <span>Edit Profile</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1780,5 +1824,13 @@ export const TeacherProfileView: React.FC = () => {
         </div>
       )}
     </div>
+
+    <StaffVirtualIdModal
+      isOpen={isVirtualIdOpen}
+      onClose={() => setIsVirtualIdOpen(false)}
+      staffData={staffForVirtualId}
+      schoolProfile={schoolProfile}
+    />
+    </>
   );
 };

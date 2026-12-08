@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React from 'react';
-import { BookOpen, Calendar, Clock, Target, Home, MapPin, User, Megaphone, AlertCircle, Users, Sparkles, Sun, Moon, Building2, Bus, MessagesSquare } from 'lucide-react';
+import { BookOpen, Calendar, Clock, Target, Home, MapPin, User, Megaphone, AlertCircle, Users, Sparkles, Sun, Moon, Building2, Bus, MessagesSquare, CreditCard } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { useData } from '../../../context/DataContext';
 import { normalizeStudentType } from '../../../utils/studentTypeUtils';
@@ -510,13 +510,24 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({ onNa
             </div>
           </div>
           
-          <div className="flex items-center gap-2.5 bg-white/90 dark:bg-slate-800/90 backdrop-blur-xs px-3 py-1.5 rounded-xl border border-sky-200 dark:border-sky-800 shadow-xs shrink-0 self-start md:self-auto">
-            <div className="flex items-center justify-center w-7 h-7 rounded-lg bg-sky-500/10 dark:bg-sky-500/20 text-sky-600 dark:text-sky-400 border border-sky-200 dark:border-sky-700 shrink-0">
-              <Calendar className="w-3.5 h-3.5" />
-            </div>
-            <div className="text-left font-mono shrink-0">
-              <p className="text-xs font-black text-slate-850 dark:text-slate-100 leading-none">{dateFormatted}</p>
-              <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider leading-none mt-0.5">{dayFormatted}</p>
+          <div className="flex items-center gap-2.5 flex-wrap self-start md:self-auto">
+            <button
+              type="button"
+              onClick={() => onNavigate?.('virtual-id')}
+              className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-98"
+            >
+              <CreditCard className="w-4 h-4 shrink-0" />
+              <span>Virtual ID Card</span>
+            </button>
+
+            <div className="flex items-center gap-2.5 bg-white/90 dark:bg-slate-800/90 backdrop-blur-xs px-3 py-1.5 rounded-xl border border-sky-200 dark:border-sky-800 shadow-xs shrink-0">
+              <div className="flex items-center justify-center w-7 h-7 rounded-lg bg-sky-500/10 dark:bg-sky-500/20 text-sky-600 dark:text-sky-400 border border-sky-200 dark:border-sky-700 shrink-0">
+                <Calendar className="w-3.5 h-3.5" />
+              </div>
+              <div className="text-left font-mono shrink-0">
+                <p className="text-xs font-black text-slate-850 dark:text-slate-100 leading-none">{dateFormatted}</p>
+                <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider leading-none mt-0.5">{dayFormatted}</p>
+              </div>
             </div>
           </div>
         </div>

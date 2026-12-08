@@ -18,7 +18,9 @@ import {
   CheckCircle2,
   Clock,
   AlertCircle,
-  Calendar
+  Calendar,
+  Printer,
+  CreditCard
 } from 'lucide-react';
 import { Staff, StaffDocument, StaffEducationRecord, StaffExperienceRecord } from '../../../types';
 import { StaffLetterType, GeneratedStaffLetterRecord, StaffLetterRequest } from '../../../types/staffLetter';
@@ -32,6 +34,13 @@ import { PayslipModal } from './PayslipModal';
 import { normalizeStaffType } from './staffFlowOptions';
 import { getLettersForStaff } from '../../../utils/staffLetterTemplates';
 import { resolveMediaUrl } from '../../../utils/mediaUtils';
+import { StaffIdCardRenderer, buildNormalizedStaffCardData } from '../../common/GlobalIdCards';
+import {
+  GLOBAL_ID_CARD_UPDATED_EVENT,
+  GlobalIdCardConfig,
+  loadGlobalIdCardConfig,
+  syncGlobalIdCardConfigFromServer,
+} from '../../../utils/idCardTemplates';
 
 type DrawerTab =
   | 'overview'
@@ -44,6 +53,7 @@ type DrawerTab =
   | 'payroll'
   | 'attendance'
   | 'leave'
+  | 'idcard'
 ;
 
 interface StaffProfileDrawerProps {
@@ -63,6 +73,7 @@ const tabs: { id: DrawerTab; label: string; icon: React.ComponentType<{ classNam
   { id: 'payroll', label: 'Payroll', icon: WalletCards },
   { id: 'attendance', label: 'Attendance', icon: CalendarCheck2 },
   { id: 'leave', label: 'Leave', icon: CalendarDays },
+  { id: 'idcard', label: 'Staff ID Card', icon: CreditCard },
 ];
 
 function getCategoryLabel(category?: string | null) {
@@ -314,7 +325,8 @@ export const StaffProfileDrawer: React.FC<StaffProfileDrawerProps> = ({ staff: s
     auditLogs = [],
     loadMonthlyStaffAttendance,
     fetchPayslips,
-    fetchLeaveApplications
+    fetchLeaveApplications,
+    schoolProfile
   } = useData();
 
   const safeStaffList = Array.isArray(allStaff) ? allStaff : [];
@@ -355,6 +367,24 @@ export const StaffProfileDrawer: React.FC<StaffProfileDrawerProps> = ({ staff: s
   const [previewDoc, setPreviewDoc] = useState<StaffDocument | null>(null);
   const [viewingPayslip, setViewingPayslip] = useState<any>(null);
   const [imgErr, setImgErr] = useState(false);
+  const [idCardView, setIdCardView] = useState<'both' | 'front' | 'back'>('both');
+  const [isIdCardPrintOpen, setIsIdCardPrintOpen] = useState(false);
+  const [globalIdCardConfig, setGlobalIdCardConfig] = useState<GlobalIdCardConfig>(() => loadGlobalIdCardConfig());
+
+  useEffect(() => {
+    let mounted = true;
+    syncGlobalIdCardConfigFromServer()
+      .then((cfg) => {
+        if (mounted) setGlobalIdCardConfig(cfg);
+      })
+      .catch(() => {});
+    const onUpdate = () => setGlobalIdCardConfig(loadGlobalIdCardConfig());
+    window.addEventListener(GLOBAL_ID_CARD_UPDATED_EVENT, onUpdate);
+    return () => {
+      mounted = false;
+      window.removeEventListener(GLOBAL_ID_CARD_UPDATED_EVENT, onUpdate);
+    };
+  }, []);
 
   // Staff Letter Generation & Viewer State
   const [letterModalOpen, setLetterModalOpen] = useState(false);
@@ -1453,6 +1483,72 @@ export const StaffProfileDrawer: React.FC<StaffProfileDrawerProps> = ({ staff: s
     </SectionBlock>
   );
 
+  const normalizedStaffCard = buildNormalizedStaffCardData({
+    staff,
+    schoolProfile,
+  });
+
+  const renderStaffIdCard = () => (
+    <div className="space-y-5 animate-in fade-in">
+      <div className="flex items-center justify-between flex-wrap gap-3 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div>
+          <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+            <CreditCard className="w-4 h-4 text-brand-600" /> Official Staff Identity Card
+          </h3>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Dynamically generated from Global Settings ID Card Configuration & live staff credentials
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="inline-flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700">
+            {(['both', 'front', 'back'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setIdCardView(mode)}
+                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                  idCardView === mode
+                    ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {mode === 'both' ? 'Both Sides' : mode === 'front' ? 'Front Only' : 'Back Only'}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsIdCardPrintOpen(true)}
+            className="px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs shadow-md flex items-center gap-1.5 transition-all cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5" /> Print ID Cards
+          </button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-start justify-center gap-6 py-2">
+        {(idCardView === 'both' || idCardView === 'front') && (
+          <StaffIdCardRenderer
+            staff={normalizedStaffCard}
+            school={schoolProfile}
+            config={globalIdCardConfig.staff}
+            side="front"
+          />
+        )}
+        {(idCardView === 'both' || idCardView === 'back') && (
+          <StaffIdCardRenderer
+            staff={normalizedStaffCard}
+            school={schoolProfile}
+            config={globalIdCardConfig.staff}
+            side="back"
+          />
+        )}
+      </div>
+    </div>
+  );
+
   const renderTab = () => {
     switch (activeTab) {
       case 'overview':
@@ -1475,6 +1571,8 @@ export const StaffProfileDrawer: React.FC<StaffProfileDrawerProps> = ({ staff: s
         return renderAttendance();
       case 'leave':
         return renderLeave();
+      case 'idcard':
+        return renderStaffIdCard();
       default:
         return renderOverview();
     }
@@ -1685,6 +1783,69 @@ export const StaffProfileDrawer: React.FC<StaffProfileDrawerProps> = ({ staff: s
           initialType={selectedLetterType}
           existingRecord={selectedLetterRecord}
         />
+      )}
+
+      {isIdCardPrintOpen && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-6 bg-slate-950/70 backdrop-blur-md animate-in fade-in print:p-0 print:bg-white print:fixed print:inset-0">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-3xl w-full p-6 shadow-2xl space-y-6 max-h-[95vh] overflow-y-auto print:shadow-none print:border-none print:max-w-none print:w-full print:p-4 print:overflow-visible">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 print:hidden">
+              <div className="flex items-center gap-2">
+                <CreditCard className="w-5 h-5 text-brand-600" />
+                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  Official Staff Identity Card (Front & Back)
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsIdCardPrintOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap justify-center items-start gap-6 print:flex print:flex-wrap print:justify-center print:gap-4 print:m-0">
+              <StaffIdCardRenderer
+                staff={normalizedStaffCard}
+                school={schoolProfile}
+                config={globalIdCardConfig.staff}
+                side="front"
+                printMode
+              />
+              <StaffIdCardRenderer
+                staff={normalizedStaffCard}
+                school={schoolProfile}
+                config={globalIdCardConfig.staff}
+                side="back"
+                printMode
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 print:hidden">
+              <button
+                type="button"
+                onClick={() => setIsIdCardPrintOpen(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 rounded-xl"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-4 py-2 text-xs font-bold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950 hover:bg-brand-100 rounded-xl flex items-center gap-1.5"
+              >
+                <Download className="w-4 h-4" /> Download Cards (PDF)
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-4 py-2 text-xs font-bold text-white bg-brand-600 hover:bg-brand-500 rounded-xl shadow-lg flex items-center gap-1.5"
+              >
+                <Printer className="w-4 h-4" /> Print Both Sides
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

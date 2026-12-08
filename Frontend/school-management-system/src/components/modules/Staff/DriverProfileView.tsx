@@ -3,8 +3,9 @@ import React, { useState, useMemo, useEffect } from 'react';
 import {
   User, Mail, Phone, Bus, Route, MapPin, Calendar,
   ShieldCheck, Edit2, X, Check, AlertCircle, Save, Camera,
-  CheckCircle2, Clock, FileText, Award, Layers
+  CheckCircle2, Clock, FileText, Award, Layers, CreditCard
 } from 'lucide-react';
+import { StaffVirtualIdModal } from './StaffVirtualIdModal';
 import { useAuth } from '../../../context/AuthContext';
 import { useData } from '../../../context/DataContext';
 import { useToast } from '../../../context/ToastContext';
@@ -74,6 +75,7 @@ export const DriverProfileView: React.FC = () => {
   const { addToast } = useToast();
 
   const [isEditing, setIsEditing] = useState(false);
+  const [isVirtualIdOpen, setIsVirtualIdOpen] = useState(false);
 
   // 1. Dynamically match logged-in driver or bus attendant
   const matchedDriver = useMemo(() => {
@@ -265,6 +267,27 @@ export const DriverProfileView: React.FC = () => {
       avatar: (fromMaster as any)?.avatar || fromStaff?.avatar || user?.avatar || ''
     };
   }, [user, driverMasters, busAttendants, staff]);
+
+  const driverForVirtualId = useMemo(() => ({
+    id: matchedDriver.staffId || matchedDriver.id || '',
+    staffId: matchedDriver.staffId || matchedDriver.id || '',
+    empId: matchedDriver.employeeId || '',
+    employeeId: matchedDriver.employeeId || '',
+    name: matchedDriver.driverName || 'Driver',
+    designation: matchedDriver.designation || 'Driver',
+    role: matchedDriver.designation || 'Driver',
+    department: matchedDriver.department || 'Transport',
+    joiningDate: matchedDriver.dateOfJoining || '',
+    phone: matchedDriver.mobileNumber || '',
+    mobileNumber: matchedDriver.mobileNumber || '',
+    email: matchedDriver.email || '',
+    emergencyContactPhone: matchedDriver.emergencyContact || matchedDriver.mobileNumber || '',
+    bloodGroup: matchedDriver.bloodGroup || '',
+    branch: matchedDriver.branch || '',
+    address: matchedDriver.address || '',
+    avatar: matchedDriver.avatar || '',
+    profilePhoto: matchedDriver.avatar || '',
+  }), [matchedDriver]);
 
   // 2. Resolve Active Vehicle Assignment for Driver or Bus Attendant
   const currentAssignment = useMemo(() => {
@@ -642,7 +665,8 @@ export const DriverProfileView: React.FC = () => {
   const inputClass = "w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-bold focus:ring-2 focus:ring-sky-500/20 outline-none";
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-12 animate-in fade-in">
+    <>
+    <div className={`space-y-4 max-w-7xl mx-auto pb-12 animate-in fade-in ${isVirtualIdOpen ? 'print:hidden' : ''}`}>
       {/* Header Banner */}
       <div className="glass-card p-3 sm:p-4 rounded-2xl border border-sky-200/90 dark:border-sky-850 bg-gradient-to-r from-sky-50/90 via-sky-50/40 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-850 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -693,18 +717,28 @@ export const DriverProfileView: React.FC = () => {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={isEditing ? handleCancelEdit : handleStartEdit}
-            className={`px-3.5 py-1.5 rounded-xl font-black text-xs shadow-sm flex items-center gap-1.5 transition-all cursor-pointer self-start sm:self-auto border active:scale-95 ${
-              isEditing
-                ? "bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800/80"
-                : "bg-sky-600 hover:bg-sky-500 text-white border-transparent"
-            }`}
-          >
-            {isEditing ? <X className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" /> : <Edit2 className="w-3.5 h-3.5" />}
-            <span>{isEditing ? 'Cancel Edit' : 'Edit Profile'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setIsVirtualIdOpen(true)}
+              className="px-3.5 py-1.5 rounded-xl font-black text-xs shadow-sm flex items-center gap-1.5 transition-all cursor-pointer border active:scale-95 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800"
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>Virtual ID Card</span>
+            </button>
+            <button
+              type="button"
+              onClick={isEditing ? handleCancelEdit : handleStartEdit}
+              className={`px-3.5 py-1.5 rounded-xl font-black text-xs shadow-sm flex items-center gap-1.5 transition-all cursor-pointer border active:scale-95 ${
+                isEditing
+                  ? "bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800/80"
+                  : "bg-sky-600 hover:bg-sky-500 text-white border-transparent"
+              }`}
+            >
+              {isEditing ? <X className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" /> : <Edit2 className="w-3.5 h-3.5" />}
+              <span>{isEditing ? 'Cancel Edit' : 'Edit Profile'}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1181,5 +1215,13 @@ export const DriverProfileView: React.FC = () => {
         </div>
       </div>
     </div>
+
+    <StaffVirtualIdModal
+      isOpen={isVirtualIdOpen}
+      onClose={() => setIsVirtualIdOpen(false)}
+      staffData={driverForVirtualId}
+      schoolProfile={schoolProfile}
+    />
+    </>
   );
 };

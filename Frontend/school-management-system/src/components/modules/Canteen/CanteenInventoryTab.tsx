@@ -17,7 +17,7 @@ import {
   updateCanteenInventoryItemApi,
 } from '../../../api/canteen';
 import { useToast } from '../../../context/ToastContext';
-import { CANTEEN_UI, formatIstDateTime, getStockStatusBadgeClass } from './canteenStyles';
+import { CANTEEN_UI, formatIstDateTime, getStockStatusBadgeClass, validateCanteenSearchInput } from './canteenStyles';
 
 interface CanteenInventoryTabProps {
   initialSection?: 'stock' | 'expiry' | 'requests' | 'ledger';
@@ -39,7 +39,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
   ledger,
   stockRequests,
   outlets,
-  selectedOutletId,
+  selectedOutletId: _selectedOutletId,
   branch,
   isReadOnly,
   onRefresh,
@@ -47,12 +47,14 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
   const { addToast } = useToast();
   const [section, setSection] = useState<'stock' | 'expiry' | 'requests' | 'ledger'>(initialSection);
   const [search, setSearch] = useState('');
+  const [searchError, setSearchError] = useState('');
   const [movFilter, setMovFilter] = useState('ALL');
 
   // Add/Edit Item Modal
   const [itemModalOpen, setItemModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<CanteenInventoryItemDto | null>(null);
   const [itemBusy, setItemBusy] = useState(false);
+  const [itemErrors, setItemErrors] = useState<Record<string, string>>({});
   const [itemForm, setItemForm] = useState({
     outletId: '',
     ingredientName: '',
@@ -72,10 +74,12 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
   const [usageQty, setUsageQty] = useState('');
   const [usageReason, setUsageReason] = useState('');
   const [usageBusy, setUsageBusy] = useState(false);
+  const [usageErrors, setUsageErrors] = useState<Record<string, string>>({});
 
   // Stock Requisition Modal
   const [reqModalOpen, setReqModalOpen] = useState(false);
   const [reqBusy, setReqBusy] = useState(false);
+  const [reqErrors, setReqErrors] = useState<Record<string, string>>({});
   const [reqForm, setReqForm] = useState({
     outletId: '',
     itemId: '',
@@ -83,7 +87,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
     category: '',
     requestedQuantity: '',
     unit: '',
-    urgency: 'Normal',
+    urgency: '',
     notes: '',
   });
 
@@ -92,6 +96,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
   const [receiptTarget, setReceiptTarget] = useState<CanteenStockRequestDto | null>(null);
   const [receiptQty, setReceiptQty] = useState('');
   const [receiptRemarks, setReceiptRemarks] = useState('');
+  const [receiptError, setReceiptError] = useState('');
 
   React.useEffect(() => {
     setSection(initialSection);
@@ -135,15 +140,40 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
   const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isReadOnly || itemBusy) return;
+
+    const errs: Record<string, string> = {};
+    if (!itemForm.outletId) errs.outletId = 'Please select an outlet.';
+    if (!itemForm.ingredientName.trim() || itemForm.ingredientName.trim().length < 2) {
+      errs.ingredientName = 'Please enter an ingredient name (at least 2 characters).';
+    }
+    if (!itemForm.category.trim() || itemForm.category.trim().length < 2) {
+      errs.category = 'Please enter or select a category.';
+    }
+    const qtyNum = Number(itemForm.availableQuantity);
+    if (itemForm.availableQuantity === '' || Number.isNaN(qtyNum) || qtyNum < 0) {
+      errs.availableQuantity = 'Enter a valid quantity (0 or more).';
+    }
+    if (!itemForm.unit.trim()) {
+      errs.unit = 'Please enter a unit (e.g., kg, L, pcs).';
+    }
+    const reorderNum = Number(itemForm.reorderLevel);
+    if (itemForm.reorderLevel === '' || Number.isNaN(reorderNum) || reorderNum < 0) {
+      errs.reorderLevel = 'Enter a valid reorder level (0 or more).';
+    }
+    if (Object.keys(errs).length > 0) {
+      setItemErrors(errs);
+      return;
+    }
+
     try {
       setItemBusy(true);
       const payload = {
-        outletId: itemForm.outletId ? Number(itemForm.outletId) : (outlets[0]?.outletId ?? null),
+        outletId: Number(itemForm.outletId),
         ingredientName: itemForm.ingredientName.trim(),
-        category: itemForm.category,
-        availableQuantity: Number(itemForm.availableQuantity) || 0,
-        unit: itemForm.unit,
-        reorderLevel: Number(itemForm.reorderLevel) || 10,
+        category: itemForm.category.trim(),
+        availableQuantity: qtyNum,
+        unit: itemForm.unit.trim(),
+        reorderLevel: reorderNum,
         costPerUnit: Number(itemForm.costPerUnit) || 0,
         batchNumber: itemForm.batchNumber.trim() || undefined,
         expiryDate: itemForm.expiryDate || undefined,
@@ -169,18 +199,28 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
   const handleRecordUsage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isReadOnly || !usageTarget || usageBusy) return;
+    const errs: Record<string, string> = {};
     const qty = Number(usageQty);
-    if (!qty || qty <= 0) {
-      addToast('error', 'Invalid Quantity', 'Enter a quantity greater than 0.');
+    if (!usageQty || Number.isNaN(qty) || qty <= 0) {
+      errs.usageQty = 'Enter a quantity greater than 0.';
+    } else if (qty > usageTarget.availableQuantity) {
+      errs.usageQty = `Cannot exceed available stock (${usageTarget.availableQuantity} ${usageTarget.unit}).`;
+    }
+    if (!usageReason.trim() || usageReason.trim().length < 3) {
+      errs.usageReason = 'Please enter a reason (at least 3 characters).';
+    }
+    if (Object.keys(errs).length > 0) {
+      setUsageErrors(errs);
       return;
     }
+
     try {
       setUsageBusy(true);
       await recordCanteenStockMovementApi({
         ingredientId: usageTarget.itemId,
         movementType: usageType,
         quantity: qty,
-        reason: usageReason.trim() || `${usageType} logged by kitchen staff`,
+        reason: usageReason.trim(),
       });
       addToast('success', `${usageType} Recorded`, `${qty} ${usageTarget.unit} of ${usageTarget.ingredientName} deducted.`);
       setUsageTarget(null);
@@ -195,11 +235,28 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
   const handleSubmitRequisition = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isReadOnly || reqBusy) return;
-    const oid = Number(reqForm.outletId || outlets[0]?.outletId);
-    if (!oid) {
-      addToast('error', 'Outlet Required', 'Select or create an active canteen outlet first.');
+
+    const errs: Record<string, string> = {};
+    const oid = Number(reqForm.outletId);
+    if (!reqForm.outletId || !oid) errs.outletId = 'Please select an outlet.';
+    if (!reqForm.itemName.trim() || reqForm.itemName.trim().length < 2) {
+      errs.itemName = 'Please enter an ingredient name (at least 2 characters).';
+    }
+    const reqQtyNum = Number(reqForm.requestedQuantity);
+    if (!reqForm.requestedQuantity || Number.isNaN(reqQtyNum) || reqQtyNum <= 0) {
+      errs.requestedQuantity = 'Enter a quantity greater than 0.';
+    }
+    if (!reqForm.unit.trim()) {
+      errs.unit = 'Please enter a unit.';
+    }
+    if (!reqForm.urgency) {
+      errs.urgency = 'Please select urgency level.';
+    }
+    if (Object.keys(errs).length > 0) {
+      setReqErrors(errs);
       return;
     }
+
     try {
       setReqBusy(true);
       await createCanteenStockRequestApi({
@@ -207,8 +264,8 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
         itemId: reqForm.itemId ? Number(reqForm.itemId) : undefined,
         itemName: reqForm.itemName.trim(),
         category: reqForm.category,
-        requestedQuantity: Number(reqForm.requestedQuantity) || 1,
-        unit: reqForm.unit,
+        requestedQuantity: reqQtyNum,
+        unit: reqForm.unit.trim(),
         urgency: reqForm.urgency,
         notes: reqForm.notes.trim() || undefined,
         branchName: branch,
@@ -253,8 +310,9 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
                 type="button"
                 onClick={() => {
                   setEditingItem(null);
+                  setItemErrors({});
                   setItemForm({
-                    outletId: selectedOutletId !== 'ALL' ? selectedOutletId : String(outlets[0]?.outletId || ''),
+                    outletId: '',
                     ingredientName: '',
                     category: '',
                     availableQuantity: '',
@@ -276,14 +334,15 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
             <button
               type="button"
               onClick={() => {
+                setReqErrors({});
                 setReqForm({
-                  outletId: selectedOutletId !== 'ALL' ? selectedOutletId : String(outlets[0]?.outletId || ''),
+                  outletId: '',
                   itemId: '',
                   itemName: '',
                   category: '',
                   requestedQuantity: '',
                   unit: '',
-                  urgency: 'Normal',
+                  urgency: '',
                   notes: '',
                 });
                 setReqModalOpen(true);
@@ -316,13 +375,21 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
 
           <div className={CANTEEN_UI.tableWrapper}>
             <div className="p-3 border-b border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2">
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search ingredient, code, or category..."
-                className={`${CANTEEN_UI.input} max-w-xs`}
-              />
+              <div className="w-full max-w-xs">
+                <input
+                  type="text"
+                  data-skip-global-validation="true"
+                  value={search}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSearch(val);
+                    setSearchError(validateCanteenSearchInput(val));
+                  }}
+                  placeholder="Search ingredient, code, or category..."
+                  className={`${CANTEEN_UI.input} ${searchError ? CANTEEN_UI.inputError : ''}`}
+                />
+                {searchError && <p className={CANTEEN_UI.fieldError}>{searchError}</p>}
+              </div>
             </div>
             <div className="overflow-x-auto">
               <table className={CANTEEN_UI.table}>
@@ -377,14 +444,15 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
                               <button
                                 type="button"
                                 onClick={() => {
+                                  setReqErrors({});
                                   setReqForm({
-                                    outletId: String(item.outletId || outlets[0]?.outletId || ''),
+                                    outletId: String(item.outletId || ''),
                                     itemId: String(item.itemId),
                                     itemName: item.ingredientName,
                                     category: item.category,
                                     requestedQuantity: String(item.reorderLevel || ''),
                                     unit: item.unit,
-                                    urgency: item.availableQuantity <= 0 ? 'Urgent' : 'Normal',
+                                    urgency: '',
                                     notes: '',
                                   });
                                   setReqModalOpen(true);
@@ -397,6 +465,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
                                 type="button"
                                 onClick={() => {
                                   setEditingItem(item);
+                                  setItemErrors({});
                                   setItemForm({
                                     outletId: String(item.outletId || ''),
                                     ingredientName: item.ingredientName,
@@ -705,23 +774,50 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleSaveItem} className={CANTEEN_UI.modalBody}>
+            <form noValidate onSubmit={handleSaveItem} className={CANTEEN_UI.modalBody}>
+              <div>
+                <label className={CANTEEN_UI.label}>Outlet *</label>
+                <select
+                  value={itemForm.outletId}
+                  onChange={(e) => {
+                    setItemForm({ ...itemForm, outletId: e.target.value });
+                    setItemErrors((p) => ({ ...p, outletId: '' }));
+                  }}
+                  className={`${CANTEEN_UI.select} ${itemErrors.outletId ? CANTEEN_UI.inputError : ''}`}
+                >
+                  <option value="">Select Outlet</option>
+                  {outlets.map((o) => <option key={o.outletId} value={o.outletId}>{o.name}</option>)}
+                </select>
+                {itemErrors.outletId && <p className={CANTEEN_UI.fieldError}>{itemErrors.outletId}</p>}
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className={CANTEEN_UI.label}>Ingredient Name *</label>
-                  <input required type="text" value={itemForm.ingredientName} onChange={(e) => setItemForm({ ...itemForm, ingredientName: e.target.value })} className={CANTEEN_UI.input} />
+                  <input
+                    type="text"
+                    value={itemForm.ingredientName}
+                    onChange={(e) => {
+                      setItemForm({ ...itemForm, ingredientName: e.target.value });
+                      setItemErrors((p) => ({ ...p, ingredientName: '' }));
+                    }}
+                    className={`${CANTEEN_UI.input} ${itemErrors.ingredientName ? CANTEEN_UI.inputError : ''}`}
+                  />
+                  {itemErrors.ingredientName && <p className={CANTEEN_UI.fieldError}>{itemErrors.ingredientName}</p>}
                 </div>
                 <div>
                   <label className={CANTEEN_UI.label}>Category *</label>
                   <input
-                    required
                     list="canteen-inv-categories"
                     type="text"
                     value={itemForm.category}
-                    onChange={(e) => setItemForm({ ...itemForm, category: e.target.value })}
+                    onChange={(e) => {
+                      setItemForm({ ...itemForm, category: e.target.value });
+                      setItemErrors((p) => ({ ...p, category: '' }));
+                    }}
                     placeholder="e.g., Dairy, Spices, Vegetables"
-                    className={CANTEEN_UI.input}
+                    className={`${CANTEEN_UI.input} ${itemErrors.category ? CANTEEN_UI.inputError : ''}`}
                   />
+                  {itemErrors.category && <p className={CANTEEN_UI.fieldError}>{itemErrors.category}</p>}
                   <datalist id="canteen-inv-categories">
                     {existingCategories.map((c) => <option key={c} value={c} />)}
                   </datalist>
@@ -730,26 +826,51 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className={CANTEEN_UI.label}>Quantity *</label>
-                  <input required type="number" step="0.01" min="0" value={itemForm.availableQuantity} onChange={(e) => setItemForm({ ...itemForm, availableQuantity: e.target.value })} className={CANTEEN_UI.input} />
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={itemForm.availableQuantity}
+                    onChange={(e) => {
+                      setItemForm({ ...itemForm, availableQuantity: e.target.value });
+                      setItemErrors((p) => ({ ...p, availableQuantity: '' }));
+                    }}
+                    className={`${CANTEEN_UI.input} ${itemErrors.availableQuantity ? CANTEEN_UI.inputError : ''}`}
+                  />
+                  {itemErrors.availableQuantity && <p className={CANTEEN_UI.fieldError}>{itemErrors.availableQuantity}</p>}
                 </div>
                 <div>
                   <label className={CANTEEN_UI.label}>Unit *</label>
                   <input
-                    required
                     list="canteen-inv-units"
                     type="text"
                     value={itemForm.unit}
-                    onChange={(e) => setItemForm({ ...itemForm, unit: e.target.value })}
+                    onChange={(e) => {
+                      setItemForm({ ...itemForm, unit: e.target.value });
+                      setItemErrors((p) => ({ ...p, unit: '' }));
+                    }}
                     placeholder="e.g., kg, L, pcs"
-                    className={CANTEEN_UI.input}
+                    className={`${CANTEEN_UI.input} ${itemErrors.unit ? CANTEEN_UI.inputError : ''}`}
                   />
+                  {itemErrors.unit && <p className={CANTEEN_UI.fieldError}>{itemErrors.unit}</p>}
                   <datalist id="canteen-inv-units">
                     {existingUnits.map((u) => <option key={u} value={u} />)}
                   </datalist>
                 </div>
                 <div>
                   <label className={CANTEEN_UI.label}>Reorder Level *</label>
-                  <input required type="number" step="0.01" min="0" value={itemForm.reorderLevel} onChange={(e) => setItemForm({ ...itemForm, reorderLevel: e.target.value })} className={CANTEEN_UI.input} />
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={itemForm.reorderLevel}
+                    onChange={(e) => {
+                      setItemForm({ ...itemForm, reorderLevel: e.target.value });
+                      setItemErrors((p) => ({ ...p, reorderLevel: '' }));
+                    }}
+                    className={`${CANTEEN_UI.input} ${itemErrors.reorderLevel ? CANTEEN_UI.inputError : ''}`}
+                  />
+                  {itemErrors.reorderLevel && <p className={CANTEEN_UI.fieldError}>{itemErrors.reorderLevel}</p>}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -783,9 +904,9 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
                 <h3 className={CANTEEN_UI.modalTitle}>Log Kitchen Consumption / Wastage</h3>
                 <p className={CANTEEN_UI.modalSubtitle}>{usageTarget.ingredientName} (Available: {usageTarget.availableQuantity} {usageTarget.unit})</p>
               </div>
-              <button type="button" disabled={usageBusy} onClick={() => setUsageTarget(null)} className={CANTEEN_UI.modalCloseBtn}><X className="w-4 h-4" /></button>
+              <button type="button" disabled={usageBusy} onClick={() => { setUsageTarget(null); setUsageErrors({}); }} className={CANTEEN_UI.modalCloseBtn}><X className="w-4 h-4" /></button>
             </div>
-            <form onSubmit={handleRecordUsage} className={CANTEEN_UI.modalBody}>
+            <form noValidate onSubmit={handleRecordUsage} className={CANTEEN_UI.modalBody}>
               <div className="grid grid-cols-2 gap-2">
                 {(['Stock Out', 'Wastage'] as const).map((t) => (
                   <button
@@ -803,16 +924,19 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
               <div>
                 <label className={CANTEEN_UI.label}>Quantity ({usageTarget.unit}) *</label>
                 <input
-                  required
                   type="number"
                   step="0.01"
                   min="0.01"
                   max={usageTarget.availableQuantity}
                   value={usageQty}
-                  onChange={(e) => setUsageQty(e.target.value)}
-                  className={CANTEEN_UI.input}
+                  onChange={(e) => {
+                    setUsageQty(e.target.value);
+                    setUsageErrors((p) => ({ ...p, usageQty: '' }));
+                  }}
+                  className={`${CANTEEN_UI.input} ${usageErrors.usageQty ? CANTEEN_UI.inputError : ''}`}
                 />
-                {usageQty && (
+                {usageErrors.usageQty && <p className={CANTEEN_UI.fieldError}>{usageErrors.usageQty}</p>}
+                {usageQty && !usageErrors.usageQty && (
                   <p className="text-[11px] text-slate-500 mt-1">
                     Remaining balance after deduction: <strong>{Math.max(0, usageTarget.availableQuantity - Number(usageQty)).toFixed(2)} {usageTarget.unit}</strong>
                   </p>
@@ -820,10 +944,20 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
               </div>
               <div>
                 <label className={CANTEEN_UI.label}>Reason *</label>
-                <input required type="text" value={usageReason} onChange={(e) => setUsageReason(e.target.value)} className={CANTEEN_UI.input} placeholder="e.g., Morning breakfast prep" />
+                <input
+                  type="text"
+                  value={usageReason}
+                  onChange={(e) => {
+                    setUsageReason(e.target.value);
+                    setUsageErrors((p) => ({ ...p, usageReason: '' }));
+                  }}
+                  className={`${CANTEEN_UI.input} ${usageErrors.usageReason ? CANTEEN_UI.inputError : ''}`}
+                  placeholder="e.g., Morning breakfast prep"
+                />
+                {usageErrors.usageReason && <p className={CANTEEN_UI.fieldError}>{usageErrors.usageReason}</p>}
               </div>
               <div className={CANTEEN_UI.modalFooter}>
-                <button type="button" disabled={usageBusy} onClick={() => setUsageTarget(null)} className={CANTEEN_UI.btnSecondary}>Cancel</button>
+                <button type="button" disabled={usageBusy} onClick={() => { setUsageTarget(null); setUsageErrors({}); }} className={CANTEEN_UI.btnSecondary}>Cancel</button>
                 <button type="submit" disabled={usageBusy} className={CANTEEN_UI.btnPrimary}>
                   {usageBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   {usageBusy ? 'Recording...' : 'Confirm Deduction'}
@@ -845,34 +979,84 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
               </div>
               <button type="button" disabled={reqBusy} onClick={() => setReqModalOpen(false)} className={CANTEEN_UI.modalCloseBtn}><X className="w-4 h-4" /></button>
             </div>
-            <form onSubmit={handleSubmitRequisition} className={CANTEEN_UI.modalBody}>
+            <form noValidate onSubmit={handleSubmitRequisition} className={CANTEEN_UI.modalBody}>
               <div>
                 <label className={CANTEEN_UI.label}>Outlet *</label>
-                <select required value={reqForm.outletId} onChange={(e) => setReqForm({ ...reqForm, outletId: e.target.value })} className={CANTEEN_UI.select}>
+                <select
+                  value={reqForm.outletId}
+                  onChange={(e) => {
+                    setReqForm({ ...reqForm, outletId: e.target.value });
+                    setReqErrors((p) => ({ ...p, outletId: '' }));
+                  }}
+                  className={`${CANTEEN_UI.select} ${reqErrors.outletId ? CANTEEN_UI.inputError : ''}`}
+                >
+                  <option value="">Select Outlet</option>
                   {outlets.map((o) => <option key={o.outletId} value={o.outletId}>{o.name}</option>)}
                 </select>
+                {reqErrors.outletId && <p className={CANTEEN_UI.fieldError}>{reqErrors.outletId}</p>}
               </div>
               <div>
                 <label className={CANTEEN_UI.label}>Ingredient Name *</label>
-                <input required type="text" value={reqForm.itemName} onChange={(e) => setReqForm({ ...reqForm, itemName: e.target.value })} className={CANTEEN_UI.input} placeholder="e.g., Cooking Oil" />
+                <input
+                  type="text"
+                  value={reqForm.itemName}
+                  onChange={(e) => {
+                    setReqForm({ ...reqForm, itemName: e.target.value });
+                    setReqErrors((p) => ({ ...p, itemName: '' }));
+                  }}
+                  className={`${CANTEEN_UI.input} ${reqErrors.itemName ? CANTEEN_UI.inputError : ''}`}
+                  placeholder="e.g., Cooking Oil"
+                />
+                {reqErrors.itemName && <p className={CANTEEN_UI.fieldError}>{reqErrors.itemName}</p>}
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className={CANTEEN_UI.label}>Quantity *</label>
-                  <input required type="number" step="0.01" min="0.1" value={reqForm.requestedQuantity} onChange={(e) => setReqForm({ ...reqForm, requestedQuantity: e.target.value })} className={CANTEEN_UI.input} />
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.1"
+                    value={reqForm.requestedQuantity}
+                    onChange={(e) => {
+                      setReqForm({ ...reqForm, requestedQuantity: e.target.value });
+                      setReqErrors((p) => ({ ...p, requestedQuantity: '' }));
+                    }}
+                    className={`${CANTEEN_UI.input} ${reqErrors.requestedQuantity ? CANTEEN_UI.inputError : ''}`}
+                  />
+                  {reqErrors.requestedQuantity && <p className={CANTEEN_UI.fieldError}>{reqErrors.requestedQuantity}</p>}
                 </div>
                 <div>
                   <label className={CANTEEN_UI.label}>Unit *</label>
-                  <input required list="canteen-inv-units" type="text" value={reqForm.unit} onChange={(e) => setReqForm({ ...reqForm, unit: e.target.value })} placeholder="e.g., kg, L, pcs" className={CANTEEN_UI.input} />
+                  <input
+                    list="canteen-inv-units"
+                    type="text"
+                    value={reqForm.unit}
+                    onChange={(e) => {
+                      setReqForm({ ...reqForm, unit: e.target.value });
+                      setReqErrors((p) => ({ ...p, unit: '' }));
+                    }}
+                    placeholder="e.g., kg, L, pcs"
+                    className={`${CANTEEN_UI.input} ${reqErrors.unit ? CANTEEN_UI.inputError : ''}`}
+                  />
+                  {reqErrors.unit && <p className={CANTEEN_UI.fieldError}>{reqErrors.unit}</p>}
                 </div>
                 <div>
-                  <label className={CANTEEN_UI.label}>Urgency</label>
-                  <select value={reqForm.urgency} onChange={(e) => setReqForm({ ...reqForm, urgency: e.target.value })} className={CANTEEN_UI.select}>
+                  <label className={CANTEEN_UI.label}>Urgency *</label>
+                  <select
+                    value={reqForm.urgency}
+                    onChange={(e) => {
+                      setReqForm({ ...reqForm, urgency: e.target.value });
+                      setReqErrors((p) => ({ ...p, urgency: '' }));
+                    }}
+                    className={`${CANTEEN_UI.select} ${reqErrors.urgency ? CANTEEN_UI.inputError : ''}`}
+                  >
+                    <option value="">Select Urgency</option>
                     <option value="Normal">Normal</option>
                     <option value="High">High</option>
                     <option value="Urgent">Urgent</option>
                     <option value="Emergency">Emergency</option>
                   </select>
+                  {reqErrors.urgency && <p className={CANTEEN_UI.fieldError}>{reqErrors.urgency}</p>}
                 </div>
               </div>
               <div>
@@ -900,7 +1084,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
                 <h3 className={CANTEEN_UI.modalTitle}>Confirm Stock Receipt</h3>
                 <p className={CANTEEN_UI.modalSubtitle}>{receiptTarget.requestCode} • {receiptTarget.itemName}</p>
               </div>
-              <button type="button" onClick={() => setReceiptTarget(null)} className={CANTEEN_UI.modalCloseBtn}><X className="w-4 h-4" /></button>
+              <button type="button" onClick={() => { setReceiptTarget(null); setReceiptError(''); }} className={CANTEEN_UI.modalCloseBtn}><X className="w-4 h-4" /></button>
             </div>
             <div className={CANTEEN_UI.modalBody}>
               <div>
@@ -910,9 +1094,13 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
                   step="0.01"
                   min="0.01"
                   value={receiptQty}
-                  onChange={(e) => setReceiptQty(e.target.value)}
-                  className={CANTEEN_UI.input}
+                  onChange={(e) => {
+                    setReceiptQty(e.target.value);
+                    setReceiptError('');
+                  }}
+                  className={`${CANTEEN_UI.input} ${receiptError ? CANTEEN_UI.inputError : ''}`}
                 />
+                {receiptError && <p className={CANTEEN_UI.fieldError}>{receiptError}</p>}
               </div>
               <div>
                 <label className={CANTEEN_UI.label}>Inspection Remarks</label>
@@ -920,19 +1108,25 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
               </div>
             </div>
             <div className={`${CANTEEN_UI.modalFooter} px-5 pb-4`}>
-              <button type="button" onClick={() => setReceiptTarget(null)} className={CANTEEN_UI.btnSecondary}>Cancel</button>
+              <button type="button" onClick={() => { setReceiptTarget(null); setReceiptError(''); }} className={CANTEEN_UI.btnSecondary}>Cancel</button>
               <button
                 type="button"
                 disabled={reqActionId === receiptTarget.requestId}
                 onClick={async () => {
+                  const num = Number(receiptQty);
+                  if (!receiptQty || Number.isNaN(num) || num <= 0) {
+                    setReceiptError('Enter a valid received quantity greater than 0.');
+                    return;
+                  }
                   setReqActionId(receiptTarget.requestId);
                   try {
                     await receiveCanteenStockRequestApi(receiptTarget.requestId, {
-                      receivedQuantity: Number(receiptQty) || receiptTarget.requestedQuantity,
+                      receivedQuantity: num,
                       remarks: receiptRemarks,
                     });
                     addToast('success', 'Stock Inwarded', `${receiptTarget.itemName} added to kitchen stock.`);
                     setReceiptTarget(null);
+                    setReceiptError('');
                     await onRefresh();
                   } finally {
                     setReqActionId(null);

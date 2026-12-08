@@ -18,7 +18,7 @@ import {
   updateCanteenMenuItemApi,
 } from '../../../api/canteen';
 import { useToast } from '../../../context/ToastContext';
-import { CANTEEN_UI, formatInr, getStockStatusBadgeClass } from './canteenStyles';
+import { CANTEEN_UI, formatInr, getStockStatusBadgeClass, validateCanteenSearchInput } from './canteenStyles';
 
 interface CanteenMenuTabProps {
   menuItems: CanteenMenuItemDto[];
@@ -42,6 +42,7 @@ export const CanteenMenuTab: React.FC<CanteenMenuTabProps> = ({
   const { addToast } = useToast();
   const [subTab, setSubTab] = useState<'items' | 'categories'>('items');
   const [search, setSearch] = useState('');
+  const [searchError, setSearchError] = useState('');
   const [foodTypeFilter, setFoodTypeFilter] = useState('ALL');
   const [resetBusy, setResetBusy] = useState(false);
 
@@ -49,13 +50,14 @@ export const CanteenMenuTab: React.FC<CanteenMenuTabProps> = ({
   const [itemModalOpen, setItemModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<CanteenMenuItemDto | null>(null);
   const [itemSubmitting, setItemSubmitting] = useState(false);
+  const [itemErrors, setItemErrors] = useState<Record<string, string>>({});
   const [itemForm, setItemForm] = useState({
     outletId: '',
     categoryId: '',
     code: '',
     name: '',
     description: '',
-    foodType: 'Veg',
+    foodType: '',
     price: '',
     dailyCapacity: '',
     servingSize: '',
@@ -70,6 +72,7 @@ export const CanteenMenuTab: React.FC<CanteenMenuTabProps> = ({
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [editingCat, setEditingCat] = useState<CanteenCategoryDto | null>(null);
   const [catSubmitting, setCatSubmitting] = useState(false);
+  const [catErrors, setCatErrors] = useState<Record<string, string>>({});
   const [catForm, setCatForm] = useState({
     name: '',
     description: '',
@@ -91,13 +94,14 @@ export const CanteenMenuTab: React.FC<CanteenMenuTabProps> = ({
   const openAddItem = () => {
     if (isReadOnly) return;
     setEditingItem(null);
+    setItemErrors({});
     setItemForm({
-      outletId: selectedOutletId !== 'ALL' ? selectedOutletId : String(outlets[0]?.outletId || ''),
-      categoryId: String(categories[0]?.categoryId || ''),
+      outletId: '',
+      categoryId: '',
       code: '',
       name: '',
       description: '',
-      foodType: 'Veg',
+      foodType: '',
       price: '',
       dailyCapacity: '',
       servingSize: '',
@@ -113,13 +117,14 @@ export const CanteenMenuTab: React.FC<CanteenMenuTabProps> = ({
   const openEditItem = (m: CanteenMenuItemDto) => {
     if (isReadOnly) return;
     setEditingItem(m);
+    setItemErrors({});
     setItemForm({
-      outletId: String(m.outletId),
-      categoryId: String(m.categoryId),
+      outletId: String(m.outletId || ''),
+      categoryId: String(m.categoryId || ''),
       code: m.code,
       name: m.name,
       description: m.description || '',
-      foodType: m.foodType || 'Veg',
+      foodType: m.foodType || '',
       price: String(m.price),
       dailyCapacity: String(m.dailyCapacity),
       servingSize: m.servingSize || '',
@@ -135,6 +140,34 @@ export const CanteenMenuTab: React.FC<CanteenMenuTabProps> = ({
   const handleItemSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isReadOnly || itemSubmitting) return;
+
+    const errs: Record<string, string> = {};
+    if (!itemForm.outletId) errs.outletId = 'Please select an outlet.';
+    if (!itemForm.categoryId) errs.categoryId = 'Please select a category / station.';
+    if (!itemForm.name.trim() || itemForm.name.trim().length < 2) {
+      errs.name = 'Please enter an item name (at least 2 characters).';
+    }
+    if (!itemForm.foodType) errs.foodType = 'Please select a food type.';
+    const priceNum = Number(itemForm.price);
+    if (!itemForm.price || Number.isNaN(priceNum) || priceNum <= 0) {
+      errs.price = 'Enter a valid price greater than ₹0.';
+    }
+    const capNum = Number(itemForm.dailyCapacity);
+    if (!itemForm.dailyCapacity || Number.isNaN(capNum) || capNum < 1 || !Number.isInteger(capNum)) {
+      errs.dailyCapacity = 'Enter a valid whole capacity (at least 1).';
+    }
+    if (itemForm.code.trim() && !/^[A-Za-z0-9\-_]{2,20}$/.test(itemForm.code.trim())) {
+      errs.code = 'Use 2-20 letters, numbers, "-" or "_".';
+    }
+    if (itemForm.description.trim().length > 300) {
+      errs.description = 'Description cannot exceed 300 characters.';
+    }
+
+    if (Object.keys(errs).length > 0) {
+      setItemErrors(errs);
+      return;
+    }
+
     try {
       setItemSubmitting(true);
       const payload = {
@@ -144,8 +177,8 @@ export const CanteenMenuTab: React.FC<CanteenMenuTabProps> = ({
         name: itemForm.name.trim(),
         description: itemForm.description.trim() || undefined,
         foodType: itemForm.foodType,
-        price: Number(itemForm.price) || 0,
-        dailyCapacity: Number(itemForm.dailyCapacity) || 0,
+        price: priceNum,
+        dailyCapacity: capNum,
         servingSize: itemForm.servingSize.trim() || undefined,
         calories: itemForm.calories.trim() || undefined,
         startTime: itemForm.startTime || undefined,
@@ -173,12 +206,30 @@ export const CanteenMenuTab: React.FC<CanteenMenuTabProps> = ({
   const handleCatSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isReadOnly || catSubmitting) return;
+
+    const errs: Record<string, string> = {};
+    if (!catForm.name.trim() || catForm.name.trim().length < 2) {
+      errs.name = 'Please enter a category name (at least 2 characters).';
+    }
+    const orderNum = Number(catForm.displayOrder);
+    if (catForm.displayOrder && (Number.isNaN(orderNum) || orderNum < 1)) {
+      errs.displayOrder = 'Display order must be 1 or greater.';
+    }
+    if (catForm.description.trim().length > 250) {
+      errs.description = 'Description cannot exceed 250 characters.';
+    }
+
+    if (Object.keys(errs).length > 0) {
+      setCatErrors(errs);
+      return;
+    }
+
     try {
       setCatSubmitting(true);
       const payload = {
         name: catForm.name.trim(),
         description: catForm.description.trim() || undefined,
-        displayOrder: Number(catForm.displayOrder) || 1,
+        displayOrder: orderNum || 1,
         status: catForm.status,
         branchName: branch,
       };
@@ -215,15 +266,23 @@ export const CanteenMenuTab: React.FC<CanteenMenuTabProps> = ({
 
           {subTab === 'items' && (
             <>
-              <div className="relative w-52">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search food or code..."
-                  className={CANTEEN_UI.searchInput}
-                />
+              <div className="w-56">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    data-skip-global-validation="true"
+                    value={search}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSearch(val);
+                      setSearchError(validateCanteenSearchInput(val));
+                    }}
+                    placeholder="Search food or code..."
+                    className={`${CANTEEN_UI.searchInput} ${searchError ? CANTEEN_UI.inputError : ''}`}
+                  />
+                </div>
+                {searchError && <p className={CANTEEN_UI.fieldError}>{searchError}</p>}
               </div>
               <select value={foodTypeFilter} onChange={(e) => setFoodTypeFilter(e.target.value)} className={CANTEEN_UI.filterSelect}>
                 <option value="ALL">All Types</option>
@@ -267,6 +326,7 @@ export const CanteenMenuTab: React.FC<CanteenMenuTabProps> = ({
                 type="button"
                 onClick={() => {
                   setEditingCat(null);
+                  setCatErrors({});
                   setCatForm({ name: '', description: '', displayOrder: String(categories.length + 1), status: 'Active' });
                   setCatModalOpen(true);
                 }}
@@ -489,57 +549,132 @@ export const CanteenMenuTab: React.FC<CanteenMenuTabProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleItemSubmit} className={CANTEEN_UI.modalBody}>
+            <form noValidate onSubmit={handleItemSubmit} className={CANTEEN_UI.modalBody}>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className={CANTEEN_UI.label}>Outlet *</label>
-                  <select required value={itemForm.outletId} onChange={(e) => setItemForm({ ...itemForm, outletId: e.target.value })} className={CANTEEN_UI.select}>
+                  <select
+                    value={itemForm.outletId}
+                    onChange={(e) => {
+                      setItemForm({ ...itemForm, outletId: e.target.value });
+                      setItemErrors((p) => ({ ...p, outletId: '' }));
+                    }}
+                    className={`${CANTEEN_UI.select} ${itemErrors.outletId ? CANTEEN_UI.inputError : ''}`}
+                  >
                     <option value="">Select Outlet</option>
                     {outlets.map((o) => <option key={o.outletId} value={o.outletId}>{o.name}</option>)}
                   </select>
+                  {itemErrors.outletId && <p className={CANTEEN_UI.fieldError}>{itemErrors.outletId}</p>}
                 </div>
                 <div>
                   <label className={CANTEEN_UI.label}>Category / Station *</label>
-                  <select required value={itemForm.categoryId} onChange={(e) => setItemForm({ ...itemForm, categoryId: e.target.value })} className={CANTEEN_UI.select}>
+                  <select
+                    value={itemForm.categoryId}
+                    onChange={(e) => {
+                      setItemForm({ ...itemForm, categoryId: e.target.value });
+                      setItemErrors((p) => ({ ...p, categoryId: '' }));
+                    }}
+                    className={`${CANTEEN_UI.select} ${itemErrors.categoryId ? CANTEEN_UI.inputError : ''}`}
+                  >
                     <option value="">Select Category</option>
                     {categories.map((c) => <option key={c.categoryId} value={c.categoryId}>{c.name}</option>)}
                   </select>
+                  {itemErrors.categoryId && <p className={CANTEEN_UI.fieldError}>{itemErrors.categoryId}</p>}
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className={CANTEEN_UI.label}>Item Name *</label>
-                  <input required type="text" value={itemForm.name} onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })} className={CANTEEN_UI.input} placeholder="e.g., Masala Dosa" />
+                  <input
+                    type="text"
+                    value={itemForm.name}
+                    onChange={(e) => {
+                      setItemForm({ ...itemForm, name: e.target.value });
+                      setItemErrors((p) => ({ ...p, name: '' }));
+                    }}
+                    className={`${CANTEEN_UI.input} ${itemErrors.name ? CANTEEN_UI.inputError : ''}`}
+                    placeholder="e.g., Masala Dosa"
+                  />
+                  {itemErrors.name && <p className={CANTEEN_UI.fieldError}>{itemErrors.name}</p>}
                 </div>
                 <div>
-                  <label className={CANTEEN_UI.label}>Food Type</label>
-                  <select value={itemForm.foodType} onChange={(e) => setItemForm({ ...itemForm, foodType: e.target.value })} className={CANTEEN_UI.select}>
+                  <label className={CANTEEN_UI.label}>Food Type *</label>
+                  <select
+                    value={itemForm.foodType}
+                    onChange={(e) => {
+                      setItemForm({ ...itemForm, foodType: e.target.value });
+                      setItemErrors((p) => ({ ...p, foodType: '' }));
+                    }}
+                    className={`${CANTEEN_UI.select} ${itemErrors.foodType ? CANTEEN_UI.inputError : ''}`}
+                  >
+                    <option value="">Select Food Type</option>
                     <option value="Veg">Veg</option>
                     <option value="Non-Veg">Non-Veg</option>
                     <option value="Egg">Egg</option>
                   </select>
+                  {itemErrors.foodType && <p className={CANTEEN_UI.fieldError}>{itemErrors.foodType}</p>}
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className={CANTEEN_UI.label}>Price (₹) *</label>
-                  <input required type="number" step="0.01" min="0" value={itemForm.price} onChange={(e) => setItemForm({ ...itemForm, price: e.target.value })} className={CANTEEN_UI.input} />
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={itemForm.price}
+                    onChange={(e) => {
+                      setItemForm({ ...itemForm, price: e.target.value });
+                      setItemErrors((p) => ({ ...p, price: '' }));
+                    }}
+                    className={`${CANTEEN_UI.input} ${itemErrors.price ? CANTEEN_UI.inputError : ''}`}
+                  />
+                  {itemErrors.price && <p className={CANTEEN_UI.fieldError}>{itemErrors.price}</p>}
                 </div>
                 <div>
                   <label className={CANTEEN_UI.label}>Daily Capacity *</label>
-                  <input required type="number" min="1" value={itemForm.dailyCapacity} onChange={(e) => setItemForm({ ...itemForm, dailyCapacity: e.target.value })} className={CANTEEN_UI.input} />
+                  <input
+                    type="number"
+                    min="1"
+                    value={itemForm.dailyCapacity}
+                    onChange={(e) => {
+                      setItemForm({ ...itemForm, dailyCapacity: e.target.value });
+                      setItemErrors((p) => ({ ...p, dailyCapacity: '' }));
+                    }}
+                    className={`${CANTEEN_UI.input} ${itemErrors.dailyCapacity ? CANTEEN_UI.inputError : ''}`}
+                  />
+                  {itemErrors.dailyCapacity && <p className={CANTEEN_UI.fieldError}>{itemErrors.dailyCapacity}</p>}
                 </div>
                 <div>
                   <label className={CANTEEN_UI.label}>Item Code</label>
-                  <input type="text" value={itemForm.code} onChange={(e) => setItemForm({ ...itemForm, code: e.target.value })} className={CANTEEN_UI.input} placeholder="Auto if blank" />
+                  <input
+                    type="text"
+                    value={itemForm.code}
+                    onChange={(e) => {
+                      setItemForm({ ...itemForm, code: e.target.value });
+                      setItemErrors((p) => ({ ...p, code: '' }));
+                    }}
+                    className={`${CANTEEN_UI.input} ${itemErrors.code ? CANTEEN_UI.inputError : ''}`}
+                    placeholder="Auto if blank"
+                  />
+                  {itemErrors.code && <p className={CANTEEN_UI.fieldError}>{itemErrors.code}</p>}
                 </div>
               </div>
 
               <div>
                 <label className={CANTEEN_UI.label}>Description</label>
-                <textarea rows={2} value={itemForm.description} onChange={(e) => setItemForm({ ...itemForm, description: e.target.value })} className={CANTEEN_UI.input} />
+                <textarea
+                  rows={2}
+                  value={itemForm.description}
+                  onChange={(e) => {
+                    setItemForm({ ...itemForm, description: e.target.value });
+                    setItemErrors((p) => ({ ...p, description: '' }));
+                  }}
+                  className={`${CANTEEN_UI.input} ${itemErrors.description ? CANTEEN_UI.inputError : ''}`}
+                />
+                {itemErrors.description && <p className={CANTEEN_UI.fieldError}>{itemErrors.description}</p>}
               </div>
 
               <div className={CANTEEN_UI.modalFooter}>
@@ -569,18 +704,47 @@ export const CanteenMenuTab: React.FC<CanteenMenuTabProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleCatSubmit} className={CANTEEN_UI.modalBody}>
+            <form noValidate onSubmit={handleCatSubmit} className={CANTEEN_UI.modalBody}>
               <div>
                 <label className={CANTEEN_UI.label}>Category Name *</label>
-                <input required type="text" value={catForm.name} onChange={(e) => setCatForm({ ...catForm, name: e.target.value })} className={CANTEEN_UI.input} placeholder="e.g., South Indian, Beverages" />
+                <input
+                  type="text"
+                  value={catForm.name}
+                  onChange={(e) => {
+                    setCatForm({ ...catForm, name: e.target.value });
+                    setCatErrors((p) => ({ ...p, name: '' }));
+                  }}
+                  className={`${CANTEEN_UI.input} ${catErrors.name ? CANTEEN_UI.inputError : ''}`}
+                  placeholder="e.g., South Indian, Beverages"
+                />
+                {catErrors.name && <p className={CANTEEN_UI.fieldError}>{catErrors.name}</p>}
               </div>
               <div>
                 <label className={CANTEEN_UI.label}>Display Order</label>
-                <input type="number" min="1" value={catForm.displayOrder} onChange={(e) => setCatForm({ ...catForm, displayOrder: e.target.value })} className={CANTEEN_UI.input} />
+                <input
+                  type="number"
+                  min="1"
+                  value={catForm.displayOrder}
+                  onChange={(e) => {
+                    setCatForm({ ...catForm, displayOrder: e.target.value });
+                    setCatErrors((p) => ({ ...p, displayOrder: '' }));
+                  }}
+                  className={`${CANTEEN_UI.input} ${catErrors.displayOrder ? CANTEEN_UI.inputError : ''}`}
+                />
+                {catErrors.displayOrder && <p className={CANTEEN_UI.fieldError}>{catErrors.displayOrder}</p>}
               </div>
               <div>
                 <label className={CANTEEN_UI.label}>Description</label>
-                <textarea rows={2} value={catForm.description} onChange={(e) => setCatForm({ ...catForm, description: e.target.value })} className={CANTEEN_UI.input} />
+                <textarea
+                  rows={2}
+                  value={catForm.description}
+                  onChange={(e) => {
+                    setCatForm({ ...catForm, description: e.target.value });
+                    setCatErrors((p) => ({ ...p, description: '' }));
+                  }}
+                  className={`${CANTEEN_UI.input} ${catErrors.description ? CANTEEN_UI.inputError : ''}`}
+                />
+                {catErrors.description && <p className={CANTEEN_UI.fieldError}>{catErrors.description}</p>}
               </div>
               <div className={CANTEEN_UI.modalFooter}>
                 <button type="button" disabled={catSubmitting} onClick={() => setCatModalOpen(false)} className={CANTEEN_UI.btnSecondary}>Cancel</button>

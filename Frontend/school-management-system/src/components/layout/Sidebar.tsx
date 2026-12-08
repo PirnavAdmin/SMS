@@ -808,7 +808,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         isHealthActive ||
         ["training", "communication", "chat", "meetings", "events", "reports", "settings"].includes(activeModule)
       ) {
-        return "School Administration";
+        return "Administration";
       }
       return null;
     })();
@@ -1370,6 +1370,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           title: "Core Operations",
           items: [
             { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+            { id: "virtual-id", label: "Virtual ID Card", icon: CreditCard },
             // { id: "ai-assistant", label: "AI ERP Assistant", icon: Sparkles }, /* Temporarily commented out */
             {
               id: "staff",
@@ -1448,7 +1449,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           ],
         },
         {
-          title: "School Administration",
+          title: "Administration",
           items: [
             ...(safeRole.includes('librarian') ? [] : [
               { id: "training", label: "Faculty Training", icon: GraduationCap }
@@ -1494,7 +1495,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           {effectiveCollapsed ? (
             <div
-              className="flex items-center justify-center w-10 h-10 rounded-xl bg-white dark:bg-slate-800/90 shadow-xs ring-1 ring-slate-900/5 dark:ring-white/10 cursor-pointer hover:ring-sky-500/30 overflow-hidden p-1 active:scale-95 transition-all mx-auto"
+              style={{ borderColor: 'var(--primary-color, #0ea5e9)' }}
+              className="flex items-center justify-center w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border shadow-xs cursor-pointer overflow-hidden p-1 active:scale-95 transition-all mx-auto"
               onClick={() => setCollapsed(false)}
               title={isSuperAdmin ? (superAdminName || "Super Admin") : (schoolProfile?.name || "School Dashboard")}
             >
@@ -1517,6 +1519,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
               ? (superAdminName?.trim() || "Super Admin")
               : (schoolProfile?.name?.trim() || "School Portal");
             const isWideLogo = Boolean(logoMeta && logoMeta.ratio > 1.45);
+            const brandLen = brandName.length;
+            const brandSizeClass =
+              brandLen <= 10
+                ? "text-[18px] leading-[1.15] tracking-[-0.025em]"
+                : brandLen <= 16
+                  ? "text-[16px] leading-[1.18] tracking-[-0.02em]"
+                  : brandLen <= 24
+                    ? "text-[14.5px] leading-[1.2] tracking-[-0.015em]"
+                    : brandLen <= 34
+                      ? "text-[13px] leading-[1.2] tracking-[-0.01em]"
+                      : "text-[11.5px] leading-[1.22] tracking-normal";
 
             return (
               <div className="flex items-center gap-2 w-full min-w-0">
@@ -1524,7 +1537,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   onClick={() => handleNav(isSuperAdmin ? "superadmin-dashboard" : "dashboard")}
                   title={brandName}
-                  className="no-glass flex-1 min-w-0 flex items-center gap-2.5 px-1.5 py-1 rounded-xl hover:bg-white/60 dark:hover:bg-slate-800/50 cursor-pointer transition-colors active:scale-98 text-left"
+                  style={{ borderColor: 'var(--primary-color, #0ea5e9)' }}
+                  className="no-glass flex-1 min-w-0 flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl bg-white dark:bg-slate-900 border shadow-xs hover:bg-white dark:hover:bg-slate-900 cursor-pointer transition-all active:scale-98 text-left"
                 >
                   <div
                     className={`${
@@ -1545,7 +1559,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <School className="w-4.5 h-4.5 text-sky-600 dark:text-sky-400 stroke-[2.2]" />
                     )}
                   </div>
-                  <span className="min-w-0 flex-1 font-extrabold text-[13px] leading-tight text-slate-900 dark:text-white line-clamp-2 break-words tracking-tight">
+                  <span
+                    style={{
+                      fontFamily: "'Sora', 'Plus Jakarta Sans', system-ui, sans-serif",
+                      color: 'var(--primary-color, #0ea5e9)',
+                    }}
+                    className={`min-w-0 flex-1 font-bold line-clamp-2 break-words ${brandSizeClass}`}
+                  >
                     {brandName}
                   </span>
                 </button>
@@ -1608,6 +1628,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 if (item.id === "library" || item.id === "librarian-attendance" || item.id === "library-timetable") {
                   return false;
                 }
+              }
+              if (item.id === "virtual-id" && !["student", "parent"].includes(safeRole)) {
+                return false;
               }
               if (safeRole === "student") {
                 if (item.id === "librarian-attendance" || item.id === "library-timetable") {

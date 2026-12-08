@@ -53,6 +53,7 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
   const [outletModalOpen, setOutletModalOpen] = useState(false);
   const [editingOutlet, setEditingOutlet] = useState<CanteenOutletDto | null>(null);
   const [outletBusy, setOutletBusy] = useState(false);
+  const [outletErrors, setOutletErrors] = useState<Record<string, string>>({});
   const [outletForm, setOutletForm] = useState({
     code: '',
     name: '',
@@ -68,6 +69,7 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
   // Settings State
   const [cfg, setCfg] = useState<CanteenSettingsDto>(settings);
   const [cfgBusy, setCfgBusy] = useState(false);
+  const [cfgErrors, setCfgErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     setCfg(settings);
@@ -80,9 +82,10 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
   // Feedback Modal State
   const [fbModalOpen, setFbModalOpen] = useState(false);
   const [fbBusy, setFbBusy] = useState(false);
+  const [fbErrors, setFbErrors] = useState<Record<string, string>>({});
   const [fbForm, setFbForm] = useState({
     customerName: '',
-    customerRole: 'Student',
+    customerRole: '',
     rating: '',
     category: '',
     subject: '',
@@ -90,6 +93,7 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
   });
   const [resolveTarget, setResolveTarget] = useState<CanteenFeedbackDto | null>(null);
   const [resolveNote, setResolveNote] = useState('');
+  const [resolveError, setResolveError] = useState('');
 
   useEffect(() => {
     if (subTab !== 'reports') return;
@@ -106,9 +110,30 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
   const handleSaveOutlet = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isReadOnly || outletBusy) return;
+
+    const errs: Record<string, string> = {};
+    if (!outletForm.name.trim() || outletForm.name.trim().length < 2) {
+      errs.name = 'Please enter an outlet name (at least 2 characters).';
+    }
+    if (!outletForm.openTime) errs.openTime = 'Please select opening time.';
+    if (!outletForm.closeTime) errs.closeTime = 'Please select closing time.';
+    if (outletForm.openTime && outletForm.closeTime && outletForm.openTime === outletForm.closeTime) {
+      errs.closeTime = 'Close time must differ from open time.';
+    }
+    if (outletForm.code.trim() && !/^[A-Za-z0-9\-_]{2,20}$/.test(outletForm.code.trim())) {
+      errs.code = 'Use 2-20 letters, numbers, "-" or "_".';
+    }
+    if (outletForm.fssaiLicenseNo.trim() && outletForm.fssaiLicenseNo.trim().length < 8) {
+      errs.fssaiLicenseNo = 'FSSAI license number must be at least 8 characters.';
+    }
+    if (Object.keys(errs).length > 0) {
+      setOutletErrors(errs);
+      return;
+    }
+
     try {
       setOutletBusy(true);
-      const payload = { ...outletForm, branchName: branch };
+      const payload = { ...outletForm, name: outletForm.name.trim(), branchName: branch };
       if (editingOutlet) {
         await updateCanteenOutletApi(editingOutlet.outletId, payload);
         addToast('success', 'Outlet Updated', `${payload.name} saved.`);
@@ -128,6 +153,28 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isReadOnly || cfgBusy) return;
+
+    const errs: Record<string, string> = {};
+    if (Number.isNaN(cfg.gstPercentage) || cfg.gstPercentage < 0 || cfg.gstPercentage > 50) {
+      errs.gstPercentage = 'Enter GST between 0 and 50%.';
+    }
+    if (Number.isNaN(cfg.packagingFee) || cfg.packagingFee < 0) {
+      errs.packagingFee = 'Packaging fee cannot be negative.';
+    }
+    if (Number.isNaN(cfg.autoExpireUnpaidMinutes) || cfg.autoExpireUnpaidMinutes < 1) {
+      errs.autoExpireUnpaidMinutes = 'Enter at least 1 minute.';
+    }
+    if (Number.isNaN(cfg.pickupHoldMinutes) || cfg.pickupHoldMinutes < 1) {
+      errs.pickupHoldMinutes = 'Enter at least 1 minute.';
+    }
+    if (cfg.upiVpa && cfg.upiVpa.trim() && !/^[a-zA-Z0-9.\-_]{2,}@[a-zA-Z]{2,}$/.test(cfg.upiVpa.trim())) {
+      errs.upiVpa = 'Enter a valid UPI VPA ID (e.g., canteen@upi).';
+    }
+    if (Object.keys(errs).length > 0) {
+      setCfgErrors(errs);
+      return;
+    }
+
     try {
       setCfgBusy(true);
       await updateCanteenSettingsApi({ ...cfg, branchName: branch });
@@ -194,6 +241,7 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
             type="button"
             onClick={() => {
               setEditingOutlet(null);
+              setOutletErrors({});
               setOutletForm({
                 code: '',
                 name: '',
@@ -330,7 +378,7 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
 
       {/* SETTINGS */}
       {subTab === 'settings' && (
-        <form onSubmit={handleSaveSettings} className={`${CANTEEN_UI.card} p-5 max-w-2xl space-y-4`}>
+        <form noValidate onSubmit={handleSaveSettings} className={`${CANTEEN_UI.card} p-5 max-w-2xl space-y-4`}>
           <h3 className={CANTEEN_UI.sectionTitle}>Order Rules & Payment Configuration</h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
@@ -340,9 +388,13 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
                 step="0.5"
                 disabled={isReadOnly}
                 value={cfg.gstPercentage}
-                onChange={(e) => setCfg({ ...cfg, gstPercentage: Number(e.target.value) })}
-                className={CANTEEN_UI.input}
+                onChange={(e) => {
+                  setCfg({ ...cfg, gstPercentage: Number(e.target.value) });
+                  setCfgErrors((p) => ({ ...p, gstPercentage: '' }));
+                }}
+                className={`${CANTEEN_UI.input} ${cfgErrors.gstPercentage ? CANTEEN_UI.inputError : ''}`}
               />
+              {cfgErrors.gstPercentage && <p className={CANTEEN_UI.fieldError}>{cfgErrors.gstPercentage}</p>}
             </div>
             <div>
               <label className={CANTEEN_UI.label}>Packaging Fee (₹)</label>
@@ -351,9 +403,13 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
                 step="1"
                 disabled={isReadOnly}
                 value={cfg.packagingFee}
-                onChange={(e) => setCfg({ ...cfg, packagingFee: Number(e.target.value) })}
-                className={CANTEEN_UI.input}
+                onChange={(e) => {
+                  setCfg({ ...cfg, packagingFee: Number(e.target.value) });
+                  setCfgErrors((p) => ({ ...p, packagingFee: '' }));
+                }}
+                className={`${CANTEEN_UI.input} ${cfgErrors.packagingFee ? CANTEEN_UI.inputError : ''}`}
               />
+              {cfgErrors.packagingFee && <p className={CANTEEN_UI.fieldError}>{cfgErrors.packagingFee}</p>}
             </div>
             <div>
               <label className={CANTEEN_UI.label}>Unpaid Expire (m)</label>
@@ -361,9 +417,13 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
                 type="number"
                 disabled={isReadOnly}
                 value={cfg.autoExpireUnpaidMinutes}
-                onChange={(e) => setCfg({ ...cfg, autoExpireUnpaidMinutes: Number(e.target.value) })}
-                className={CANTEEN_UI.input}
+                onChange={(e) => {
+                  setCfg({ ...cfg, autoExpireUnpaidMinutes: Number(e.target.value) });
+                  setCfgErrors((p) => ({ ...p, autoExpireUnpaidMinutes: '' }));
+                }}
+                className={`${CANTEEN_UI.input} ${cfgErrors.autoExpireUnpaidMinutes ? CANTEEN_UI.inputError : ''}`}
               />
+              {cfgErrors.autoExpireUnpaidMinutes && <p className={CANTEEN_UI.fieldError}>{cfgErrors.autoExpireUnpaidMinutes}</p>}
             </div>
             <div>
               <label className={CANTEEN_UI.label}>Pickup Hold (m)</label>
@@ -371,9 +431,13 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
                 type="number"
                 disabled={isReadOnly}
                 value={cfg.pickupHoldMinutes}
-                onChange={(e) => setCfg({ ...cfg, pickupHoldMinutes: Number(e.target.value) })}
-                className={CANTEEN_UI.input}
+                onChange={(e) => {
+                  setCfg({ ...cfg, pickupHoldMinutes: Number(e.target.value) });
+                  setCfgErrors((p) => ({ ...p, pickupHoldMinutes: '' }));
+                }}
+                className={`${CANTEEN_UI.input} ${cfgErrors.pickupHoldMinutes ? CANTEEN_UI.inputError : ''}`}
               />
+              {cfgErrors.pickupHoldMinutes && <p className={CANTEEN_UI.fieldError}>{cfgErrors.pickupHoldMinutes}</p>}
             </div>
           </div>
 
@@ -384,10 +448,14 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
                 type="text"
                 disabled={isReadOnly}
                 value={cfg.upiVpa || ''}
-                onChange={(e) => setCfg({ ...cfg, upiVpa: e.target.value })}
-                className={CANTEEN_UI.input}
+                onChange={(e) => {
+                  setCfg({ ...cfg, upiVpa: e.target.value });
+                  setCfgErrors((p) => ({ ...p, upiVpa: '' }));
+                }}
+                className={`${CANTEEN_UI.input} ${cfgErrors.upiVpa ? CANTEEN_UI.inputError : ''}`}
                 placeholder="canteen@upi"
               />
+              {cfgErrors.upiVpa && <p className={CANTEEN_UI.fieldError}>{cfgErrors.upiVpa}</p>}
             </div>
             <div>
               <label className={CANTEEN_UI.label}>Merchant Display Name</label>
@@ -539,6 +607,7 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
                               onClick={() => {
                                 setResolveTarget(f);
                                 setResolveNote('');
+                                setResolveError('');
                               }}
                               className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                             >
@@ -568,25 +637,63 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
               </div>
               <button type="button" disabled={outletBusy} onClick={() => setOutletModalOpen(false)} className={CANTEEN_UI.modalCloseBtn}><X className="w-4 h-4" /></button>
             </div>
-            <form onSubmit={handleSaveOutlet} className={CANTEEN_UI.modalBody}>
+            <form noValidate onSubmit={handleSaveOutlet} className={CANTEEN_UI.modalBody}>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className={CANTEEN_UI.label}>Outlet Name *</label>
-                  <input required type="text" value={outletForm.name} onChange={(e) => setOutletForm({ ...outletForm, name: e.target.value })} className={CANTEEN_UI.input} placeholder="e.g., Main Block Cafeteria" />
+                  <input
+                    type="text"
+                    value={outletForm.name}
+                    onChange={(e) => {
+                      setOutletForm({ ...outletForm, name: e.target.value });
+                      setOutletErrors((p) => ({ ...p, name: '' }));
+                    }}
+                    className={`${CANTEEN_UI.input} ${outletErrors.name ? CANTEEN_UI.inputError : ''}`}
+                    placeholder="e.g., Main Block Cafeteria"
+                  />
+                  {outletErrors.name && <p className={CANTEEN_UI.fieldError}>{outletErrors.name}</p>}
                 </div>
                 <div>
                   <label className={CANTEEN_UI.label}>Outlet Code</label>
-                  <input type="text" value={outletForm.code} onChange={(e) => setOutletForm({ ...outletForm, code: e.target.value })} className={CANTEEN_UI.input} placeholder="Auto if blank" />
+                  <input
+                    type="text"
+                    value={outletForm.code}
+                    onChange={(e) => {
+                      setOutletForm({ ...outletForm, code: e.target.value });
+                      setOutletErrors((p) => ({ ...p, code: '' }));
+                    }}
+                    className={`${CANTEEN_UI.input} ${outletErrors.code ? CANTEEN_UI.inputError : ''}`}
+                    placeholder="Auto if blank"
+                  />
+                  {outletErrors.code && <p className={CANTEEN_UI.fieldError}>{outletErrors.code}</p>}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className={CANTEEN_UI.label}>Open Time *</label>
-                  <input required type="time" value={outletForm.openTime} onChange={(e) => setOutletForm({ ...outletForm, openTime: e.target.value })} className={CANTEEN_UI.input} />
+                  <input
+                    type="time"
+                    value={outletForm.openTime}
+                    onChange={(e) => {
+                      setOutletForm({ ...outletForm, openTime: e.target.value });
+                      setOutletErrors((p) => ({ ...p, openTime: '' }));
+                    }}
+                    className={`${CANTEEN_UI.input} ${outletErrors.openTime ? CANTEEN_UI.inputError : ''}`}
+                  />
+                  {outletErrors.openTime && <p className={CANTEEN_UI.fieldError}>{outletErrors.openTime}</p>}
                 </div>
                 <div>
                   <label className={CANTEEN_UI.label}>Close Time *</label>
-                  <input required type="time" value={outletForm.closeTime} onChange={(e) => setOutletForm({ ...outletForm, closeTime: e.target.value })} className={CANTEEN_UI.input} />
+                  <input
+                    type="time"
+                    value={outletForm.closeTime}
+                    onChange={(e) => {
+                      setOutletForm({ ...outletForm, closeTime: e.target.value });
+                      setOutletErrors((p) => ({ ...p, closeTime: '' }));
+                    }}
+                    className={`${CANTEEN_UI.input} ${outletErrors.closeTime ? CANTEEN_UI.inputError : ''}`}
+                  />
+                  {outletErrors.closeTime && <p className={CANTEEN_UI.fieldError}>{outletErrors.closeTime}</p>}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -596,7 +703,16 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
                 </div>
                 <div>
                   <label className={CANTEEN_UI.label}>FSSAI License No</label>
-                  <input type="text" value={outletForm.fssaiLicenseNo} onChange={(e) => setOutletForm({ ...outletForm, fssaiLicenseNo: e.target.value })} className={CANTEEN_UI.input} />
+                  <input
+                    type="text"
+                    value={outletForm.fssaiLicenseNo}
+                    onChange={(e) => {
+                      setOutletForm({ ...outletForm, fssaiLicenseNo: e.target.value });
+                      setOutletErrors((p) => ({ ...p, fssaiLicenseNo: '' }));
+                    }}
+                    className={`${CANTEEN_UI.input} ${outletErrors.fssaiLicenseNo ? CANTEEN_UI.inputError : ''}`}
+                  />
+                  {outletErrors.fssaiLicenseNo && <p className={CANTEEN_UI.fieldError}>{outletErrors.fssaiLicenseNo}</p>}
                 </div>
               </div>
               <div className={CANTEEN_UI.modalFooter}>
@@ -622,17 +738,37 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
               <button type="button" onClick={() => setFbModalOpen(false)} className={CANTEEN_UI.modalCloseBtn}><X className="w-4 h-4" /></button>
             </div>
             <form
+              noValidate
               onSubmit={async (e) => {
                 e.preventDefault();
+                const errs: Record<string, string> = {};
+                if (!fbForm.customerName.trim() || fbForm.customerName.trim().length < 2) {
+                  errs.customerName = 'Please enter customer name (at least 2 characters).';
+                }
+                if (!fbForm.rating) errs.rating = 'Please select a rating.';
+                if (!fbForm.subject.trim() || fbForm.subject.trim().length < 3) {
+                  errs.subject = 'Please enter a subject (at least 3 characters).';
+                }
+                if (!fbForm.message.trim() || fbForm.message.trim().length < 5) {
+                  errs.message = 'Please enter feedback message (at least 5 characters).';
+                }
+                if (Object.keys(errs).length > 0) {
+                  setFbErrors(errs);
+                  return;
+                }
                 setFbBusy(true);
                 try {
                   await createCanteenFeedbackApi({
                     ...fbForm,
+                    customerName: fbForm.customerName.trim(),
+                    subject: fbForm.subject.trim(),
+                    message: fbForm.message.trim(),
                     rating: Number(fbForm.rating) || 0,
                     outletId: selectedOutletId !== 'ALL' ? Number(selectedOutletId) : undefined,
                     branchName: branch,
                   });
                   setFbModalOpen(false);
+                  setFbErrors({});
                   addToast('success', 'Feedback Saved', 'Customer feedback logged.');
                   await onRefresh();
                 } finally {
@@ -644,23 +780,58 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className={CANTEEN_UI.label}>Customer Name *</label>
-                  <input required type="text" value={fbForm.customerName} onChange={(e) => setFbForm({ ...fbForm, customerName: e.target.value })} className={CANTEEN_UI.input} />
+                  <input
+                    type="text"
+                    value={fbForm.customerName}
+                    onChange={(e) => {
+                      setFbForm({ ...fbForm, customerName: e.target.value });
+                      setFbErrors((p) => ({ ...p, customerName: '' }));
+                    }}
+                    className={`${CANTEEN_UI.input} ${fbErrors.customerName ? CANTEEN_UI.inputError : ''}`}
+                  />
+                  {fbErrors.customerName && <p className={CANTEEN_UI.fieldError}>{fbErrors.customerName}</p>}
                 </div>
                 <div>
                   <label className={CANTEEN_UI.label}>Rating (1-5) *</label>
-                  <select required value={fbForm.rating} onChange={(e) => setFbForm({ ...fbForm, rating: e.target.value })} className={CANTEEN_UI.select}>
+                  <select
+                    value={fbForm.rating}
+                    onChange={(e) => {
+                      setFbForm({ ...fbForm, rating: e.target.value });
+                      setFbErrors((p) => ({ ...p, rating: '' }));
+                    }}
+                    className={`${CANTEEN_UI.select} ${fbErrors.rating ? CANTEEN_UI.inputError : ''}`}
+                  >
                     <option value="">Select Rating</option>
                     {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} Stars</option>)}
                   </select>
+                  {fbErrors.rating && <p className={CANTEEN_UI.fieldError}>{fbErrors.rating}</p>}
                 </div>
               </div>
               <div>
                 <label className={CANTEEN_UI.label}>Subject *</label>
-                <input required type="text" value={fbForm.subject} onChange={(e) => setFbForm({ ...fbForm, subject: e.target.value })} className={CANTEEN_UI.input} />
+                <input
+                  type="text"
+                  value={fbForm.subject}
+                  onChange={(e) => {
+                    setFbForm({ ...fbForm, subject: e.target.value });
+                    setFbErrors((p) => ({ ...p, subject: '' }));
+                  }}
+                  className={`${CANTEEN_UI.input} ${fbErrors.subject ? CANTEEN_UI.inputError : ''}`}
+                />
+                {fbErrors.subject && <p className={CANTEEN_UI.fieldError}>{fbErrors.subject}</p>}
               </div>
               <div>
                 <label className={CANTEEN_UI.label}>Message *</label>
-                <textarea required rows={3} value={fbForm.message} onChange={(e) => setFbForm({ ...fbForm, message: e.target.value })} className={CANTEEN_UI.input} />
+                <textarea
+                  rows={3}
+                  value={fbForm.message}
+                  onChange={(e) => {
+                    setFbForm({ ...fbForm, message: e.target.value });
+                    setFbErrors((p) => ({ ...p, message: '' }));
+                  }}
+                  className={`${CANTEEN_UI.input} ${fbErrors.message ? CANTEEN_UI.inputError : ''}`}
+                />
+                {fbErrors.message && <p className={CANTEEN_UI.fieldError}>{fbErrors.message}</p>}
               </div>
               <div className={CANTEEN_UI.modalFooter}>
                 <button type="button" onClick={() => setFbModalOpen(false)} className={CANTEEN_UI.btnSecondary}>Cancel</button>
@@ -682,21 +853,39 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
                 <h3 className={CANTEEN_UI.modalTitle}>Resolve Feedback</h3>
                 <p className={CANTEEN_UI.modalSubtitle}>{resolveTarget.subject}</p>
               </div>
-              <button type="button" onClick={() => setResolveTarget(null)} className={CANTEEN_UI.modalCloseBtn}><X className="w-4 h-4" /></button>
+              <button type="button" onClick={() => { setResolveTarget(null); setResolveError(''); }} className={CANTEEN_UI.modalCloseBtn}><X className="w-4 h-4" /></button>
             </div>
             <div className={CANTEEN_UI.modalBody}>
-              <label className={CANTEEN_UI.label}>Resolution Note *</label>
-              <textarea rows={3} value={resolveNote} onChange={(e) => setResolveNote(e.target.value)} className={CANTEEN_UI.input} placeholder="Action taken by canteen team..." />
+              <div>
+                <label className={CANTEEN_UI.label}>Resolution Note *</label>
+                <textarea
+                  rows={3}
+                  value={resolveNote}
+                  onChange={(e) => {
+                    setResolveNote(e.target.value);
+                    if (e.target.value.trim().length >= 3) setResolveError('');
+                  }}
+                  className={`${CANTEEN_UI.input} ${resolveError ? CANTEEN_UI.inputError : ''}`}
+                  placeholder="Action taken by canteen team..."
+                />
+                {resolveError && <p className={CANTEEN_UI.fieldError}>{resolveError}</p>}
+              </div>
             </div>
             <div className={`${CANTEEN_UI.modalFooter} px-5 pb-4`}>
-              <button type="button" onClick={() => setResolveTarget(null)} className={CANTEEN_UI.btnSecondary}>Cancel</button>
+              <button type="button" onClick={() => { setResolveTarget(null); setResolveError(''); }} className={CANTEEN_UI.btnSecondary}>Cancel</button>
               <button
                 type="button"
-                disabled={!resolveNote.trim() || fbBusy}
+                disabled={fbBusy}
                 onClick={async () => {
+                  const trimmed = resolveNote.trim();
+                  if (trimmed.length < 3) {
+                    setResolveError('Please enter a resolution note (at least 3 characters).');
+                    return;
+                  }
+                  setResolveError('');
                   setFbBusy(true);
                   try {
-                    await resolveCanteenFeedbackApi(resolveTarget.feedbackId, resolveNote.trim());
+                    await resolveCanteenFeedbackApi(resolveTarget.feedbackId, trimmed);
                     setResolveTarget(null);
                     addToast('success', 'Resolved', 'Feedback ticket closed.');
                     await onRefresh();

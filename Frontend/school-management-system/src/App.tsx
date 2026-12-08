@@ -73,6 +73,10 @@ const StudentList = lazyNamed(
   () => import("./components/modules/Students/StudentList"),
   "StudentList",
 );
+const StudentVirtualIdView = lazyNamed(
+  () => import("./components/modules/Students/StudentVirtualIdView"),
+  "StudentVirtualIdView",
+);
 const StudentPromotionView = lazyNamed(
   () =>
     import("./components/modules/Students/Student Promotion/StudentPromotionView"),
@@ -1127,6 +1131,12 @@ const MainLayout: React.FC = () => {
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <SettingsView />
+        );
+      case "virtual-id":
+        return !hasModuleAccess(role || userRole, "virtual-id") ? (
+          <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
+        ) : (
+          <StudentVirtualIdView />
         );
       case "students":
       case "student-directory":

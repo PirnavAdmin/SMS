@@ -43,6 +43,7 @@ import {
   AlertTriangle,
   History,
   ArrowUpRight,
+  CreditCard,
 } from "lucide-react";
 import { useData, formatAcademicYear, matchesAcademicYear } from "../../../context/DataContext";
 import { useAuth } from "../../../context/AuthContext";
@@ -65,6 +66,7 @@ import { resolveMediaUrl, DEFAULT_USER_AVATAR, createOptimizedAvatarDataUrl } fr
 import { validateFullName, validateEmail, validate10DigitPhone, validatePhoneNumber, sanitizePhoneInput, sanitizeEmailInput, validateCampusName, validateCampusCode, validateCampusAddress, validateAcademicSessionName, formatTitleCase, validateSearchQuery } from "../../../utils/validation";
 import { SchoolLogoUploader } from "./SchoolLogoUploader";
 import { CertificateSettingsTab } from "./CertificateSettingsTab";
+import { IdCardSettingsTab } from "./IdCardSettingsTab";
 import {
   updateSchoolSettingsApi,
   updateCampusesApi,
@@ -247,6 +249,7 @@ export const SettingsView: React.FC = () => {
     | "campus"
     | "academic-year"
     | "certificates"
+    | "id-cards"
     | "automated-ids"
     | "backup"
     | "audit"
@@ -259,6 +262,7 @@ export const SettingsView: React.FC = () => {
         "campus",
         "academic-year",
         "certificates",
+        "id-cards",
         "automated-ids",
         "backup",
         "audit"
@@ -1817,6 +1821,12 @@ export const SettingsView: React.FC = () => {
               visible: isAdminOrSuperAdmin,
             },
             {
+              id: "id-cards",
+              label: "ID Card Configuration",
+              icon: CreditCard,
+              visible: isAdminOrSuperAdmin,
+            },
+            {
               id: "automated-ids",
               label: "Automated ID Settings",
               icon: Layers,
@@ -3050,6 +3060,9 @@ export const SettingsView: React.FC = () => {
 
       {/* TAB 4: CERTIFICATES SETTINGS (NEW CERTIFICATE MODULE CONFIGURATION) */}
       {activeTab === "certificates" && <CertificateSettingsTab />}
+
+      {/* TAB 4.2: GLOBAL ID CARD DESIGNER (STUDENTS & STAFF) */}
+      {activeTab === "id-cards" && <IdCardSettingsTab />}
 
       {/* TAB 4.5: AUTOMATED ID & SERIAL NUMBER SEQUENCE SETTINGS (EXACT DESIGN MATCH) */}
       {activeTab === "automated-ids" && (

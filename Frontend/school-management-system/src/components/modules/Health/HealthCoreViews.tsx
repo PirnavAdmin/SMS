@@ -917,16 +917,45 @@ export const StaffHealthProfilesView: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected) return;
-    await upsertStaffHealthProfileApi({
-      staffId: selected.staff.staffId,
-      ...form,
-      heightCm: form.heightCm ? Number(form.heightCm) : null,
-      weightKg: form.weightKg ? Number(form.weightKg) : null,
-    });
-    addToast('Staff health profile updated.', 'success');
-    await openDetail(selected.staff.staffId);
-    load();
+    if (form.heightCm && (Number(form.heightCm) < 30 || Number(form.heightCm) > 250)) {
+      addToast('Height must be in cm (30–250, e.g. 167).', 'error');
+      return;
+    }
+    if (form.weightKg && (Number(form.weightKg) < 2 || Number(form.weightKg) > 300)) {
+      addToast('Weight must be in kg (2–300, e.g. 68).', 'error');
+      return;
+    }
+    try {
+      await upsertStaffHealthProfileApi({
+        staffId: selected.staff.staffId,
+        ...form,
+        heightCm: form.heightCm ? Number(form.heightCm) : null,
+        weightKg: form.weightKg ? Number(form.weightKg) : null,
+      });
+      addToast('Staff health profile updated.', 'success');
+      await openDetail(selected.staff.staffId);
+      load();
+    } catch (err: any) {
+      addToast(err?.message || 'Failed to save staff health profile.', 'error');
+    }
   };
+
+  const liveH = Number(form.heightCm);
+  const liveW = Number(form.weightKg);
+  const computedStaffBmi =
+    liveH >= 30 && liveH <= 250 && liveW >= 2 && liveW <= 300
+      ? Number((liveW / ((liveH / 100) * (liveH / 100))).toFixed(2))
+      : selected?.profile?.bmi ?? null;
+  const staffBmiCategory =
+    computedStaffBmi == null
+      ? null
+      : computedStaffBmi < 18.5
+        ? 'Underweight (Adult Reference)'
+        : computedStaffBmi < 25
+          ? 'Healthy Weight (Adult Reference)'
+          : computedStaffBmi < 30
+            ? 'Overweight (Adult Reference)'
+            : 'Obesity Range (Adult Reference)';
 
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -951,7 +980,9 @@ export const StaffHealthProfilesView: React.FC = () => {
                 <span>{s.fullName}</span>
                 <span className="text-xs text-sky-700">{s.bloodGroup}</span>
               </div>
-              <div className="text-xs text-slate-500">{s.employeeId} • {s.designation || s.department}</div>
+              <div className="text-xs text-slate-500">
+                {s.employeeId} • {s.designation || s.department} {s.bmi ? `• BMI ${s.bmi}` : ''}
+              </div>
               <div className="mt-1.5">
                 <SafetyBadges allergies={s.knownAllergies} chronic={s.existingMedicalInfo} />
               </div>
@@ -973,19 +1004,40 @@ export const StaffHealthProfilesView: React.FC = () => {
               <p className="text-slate-500">{selected.staff.designation} • {selected.staff.department}</p>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <select value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })} className="rounded-lg border border-slate-200 p-2">
-                {BLOOD_GROUPS.map((bg) => <option key={bg} value={bg}>{bg}</option>)}
-              </select>
-              <select value={form.bloodGroupStatus} onChange={(e) => setForm({ ...form, bloodGroupStatus: e.target.value })} className="rounded-lg border border-slate-200 p-2">
-                {BLOOD_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
-              </select>
-              <input type="number" step="0.1" placeholder="Height (cm)" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
-              <input type="number" step="0.1" placeholder="Weight (kg)" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  Blood Group <span className="text-rose-600">*</span>
+                </label>
+                <select value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })} className="w-full rounded-lg border border-slate-200 p-2">
+                  {BLOOD_GROUPS.map((bg) => <option key={bg} value={bg}>{bg}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  Verification Status <span className="text-rose-600">*</span>
+                </label>
+                <select value={form.bloodGroupStatus} onChange={(e) => setForm({ ...form, bloodGroupStatus: e.target.value })} className="w-full rounded-lg border border-slate-200 p-2">
+                  {BLOOD_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">Height (cm)</label>
+                <input type="number" step="0.1" min="30" max="250" placeholder="e.g. 167 (30-250)" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} className="w-full rounded-lg border border-slate-200 p-2" />
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">Weight (kg)</label>
+                <input type="number" step="0.1" min="2" max="300" placeholder="e.g. 68 (2-300)" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })} className="w-full rounded-lg border border-slate-200 p-2" />
+              </div>
               <input placeholder="Known Allergies" value={form.knownAllergies} onChange={(e) => setForm({ ...form, knownAllergies: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
               <input placeholder="Existing Medical Info" value={form.existingMedicalInfo} onChange={(e) => setForm({ ...form, existingMedicalInfo: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
               <input placeholder="Emergency Contact Name" value={form.emergencyContactName} onChange={(e) => setForm({ ...form, emergencyContactName: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
               <input placeholder="Emergency Contact Phone" value={form.emergencyContactPhone} onChange={(e) => setForm({ ...form, emergencyContactPhone: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
             </div>
+            {computedStaffBmi != null && (
+              <div className="rounded-lg bg-sky-50/70 p-2.5 text-sky-900">
+                BMI: <strong>{computedStaffBmi}</strong> — {staffBmiCategory}
+              </div>
+            )}
             <div className="flex justify-end">
               <button type="submit" className="rounded-lg bg-[#087bae] px-4 py-2 font-semibold text-white cursor-pointer">Save Staff Profile</button>
             </div>
