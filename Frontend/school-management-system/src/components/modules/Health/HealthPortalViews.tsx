@@ -111,7 +111,7 @@ export const StudentHealthPortalView: React.FC = () => {
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
-          <h3 className="text-sm font-bold text-slate-900">Infirmary Visits &amp; Checkup Results</h3>
+          <h3 className="text-sm font-bold text-slate-900">Medical Visits &amp; Checkup Results</h3>
           {(detail.visits ?? []).map((v) => (
             <div key={v.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs">
               <div className="flex justify-between font-semibold text-slate-800">
@@ -214,7 +214,7 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
           </div>
           <div>
             <h1 className="text-lg font-bold text-slate-900">Child Health &amp; Infirmary Portal</h1>
-            <p className="text-xs text-slate-500">Growth history, infirmary visits, prescriptions, checkup consent &amp; medical documents</p>
+            <p className="text-xs text-slate-500">Growth history, medical visits, prescriptions, checkup consent &amp; medical documents</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -246,7 +246,7 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
               <div className="mt-1 font-semibold text-slate-900">{detail.profile.knownAllergies || 'None'}</div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <div className="text-slate-500">Infirmary Visits</div>
+              <div className="text-slate-500">Medical Visits</div>
               <div className="mt-1 text-base font-bold text-slate-900">{detail.visits.length}</div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-4">
@@ -262,7 +262,7 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
               <h3 className="text-sm font-bold text-slate-900">Visit Timeline (Plain-Language Summary)</h3>
               {(detail.visits?.length ?? 0) === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
-                  No infirmary visits recorded yet.
+                  No medical visits recorded yet.
                 </div>
               ) : (
                 <div className="relative space-y-3 pl-4 before:absolute before:left-1.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-sky-100">
@@ -409,7 +409,7 @@ export const StaffHealthPortalView: React.FC = () => {
                 <div className="mt-1 text-base font-bold text-sky-700">{detail.profile.bloodGroup}</div>
               </div>
               <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <div className="text-slate-500">My Infirmary Visits</div>
+                <div className="text-slate-500">My Medical Visits</div>
                 <div className="mt-1 text-base font-bold text-slate-900">{detail.visits?.length ?? 0}</div>
               </div>
               <div className="rounded-xl border border-slate-200 bg-white p-4">

@@ -76,7 +76,7 @@ export const HealthDashboardView: React.FC<{ onNavigateTab?: (tab: string) => vo
 
   const cards = [
     {
-      label: 'TOTAL INFIRMARY VISITS',
+      label: 'TOTAL MEDICAL VISITS',
       sub: 'All recorded visits',
       value: kpis.totalInfirmaryVisits,
       icon: HeartPulse,
@@ -173,7 +173,7 @@ export const HealthDashboardView: React.FC<{ onNavigateTab?: (tab: string) => vo
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SimpleBarChart
-          title="Monthly Infirmary Visits"
+          title="Monthly Medical Visits"
           items={(data?.charts?.monthlyVisits ?? []).map((x) => ({ label: x.label, value: x.count }))}
           barColor="#087bae"
         />
@@ -421,7 +421,7 @@ export const InfirmaryVisitsView: React.FC = () => {
             {loading ? (
               <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-400">Loading visits...</td></tr>
             ) : visits.length === 0 ? (
-              <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-400">No infirmary visits recorded yet.</td></tr>
+              <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-400">No medical visits recorded yet.</td></tr>
             ) : visits.map((v) => (
               <tr key={v.id} className="hover:bg-slate-50/70">
                 <td className="px-4 py-3 font-semibold text-sky-700">{v.visitCode}</td>

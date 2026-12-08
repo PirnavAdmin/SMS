@@ -34,9 +34,9 @@ const HEALTH_GROUPS = {
   },
   clinical: {
     title: 'Infirmary & Clinical Care',
-    subtitle: 'Infirmary visits, periodic health checkups, prescriptions, medication & referrals',
+    subtitle: 'Medical visits, periodic health checkups, prescriptions, medication & referrals',
     tabs: [
-      { id: 'health-visits', label: 'Infirmary Visits' },
+      { id: 'health-visits', label: 'Medical Visits' },
       { id: 'health-checkups', label: 'Periodic Health Checkups' },
       { id: 'health-assessments', label: 'Medical Assessments' },
       { id: 'health-prescriptions', label: 'Prescription Management' },
