@@ -794,6 +794,11 @@ public class HealthController : ControllerBase
         if (!IsHealthAdminOrPrincipal()) return Forbid();
         var branchId = GetBranchId();
 
+        if (dto.HeightCm.HasValue && (dto.HeightCm.Value < 30m || dto.HeightCm.Value > 250m))
+            return BadRequest(new { message = "Height must be in centimeters (30-250 cm)." });
+        if (dto.WeightKg.HasValue && (dto.WeightKg.Value < 2m || dto.WeightKg.Value > 300m))
+            return BadRequest(new { message = "Weight must be in kilograms (2-300 kg)." });
+
         var staff = await _db.Staff.AsNoTracking()
             .FirstOrDefaultAsync(s => s.StaffId == dto.StaffId);
         if (staff == null) return NotFound(new { message = "Staff member not found." });
