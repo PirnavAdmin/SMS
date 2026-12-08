@@ -1915,6 +1915,63 @@ namespace SMS.Api.Controllers.Sports
             }
 
             var scopedIds = await GetScopedStudentIdsAsync();
+
+            // Backfill legacy approved event participants that lack a corresponding SportsRegistrations record
+            var participantSyncQuery = _context.SportsEventParticipants
+                .Include(p => p.Event)
+                .Where(p => !p.IsDeleted && p.StudentId.HasValue && p.Event != null && !p.Event.IsDeleted);
+            if (scopedIds != null)
+            {
+                participantSyncQuery = participantSyncQuery.Where(p => p.StudentId.HasValue && scopedIds.Contains(p.StudentId.Value));
+            }
+            var approvedParticipants = await participantSyncQuery.ToListAsync();
+            if (approvedParticipants.Count > 0)
+            {
+                var pStudentIds = approvedParticipants.Select(p => p.StudentId!.Value).Distinct().ToList();
+                var pEventIds = approvedParticipants.Select(p => p.EventId).Distinct().ToList();
+                var existingRegKeys = await _context.SportsRegistrations.AsNoTracking()
+                    .Where(r => !r.IsDeleted && r.EventId.HasValue && pEventIds.Contains(r.EventId.Value) && pStudentIds.Contains(r.StudentId))
+                    .Select(r => new { r.EventId, r.StudentId })
+                    .ToListAsync();
+                var keySet = existingRegKeys.Select(x => (x.EventId!.Value, x.StudentId)).ToHashSet();
+
+                var addedAny = false;
+                foreach (var p in approvedParticipants)
+                {
+                    var key = (p.EventId, p.StudentId!.Value);
+                    if (!keySet.Contains(key) && p.Event != null)
+                    {
+                        keySet.Add(key);
+                        _context.SportsRegistrations.Add(new SportsRegistration
+                        {
+                            RegistrationCode = $"SREG-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}",
+                            AcademicYear = p.Event.AcademicYear,
+                            StudentId = p.StudentId.Value,
+                            SportId = p.Event.SportId,
+                            EventId = p.EventId,
+                            RegistrationDate = p.RegistrationDate,
+                            ParticipationCategory = p.Event.EventName,
+                            SkillLevel = "Beginner",
+                            MedicalFitnessStatus = "Fit",
+                            ParentConsent = true,
+                            ConsentStatus = "Provided",
+                            ConsentDate = p.RegistrationDate,
+                            AssignedCoachId = p.Event.AssignedCoachId,
+                            RegistrationStatus = "Approved",
+                            Remarks = p.Remarks ?? $"Event Registration: {p.Event.EventName} ({p.Event.EventCode})",
+                            BranchName = p.Event.BranchName,
+                            CreatedBy = "System",
+                            CreatedAt = p.RegistrationDate
+                        });
+                        addedAny = true;
+                    }
+                }
+                if (addedAny)
+                {
+                    await _context.SaveChangesAsync();
+                }
+            }
+
             if (scopedIds != null)
             {
                 query = query.Where(r => scopedIds.Contains(r.StudentId));

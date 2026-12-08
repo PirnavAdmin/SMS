@@ -10,6 +10,7 @@ import {
   SportsCoachDto,
   SportsEventDto,
   SportsLookupsResponse,
+  SportsRegistrationDto,
   SportsTeamDto,
   addEventParticipantApi,
   createCompetitionMatchApi,
@@ -19,6 +20,7 @@ import {
   fetchCompetitionMatchesApi,
   fetchEventParticipantsApi,
   fetchSportsEventsApi,
+  fetchSportsRegistrationsApi,
   fetchSportsTeamsApi,
   getClassOrderRank,
   getLocalTodayIso,
@@ -67,6 +69,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
   const { addToast } = useToast();
   const [items, setItems] = useState<SportsEventDto[]>([]);
   const [teams, setTeams] = useState<SportsTeamDto[]>([]);
+  const [viewerRegistrations, setViewerRegistrations] = useState<SportsRegistrationDto[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
 
@@ -148,7 +151,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [evRes, tmRes] = await Promise.all([
+      const [evRes, tmRes, regRes] = await Promise.all([
         fetchSportsEventsApi({
           academicYear: ayFilter,
           sportId: sportFilter ? Number(sportFilter) : undefined,
@@ -160,20 +163,45 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
           pageSize,
         }),
         fetchSportsTeamsApi({ academicYear: ayFilter, branch, page: 1, pageSize: 200 }),
+        !canManage
+          ? fetchSportsRegistrationsApi({ academicYear: ayFilter, branch, page: 1, pageSize: 200 })
+          : Promise.resolve(null),
       ]);
       setItems(Array.isArray(evRes?.data) ? evRes.data : []);
       setTotal(Number(evRes?.total ?? (Array.isArray(evRes?.data) ? evRes.data.length : 0)));
       setTeams(Array.isArray(tmRes?.data) ? tmRes.data : []);
+      if (regRes && Array.isArray(regRes?.data)) {
+        setViewerRegistrations(regRes.data);
+      } else if (canManage) {
+        setViewerRegistrations([]);
+      }
     } catch (err: any) {
       addToast(err?.message || 'Failed to load sports events.', 'error');
     } finally {
       setLoading(false);
     }
-  }, [ayFilter, sportFilter, levelFilter, statusFilter, search, branch, page, addToast]);
+  }, [ayFilter, sportFilter, levelFilter, statusFilter, search, branch, page, addToast, canManage]);
 
   useEffect(() => {
     loadData();
+    const onRegSync = () => loadData();
+    window.addEventListener('sports_registrations_updated', onRegSync);
+    window.addEventListener('sports_events_updated', onRegSync);
+    return () => {
+      window.removeEventListener('sports_registrations_updated', onRegSync);
+      window.removeEventListener('sports_events_updated', onRegSync);
+    };
   }, [loadData]);
+
+  const viewerRegStatusByEventId = useMemo(() => {
+    const map = new Map<number, SportsRegistrationDto>();
+    for (const r of viewerRegistrations) {
+      if (r.eventId && !map.has(r.eventId)) {
+        map.set(r.eventId, r);
+      }
+    }
+    return map;
+  }, [viewerRegistrations]);
 
   const sportOptions = useMemo(
     () => disciplines.map((d) => ({ value: String(d.sportId), label: d.sportName })),
@@ -737,6 +765,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {items.map((ev) => {
               const regClosedLabel = isOutsideRegWindow(ev);
+              const myReg = !canManage ? viewerRegStatusByEventId.get(ev.eventId) : undefined;
               return (
                 <div key={ev.eventId} className={`${SPORTS_UI.card} p-4 sm:p-5 flex flex-col justify-between transition-all hover:shadow-md`}>
                   <div className="space-y-2.5">
@@ -745,6 +774,17 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className={SPORTS_UI.codePill}>{ev.eventCode}</span>
                           <Badge size="sm" variant="purple">{ev.competitionLevel}</Badge>
+                          {myReg && (
+                            <Badge
+                              size="sm"
+                              variant={
+                                myReg.registrationStatus === 'Approved' ? 'success' :
+                                myReg.registrationStatus === 'Rejected' ? 'danger' : 'warning'
+                              }
+                            >
+                              My Status: {myReg.registrationStatus}
+                            </Badge>
+                          )}
                         </div>
                         <h4 className={`${SPORTS_UI.cardHeading} mt-2`}>{ev.eventName}</h4>
                         <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">{ev.sportName} • {ev.eventType} • {ev.genderCategory}</p>
@@ -911,6 +951,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                           <th className={SPORTS_UI.th}>Participant / Team</th>
                           <th className={SPORTS_UI.th}>Class / Adm No</th>
                           <th className={SPORTS_UI.th}>Match / Round</th>
+                          <th className={SPORTS_UI.th}>Status</th>
                           <th className={SPORTS_UI.th}>Event Attendance</th>
                           {(canManage || canRegisterParticipant) && <th className={`${SPORTS_UI.th} text-right`}>Action</th>}
                         </tr>
@@ -918,6 +959,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                       <tbody className={SPORTS_UI.tbody}>
                         {participants.map((p) => {
                           const isApprovedParticipant = p.participantId > 0 && p.approvalStatus !== 'Pending' && p.approvalStatus !== 'Rejected';
+                          const statusLabel = p.approvalStatus || (p.participantId > 0 ? 'Approved' : 'Pending');
                           const canCancelThisRow =
                             participantEvent.eventStatus !== 'Completed' &&
                             participantEvent.eventStatus !== 'Cancelled' &&
@@ -929,10 +971,18 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                               <td className={`${SPORTS_UI.td} text-slate-500 dark:text-slate-400`}>{p.participantType === 'Individual' ? `${p.className || ''} (${p.admissionNumber || ''})` : 'Squad Entry'}</td>
                               <td className={SPORTS_UI.td}>{p.matchRound || '—'}</td>
                               <td className={SPORTS_UI.td}>
+                                <Badge
+                                  size="sm"
+                                  variant={statusLabel === 'Approved' ? 'success' : statusLabel === 'Rejected' ? 'danger' : 'warning'}
+                                >
+                                  {statusLabel}
+                                </Badge>
+                              </td>
+                              <td className={SPORTS_UI.td}>
                                 {!isApprovedParticipant ? (
-                                  <Badge size="sm" variant={p.approvalStatus === 'Rejected' ? 'danger' : 'warning'}>
-                                    {p.approvalStatus === 'Rejected' ? 'Rejected' : 'Pending Approval'}
-                                  </Badge>
+                                  <span className="text-xs font-semibold text-slate-400">
+                                    {p.approvalStatus === 'Rejected' ? 'Not Eligible' : 'Awaiting Approval'}
+                                  </span>
                                 ) : canManage ? (
                                   <select value={p.attendanceStatus} onChange={(e) => handleAttendanceUpdate(p.participantId, e.target.value)} className="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:border-sky-500 cursor-pointer">
                                     <option value="Registered">Registered</option>

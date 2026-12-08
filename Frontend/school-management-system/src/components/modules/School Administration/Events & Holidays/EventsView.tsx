@@ -1212,7 +1212,7 @@ export const EventsView: React.FC = () => {
                                       disabled
                                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-100 text-slate-500 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700 cursor-not-allowed opacity-80"
                                     >
-                                      <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" /> Registered
+                                      <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" /> Registered • {activeReg.registrationStatus}
                                     </button>
                                     {rawEv.eventStatus !== 'Completed' && rawEv.eventStatus !== 'Cancelled' && (
                                       <button
@@ -1562,7 +1562,7 @@ export const EventsView: React.FC = () => {
                                 disabled
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs font-extrabold cursor-not-allowed opacity-80"
                               >
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Registered
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Registered ({activeReg.registrationStatus})
                               </button>
                               {ev.eventStatus !== 'Completed' && ev.eventStatus !== 'Cancelled' && (
                                 <button
@@ -1730,7 +1730,7 @@ export const EventsView: React.FC = () => {
                           disabled
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-extrabold cursor-not-allowed opacity-80"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Registered
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Registered ({activeReg.registrationStatus})
                         </button>
                         {sportsEv.eventStatus !== 'Completed' && sportsEv.eventStatus !== 'Cancelled' && (
                           <button
