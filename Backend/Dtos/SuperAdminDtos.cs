@@ -357,3 +357,15 @@ public class DemoRequestStatusUpdateDto
     [MaxLength(40)]
     public string Status { get; set; } = "Open";
 }
+
+public class TenantDatabaseHealthDto
+{
+    public string? DatabaseName { get; set; }
+    public string ApplicationType { get; set; } = "SMS";
+    public string ProvisioningStatus { get; set; } = string.Empty;
+    public bool IsReachable { get; set; }
+    public string? CurrentSchemaVersion { get; set; }
+    public int PendingMigrationsCount { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public DateTime CheckedAt { get; set; } = DateTime.UtcNow;
+}

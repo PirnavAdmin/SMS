@@ -29,6 +29,10 @@ public class School
     [MaxLength(20)]
     public string Status { get; set; } = "Active"; // Active, Inactive
 
+    [Required]
+    [MaxLength(30)]
+    public string ApplicationType { get; set; } = "SMS";
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
 

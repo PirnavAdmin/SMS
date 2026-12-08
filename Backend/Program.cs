@@ -597,6 +597,7 @@ using (var scope = app.Services.CreateScope())
                     "ALTER TABLE `app_tenants` ADD COLUMN `FailureStage` varchar(64) NULL;",
                     "ALTER TABLE `app_tenants` ADD COLUMN `FailureMessage` varchar(500) NULL;",
                     "ALTER TABLE `app_tenants` ADD COLUMN `RetryCount` int NOT NULL DEFAULT 0;",
+                    "ALTER TABLE `schools` ADD COLUMN `ApplicationType` varchar(30) NOT NULL DEFAULT 'SMS';",
                     "ALTER TABLE `Schools` ADD COLUMN `ApplicationType` varchar(30) NOT NULL DEFAULT 'SMS';"
                 };
                 foreach (var ddl in masterSchemaAdditions)

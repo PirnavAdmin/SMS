@@ -33,6 +33,29 @@ namespace SMS.Api.Models
 
         public bool IsActive { get; set; } = true;
 
+        [MaxLength(30)]
+        public string ApplicationType { get; set; } = "SMS";
+
+        [MaxLength(64)]
+        public string? DatabaseName { get; set; }
+
+        [MaxLength(64)]
+        public string ConnectionConfigRef { get; set; } = "DefaultTenantServer";
+
+        [MaxLength(30)]
+        public string ProvisioningStatus { get; set; } = "Completed";
+
+        [MaxLength(120)]
+        public string? SchemaVersion { get; set; }
+
+        [MaxLength(64)]
+        public string? FailureStage { get; set; }
+
+        [MaxLength(500)]
+        public string? FailureMessage { get; set; }
+
+        public int RetryCount { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public DateTime? UpdatedAt { get; set; }
