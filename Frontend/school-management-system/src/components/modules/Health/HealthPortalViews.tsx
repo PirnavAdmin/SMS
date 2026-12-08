@@ -32,12 +32,12 @@ export const StudentHealthPortalView: React.FC = () => {
     Promise.all([
       fetchMyHealthPortalApi().catch(() => null),
       fetchCheckupSchedulesApi().catch(() => []),
-      fetchHealthNotificationsApi().catch(() => []),
+      fetchHealthNotificationsApi(undefined, 1, 25).catch(() => ({ items: [], total: 0, page: 1, pageSize: 25 })),
     ])
       .then(([d, s, n]) => {
         setDetail(d);
         setSchedules(s);
-        setNotifications(n);
+        setNotifications(n.items);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -182,11 +182,11 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
     const [d, s, n] = await Promise.all([
       fetchMyHealthPortalApi(sid).catch(() => null),
       fetchCheckupSchedulesApi().catch(() => []),
-      fetchHealthNotificationsApi(sid).catch(() => []),
+      fetchHealthNotificationsApi(sid, 1, 25).catch(() => ({ items: [], total: 0, page: 1, pageSize: 25 })),
     ]);
     setDetail(d);
     setSchedules(s);
-    setNotifications(n);
+    setNotifications(n.items);
   };
 
   useEffect(() => {
@@ -259,23 +259,47 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
-              <h3 className="text-sm font-bold text-slate-900">Infirmary Visits &amp; Parent Contact Status</h3>
+              <h3 className="text-sm font-bold text-slate-900">Visit Timeline (Plain-Language Summary)</h3>
               {detail.visits.length === 0 ? (
-                <div className="text-xs text-slate-400">No infirmary visits recorded.</div>
-              ) : detail.visits.map((v) => (
-                <div key={v.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs space-y-1">
-                  <div className="flex justify-between font-semibold">
-                    <span className="text-sky-700">{v.visitCode} • {v.complaintCategory}</span>
-                    <span className="text-slate-500">{new Date(v.visitDateTime).toLocaleString()}</span>
-                  </div>
-                  {v.treatment && <div><strong>Treatment:</strong> {v.treatment}</div>}
-                  {v.medicineAdministered && <div><strong>Medicines:</strong> {v.medicineAdministered}</div>}
-                  <div className="flex justify-between text-[11px] text-slate-600 pt-1">
-                    <span>Outcome: <strong>{v.visitOutcome}</strong></span>
-                    <span>Parent Contact: <strong>{v.parentContactStatus}</strong></span>
-                  </div>
+                <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
+                  No infirmary visits recorded yet.
                 </div>
-              ))}
+              ) : (
+                <div className="relative space-y-3 pl-4 before:absolute before:left-1.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-sky-100">
+                  {detail.visits.map((v) => {
+                    const careNote = v.treatment || v.firstAid || 'observed in the infirmary';
+                    const outcomeText =
+                      v.visitOutcome === 'Returned to Class'
+                        ? 'Your child felt better and returned to class.'
+                        : v.visitOutcome === 'Rest in Infirmary'
+                          ? 'Your child is resting in the infirmary under nurse supervision.'
+                          : v.visitOutcome === 'Sent Home'
+                            ? 'Your child was sent home to rest.'
+                            : v.visitOutcome === 'Hospital Referral'
+                              ? 'A doctor/hospital checkup was recommended.'
+                              : `Current status: ${v.visitOutcome}.`;
+
+                    return (
+                      <div key={v.id} className="relative rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs space-y-1.5">
+                        <span className="absolute -left-[13px] top-4 h-2.5 w-2.5 rounded-full bg-[#087bae] ring-4 ring-white" />
+                        <div className="flex flex-wrap items-center justify-between gap-1 font-semibold">
+                          <span className="text-sky-700">{v.complaintCategory} ({v.visitCode})</span>
+                          <span className="text-[11px] text-slate-500">{new Date(v.visitDateTime).toLocaleString()}</span>
+                        </div>
+                        <p className="text-slate-700 leading-relaxed">
+                          Visited the school infirmary for <strong>{v.complaintCategory.toLowerCase()}</strong>. Care provided: {careNote}.{' '}
+                          {v.medicineAdministered ? `Medicine given: ${v.medicineAdministered}. ` : ''}
+                          {outcomeText}
+                        </p>
+                        <div className="flex flex-wrap justify-between text-[11px] text-slate-500 pt-0.5">
+                          <span>Outcome: <strong className="text-slate-700">{v.visitOutcome}</strong></span>
+                          <span>Parent Update: <strong className="text-slate-700">{v.parentContactStatus}</strong></span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">

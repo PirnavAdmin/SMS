@@ -14,22 +14,32 @@ using SMS.Api.Dtos.Health;
 using SMS.Api.Helpers;
 using SMS.Api.Models;
 using SMS.Api.Models.Health;
+using SMS.Api.Services.Health;
 
 namespace SMS.Api.Controllers.Health;
 
 [ApiController]
 [Route("api/health")]
 [Authorize]
+[ServiceFilter(typeof(HealthSecurityFilter))]
 [Tags("School Health & Infirmary Management")]
 public class HealthController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IWebHostEnvironment _env;
+    private readonly IMedicalFileStorage _fileStorage;
+    private readonly IConfiguration? _config;
 
-    public HealthController(AppDbContext db, IWebHostEnvironment env)
+    public HealthController(
+        AppDbContext db,
+        IWebHostEnvironment env,
+        IMedicalFileStorage? fileStorage = null,
+        IConfiguration? config = null)
     {
         _db = db;
         _env = env;
+        _fileStorage = fileStorage ?? new LocalMedicalFileStorage(env);
+        _config = config;
     }
 
     #region Auth, Branch & Audit Helpers
@@ -49,19 +59,19 @@ public class HealthController : ControllerBase
 
     private string GetUserRole()
     {
-        var hdr = Request.Headers["X-User-Role"].FirstOrDefault();
-        var raw = !string.IsNullOrWhiteSpace(hdr)
-            ? hdr
-            : User.FindFirst(ClaimTypes.Role)?.Value ?? User.FindFirst("role")?.Value ?? string.Empty;
+        var raw = User.FindFirst(ClaimTypes.Role)?.Value
+                  ?? User.FindFirst("role")?.Value
+                  ?? string.Empty;
         return RoleHelper.NormalizeRoleName(raw);
     }
 
     private int? GetBranchId()
     {
-        var q = Request.Query["branchId"].FirstOrDefault();
-        if (int.TryParse(q, out var qId) && qId > 0) return qId;
-        var h = Request.Headers["X-Branch-Id"].FirstOrDefault();
-        return int.TryParse(h, out var hId) && hId > 0 ? hId : null;
+        if (HttpContext?.Items != null && HttpContext.Items.TryGetValue(HealthSecurityFilter.AuthorizedBranchItemKey, out var val))
+        {
+            return val as int?;
+        }
+        return null;
     }
 
     private int? GetAcademicYearId()
@@ -165,20 +175,171 @@ public class HealthController : ControllerBase
         return ownStaffId == staffId;
     }
 
+    private bool IsFeatureFlagEnabled(bool dbFlag, string configKey)
+        => dbFlag || (_config != null && bool.TryParse(_config[$"HealthSettings:Features:{configKey}"], out var v) && v);
+
+    private async Task<string?> GetKnownAllergiesAsync(string personType, int? studentId, int? staffId)
+    {
+        if (personType == "Student" && studentId.HasValue)
+        {
+            return await _db.StudentHealthProfiles.AsNoTracking()
+                .Where(p => p.StudentId == studentId.Value)
+                .Select(p => p.KnownAllergies)
+                .FirstOrDefaultAsync();
+        }
+        if (personType == "Staff" && staffId.HasValue)
+        {
+            return await _db.StaffHealthProfiles.AsNoTracking()
+                .Where(p => p.StaffId == staffId.Value)
+                .Select(p => p.KnownAllergies)
+                .FirstOrDefaultAsync();
+        }
+        return null;
+    }
+
+    private async Task<double> ResolvePersonAgeYearsAsync(string personType, int? studentId, int? staffId)
+    {
+        if (personType == "Student" && studentId.HasValue)
+        {
+            var dob = await _db.Students.AsNoTracking()
+                .Where(s => s.StudentId == studentId.Value)
+                .Select(s => s.DateOfBirth)
+                .FirstOrDefaultAsync();
+            if (dob.HasValue) return Math.Max(0, (DateTime.UtcNow - dob.Value).TotalDays / 365.2425);
+            return 10.0;
+        }
+        return 30.0;
+    }
+
     private async Task LogHealthAuditAsync(string action, string details)
     {
+        var branchId = GetBranchId();
+        var enrichedDetails = branchId.HasValue
+            ? $"BranchId={branchId.Value}; {details}"
+            : details;
+        if (enrichedDetails.Length > 500)
+            enrichedDetails = enrichedDetails.Substring(0, 500);
+
         _db.AuditLogs.Add(new AuditLog
         {
             UserId = GetUserId(),
             UserName = GetUserName(),
             UserRole = GetUserRole(),
             Action = action,
-            Details = details,
-            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            Details = enrichedDetails,
+            IpAddress = HttpContext?.Connection?.RemoteIpAddress?.ToString(),
             Timestamp = DateTime.UtcNow
         });
         await _db.SaveChangesAsync();
     }
+
+    private Task LogHealthReadAuditAsync(string action, string details) =>
+        LogHealthAuditAsync(action, details);
+
+    private TimeZoneInfo GetSchoolTimeZone()
+    {
+        var tzId = _config?["HealthSettings:TimeZone"] ?? "Asia/Kolkata";
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(tzId);
+        }
+        catch
+        {
+            try { return TimeZoneInfo.FindSystemTimeZoneById("India Standard Time"); }
+            catch { return TimeZoneInfo.Utc; }
+        }
+    }
+
+    private (DateTime SchoolToday, DateTime UtcDayStart, DateTime UtcDayEnd) GetSchoolTodayUtcRange()
+    {
+        var tz = GetSchoolTimeZone();
+        var schoolNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
+        var localStart = schoolNow.Date;
+        var localEnd = localStart.AddDays(1);
+        return (
+            localStart,
+            TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localStart, DateTimeKind.Unspecified), tz),
+            TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localEnd, DateTimeKind.Unspecified), tz)
+        );
+    }
+
+    private async Task ExecuteInTransactionAsync(Func<Task> work)
+    {
+        if (_db.Database.IsRelational())
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync();
+            try
+            {
+                await work();
+                await tx.CommitAsync();
+            }
+            catch
+            {
+                await tx.RollbackAsync();
+                throw;
+            }
+        }
+        else
+        {
+            await work();
+        }
+    }
+
+    private async Task<string> GenerateSafeVisitCodeAsync(int? branchId, int schoolYear)
+    {
+        var prefix = branchId.HasValue ? $"INF-B{branchId.Value}-{schoolYear}-" : $"INF-{schoolYear}-";
+        var existing = await _db.InfirmaryVisits.AsNoTracking()
+            .Where(v => v.VisitCode.StartsWith(prefix))
+            .OrderByDescending(v => v.Id)
+            .Select(v => v.VisitCode)
+            .FirstOrDefaultAsync();
+
+        var nextSeq = 1;
+        if (!string.IsNullOrWhiteSpace(existing))
+        {
+            var tail = existing.Substring(prefix.Length);
+            if (int.TryParse(tail, out var parsed)) nextSeq = parsed + 1;
+        }
+        return $"{prefix}{nextSeq:D4}";
+    }
+
+    private async Task<string> GenerateSafePrescriptionCodeAsync(int? branchId, int schoolYear)
+    {
+        var prefix = branchId.HasValue ? $"RX-B{branchId.Value}-{schoolYear}-" : $"RX-{schoolYear}-";
+        var existing = await _db.MedicalPrescriptions.AsNoTracking()
+            .Where(p => p.PrescriptionCode.StartsWith(prefix))
+            .OrderByDescending(p => p.Id)
+            .Select(p => p.PrescriptionCode)
+            .FirstOrDefaultAsync();
+
+        var nextSeq = 1;
+        if (!string.IsNullOrWhiteSpace(existing))
+        {
+            var tail = existing.Substring(prefix.Length);
+            if (int.TryParse(tail, out var parsed)) nextSeq = parsed + 1;
+        }
+        return $"{prefix}{nextSeq:D4}";
+    }
+
+    private static MedicalDocumentResponseDto ToDocumentDto(MedicalDocument d) => new()
+    {
+        Id = d.Id,
+        PersonType = d.PersonType,
+        StudentId = d.StudentId,
+        StaffId = d.StaffId,
+        RelatedVisitId = d.RelatedVisitId,
+        RelatedPrescriptionId = d.RelatedPrescriptionId,
+        DocumentType = d.DocumentType,
+        Title = d.Title,
+        FileUrl = d.FileUrl,
+        FileName = d.FileName,
+        ContentType = d.ContentType,
+        FileSizeBytes = d.FileSizeBytes,
+        IsConfidential = d.IsConfidential,
+        UploadedByName = d.UploadedByName,
+        BranchId = d.BranchId,
+        UploadedAt = d.UploadedAt
+    };
 
     private async Task<HealthModuleSettings> GetOrCreateSettingsAsync(int? branchId)
     {
@@ -197,10 +358,16 @@ public class HealthController : ControllerBase
     #region Student & Staff Health Profiles
 
     [HttpGet("students")]
-    public async Task<IActionResult> GetStudentProfiles([FromQuery] string? search = null, [FromQuery] string? bloodGroup = null)
+    public async Task<IActionResult> GetStudentProfiles(
+        [FromQuery] string? search = null,
+        [FromQuery] string? bloodGroup = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
         var branchId = GetBranchId();
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
 
         var studentQuery = _db.Students.AsNoTracking().Where(s => !s.IsDeleted);
         if (branchId.HasValue) studentQuery = studentQuery.Where(s => s.BranchId == branchId.Value);
@@ -214,12 +381,45 @@ public class HealthController : ControllerBase
                 s.RollNumber.ToLower().Contains(term));
         }
 
+        if (!string.IsNullOrWhiteSpace(bloodGroup) && bloodGroup != "All")
+        {
+            var bgLower = bloodGroup.Trim().ToLower();
+            studentQuery = studentQuery.Where(s =>
+                _db.StudentHealthProfiles.Any(p => p.StudentId == s.StudentId && p.BloodGroup.ToLower() == bgLower));
+        }
+
+        var total = await studentQuery.CountAsync();
         var students = await studentQuery
-            .Include(s => s.ClassGrade)
-            .Include(s => s.ClassSection)
             .OrderBy(s => s.StudentName)
-            .Take(250)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(s => new
+            {
+                s.StudentId,
+                s.StudentName,
+                s.AdmissionNumber,
+                s.RollNumber,
+                s.ClassId,
+                s.SectionId,
+                s.DateOfBirth,
+                s.Gender,
+                s.FatherName,
+                s.FatherMobile,
+                s.MotherName,
+                s.MotherMobile,
+                s.MobileNumber,
+                s.BranchId
+            })
             .ToListAsync();
+
+        var classIds = students.Select(s => s.ClassId).Distinct().ToList();
+        var sectionIds = students.Select(s => s.SectionId).Distinct().ToList();
+        var classNames = classIds.Count > 0
+            ? await _db.Classes.AsNoTracking().Where(c => classIds.Contains(c.ClassId)).ToDictionaryAsync(c => c.ClassId, c => c.ClassName)
+            : new Dictionary<int, string>();
+        var sectionNames = sectionIds.Count > 0
+            ? await _db.ClassSections.AsNoTracking().Where(sec => sectionIds.Contains(sec.SectionId)).ToDictionaryAsync(sec => sec.SectionId, sec => sec.SectionName)
+            : new Dictionary<int, string>();
 
         var studentIds = students.Select(s => s.StudentId).ToList();
         var profiles = await _db.StudentHealthProfiles.AsNoTracking()
@@ -245,8 +445,8 @@ public class HealthController : ControllerBase
                 s.StudentName,
                 s.AdmissionNumber,
                 s.RollNumber,
-                ClassName = s.ClassGrade?.ClassName ?? "",
-                SectionName = s.ClassSection?.SectionName ?? "",
+                ClassName = classNames.TryGetValue(s.ClassId, out var cn) ? cn : "",
+                SectionName = sectionNames.TryGetValue(s.SectionId, out var sn) ? sn : "",
                 s.DateOfBirth,
                 s.Gender,
                 ParentName = s.FatherName ?? s.MotherName ?? "",
@@ -272,12 +472,9 @@ public class HealthController : ControllerBase
             };
         });
 
-        if (!string.IsNullOrWhiteSpace(bloodGroup) && bloodGroup != "All")
-        {
-            rows = rows.Where(r => string.Equals(r.BloodGroup, bloodGroup, StringComparison.OrdinalIgnoreCase));
-        }
-
-        return Ok(rows.ToList());
+        var list = rows.Cast<object>().ToList();
+        await LogHealthReadAuditAsync("HEALTH_STUDENTS_LIST", $"filters=[search={!string.IsNullOrWhiteSpace(search)},bloodGroup={bloodGroup ?? "All"}], page={page}, count={list.Count}, total={total}");
+        return Ok(new PagedResultDto<object> { Items = list, Total = total, Page = page, PageSize = pageSize });
     }
 
     [HttpGet("students/{studentId:int}")]
@@ -447,12 +644,26 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("staff")]
-    public async Task<IActionResult> GetStaffProfiles([FromQuery] string? search = null)
+    public async Task<IActionResult> GetStaffProfiles(
+        [FromQuery] string? search = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
         var branchId = GetBranchId();
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
 
         var staffQuery = _db.Staff.AsNoTracking().Where(s => s.IsActive == true);
+        if (branchId.HasValue)
+        {
+            var bName = await _db.Branches.AsNoTracking()
+                .Where(b => b.BranchId == branchId.Value)
+                .Select(b => b.BranchName)
+                .FirstOrDefaultAsync();
+            if (!string.IsNullOrWhiteSpace(bName))
+                staffQuery = staffQuery.Where(s => s.BranchName != null && s.BranchName.ToLower() == bName.Trim().ToLower());
+        }
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -463,7 +674,11 @@ public class HealthController : ControllerBase
                 (s.Department ?? "").ToLower().Contains(term));
         }
 
-        var staffList = await staffQuery.OrderBy(s => s.FirstName).Take(250).ToListAsync();
+        var total = await staffQuery.CountAsync();
+        var staffList = await staffQuery.OrderBy(s => s.FirstName)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
         var staffIds = staffList.Select(s => s.StaffId).ToList();
 
         var profiles = await _db.StaffHealthProfiles.AsNoTracking()
@@ -496,7 +711,9 @@ public class HealthController : ControllerBase
             };
         });
 
-        return Ok(rows.ToList());
+        var staffProfileList = rows.Cast<object>().ToList();
+        await LogHealthReadAuditAsync("HEALTH_STAFF_LIST", $"filters=[search={!string.IsNullOrWhiteSpace(search)}], page={page}, count={staffProfileList.Count}, total={total}");
+        return Ok(new PagedResultDto<object> { Items = staffProfileList, Total = total, Page = page, PageSize = pageSize });
     }
 
     [HttpGet("staff/{staffId:int}")]
@@ -615,17 +832,24 @@ public class HealthController : ControllerBase
     #region Measurements & Pediatric Growth
 
     [HttpGet("measurements")]
-    public async Task<IActionResult> GetMeasurements([FromQuery] string? personType = null, [FromQuery] int? studentId = null, [FromQuery] int? staffId = null)
+    public async Task<IActionResult> GetMeasurements(
+        [FromQuery] string? personType = null,
+        [FromQuery] int? studentId = null,
+        [FromQuery] int? staffId = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25)
     {
         var branchId = GetBranchId();
         var role = GetUserRole();
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
 
         if (!IsHealthAdminOrPrincipal())
         {
             if (role == RoleHelper.Student)
             {
                 studentId = await ResolveCurrentStudentIdAsync();
-                if (!studentId.HasValue) return Ok(Array.Empty<object>());
+                if (!studentId.HasValue) return Ok(new PagedResultDto<object> { Page = page, PageSize = pageSize });
                 personType = "Student";
             }
             else if (role == RoleHelper.Parent)
@@ -637,7 +861,7 @@ public class HealthController : ControllerBase
             else
             {
                 staffId = await ResolveCurrentStaffIdAsync();
-                if (!staffId.HasValue) return Ok(Array.Empty<object>());
+                if (!staffId.HasValue) return Ok(new PagedResultDto<object> { Page = page, PageSize = pageSize });
                 personType = "Staff";
             }
         }
@@ -648,7 +872,11 @@ public class HealthController : ControllerBase
         if (studentId.HasValue) query = query.Where(m => m.StudentId == studentId.Value);
         if (staffId.HasValue) query = query.Where(m => m.StaffId == staffId.Value);
 
-        var list = await query.OrderByDescending(m => m.MeasurementDate).Take(300).ToListAsync();
+        var total = await query.CountAsync();
+        var list = await query.OrderByDescending(m => m.MeasurementDate)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
         var sIds = list.Where(m => m.StudentId.HasValue).Select(m => m.StudentId!.Value).Distinct().ToList();
         var stIds = list.Where(m => m.StaffId.HasValue).Select(m => m.StaffId!.Value).Distinct().ToList();
 
@@ -676,7 +904,9 @@ public class HealthController : ControllerBase
             m.Notes
         });
 
-        return Ok(result);
+        var listResult = result.Cast<object>().ToList();
+        await LogHealthReadAuditAsync("HEALTH_MEASUREMENTS_LIST", $"filters=[personType={personType ?? "All"},studentId={studentId?.ToString() ?? "All"},staffId={staffId?.ToString() ?? "All"}], page={page}, count={listResult.Count}, total={total}");
+        return Ok(new PagedResultDto<object> { Items = listResult, Total = total, Page = page, PageSize = pageSize });
     }
 
     [HttpPost("measurements")]
@@ -688,6 +918,8 @@ public class HealthController : ControllerBase
 
         var branchId = GetBranchId();
         var ayId = GetAcademicYearId();
+        var settings = await GetOrCreateSettingsAsync(branchId);
+        var useOfficialGrowth = IsFeatureFlagEnabled(settings.UseOfficialGrowthTables, "UseOfficialGrowthTables");
         var bmi = PediatricGrowthHelper.ComputeBmi(dto.HeightCm, dto.WeightKg);
         var measDate = dto.MeasurementDate ?? DateTime.UtcNow;
 
@@ -696,13 +928,13 @@ public class HealthController : ControllerBase
         {
             var st = await _db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == dto.StudentId.Value && !s.IsDeleted);
             if (st == null) return NotFound(new { message = "Student not found." });
-            category = PediatricGrowthHelper.ClassifyGrowthReference(bmi, st.DateOfBirth, st.Gender, measDate, false);
+            category = PediatricGrowthHelper.ClassifyGrowthReference(bmi, st.DateOfBirth, st.Gender, measDate, false, useOfficialGrowth);
         }
         else if (dto.PersonType == "Staff" && dto.StaffId.HasValue)
         {
             var sf = await _db.Staff.AsNoTracking().FirstOrDefaultAsync(s => s.StaffId == dto.StaffId.Value);
             if (sf == null) return NotFound(new { message = "Staff member not found." });
-            category = PediatricGrowthHelper.ClassifyGrowthReference(bmi, sf.DateOfBirth, sf.Gender, measDate, true);
+            category = PediatricGrowthHelper.ClassifyGrowthReference(bmi, sf.DateOfBirth, sf.Gender, measDate, true, useOfficialGrowth);
 
             var sp = await _db.StaffHealthProfiles.FirstOrDefaultAsync(p => p.StaffId == dto.StaffId.Value);
             if (sp != null)
@@ -748,10 +980,18 @@ public class HealthController : ControllerBase
     #region Infirmary Visits, Medication, First Aid & Referrals
 
     [HttpGet("visits")]
-    public async Task<IActionResult> GetInfirmaryVisits([FromQuery] string? personType = null, [FromQuery] string? category = null, [FromQuery] DateTime? fromDate = null, [FromQuery] DateTime? toDate = null)
+    public async Task<IActionResult> GetInfirmaryVisits(
+        [FromQuery] string? personType = null,
+        [FromQuery] string? category = null,
+        [FromQuery] DateTime? fromDate = null,
+        [FromQuery] DateTime? toDate = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
         var branchId = GetBranchId();
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
 
         var query = _db.InfirmaryVisits.AsNoTracking().AsQueryable();
         if (branchId.HasValue) query = query.Where(v => v.BranchId == branchId.Value);
@@ -760,7 +1000,11 @@ public class HealthController : ControllerBase
         if (fromDate.HasValue) query = query.Where(v => v.VisitDateTime >= fromDate.Value.Date);
         if (toDate.HasValue) query = query.Where(v => v.VisitDateTime <= toDate.Value.Date.AddDays(1).AddTicks(-1));
 
-        var visits = await query.OrderByDescending(v => v.VisitDateTime).Take(300).ToListAsync();
+        var total = await query.CountAsync();
+        var visits = await query.OrderByDescending(v => v.VisitDateTime)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
         var sIds = visits.Where(v => v.StudentId.HasValue).Select(v => v.StudentId!.Value).Distinct().ToList();
         var stIds = visits.Where(v => v.StaffId.HasValue).Select(v => v.StaffId!.Value).Distinct().ToList();
         var visitIds = visits.Select(v => v.Id).ToList();
@@ -811,128 +1055,234 @@ public class HealthController : ControllerBase
             };
         });
 
-        return Ok(result);
+        var visitList = result.Cast<object>().ToList();
+        await LogHealthReadAuditAsync("HEALTH_VISITS_LIST", $"filters=[personType={personType ?? "All"},category={category ?? "All"}], page={page}, count={visitList.Count}, total={total}");
+        return Ok(new PagedResultDto<object> { Items = visitList, Total = total, Page = page, PageSize = pageSize });
     }
 
     [HttpPost("visits")]
     public async Task<IActionResult> CreateInfirmaryVisit([FromBody] InfirmaryVisitCreateDto dto)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
+        if (!ModelState.IsValid) return BadRequest(ModelState);
         var branchId = GetBranchId();
         var ayId = GetAcademicYearId();
+        var (schoolToday, _, _) = GetSchoolTodayUtcRange();
+        var settings = await GetOrCreateSettingsAsync(branchId);
+        var allergyCheck = IsFeatureFlagEnabled(settings.AllergyCheckEnabled, "AllergyCheckEnabled");
+        var abnormalVitalsCheck = IsFeatureFlagEnabled(settings.AbnormalVitalsCheckEnabled, "AbnormalVitalsCheckEnabled");
+        var useOfficialGrowth = IsFeatureFlagEnabled(settings.UseOfficialGrowthTables, "UseOfficialGrowthTables");
 
-        var countThisYear = await _db.InfirmaryVisits.CountAsync(v => v.VisitDateTime.Year == DateTime.UtcNow.Year);
-        var visitCode = $"INF-{DateTime.UtcNow:yyyy}-{(countThisYear + 1):D4}";
+        var medNames = new List<string?>();
+        if (!string.IsNullOrWhiteSpace(dto.MedicineAdministered)) medNames.Add(dto.MedicineAdministered);
+        if (dto.Medications != null) medNames.AddRange(dto.Medications.Select(m => m.MedicineName));
 
-        var visit = new InfirmaryVisit
+        var allergyConflicts = new List<string>();
+        if (allergyCheck && medNames.Count > 0)
         {
-            VisitCode = visitCode,
-            PersonType = dto.PersonType,
-            StudentId = dto.StudentId,
-            StaffId = dto.StaffId,
-            VisitDateTime = dto.VisitDateTime ?? DateTime.UtcNow,
-            ComplaintCategory = dto.ComplaintCategory,
-            Symptoms = dto.Symptoms,
-            InjuryDetails = dto.InjuryDetails,
-            Temperature = dto.Temperature,
-            BloodPressure = dto.BloodPressure,
-            Pulse = dto.Pulse,
-            OxygenSaturation = dto.OxygenSaturation,
-            HeightCm = dto.HeightCm,
-            WeightKg = dto.WeightKg,
-            AssessmentNotes = dto.AssessmentNotes,
-            Treatment = dto.Treatment,
-            FirstAid = dto.FirstAid,
-            MedicineAdministered = dto.MedicineAdministered,
-            ParentContacted = dto.ParentContacted,
-            ParentContactStatus = dto.ParentContactStatus ?? (dto.ParentContacted ? "Contacted" : "Pending"),
-            DoctorReferralRequired = dto.DoctorReferralRequired,
-            VisitOutcome = dto.VisitOutcome ?? "Returned to Class",
-            DischargeTime = dto.DischargeTime,
-            AttendingMedicalStaff = GetUserName(),
-            AttendingUserId = GetUserId(),
-            BranchId = branchId,
-            AcademicYearId = ayId,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
-
-        _db.InfirmaryVisits.Add(visit);
-        await _db.SaveChangesAsync();
-
-        if (dto.Medications != null && dto.Medications.Count > 0)
-        {
-            foreach (var m in dto.Medications.Where(x => !string.IsNullOrWhiteSpace(x.MedicineName)))
+            var knownAllergies = await GetKnownAllergiesAsync(dto.PersonType, dto.StudentId, dto.StaffId);
+            allergyConflicts = HealthClinicalSafetyService.CheckAllergyConflicts(knownAllergies, medNames);
+            if (allergyConflicts.Count > 0 && (!dto.OverrideAllergyWarning || string.IsNullOrWhiteSpace(dto.AllergyOverrideReason)))
             {
-                _db.InfirmaryMedicationRecords.Add(new InfirmaryMedicationRecord
+                return Conflict(new
                 {
-                    VisitId = visit.Id,
-                    MedicineName = m.MedicineName,
-                    Dosage = m.Dosage,
-                    Route = m.Route,
-                    Frequency = m.Frequency,
-                    AdministeredAt = DateTime.UtcNow,
-                    AdministeredBy = GetUserName(),
-                    Notes = m.Notes,
-                    BranchId = branchId
+                    message = "Allergy conflict detected. Provide an explicit override reason to proceed.",
+                    requiresOverride = true,
+                    allergyWarnings = allergyConflicts
                 });
             }
-            await _db.SaveChangesAsync();
         }
 
-        // Auto-record measurement if height and weight were taken during visit
-        if (dto.HeightCm.HasValue && dto.WeightKg.HasValue && dto.HeightCm > 0 && dto.WeightKg > 0)
+        InfirmaryVisit? visit = null;
+        for (int attempt = 0; attempt < 3; attempt++)
         {
-            var bmi = PediatricGrowthHelper.ComputeBmi(dto.HeightCm.Value, dto.WeightKg.Value);
-            DateTime? dob = null;
-            string? gender = null;
-            if (dto.PersonType == "Student" && dto.StudentId.HasValue)
+            var visitCode = attempt == 0
+                ? await GenerateSafeVisitCodeAsync(branchId, schoolToday.Year)
+                : $"INF-{schoolToday.Year}-{Guid.NewGuid().ToString("N").Substring(0, 6).ToUpperInvariant()}";
+
+            try
             {
-                var st = await _db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == dto.StudentId.Value);
-                dob = st?.DateOfBirth;
-                gender = st?.Gender;
+                await ExecuteInTransactionAsync(async () =>
+                {
+                    visit = new InfirmaryVisit
+                    {
+                        VisitCode = visitCode,
+                        PersonType = dto.PersonType,
+                        StudentId = dto.StudentId,
+                        StaffId = dto.StaffId,
+                        VisitDateTime = dto.VisitDateTime ?? DateTime.UtcNow,
+                        ComplaintCategory = dto.ComplaintCategory,
+                        Symptoms = dto.Symptoms,
+                        InjuryDetails = dto.InjuryDetails,
+                        Temperature = dto.Temperature ?? (dto.TemperatureC.HasValue ? $"{dto.TemperatureC.Value} C" : null),
+                        TemperatureC = dto.TemperatureC,
+                        BloodPressure = dto.BloodPressure ?? (dto.Systolic.HasValue && dto.Diastolic.HasValue ? $"{dto.Systolic.Value}/{dto.Diastolic.Value}" : null),
+                        Systolic = dto.Systolic,
+                        Diastolic = dto.Diastolic,
+                        Pulse = dto.Pulse ?? dto.PulseBpm?.ToString(),
+                        PulseBpm = dto.PulseBpm,
+                        OxygenSaturation = dto.OxygenSaturation ?? (dto.Spo2.HasValue ? $"{dto.Spo2.Value}%" : null),
+                        Spo2 = dto.Spo2,
+                        HeightCm = dto.HeightCm,
+                        WeightKg = dto.WeightKg,
+                        AssessmentNotes = dto.AssessmentNotes,
+                        Treatment = dto.Treatment,
+                        FirstAid = dto.FirstAid,
+                        MedicineAdministered = dto.MedicineAdministered,
+                        ParentContacted = dto.ParentContacted,
+                        ParentContactStatus = dto.ParentContactStatus ?? (dto.ParentContacted ? "Contacted" : "Pending"),
+                        DoctorReferralRequired = dto.DoctorReferralRequired,
+                        VisitOutcome = dto.VisitOutcome ?? "Returned to Class",
+                        DischargeTime = dto.DischargeTime,
+                        AttendingMedicalStaff = GetUserName(),
+                        AttendingUserId = GetUserId(),
+                        BranchId = branchId,
+                        AcademicYearId = ayId,
+                        CreatedAt = DateTime.UtcNow,
+                        UpdatedAt = DateTime.UtcNow
+                    };
+
+                    _db.InfirmaryVisits.Add(visit);
+                    await _db.SaveChangesAsync();
+
+                    if (dto.Medications != null && dto.Medications.Count > 0)
+                    {
+                        foreach (var m in dto.Medications.Where(x => !string.IsNullOrWhiteSpace(x.MedicineName)))
+                        {
+                            _db.InfirmaryMedicationRecords.Add(new InfirmaryMedicationRecord
+                            {
+                                VisitId = visit.Id,
+                                MedicineName = m.MedicineName,
+                                Dosage = m.Dosage,
+                                Route = m.Route,
+                                Frequency = m.Frequency,
+                                AdministeredAt = DateTime.UtcNow,
+                                AdministeredBy = GetUserName(),
+                                Notes = m.Notes,
+                                BranchId = branchId,
+                                AllergyWarningShown = allergyConflicts.Count > 0,
+                                AllergyOverrideReason = allergyConflicts.Count > 0 ? dto.AllergyOverrideReason : null,
+                                AllergyOverrideBy = allergyConflicts.Count > 0 ? GetUserName() : null
+                            });
+                        }
+                        await _db.SaveChangesAsync();
+                    }
+
+                    // Auto-record measurement if height and weight were taken during visit
+                    if (dto.HeightCm.HasValue && dto.WeightKg.HasValue && dto.HeightCm > 0 && dto.WeightKg > 0)
+                    {
+                        var bmi = PediatricGrowthHelper.ComputeBmi(dto.HeightCm.Value, dto.WeightKg.Value);
+                        DateTime? dob = null;
+                        string? gender = null;
+                        if (dto.PersonType == "Student" && dto.StudentId.HasValue)
+                        {
+                            var st = await _db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == dto.StudentId.Value);
+                            dob = st?.DateOfBirth;
+                            gender = st?.Gender;
+                        }
+                        _db.HealthMeasurements.Add(new HealthMeasurement
+                        {
+                            PersonType = dto.PersonType,
+                            StudentId = dto.StudentId,
+                            StaffId = dto.StaffId,
+                            HeightCm = dto.HeightCm.Value,
+                            WeightKg = dto.WeightKg.Value,
+                            Bmi = bmi,
+                            GrowthReferenceCategory = PediatricGrowthHelper.ClassifyGrowthReference(bmi, dob, gender, visit.VisitDateTime, dto.PersonType == "Staff", useOfficialGrowth),
+                            MeasurementDate = visit.VisitDateTime,
+                            RecordedBy = GetUserName(),
+                            Source = "Infirmary",
+                            BranchId = branchId,
+                            AcademicYearId = ayId
+                        });
+                        await _db.SaveChangesAsync();
+                    }
+
+                    // Auto-notify linked parent for student visit (deduplicated)
+                    if (dto.PersonType == "Student" && dto.StudentId.HasValue && dto.AutoNotifyParent)
+                    {
+                        var settings = await GetOrCreateSettingsAsync(branchId);
+                        if (settings.NotifyParentOnInfirmaryVisit)
+                        {
+                            await SendParentVisitNotificationInternalAsync(visit, null, "InApp");
+                        }
+                    }
+                });
+                break;
             }
-            _db.HealthMeasurements.Add(new HealthMeasurement
+            catch (DbUpdateException) when (attempt < 2)
             {
-                PersonType = dto.PersonType,
-                StudentId = dto.StudentId,
-                StaffId = dto.StaffId,
-                HeightCm = dto.HeightCm.Value,
-                WeightKg = dto.WeightKg.Value,
-                Bmi = bmi,
-                GrowthReferenceCategory = PediatricGrowthHelper.ClassifyGrowthReference(bmi, dob, gender, visit.VisitDateTime, dto.PersonType == "Staff"),
-                MeasurementDate = visit.VisitDateTime,
-                RecordedBy = GetUserName(),
-                Source = "Infirmary",
-                BranchId = branchId,
-                AcademicYearId = ayId
-            });
-            await _db.SaveChangesAsync();
+                _db.ChangeTracker.Clear();
+            }
         }
 
-        // Auto-notify linked parent for student visit (deduplicated)
-        if (dto.PersonType == "Student" && dto.StudentId.HasValue && dto.AutoNotifyParent)
+        if (allergyConflicts.Count > 0)
         {
-            var settings = await GetOrCreateSettingsAsync(branchId);
-            if (settings.NotifyParentOnInfirmaryVisit)
-            {
-                await SendParentVisitNotificationInternalAsync(visit, null, "InApp");
-            }
+            await LogHealthAuditAsync("HEALTH_ALLERGY_OVERRIDE", $"Visit={visit!.VisitCode}; Reason={dto.AllergyOverrideReason}");
         }
 
-        await LogHealthAuditAsync("INFIRMARY_VISIT_CREATE", $"Created visit {visit.VisitCode} for {visit.PersonType} ID={visit.StudentId ?? visit.StaffId}");
-        return Ok(visit);
+        var abnormalAlerts = new List<string>();
+        if (abnormalVitalsCheck)
+        {
+            var ageYears = await ResolvePersonAgeYearsAsync(dto.PersonType, dto.StudentId, dto.StaffId);
+            abnormalAlerts = HealthClinicalSafetyService.EvaluateAbnormalVitals(
+                ageYears, dto.TemperatureC, dto.Systolic, dto.Diastolic, dto.PulseBpm, dto.Spo2, settings.VitalThresholdsJson);
+        }
+
+        await LogHealthAuditAsync("INFIRMARY_VISIT_CREATE", $"Created visit {visit!.VisitCode} for {visit.PersonType} ID={visit.StudentId ?? visit.StaffId}");
+        return Ok(new InfirmaryVisitResponseDto
+        {
+            Id = visit.Id,
+            VisitCode = visit.VisitCode,
+            PersonType = visit.PersonType,
+            StudentId = visit.StudentId,
+            StaffId = visit.StaffId,
+            VisitDateTime = visit.VisitDateTime,
+            ComplaintCategory = visit.ComplaintCategory,
+            Symptoms = visit.Symptoms,
+            InjuryDetails = visit.InjuryDetails,
+            Temperature = visit.Temperature,
+            TemperatureC = visit.TemperatureC,
+            BloodPressure = visit.BloodPressure,
+            Systolic = visit.Systolic,
+            Diastolic = visit.Diastolic,
+            Pulse = visit.Pulse,
+            PulseBpm = visit.PulseBpm,
+            OxygenSaturation = visit.OxygenSaturation,
+            Spo2 = visit.Spo2,
+            HeightCm = visit.HeightCm,
+            WeightKg = visit.WeightKg,
+            AssessmentNotes = visit.AssessmentNotes,
+            Treatment = visit.Treatment,
+            FirstAid = visit.FirstAid,
+            MedicineAdministered = visit.MedicineAdministered,
+            ParentContacted = visit.ParentContacted,
+            ParentContactStatus = visit.ParentContactStatus,
+            DoctorReferralRequired = visit.DoctorReferralRequired,
+            VisitOutcome = visit.VisitOutcome,
+            DischargeTime = visit.DischargeTime,
+            AttendingMedicalStaff = visit.AttendingMedicalStaff,
+            AbnormalVitalsAlerts = abnormalAlerts,
+            PromptReferToDoctor = abnormalAlerts.Count > 0
+        });
     }
 
     [HttpGet("medications")]
-    public async Task<IActionResult> GetMedicationRecords()
+    public async Task<IActionResult> GetMedicationRecords([FromQuery] int page = 1, [FromQuery] int pageSize = 25)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
         var branchId = GetBranchId();
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
         var q = _db.InfirmaryMedicationRecords.AsNoTracking().AsQueryable();
         if (branchId.HasValue) q = q.Where(m => m.BranchId == branchId.Value);
-        var list = await q.OrderByDescending(m => m.AdministeredAt).Take(250).ToListAsync();
-        return Ok(list);
+        var total = await q.CountAsync();
+        var list = await q.OrderByDescending(m => m.AdministeredAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+        await LogHealthReadAuditAsync("HEALTH_MEDICATIONS_LIST", $"page={page}, count={list.Count}, total={total}");
+        return Ok(new PagedResultDto<InfirmaryMedicationRecord> { Items = list, Total = total, Page = page, PageSize = pageSize });
     }
 
     [HttpPost("medications")]
@@ -940,6 +1290,28 @@ public class HealthController : ControllerBase
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
         var branchId = GetBranchId();
+        var settings = await GetOrCreateSettingsAsync(branchId);
+        var allergyCheck = IsFeatureFlagEnabled(settings.AllergyCheckEnabled, "AllergyCheckEnabled");
+
+        var visit = await _db.InfirmaryVisits.AsNoTracking().FirstOrDefaultAsync(v => v.Id == dto.VisitId);
+        if (visit == null) return NotFound(new { message = "Infirmary visit not found." });
+
+        var allergyConflicts = new List<string>();
+        if (allergyCheck)
+        {
+            var knownAllergies = await GetKnownAllergiesAsync(visit.PersonType, visit.StudentId, visit.StaffId);
+            allergyConflicts = HealthClinicalSafetyService.CheckAllergyConflicts(knownAllergies, new[] { dto.MedicineName });
+            if (allergyConflicts.Count > 0 && (!dto.OverrideAllergyWarning || string.IsNullOrWhiteSpace(dto.AllergyOverrideReason)))
+            {
+                return Conflict(new
+                {
+                    message = "Allergy conflict detected. Provide an explicit override reason to proceed.",
+                    requiresOverride = true,
+                    allergyWarnings = allergyConflicts
+                });
+            }
+        }
+
         var rec = new InfirmaryMedicationRecord
         {
             VisitId = dto.VisitId,
@@ -950,22 +1322,34 @@ public class HealthController : ControllerBase
             AdministeredAt = DateTime.UtcNow,
             AdministeredBy = GetUserName(),
             Notes = dto.Notes,
-            BranchId = branchId
+            BranchId = branchId,
+            AllergyWarningShown = allergyConflicts.Count > 0,
+            AllergyOverrideReason = allergyConflicts.Count > 0 ? dto.AllergyOverrideReason : null,
+            AllergyOverrideBy = allergyConflicts.Count > 0 ? GetUserName() : null
         };
         _db.InfirmaryMedicationRecords.Add(rec);
         await _db.SaveChangesAsync();
+        if (allergyConflicts.Count > 0)
+            await LogHealthAuditAsync("HEALTH_ALLERGY_OVERRIDE", $"Medication={dto.MedicineName}; VisitId={dto.VisitId}; Reason={dto.AllergyOverrideReason}");
         return Ok(rec);
     }
 
     [HttpGet("referrals")]
-    public async Task<IActionResult> GetReferrals()
+    public async Task<IActionResult> GetReferrals([FromQuery] int page = 1, [FromQuery] int pageSize = 25)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
         var branchId = GetBranchId();
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
         var q = _db.InfirmaryReferrals.AsNoTracking().AsQueryable();
         if (branchId.HasValue) q = q.Where(r => r.BranchId == branchId.Value);
-        var list = await q.OrderByDescending(r => r.ReferralDate).Take(250).ToListAsync();
-        return Ok(list);
+        var total = await q.CountAsync();
+        var list = await q.OrderByDescending(r => r.ReferralDate)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+        await LogHealthReadAuditAsync("HEALTH_REFERRALS_LIST", $"page={page}, count={list.Count}, total={total}");
+        return Ok(new PagedResultDto<InfirmaryReferral> { Items = list, Total = total, Page = page, PageSize = pageSize });
     }
 
     [HttpPost("referrals")]
@@ -1018,10 +1402,16 @@ public class HealthController : ControllerBase
     #region Prescriptions & Protected Medical Documents
 
     [HttpGet("prescriptions")]
-    public async Task<IActionResult> GetPrescriptions([FromQuery] int? studentId = null, [FromQuery] int? staffId = null)
+    public async Task<IActionResult> GetPrescriptions(
+        [FromQuery] int? studentId = null,
+        [FromQuery] int? staffId = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25)
     {
         var branchId = GetBranchId();
         var role = GetUserRole();
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
 
         var q = _db.MedicalPrescriptions.AsNoTracking().Include(p => p.Items).AsQueryable();
         if (branchId.HasValue) q = q.Where(p => p.BranchId == branchId.Value);
@@ -1031,7 +1421,7 @@ public class HealthController : ControllerBase
             if (role == RoleHelper.Student)
             {
                 var ownId = await ResolveCurrentStudentIdAsync();
-                if (!ownId.HasValue) return Ok(Array.Empty<object>());
+                if (!ownId.HasValue) return Ok(new PagedResultDto<MedicalPrescription> { Page = page, PageSize = pageSize });
                 q = q.Where(p => p.PersonType == "Student" && p.StudentId == ownId.Value);
             }
             else if (role == RoleHelper.Parent)
@@ -1042,7 +1432,7 @@ public class HealthController : ControllerBase
             else
             {
                 var ownStaffId = await ResolveCurrentStaffIdAsync();
-                if (!ownStaffId.HasValue) return Ok(Array.Empty<object>());
+                if (!ownStaffId.HasValue) return Ok(new PagedResultDto<MedicalPrescription> { Page = page, PageSize = pageSize });
                 q = q.Where(p => p.PersonType == "Staff" && p.StaffId == ownStaffId.Value);
             }
         }
@@ -1052,9 +1442,13 @@ public class HealthController : ControllerBase
             if (staffId.HasValue) q = q.Where(p => p.PersonType == "Staff" && p.StaffId == staffId.Value);
         }
 
-        var list = await q.OrderByDescending(p => p.PrescriptionDate).ThenByDescending(p => p.Version).Take(250).ToListAsync();
-        await LogHealthAuditAsync("PRESCRIPTION_LIST_VIEW", $"Listed {list.Count} prescriptions");
-        return Ok(list);
+        var total = await q.CountAsync();
+        var list = await q.OrderByDescending(p => p.PrescriptionDate).ThenByDescending(p => p.Version)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+        await LogHealthAuditAsync("PRESCRIPTION_LIST_VIEW", $"page={page}, count={list.Count}, total={total}");
+        return Ok(new PagedResultDto<MedicalPrescription> { Items = list, Total = total, Page = page, PageSize = pageSize });
     }
 
     [HttpPost("prescriptions")]
@@ -1068,6 +1462,25 @@ public class HealthController : ControllerBase
 
         var branchId = GetBranchId();
         var ayId = GetAcademicYearId();
+        var (schoolToday, _, _) = GetSchoolTodayUtcRange();
+        var settings = await GetOrCreateSettingsAsync(branchId);
+        var allergyCheck = IsFeatureFlagEnabled(settings.AllergyCheckEnabled, "AllergyCheckEnabled");
+
+        var allergyConflicts = new List<string>();
+        if (allergyCheck && dto.Items.Count > 0)
+        {
+            var knownAllergies = await GetKnownAllergiesAsync(dto.PersonType, dto.StudentId, dto.StaffId);
+            allergyConflicts = HealthClinicalSafetyService.CheckAllergyConflicts(knownAllergies, dto.Items.Select(i => i.MedicineName));
+            if (allergyConflicts.Count > 0 && (!dto.OverrideAllergyWarning || string.IsNullOrWhiteSpace(dto.AllergyOverrideReason)))
+            {
+                return Conflict(new
+                {
+                    message = "Allergy conflict detected in prescription. Provide an explicit override reason to proceed.",
+                    requiresOverride = true,
+                    allergyWarnings = allergyConflicts
+                });
+            }
+        }
 
         var version = 1;
         if (dto.ParentPrescriptionId.HasValue)
@@ -1078,86 +1491,113 @@ public class HealthController : ControllerBase
             version = prevMax + 1;
         }
 
-        var count = await _db.MedicalPrescriptions.CountAsync() + 1;
-        var rx = new MedicalPrescription
+        MedicalPrescription? rx = null;
+        for (int attempt = 0; attempt < 3; attempt++)
         {
-            PrescriptionCode = $"RX-{DateTime.UtcNow:yyyy}-{count:D4}",
-            PersonType = dto.PersonType,
-            StudentId = dto.StudentId,
-            StaffId = dto.StaffId,
-            RelatedVisitId = dto.RelatedVisitId,
-            DoctorName = string.IsNullOrWhiteSpace(dto.DoctorName) ? GetUserName() : dto.DoctorName,
-            DoctorRegistrationNo = dto.DoctorRegistrationNo,
-            PrescriptionDate = dto.PrescriptionDate ?? DateTime.UtcNow,
-            Diagnosis = dto.Diagnosis,
-            DocumentUrl = dto.DocumentUrl,
-            DocumentName = dto.DocumentName,
-            Version = version,
-            ParentPrescriptionId = dto.ParentPrescriptionId,
-            FollowUpDate = dto.FollowUpDate,
-            CreatedByUserId = GetUserId(),
-            CreatedByName = GetUserName(),
-            CreatedByRole = GetUserRole(),
-            ModifiedByUserId = GetUserId(),
-            ModifiedByName = GetUserName(),
-            BranchId = branchId,
-            AcademicYearId = ayId,
-            Items = dto.Items.Select(i => new MedicalPrescriptionItem
-            {
-                MedicineName = i.MedicineName,
-                Dosage = i.Dosage,
-                Route = i.Route,
-                Frequency = i.Frequency,
-                Duration = i.Duration,
-                Instructions = i.Instructions
-            }).ToList()
-        };
+            var rxCode = attempt == 0
+                ? await GenerateSafePrescriptionCodeAsync(branchId, schoolToday.Year)
+                : $"RX-{schoolToday.Year}-{Guid.NewGuid().ToString("N").Substring(0, 6).ToUpperInvariant()}";
 
-        _db.MedicalPrescriptions.Add(rx);
-        await _db.SaveChangesAsync();
-
-        if (rx.FollowUpDate.HasValue)
-        {
-            _db.HealthFollowUpAppointments.Add(new HealthFollowUpAppointment
+            try
             {
-                PersonType = rx.PersonType,
-                StudentId = rx.StudentId,
-                StaffId = rx.StaffId,
-                RelatedVisitId = rx.RelatedVisitId,
-                RelatedPrescriptionId = rx.Id,
-                ScheduledDate = rx.FollowUpDate.Value,
-                Reason = $"Prescription Follow-Up ({rx.PrescriptionCode})",
-                AssignedDoctor = rx.DoctorName,
-                Status = "Scheduled",
-                BranchId = branchId
-            });
-            await _db.SaveChangesAsync();
+                await ExecuteInTransactionAsync(async () =>
+                {
+                    rx = new MedicalPrescription
+                    {
+                        PrescriptionCode = rxCode,
+                        PersonType = dto.PersonType,
+                        StudentId = dto.StudentId,
+                        StaffId = dto.StaffId,
+                        RelatedVisitId = dto.RelatedVisitId,
+                        DoctorName = string.IsNullOrWhiteSpace(dto.DoctorName) ? GetUserName() : dto.DoctorName,
+                        DoctorRegistrationNo = dto.DoctorRegistrationNo,
+                        PrescriptionDate = dto.PrescriptionDate ?? DateTime.UtcNow,
+                        Diagnosis = dto.Diagnosis,
+                        DocumentUrl = dto.DocumentUrl,
+                        DocumentName = dto.DocumentName,
+                        Version = version,
+                        ParentPrescriptionId = dto.ParentPrescriptionId,
+                        FollowUpDate = dto.FollowUpDate,
+                        CreatedByUserId = GetUserId(),
+                        CreatedByName = GetUserName(),
+                        CreatedByRole = GetUserRole(),
+                        ModifiedByUserId = GetUserId(),
+                        ModifiedByName = GetUserName(),
+                        BranchId = branchId,
+                        AcademicYearId = ayId,
+                        AllergyWarningShown = allergyConflicts.Count > 0,
+                        AllergyOverrideReason = allergyConflicts.Count > 0 ? dto.AllergyOverrideReason : null,
+                        AllergyOverrideBy = allergyConflicts.Count > 0 ? GetUserName() : null,
+                        Items = dto.Items.Select(i => new MedicalPrescriptionItem
+                        {
+                            MedicineName = i.MedicineName,
+                            Dosage = i.Dosage,
+                            Route = i.Route,
+                            Frequency = i.Frequency,
+                            Duration = i.Duration,
+                            Instructions = i.Instructions
+                        }).ToList()
+                    };
+
+                    _db.MedicalPrescriptions.Add(rx);
+                    await _db.SaveChangesAsync();
+
+                    if (rx.FollowUpDate.HasValue)
+                    {
+                        _db.HealthFollowUpAppointments.Add(new HealthFollowUpAppointment
+                        {
+                            PersonType = rx.PersonType,
+                            StudentId = rx.StudentId,
+                            StaffId = rx.StaffId,
+                            RelatedVisitId = rx.RelatedVisitId,
+                            RelatedPrescriptionId = rx.Id,
+                            ScheduledDate = rx.FollowUpDate.Value,
+                            Reason = $"Prescription Follow-Up ({rx.PrescriptionCode})",
+                            AssignedDoctor = rx.DoctorName,
+                            Status = "Scheduled",
+                            BranchId = branchId
+                        });
+                        await _db.SaveChangesAsync();
+                    }
+
+                    if (rx.PersonType == "Student" && rx.StudentId.HasValue)
+                    {
+                        await CreateDeduplicatedNotificationAsync(
+                            rx.StudentId.Value,
+                            null,
+                            rx.RelatedVisitId,
+                            null,
+                            rx.Id,
+                            "PrescriptionUploaded",
+                            "InApp",
+                            "New Prescription Recorded",
+                            $"Dr. {rx.DoctorName} recorded prescription {rx.PrescriptionCode}.",
+                            $"RX:{rx.Id}:v{rx.Version}");
+                    }
+                });
+                break;
+            }
+            catch (DbUpdateException) when (attempt < 2)
+            {
+                _db.ChangeTracker.Clear();
+            }
         }
 
-        if (rx.PersonType == "Student" && rx.StudentId.HasValue)
-        {
-            await CreateDeduplicatedNotificationAsync(
-                rx.StudentId.Value,
-                null,
-                rx.RelatedVisitId,
-                null,
-                rx.Id,
-                "PrescriptionUploaded",
-                "InApp",
-                "New Prescription Recorded",
-                $"Dr. {rx.DoctorName} recorded prescription {rx.PrescriptionCode}.",
-                $"RX:{rx.Id}:v{rx.Version}");
-        }
-
-        await LogHealthAuditAsync("PRESCRIPTION_CREATE", $"Created {rx.PrescriptionCode} (v{rx.Version}) for {rx.PersonType} ID={rx.StudentId ?? rx.StaffId}");
+        await LogHealthAuditAsync("PRESCRIPTION_CREATE", $"Created {rx!.PrescriptionCode} (v{rx.Version}) for {rx.PersonType} ID={rx.StudentId ?? rx.StaffId}");
         return Ok(rx);
     }
 
     [HttpGet("documents")]
-    public async Task<IActionResult> GetMedicalDocuments([FromQuery] int? studentId = null, [FromQuery] int? staffId = null)
+    public async Task<IActionResult> GetMedicalDocuments(
+        [FromQuery] int? studentId = null,
+        [FromQuery] int? staffId = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25)
     {
         var branchId = GetBranchId();
         var role = GetUserRole();
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
 
         var q = _db.MedicalDocuments.AsNoTracking().AsQueryable();
         if (branchId.HasValue) q = q.Where(d => d.BranchId == branchId.Value);
@@ -1167,7 +1607,7 @@ public class HealthController : ControllerBase
             if (role == RoleHelper.Student)
             {
                 var ownId = await ResolveCurrentStudentIdAsync();
-                if (!ownId.HasValue) return Ok(Array.Empty<object>());
+                if (!ownId.HasValue) return Ok(new PagedResultDto<MedicalDocumentResponseDto> { Page = page, PageSize = pageSize });
                 q = q.Where(d => d.PersonType == "Student" && d.StudentId == ownId.Value);
             }
             else if (role == RoleHelper.Parent)
@@ -1178,7 +1618,7 @@ public class HealthController : ControllerBase
             else
             {
                 var ownStaffId = await ResolveCurrentStaffIdAsync();
-                if (!ownStaffId.HasValue) return Ok(Array.Empty<object>());
+                if (!ownStaffId.HasValue) return Ok(new PagedResultDto<MedicalDocumentResponseDto> { Page = page, PageSize = pageSize });
                 q = q.Where(d => d.PersonType == "Staff" && d.StaffId == ownStaffId.Value);
             }
         }
@@ -1188,8 +1628,15 @@ public class HealthController : ControllerBase
             if (staffId.HasValue) q = q.Where(d => d.PersonType == "Staff" && d.StaffId == staffId.Value);
         }
 
-        var docs = await q.OrderByDescending(d => d.UploadedAt).Take(250).ToListAsync();
-        return Ok(docs);
+        var total = await q.CountAsync();
+        var docs = (await q.OrderByDescending(d => d.UploadedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync())
+            .Select(ToDocumentDto)
+            .ToList();
+        await LogHealthReadAuditAsync("HEALTH_DOCUMENTS_LIST", $"filters=[studentId={studentId?.ToString() ?? "All"},staffId={staffId?.ToString() ?? "All"}], page={page}, count={docs.Count}, total={total}");
+        return Ok(new PagedResultDto<MedicalDocumentResponseDto> { Items = docs, Total = total, Page = page, PageSize = pageSize });
     }
 
     [HttpPost("documents/upload")]
@@ -1208,18 +1655,24 @@ public class HealthController : ControllerBase
         if (file == null || file.Length == 0) return BadRequest(new { message = "File is required." });
 
         var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-        var allowed = new[] { ".pdf", ".png", ".jpg", ".jpeg", ".webp" };
-        if (!allowed.Contains(ext))
-            return BadRequest(new { message = "Only PDF, PNG, JPG, JPEG, or WEBP files are supported." });
+        var maxBytes = _config?.GetValue<long?>("HealthStorage:MaxFileSizeBytes") ?? (10 * 1024 * 1024);
 
-        var rootDir = Path.Combine(_env.ContentRootPath, "PrivateMedicalFiles");
-        Directory.CreateDirectory(rootDir);
-
-        var safeName = $"{Guid.NewGuid():N}{ext}";
-        var fullPath = Path.Combine(rootDir, safeName);
-        using (var fs = new FileStream(fullPath, FileMode.Create))
+        var headerBytes = new byte[12];
+        int bytesRead;
+        using (var peekStream = file.OpenReadStream())
         {
-            await file.CopyToAsync(fs);
+            bytesRead = await peekStream.ReadAsync(headerBytes, 0, headerBytes.Length);
+        }
+
+        var (isValid, canonicalContentType, validationError) = MedicalFileValidator.ValidateSignature(
+            headerBytes, bytesRead, ext, file.Length, maxBytes);
+        if (!isValid || canonicalContentType == null)
+            return BadRequest(new { message = validationError ?? "Invalid medical document file." });
+
+        string safeName;
+        using (var uploadStream = file.OpenReadStream())
+        {
+            safeName = await _fileStorage.SaveAsync(uploadStream, ext, canonicalContentType);
         }
 
         var branchId = GetBranchId();
@@ -1231,10 +1684,11 @@ public class HealthController : ControllerBase
             RelatedVisitId = relatedVisitId,
             RelatedPrescriptionId = relatedPrescriptionId,
             DocumentType = documentType,
-            Title = string.IsNullOrWhiteSpace(title) ? file.FileName : title,
+            Title = string.IsNullOrWhiteSpace(title) ? Path.GetFileName(file.FileName) : title,
             FileUrl = $"/api/health/documents/file/{safeName}",
-            FileName = file.FileName,
-            ContentType = file.ContentType,
+            FileName = Path.GetFileName(file.FileName),
+            StoredFileName = safeName,
+            ContentType = canonicalContentType,
             FileSizeBytes = file.Length,
             IsConfidential = true,
             UploadedByUserId = GetUserId(),
@@ -1266,7 +1720,7 @@ public class HealthController : ControllerBase
         }
 
         await LogHealthAuditAsync("MEDICAL_DOCUMENT_UPLOAD", $"Uploaded {doc.Title} (DocId={doc.Id})");
-        return Ok(doc);
+        return Ok(ToDocumentDto(doc));
     }
 
     [HttpGet("documents/{id:int}/download")]
@@ -1281,18 +1735,19 @@ public class HealthController : ControllerBase
 
         if (!allowed) return Forbid();
 
-        var rootDir = Path.Combine(_env.ContentRootPath, "PrivateMedicalFiles");
-        var files = Directory.Exists(rootDir) ? Directory.GetFiles(rootDir) : Array.Empty<string>();
-        // Match by original stored name if present in FileUrl or fallback to FileName
-        var matched = files.FirstOrDefault(f => Path.GetFileName(f) == Path.GetFileName(doc.FileUrl))
-                      ?? files.FirstOrDefault(f => Path.GetExtension(f).Equals(Path.GetExtension(doc.FileName ?? ""), StringComparison.OrdinalIgnoreCase));
-
-        if (matched == null || !System.IO.File.Exists(matched))
+        var storedKey = !string.IsNullOrWhiteSpace(doc.StoredFileName)
+            ? doc.StoredFileName
+            : Path.GetFileName(doc.FileUrl);
+        if (string.IsNullOrWhiteSpace(storedKey) || storedKey.Equals("download", StringComparison.OrdinalIgnoreCase))
             return NotFound(new { message = "Stored document file not found." });
 
-        await LogHealthAuditAsync("MEDICAL_DOCUMENT_DOWNLOAD", $"Downloaded DocId={id} ({doc.Title})");
-        var bytes = await System.IO.File.ReadAllBytesAsync(matched);
-        return File(bytes, doc.ContentType ?? "application/octet-stream", doc.FileName ?? $"document-{id}");
+        var safeStoredKey = Path.GetFileName(storedKey);
+        var stream = await _fileStorage.OpenReadAsync(safeStoredKey);
+        if (stream == null)
+            return NotFound(new { message = "Stored document file not found." });
+
+        await LogHealthAuditAsync("MEDICAL_DOCUMENT_DOWNLOAD", $"Downloaded DocId={id}, PersonType={doc.PersonType}, PersonId={doc.StudentId ?? doc.StaffId}");
+        return File(stream, doc.ContentType ?? "application/octet-stream", doc.FileName ?? $"document-{id}");
     }
 
     #endregion
@@ -1353,7 +1808,9 @@ public class HealthController : ControllerBase
             };
         });
 
-        return Ok(payload);
+        var scheduleList = payload.ToList();
+        await LogHealthReadAuditAsync("HEALTH_CHECKUP_SCHEDULES_LIST", $"count={scheduleList.Count}");
+        return Ok(scheduleList);
     }
 
     [HttpPost("checkups/schedules")]
@@ -1592,7 +2049,9 @@ public class HealthController : ControllerBase
             };
         });
 
-        return Ok(list);
+        var trackingList = list.ToList();
+        await LogHealthReadAuditAsync("HEALTH_CHECKUP_TRACKING_VIEW", $"scheduleId={scheduleId}, count={trackingList.Count}");
+        return Ok(trackingList);
     }
 
     [HttpPost("checkups/results")]
@@ -1719,10 +2178,15 @@ public class HealthController : ControllerBase
     #region Parent Notifications & Existing Chat/Calling Integration
 
     [HttpGet("notifications")]
-    public async Task<IActionResult> GetHealthNotifications([FromQuery] int? studentId = null)
+    public async Task<IActionResult> GetHealthNotifications(
+        [FromQuery] int? studentId = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25)
     {
         var branchId = GetBranchId();
         var role = GetUserRole();
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
 
         var q = _db.InfirmaryParentNotifications.AsNoTracking().AsQueryable();
         if (branchId.HasValue) q = q.Where(n => n.BranchId == branchId.Value);
@@ -1737,13 +2201,13 @@ public class HealthController : ControllerBase
             else if (role == RoleHelper.Student)
             {
                 var ownId = await ResolveCurrentStudentIdAsync();
-                if (!ownId.HasValue) return Ok(Array.Empty<object>());
+                if (!ownId.HasValue) return Ok(new PagedResultDto<InfirmaryParentNotification> { Page = page, PageSize = pageSize });
                 q = q.Where(n => n.StudentId == ownId.Value);
             }
             else
             {
                 var ownStaffId = await ResolveCurrentStaffIdAsync();
-                if (!ownStaffId.HasValue) return Ok(Array.Empty<object>());
+                if (!ownStaffId.HasValue) return Ok(new PagedResultDto<InfirmaryParentNotification> { Page = page, PageSize = pageSize });
                 q = q.Where(n => n.StaffId == ownStaffId.Value);
             }
         }
@@ -1752,8 +2216,13 @@ public class HealthController : ControllerBase
             q = q.Where(n => n.StudentId == studentId.Value);
         }
 
-        var list = await q.OrderByDescending(n => n.SentAt).Take(200).ToListAsync();
-        return Ok(list);
+        var total = await q.CountAsync();
+        var list = await q.OrderByDescending(n => n.SentAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+        await LogHealthReadAuditAsync("HEALTH_NOTIFICATIONS_LIST", $"filters=[studentId={studentId?.ToString() ?? "All"}], page={page}, count={list.Count}, total={total}");
+        return Ok(new PagedResultDto<InfirmaryParentNotification> { Items = list, Total = total, Page = page, PageSize = pageSize });
     }
 
     [HttpPost("visits/{visitId:int}/notify-parent")]
@@ -1763,7 +2232,8 @@ public class HealthController : ControllerBase
         var visit = await _db.InfirmaryVisits.FirstOrDefaultAsync(v => v.Id == visitId);
         if (visit == null) return NotFound();
 
-        var notif = await SendParentVisitNotificationInternalAsync(visit, dto?.Message, "InApp");
+        var channel = string.IsNullOrWhiteSpace(dto?.Channel) ? "InApp" : dto!.Channel!.Trim();
+        var notif = await SendParentVisitNotificationInternalAsync(visit, dto?.Message, channel);
         visit.ParentContacted = true;
         visit.ParentContactStatus = "Contacted";
         await _db.SaveChangesAsync();
@@ -1900,6 +2370,7 @@ public class HealthController : ControllerBase
             .Where(n => n.RelatedVisitId == visitId)
             .OrderByDescending(n => n.SentAt)
             .ToListAsync();
+        await LogHealthReadAuditAsync("HEALTH_VISIT_COMMS_VIEW", $"VisitId={visitId}, PersonType={visit.PersonType}, PersonId={visit.StudentId ?? visit.StaffId}");
 
         var chats = await _db.DirectChatMessages.AsNoTracking()
             .Where(m => m.MessageText.Contains(visit.VisitCode))
@@ -1953,6 +2424,19 @@ public class HealthController : ControllerBase
             if (existing != null) return existing;
         }
 
+        var dispatcher = HealthNotificationDispatcher.CreateDefault(_config);
+        var phone = await _db.Students.AsNoTracking()
+            .Where(s => s.StudentId == studentId)
+            .Select(s => s.FatherMobile ?? s.MotherMobile ?? s.MobileNumber)
+            .FirstOrDefaultAsync();
+        var dispatchResult = await dispatcher.DispatchAsync(channel, new NotificationDispatchRequest
+        {
+            StudentId = studentId,
+            RecipientPhone = phone,
+            Title = title,
+            Message = message
+        });
+
         var branchId = GetBranchId();
         var notif = new InfirmaryParentNotification
         {
@@ -1963,9 +2447,13 @@ public class HealthController : ControllerBase
             RelatedPrescriptionId = prescriptionId,
             NotificationType = type,
             Channel = channel,
+            DeliveryChannel = dispatchResult.Channel,
             Title = title,
             Message = message,
-            DeliveryStatus = "Sent",
+            DeliveryStatus = dispatchResult.Status,
+            RetryCount = dispatchResult.RetryCount,
+            LastError = dispatchResult.Error,
+            DeliveredAt = dispatchResult.DeliveredAt,
             DedupKey = dedupKey,
             SentByUserId = GetUserId(),
             BranchId = branchId,
@@ -2015,7 +2503,156 @@ public class HealthController : ControllerBase
                                 p.ClassroomSafetyAlert
                             }).ToListAsync();
 
+        await LogHealthReadAuditAsync("HEALTH_TEACHER_SAFETY_ALERTS_VIEW", $"count={alerts.Count}");
         return Ok(alerts);
+    }
+
+    [HttpPost("teacher/infirmary-requests")]
+    public async Task<IActionResult> CreateTeacherInfirmaryRequest([FromBody] TeacherInfirmaryRequestCreateDto dto)
+    {
+        var role = GetUserRole();
+        if (role != RoleHelper.Teacher && !IsHealthAdminOrPrincipal()) return Forbid();
+        if (dto.StudentId <= 0 || string.IsNullOrWhiteSpace(dto.Reason))
+            return BadRequest(new { message = "StudentId and Reason are required." });
+
+        var branchId = GetBranchId();
+        var student = await _db.Students.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.StudentId == dto.StudentId && !s.IsDeleted && (!branchId.HasValue || s.BranchId == branchId.Value));
+        if (student == null) return NotFound(new { message = "Student not found in active branch." });
+
+        var req = new HealthInfirmaryRequest
+        {
+            BranchId = branchId ?? student.BranchId,
+            StudentId = dto.StudentId,
+            RequestedByUserId = GetUserId() ?? 0,
+            RequestedByName = GetUserName(),
+            Reason = dto.Reason.Trim(),
+            Urgency = string.IsNullOrWhiteSpace(dto.Urgency) ? "Normal" : dto.Urgency.Trim(),
+            Status = "Requested",
+            LeftClassAt = dto.LeftClassAt ?? DateTime.UtcNow,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+
+        _db.HealthInfirmaryRequests.Add(req);
+        await _db.SaveChangesAsync();
+        await LogHealthAuditAsync("TEACHER_INFIRMARY_REQUEST_CREATE", $"RequestId={req.Id}, StudentId={req.StudentId}, Urgency={req.Urgency}");
+        return Ok(req);
+    }
+
+    [HttpGet("teacher/infirmary-requests")]
+    public async Task<IActionResult> GetTeacherInfirmaryRequests([FromQuery] string? status = null)
+    {
+        var role = GetUserRole();
+        if (role != RoleHelper.Teacher && !IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+
+        var q = _db.HealthInfirmaryRequests.AsNoTracking()
+            .Where(r => !branchId.HasValue || r.BranchId == branchId.Value);
+        if (!string.IsNullOrWhiteSpace(status) && status != "All")
+            q = q.Where(r => r.Status == status);
+
+        var requests = await q.OrderByDescending(r => r.CreatedAt).Take(100).ToListAsync();
+        var studentIds = requests.Select(r => r.StudentId).Distinct().ToList();
+        var students = studentIds.Count > 0
+            ? await _db.Students.AsNoTracking().Where(s => studentIds.Contains(s.StudentId))
+                .ToDictionaryAsync(s => s.StudentId, s => s.StudentName)
+            : new Dictionary<int, string>();
+        var safetyAlerts = studentIds.Count > 0
+            ? await _db.StudentHealthProfiles.AsNoTracking()
+                .Where(p => studentIds.Contains(p.StudentId) && p.ShareSafetyAlertWithTeachers && p.ClassroomSafetyAlert != null)
+                .ToDictionaryAsync(p => p.StudentId, p => p.ClassroomSafetyAlert)
+            : new Dictionary<int, string?>();
+
+        // Teachers see only student name, request status, timestamps, and shared classroom safety alert (no clinical notes).
+        var result = requests.Select(r => new
+        {
+            r.Id,
+            r.StudentId,
+            StudentName = students.TryGetValue(r.StudentId, out var sn) ? sn : $"Student #{r.StudentId}",
+            ClassroomSafetyAlert = safetyAlerts.TryGetValue(r.StudentId, out var alert) ? alert : null,
+            r.RequestedByName,
+            r.Reason,
+            r.Urgency,
+            r.Status,
+            r.LeftClassAt,
+            r.ReturnedToClassAt,
+            r.VisitId,
+            r.CreatedAt
+        });
+
+        return Ok(result);
+    }
+
+    [HttpPost("teacher/infirmary-requests/{id:int}/accept")]
+    public async Task<IActionResult> AcceptTeacherInfirmaryRequest(int id)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var req = await _db.HealthInfirmaryRequests.FirstOrDefaultAsync(r => r.Id == id);
+        if (req == null) return NotFound();
+        if (req.VisitId.HasValue) return Ok(new { request = req, alreadyAccepted = true });
+
+        var branchId = GetBranchId() ?? req.BranchId;
+        var (schoolToday, _, _) = GetSchoolTodayUtcRange();
+        var visitCode = await GenerateSafeVisitCodeAsync(branchId, schoolToday.Year);
+
+        var visit = new InfirmaryVisit
+        {
+            VisitCode = visitCode,
+            PersonType = "Student",
+            StudentId = req.StudentId,
+            VisitDateTime = DateTime.UtcNow,
+            ComplaintCategory = "Teacher Referral",
+            Symptoms = req.Reason,
+            VisitOutcome = "Under Observation",
+            ParentContactStatus = "Pending",
+            AttendingMedicalStaff = GetUserName(),
+            AttendingUserId = GetUserId(),
+            BranchId = branchId,
+            AcademicYearId = GetAcademicYearId(),
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+
+        await ExecuteInTransactionAsync(async () =>
+        {
+            _db.InfirmaryVisits.Add(visit);
+            await _db.SaveChangesAsync();
+            req.VisitId = visit.Id;
+            req.Status = "InInfirmary";
+            req.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync();
+        });
+
+        await LogHealthAuditAsync("TEACHER_INFIRMARY_REQUEST_ACCEPT", $"RequestId={req.Id}, VisitCode={visit.VisitCode}");
+        return Ok(new { request = req, visitId = visit.Id, visitCode = visit.VisitCode });
+    }
+
+    [HttpPost("teacher/infirmary-requests/{id:int}/return-to-class")]
+    public async Task<IActionResult> MarkReturnedToClass(int id)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var req = await _db.HealthInfirmaryRequests.FirstOrDefaultAsync(r => r.Id == id);
+        if (req == null) return NotFound();
+
+        req.Status = "ReturnedToClass";
+        req.ReturnedToClassAt = DateTime.UtcNow;
+        req.UpdatedAt = DateTime.UtcNow;
+
+        if (req.VisitId.HasValue)
+        {
+            var visit = await _db.InfirmaryVisits.FirstOrDefaultAsync(v => v.Id == req.VisitId.Value);
+            if (visit != null)
+            {
+                visit.VisitOutcome = "Returned to Class";
+                visit.DischargeTime = req.ReturnedToClassAt;
+                visit.UpdatedAt = DateTime.UtcNow;
+            }
+        }
+
+        await _db.SaveChangesAsync();
+        await LogHealthAuditAsync("TEACHER_INFIRMARY_REQUEST_RETURNED", $"RequestId={req.Id}, StudentId={req.StudentId}");
+        return Ok(req);
     }
 
     [HttpGet("portal/me")]
@@ -2048,7 +2685,9 @@ public class HealthController : ControllerBase
     public async Task<IActionResult> GetSettings()
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
-        return Ok(await GetOrCreateSettingsAsync(GetBranchId()));
+        var settings = await GetOrCreateSettingsAsync(GetBranchId());
+        await LogHealthReadAuditAsync("HEALTH_SETTINGS_VIEW", $"BranchId={settings.BranchId}");
+        return Ok(settings);
     }
 
     [HttpPut("settings")]
@@ -2063,6 +2702,15 @@ public class HealthController : ControllerBase
         s.RequireConsentForCheckups = dto.RequireConsentForCheckups;
         s.DefaultCheckupReminderDays = dto.DefaultCheckupReminderDays;
         s.AutoGenerateRecurringCheckups = dto.AutoGenerateRecurringCheckups;
+        s.AllergyCheckEnabled = dto.AllergyCheckEnabled;
+        s.AbnormalVitalsCheckEnabled = dto.AbnormalVitalsCheckEnabled;
+        s.UseOfficialGrowthTables = dto.UseOfficialGrowthTables;
+        s.VitalThresholdsJson = dto.VitalThresholdsJson;
+        if (!string.IsNullOrWhiteSpace(dto.ThresholdsReviewedByDoctor))
+        {
+            s.ThresholdsReviewedByDoctor = dto.ThresholdsReviewedByDoctor.Trim();
+            s.ThresholdsReviewedAt = DateTime.UtcNow;
+        }
         s.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         await LogHealthAuditAsync("HEALTH_SETTINGS_UPDATE", $"Updated health settings for BranchId={s.BranchId}");
@@ -2070,77 +2718,84 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("dashboard")]
-    public async Task<IActionResult> GetDashboard()
+    public async Task<IActionResult> GetDashboard([FromQuery] int days = 30)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
         var branchId = GetBranchId();
-        var today = DateTime.UtcNow.Date;
+        var rangeDays = Math.Clamp(days, 1, 365);
+        var (schoolToday, utcDayStart, utcDayEnd) = GetSchoolTodayUtcRange();
+        var rangeStartUtc = utcDayStart.AddDays(-rangeDays);
 
-        var visitsQ = _db.InfirmaryVisits.AsNoTracking().Where(v => !branchId.HasValue || v.BranchId == branchId.Value);
-        var visits = await visitsQ.ToListAsync();
+        var visitsQ = _db.InfirmaryVisits.AsNoTracking()
+            .Where(v => !branchId.HasValue || v.BranchId == branchId.Value);
+        var visitsRangeQ = visitsQ.Where(v => v.VisitDateTime >= rangeStartUtc);
+
+        var totalVisits = await visitsRangeQ.CountAsync();
+        var todaysVisits = await visitsQ.CountAsync(v => v.VisitDateTime >= utcDayStart && v.VisitDateTime < utcDayEnd);
 
         var totalProfiles = await _db.StudentHealthProfiles.AsNoTracking()
             .CountAsync(p => !branchId.HasValue || p.BranchId == branchId.Value);
 
-        var schedules = await _db.HealthCheckupSchedules.AsNoTracking()
-            .Where(s => !branchId.HasValue || s.BranchId == branchId.Value)
-            .ToListAsync();
+        var schedulesQ = _db.HealthCheckupSchedules.AsNoTracking()
+            .Where(s => !branchId.HasValue || s.BranchId == branchId.Value);
+        var dueSchedulesCount = await schedulesQ.CountAsync(s => s.Status == "Scheduled" && s.ScheduledDate >= schoolToday);
+        var overdueSchedulesCount = await schedulesQ.CountAsync(s => s.Status != "Completed" && s.Status != "Cancelled" && s.ScheduledDate < schoolToday);
 
-        var results = await _db.HealthCheckupResults.AsNoTracking()
-            .Where(r => !branchId.HasValue || r.BranchId == branchId.Value)
-            .ToListAsync();
+        var completedExaminations = await _db.HealthCheckupResults.AsNoTracking()
+            .CountAsync(r => (!branchId.HasValue || r.BranchId == branchId.Value) && r.Status == "Completed");
 
         var consents = await _db.HealthCheckupConsents.AsNoTracking()
-            .Where(c => (!branchId.HasValue || c.BranchId == branchId.Value) && c.ConsentStatus == "Pending")
-            .CountAsync();
+            .CountAsync(c => (!branchId.HasValue || c.BranchId == branchId.Value) && c.ConsentStatus == "Pending");
 
-        var referrals = await _db.InfirmaryReferrals.AsNoTracking()
-            .Where(r => !branchId.HasValue || r.BranchId == branchId.Value)
-            .ToListAsync();
+        var referralsQ = _db.InfirmaryReferrals.AsNoTracking()
+            .Where(r => (!branchId.HasValue || r.BranchId == branchId.Value) && r.ReferralDate >= rangeStartUtc);
+        var referralsCount = await referralsQ.CountAsync();
 
         var totalStudents = await _db.Students.AsNoTracking()
             .CountAsync(s => !s.IsDeleted && (!branchId.HasValue || s.BranchId == branchId.Value));
 
-        var dueSchedules = schedules.Where(s => s.Status == "Scheduled" && s.ScheduledDate.Date >= today).ToList();
-        var overdueSchedules = schedules.Where(s => s.Status != "Completed" && s.Status != "Cancelled" && s.ScheduledDate.Date < today).ToList();
-
-        var monthlyVisits = visits
+        var monthlyVisitsRaw = await visitsRangeQ
             .GroupBy(v => new { v.VisitDateTime.Year, v.VisitDateTime.Month })
             .OrderBy(g => g.Key.Year).ThenBy(g => g.Key.Month)
+            .Select(g => new { g.Key.Year, g.Key.Month, Count = g.Count() })
+            .ToListAsync();
+        var monthlyVisits = monthlyVisitsRaw
             .TakeLast(6)
-            .Select(g => new { Label = $"{g.Key.Year}-{g.Key.Month:D2}", Count = g.Count() })
+            .Select(g => new { Label = $"{g.Year}-{g.Month:D2}", g.Count })
             .ToList();
 
-        var commonComplaints = visits
+        var commonComplaints = await visitsRangeQ
             .GroupBy(v => v.ComplaintCategory)
             .OrderByDescending(g => g.Count())
             .Take(6)
             .Select(g => new { Category = g.Key, Count = g.Count() })
-            .ToList();
+            .ToListAsync();
 
-        var firstAidCases = visits
-            .Where(v => !string.IsNullOrWhiteSpace(v.FirstAid))
+        var firstAidCases = await visitsRangeQ
+            .Where(v => v.FirstAid != null && v.FirstAid != "")
             .GroupBy(v => v.ComplaintCategory)
             .Select(g => new { Category = g.Key, Count = g.Count() })
-            .ToList();
+            .ToListAsync();
 
-        var referralTrends = referrals
+        var referralTrends = await referralsQ
             .GroupBy(r => r.Urgency)
             .Select(g => new { Urgency = g.Key, Count = g.Count() })
-            .ToList();
+            .ToListAsync();
+
+        await LogHealthReadAuditAsync("HEALTH_DASHBOARD_VIEW", $"days={rangeDays}, visitsCount={totalVisits}, profilesCount={totalProfiles}");
 
         return Ok(new
         {
             kpis = new
             {
-                totalInfirmaryVisits = visits.Count,
-                todaysVisits = visits.Count(v => v.VisitDateTime.Date == today),
+                totalInfirmaryVisits = totalVisits,
+                todaysVisits,
                 totalStudentsWithProfiles = totalProfiles,
-                studentsDueForCheckups = dueSchedules.Count > 0 ? Math.Max(0, totalStudents - results.Count(r => r.Status == "Completed")) : 0,
-                overdueExaminations = overdueSchedules.Count,
-                completedExaminations = results.Count(r => r.Status == "Completed"),
+                studentsDueForCheckups = dueSchedulesCount > 0 ? Math.Max(0, totalStudents - completedExaminations) : 0,
+                overdueExaminations = overdueSchedulesCount,
+                completedExaminations,
                 pendingParentConsent = consents,
-                hospitalReferrals = referrals.Count
+                hospitalReferrals = referralsCount
             },
             charts = new
             {
@@ -2158,13 +2813,25 @@ public class HealthController : ControllerBase
         [FromQuery] DateTime? fromDate = null,
         [FromQuery] DateTime? toDate = null,
         [FromQuery] string? bloodGroup = null,
-        [FromQuery] string? visitCategory = null)
+        [FromQuery] string? visitCategory = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 50)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
         var branchId = GetBranchId();
         var key = reportType.Trim().ToLowerInvariant();
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
+        var (schoolToday, _, _) = GetSchoolTodayUtcRange();
 
-        await LogHealthAuditAsync("HEALTH_REPORT_VIEW", $"Generated report '{reportType}'");
+        await LogHealthAuditAsync("HEALTH_REPORT_VIEW", $"Generated report '{reportType}' (page={page}, pageSize={pageSize})");
+
+        async Task<PagedResultDto<object>> PageAsync<TEntity>(IQueryable<TEntity> query) where TEntity : class
+        {
+            var total = await query.CountAsync();
+            var items = await query.Skip((page - 1) * pageSize).Take(pageSize).Cast<object>().ToListAsync();
+            return new PagedResultDto<object> { Items = items, Total = total, Page = page, PageSize = pageSize };
+        }
 
         switch (key)
         {
@@ -2176,8 +2843,9 @@ public class HealthController : ControllerBase
                 var q = _db.InfirmaryVisits.AsNoTracking().Where(v => !branchId.HasValue || v.BranchId == branchId.Value);
                 if (key == "daily-register")
                 {
-                    var d = (fromDate ?? DateTime.UtcNow).Date;
-                    q = q.Where(v => v.VisitDateTime.Date == d);
+                    var d = (fromDate ?? schoolToday).Date;
+                    var dEnd = d.AddDays(1);
+                    q = q.Where(v => v.VisitDateTime >= d && v.VisitDateTime < dEnd);
                 }
                 else
                 {
@@ -2188,7 +2856,7 @@ public class HealthController : ControllerBase
                 if (!string.IsNullOrWhiteSpace(visitCategory) && visitCategory != "All")
                     q = q.Where(v => v.ComplaintCategory == visitCategory);
 
-                return Ok(await q.OrderByDescending(v => v.VisitDateTime).Take(500).ToListAsync());
+                return Ok(await PageAsync(q.OrderByDescending(v => v.VisitDateTime)));
             }
 
             case "blood-group":
@@ -2199,66 +2867,69 @@ public class HealthController : ControllerBase
                 var data = await q.GroupBy(p => new { p.BloodGroup, p.BloodGroupStatus })
                     .Select(g => new { g.Key.BloodGroup, g.Key.BloodGroupStatus, Count = g.Count() })
                     .ToListAsync();
-                return Ok(data);
+                return Ok(new PagedResultDto<object>
+                {
+                    Items = data.Skip((page - 1) * pageSize).Take(pageSize).Cast<object>().ToList(),
+                    Total = data.Count,
+                    Page = page,
+                    PageSize = pageSize
+                });
             }
 
             case "growth":
             {
                 var q = _db.HealthMeasurements.AsNoTracking().Where(m => !branchId.HasValue || m.BranchId == branchId.Value);
-                return Ok(await q.OrderByDescending(m => m.MeasurementDate).Take(500).ToListAsync());
+                return Ok(await PageAsync(q.OrderByDescending(m => m.MeasurementDate)));
             }
 
             case "checkup-results":
             case "checkup-completion":
             {
                 var q = _db.HealthCheckupResults.AsNoTracking().Where(r => !branchId.HasValue || r.BranchId == branchId.Value);
-                return Ok(await q.OrderByDescending(r => r.ExaminationDate).Take(500).ToListAsync());
+                return Ok(await PageAsync(q.OrderByDescending(r => r.ExaminationDate)));
             }
 
             case "overdue-checkups":
             {
-                var today = DateTime.UtcNow.Date;
                 var q = _db.HealthCheckupSchedules.AsNoTracking()
-                    .Where(s => (!branchId.HasValue || s.BranchId == branchId.Value) && s.Status != "Completed" && s.ScheduledDate.Date < today);
-                return Ok(await q.ToListAsync());
+                    .Where(s => (!branchId.HasValue || s.BranchId == branchId.Value) && s.Status != "Completed" && s.ScheduledDate < schoolToday);
+                return Ok(await PageAsync(q.OrderBy(s => s.ScheduledDate)));
             }
 
             case "medicines":
             {
                 var q = _db.InfirmaryMedicationRecords.AsNoTracking().Where(m => !branchId.HasValue || m.BranchId == branchId.Value);
-                return Ok(await q.OrderByDescending(m => m.AdministeredAt).Take(500).ToListAsync());
+                return Ok(await PageAsync(q.OrderByDescending(m => m.AdministeredAt)));
             }
 
             case "prescriptions":
             {
                 var q = _db.MedicalPrescriptions.AsNoTracking().Include(p => p.Items).Where(p => !branchId.HasValue || p.BranchId == branchId.Value);
-                return Ok(await q.OrderByDescending(p => p.PrescriptionDate).Take(500).ToListAsync());
+                return Ok(await PageAsync(q.OrderByDescending(p => p.PrescriptionDate)));
             }
 
             case "referrals":
             {
                 var q = _db.InfirmaryReferrals.AsNoTracking().Where(r => !branchId.HasValue || r.BranchId == branchId.Value);
-                return Ok(await q.OrderByDescending(r => r.ReferralDate).Take(500).ToListAsync());
+                return Ok(await PageAsync(q.OrderByDescending(r => r.ReferralDate)));
             }
 
             case "parent-notifications":
             {
                 var q = _db.InfirmaryParentNotifications.AsNoTracking().Where(n => !branchId.HasValue || n.BranchId == branchId.Value);
-                return Ok(await q.OrderByDescending(n => n.SentAt).Take(500).ToListAsync());
+                return Ok(await PageAsync(q.OrderByDescending(n => n.SentAt)));
             }
 
             case "follow-ups":
             {
                 var q = _db.HealthFollowUpAppointments.AsNoTracking().Where(f => !branchId.HasValue || f.BranchId == branchId.Value);
-                return Ok(await q.OrderBy(f => f.ScheduledDate).Take(500).ToListAsync());
+                return Ok(await PageAsync(q.OrderBy(f => f.ScheduledDate)));
             }
 
             default:
-                return Ok(await _db.InfirmaryVisits.AsNoTracking()
+                return Ok(await PageAsync(_db.InfirmaryVisits.AsNoTracking()
                     .Where(v => !branchId.HasValue || v.BranchId == branchId.Value)
-                    .OrderByDescending(v => v.VisitDateTime)
-                    .Take(500)
-                    .ToListAsync());
+                    .OrderByDescending(v => v.VisitDateTime)));
         }
     }
 

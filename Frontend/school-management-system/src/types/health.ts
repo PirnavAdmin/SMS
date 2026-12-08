@@ -1,5 +1,12 @@
 export type BloodGroupStatus = 'Unknown' | 'Not Verified' | 'Verified';
 
+export interface PagedResult<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 export interface StudentHealthSummary {
   studentId: number;
   studentName: string;
@@ -96,6 +103,11 @@ export interface InfirmaryVisit {
   bloodPressure?: string;
   pulse?: string;
   oxygenSaturation?: string;
+  temperatureC?: number;
+  systolic?: number;
+  diastolic?: number;
+  pulseBpm?: number;
+  spo2?: number;
   heightCm?: number;
   weightKg?: number;
   assessmentNotes?: string;
@@ -109,6 +121,8 @@ export interface InfirmaryVisit {
   dischargeTime?: string;
   attendingMedicalStaff?: string;
   medications?: InfirmaryMedicationRecord[];
+  abnormalVitalsAlerts?: string[];
+  promptReferToDoctor?: boolean;
 }
 
 export interface MedicalPrescriptionItem {
@@ -268,6 +282,27 @@ export interface HealthModuleSettings {
   requireConsentForCheckups: boolean;
   defaultCheckupReminderDays: number;
   autoGenerateRecurringCheckups: boolean;
+  allergyCheckEnabled?: boolean;
+  abnormalVitalsCheckEnabled?: boolean;
+  useOfficialGrowthTables?: boolean;
+  vitalThresholdsJson?: string;
+  thresholdsReviewedByDoctor?: string;
+  thresholdsReviewedAt?: string;
+}
+
+export interface TeacherInfirmaryRequest {
+  id: number;
+  studentId: number;
+  studentName: string;
+  classroomSafetyAlert?: string;
+  requestedByName: string;
+  reason: string;
+  urgency: string;
+  status: string;
+  leftClassAt: string;
+  returnedToClassAt?: string;
+  visitId?: number;
+  createdAt: string;
 }
 
 export interface HealthDashboardResponse {

@@ -244,17 +244,32 @@ public class InfirmaryVisit
     [Column("temperature")]
     public string? Temperature { get; set; }
 
+    [Column("temperature_c", TypeName = "decimal(4,1)")]
+    public decimal? TemperatureC { get; set; }
+
     [MaxLength(30)]
     [Column("blood_pressure")]
     public string? BloodPressure { get; set; }
+
+    [Column("systolic")]
+    public int? Systolic { get; set; }
+
+    [Column("diastolic")]
+    public int? Diastolic { get; set; }
 
     [MaxLength(30)]
     [Column("pulse")]
     public string? Pulse { get; set; }
 
+    [Column("pulse_bpm")]
+    public int? PulseBpm { get; set; }
+
     [MaxLength(30)]
     [Column("oxygen_saturation")]
     public string? OxygenSaturation { get; set; }
+
+    [Column("spo2")]
+    public int? Spo2 { get; set; }
 
     [Column("height_cm", TypeName = "decimal(6,2)")]
     public decimal? HeightCm { get; set; }
@@ -356,6 +371,17 @@ public class InfirmaryMedicationRecord
 
     [Column("branch_id")]
     public int? BranchId { get; set; }
+
+    [Column("allergy_warning_shown")]
+    public bool AllergyWarningShown { get; set; } = false;
+
+    [MaxLength(500)]
+    [Column("allergy_override_reason")]
+    public string? AllergyOverrideReason { get; set; }
+
+    [MaxLength(150)]
+    [Column("allergy_override_by")]
+    public string? AllergyOverrideBy { get; set; }
 }
 
 [MultiTenant]
@@ -508,6 +534,17 @@ public class MedicalPrescription
     [Column("updated_at")]
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
+    [Column("allergy_warning_shown")]
+    public bool AllergyWarningShown { get; set; } = false;
+
+    [MaxLength(500)]
+    [Column("allergy_override_reason")]
+    public string? AllergyOverrideReason { get; set; }
+
+    [MaxLength(150)]
+    [Column("allergy_override_by")]
+    public string? AllergyOverrideBy { get; set; }
+
     public List<MedicalPrescriptionItem> Items { get; set; } = new();
 }
 
@@ -591,6 +628,10 @@ public class MedicalDocument
     [MaxLength(255)]
     [Column("file_name")]
     public string? FileName { get; set; }
+
+    [MaxLength(255)]
+    [Column("stored_file_name")]
+    public string? StoredFileName { get; set; }
 
     [MaxLength(100)]
     [Column("content_type")]
@@ -943,6 +984,20 @@ public class InfirmaryParentNotification
 
     [Column("sent_at")]
     public DateTime SentAt { get; set; } = DateTime.UtcNow;
+
+    [MaxLength(30)]
+    [Column("delivery_channel")]
+    public string DeliveryChannel { get; set; } = "InApp";
+
+    [Column("retry_count")]
+    public int RetryCount { get; set; } = 0;
+
+    [MaxLength(500)]
+    [Column("last_error")]
+    public string? LastError { get; set; }
+
+    [Column("delivered_at")]
+    public DateTime? DeliveredAt { get; set; }
 }
 
 [MultiTenant]
@@ -976,6 +1031,78 @@ public class HealthModuleSettings
 
     [Column("auto_generate_recurring_checkups")]
     public bool AutoGenerateRecurringCheckups { get; set; } = true;
+
+    [Column("allergy_check_enabled")]
+    public bool AllergyCheckEnabled { get; set; } = false;
+
+    [Column("abnormal_vitals_check_enabled")]
+    public bool AbnormalVitalsCheckEnabled { get; set; } = false;
+
+    [Column("use_official_growth_tables")]
+    public bool UseOfficialGrowthTables { get; set; } = false;
+
+    [Column("vital_thresholds_json")]
+    public string? VitalThresholdsJson { get; set; }
+
+    [MaxLength(150)]
+    [Column("thresholds_reviewed_by_doctor")]
+    public string? ThresholdsReviewedByDoctor { get; set; }
+
+    [Column("thresholds_reviewed_at")]
+    public DateTime? ThresholdsReviewedAt { get; set; }
+
+    [Column("updated_at")]
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+[MultiTenant]
+[Table("health_infirmary_requests")]
+public class HealthInfirmaryRequest
+{
+    [Key]
+    [Column("id")]
+    public int Id { get; set; }
+
+    [Column("branch_id")]
+    public int? BranchId { get; set; }
+
+    [Column("student_id")]
+    public int StudentId { get; set; }
+
+    [Column("requested_by_user_id")]
+    public int RequestedByUserId { get; set; }
+
+    [Required]
+    [MaxLength(150)]
+    [Column("requested_by_name")]
+    public string RequestedByName { get; set; } = string.Empty;
+
+    [Required]
+    [MaxLength(300)]
+    [Column("reason")]
+    public string Reason { get; set; } = string.Empty;
+
+    [Required]
+    [MaxLength(30)]
+    [Column("urgency")]
+    public string Urgency { get; set; } = "Normal"; // Normal | Urgent
+
+    [Required]
+    [MaxLength(30)]
+    [Column("status")]
+    public string Status { get; set; } = "Requested"; // Requested | InInfirmary | ReturnedToClass
+
+    [Column("left_class_at")]
+    public DateTime LeftClassAt { get; set; } = DateTime.UtcNow;
+
+    [Column("returned_to_class_at")]
+    public DateTime? ReturnedToClassAt { get; set; }
+
+    [Column("visit_id")]
+    public int? VisitId { get; set; }
+
+    [Column("created_at")]
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     [Column("updated_at")]
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

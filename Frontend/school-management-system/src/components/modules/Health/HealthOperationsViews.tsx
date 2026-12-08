@@ -37,6 +37,8 @@ import {
   updateHealthSettingsApi,
   uploadMedicalDocumentApi,
 } from '../../../api/healthApi';
+import { PaginationBar } from './PaginationBar';
+import { PersonSearchPicker } from './PersonSearchPicker';
 import { useToast } from '../../../context/ToastContext';
 import { exportToExcel } from '../../../utils/excelExport';
 import type {
@@ -49,11 +51,16 @@ import type {
 
 export const BloodGroupRecordsView: React.FC = () => {
   const [rows, setRows] = useState<StudentHealthSummary[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
   const [bgFilter, setBgFilter] = useState('All');
 
   useEffect(() => {
-    fetchStudentHealthProfilesApi(undefined, bgFilter).then(setRows).catch(() => setRows([]));
-  }, [bgFilter]);
+    fetchStudentHealthProfilesApi(undefined, bgFilter, page, pageSize)
+      .then((res) => { setRows(res.items); setTotal(res.total); })
+      .catch(() => { setRows([]); setTotal(0); });
+  }, [bgFilter, page]);
 
   return (
     <div className="space-y-4">
@@ -123,6 +130,7 @@ export const BloodGroupRecordsView: React.FC = () => {
           </tbody>
         </table>
       </div>
+      <PaginationBar page={page} pageSize={pageSize} total={total} onPageChange={setPage} />
     </div>
   );
 };
@@ -134,8 +142,12 @@ export const HeightWeightMonitoringView: React.FC = () => {
   const [form, setForm] = useState({ studentId: '', heightCm: '', weightKg: '', notes: '' });
 
   const load = () => {
-    fetchHealthMeasurementsApi().then(setMeasurements).catch(() => setMeasurements([]));
-    fetchStudentHealthProfilesApi().then(setStudents).catch(() => setStudents([]));
+    fetchHealthMeasurementsApi(undefined, undefined, undefined, 1, 50)
+      .then((res) => setMeasurements(res.items))
+      .catch(() => setMeasurements([]));
+    fetchStudentHealthProfilesApi(undefined, undefined, 1, 100)
+      .then((res) => setStudents(res.items))
+      .catch(() => setStudents([]));
   };
 
   useEffect(() => {
@@ -162,11 +174,13 @@ export const HeightWeightMonitoringView: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <form data-skip-global-validation="true" onSubmit={handleSubmit} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-5 text-xs">
-        <select required value={form.studentId} onChange={(e) => setForm({ ...form, studentId: e.target.value })} className="rounded-lg border border-slate-200 p-2">
-          <option value="">Select Student...</option>
-          {students.map((s) => <option key={s.studentId} value={s.studentId}>{s.studentName}</option>)}
-        </select>
+      <form data-skip-global-validation="true" onSubmit={handleSubmit} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-5 text-xs">
+        <PersonSearchPicker
+          personType="Student"
+          selectedId={form.studentId}
+          required
+          onSelect={(p) => setForm({ ...form, studentId: p?.kind === 'Student' ? String(p.data.studentId) : '' })}
+        />
         <input required type="number" step="0.1" placeholder="Height (cm)" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
         <input required type="number" step="0.1" placeholder="Weight (kg)" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
         <input placeholder="Notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
@@ -201,6 +215,7 @@ export const HeightWeightMonitoringView: React.FC = () => {
           </tbody>
         </table>
       </div>
+      <PaginationBar page={page} pageSize={pageSize} total={total} onPageChange={setPage} />
     </div>
   );
 };
@@ -589,8 +604,12 @@ export const PrescriptionsView: React.FC = () => {
   });
 
   const load = () => {
-    fetchPrescriptionsApi().then(setList).catch(() => setList([]));
-    fetchStudentHealthProfilesApi().then(setStudents).catch(() => setStudents([]));
+    fetchPrescriptionsApi(undefined, undefined, 1, 50)
+      .then((res) => setList(res.items))
+      .catch(() => setList([]));
+    fetchStudentHealthProfilesApi(undefined, undefined, 1, 100)
+      .then((res) => setStudents(res.items))
+      .catch(() => setStudents([]));
   };
 
   useEffect(() => {
@@ -691,10 +710,12 @@ export const PrescriptionsView: React.FC = () => {
               <h3 className="text-base font-bold text-slate-900">Record / Upload Doctor Prescription</h3>
               <button type="button" onClick={() => setShowNew(false)}><X className="h-5 w-5 text-slate-400" /></button>
             </div>
-            <select required value={form.studentId} onChange={(e) => setForm({ ...form, studentId: e.target.value })} className="w-full rounded-lg border border-slate-200 p-2">
-              <option value="">Select Student...</option>
-              {students.map((s) => <option key={s.studentId} value={s.studentId}>{s.studentName} ({s.admissionNumber})</option>)}
-            </select>
+            <PersonSearchPicker
+              personType="Student"
+              selectedId={form.studentId}
+              required
+              onSelect={(p) => setForm({ ...form, studentId: p?.kind === 'Student' ? String(p.data.studentId) : '' })}
+            />
             <div className="grid grid-cols-2 gap-2">
               <input required placeholder="Doctor Name" value={form.doctorName} onChange={(e) => setForm({ ...form, doctorName: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
               <input placeholder="Medical Reg. No" value={form.doctorRegistrationNo} onChange={(e) => setForm({ ...form, doctorRegistrationNo: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
@@ -726,16 +747,32 @@ export const MedicalListsView: React.FC<{
   mode: 'assessments' | 'medications' | 'first-aid' | 'referrals' | 'notifications' | 'documents';
 }> = ({ mode }) => {
   const [items, setItems] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
+
   useEffect(() => {
-    if (mode === 'medications') fetchMedicationRecordsApi().then(setItems).catch(() => setItems([]));
-    else if (mode === 'referrals') fetchReferralsApi().then(setItems).catch(() => setItems([]));
-    else if (mode === 'notifications') fetchHealthNotificationsApi().then(setItems).catch(() => setItems([]));
-    else if (mode === 'documents') fetchMedicalDocumentsApi().then(setItems).catch(() => setItems([]));
-    else fetchInfirmaryVisitsApi().then((v) => setItems(mode === 'first-aid' ? v.filter((x) => x.firstAid) : v)).catch(() => setItems([]));
+    setPage(1);
   }, [mode]);
 
+  useEffect(() => {
+    if (mode === 'medications')
+      fetchMedicationRecordsApi(page, pageSize).then((r) => { setItems(r.items); setTotal(r.total); }).catch(() => { setItems([]); setTotal(0); });
+    else if (mode === 'referrals')
+      fetchReferralsApi(page, pageSize).then((r) => { setItems(r.items); setTotal(r.total); }).catch(() => { setItems([]); setTotal(0); });
+    else if (mode === 'notifications')
+      fetchHealthNotificationsApi(undefined, page, pageSize).then((r) => { setItems(r.items); setTotal(r.total); }).catch(() => { setItems([]); setTotal(0); });
+    else if (mode === 'documents')
+      fetchMedicalDocumentsApi(undefined, undefined, page, pageSize).then((r) => { setItems(r.items); setTotal(r.total); }).catch(() => { setItems([]); setTotal(0); });
+    else
+      fetchInfirmaryVisitsApi(undefined, undefined, page, pageSize)
+        .then((r) => { setItems(mode === 'first-aid' ? r.items.filter((x) => x.firstAid) : r.items); setTotal(r.total); })
+        .catch(() => { setItems([]); setTotal(0); });
+  }, [mode, page]);
+
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+    <div className="space-y-3">
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
       <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
         <thead className="bg-slate-50 font-semibold text-slate-600">
           <tr>
@@ -778,6 +815,8 @@ export const MedicalListsView: React.FC<{
           ))}
         </tbody>
       </table>
+      </div>
+      <PaginationBar page={page} pageSize={pageSize} total={total} onPageChange={setPage} />
     </div>
   );
 };
@@ -806,14 +845,19 @@ export const HealthReportsView: React.FC = () => {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [rows, setRows] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 50;
 
   const load = () => {
-    fetchHealthReportApi(reportType, { fromDate, toDate }).then(setRows).catch(() => setRows([]));
+    fetchHealthReportApi(reportType, { fromDate, toDate, page, pageSize })
+      .then((res) => { setRows(res.items); setTotal(res.total); })
+      .catch(() => { setRows([]); setTotal(0); });
   };
 
   useEffect(() => {
     load();
-  }, [reportType]);
+  }, [reportType, page]);
 
   return (
     <div className="space-y-4">
@@ -863,6 +907,7 @@ export const HealthReportsView: React.FC = () => {
           </table>
         )}
       </div>
+      <PaginationBar page={page} pageSize={pageSize} total={total} onPageChange={setPage} />
     </div>
   );
 };
@@ -902,6 +947,32 @@ export const HealthSettingsView: React.FC = () => {
           />
         </label>
       ))}
+      <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-3">
+        <div className="font-bold text-amber-900">Clinical Safety Feature Flags (Default OFF)</div>
+        <p className="text-[11px] text-amber-800">
+          Age-banded vital thresholds and clinical decision support must be reviewed by a qualified doctor before enabling.
+        </p>
+        {[
+          { key: 'allergyCheckEnabled', label: 'Enable medicine-to-allergy conflict warning & required override reason' },
+          { key: 'abnormalVitalsCheckEnabled', label: 'Enable age-banded abnormal vitals alert & doctor-referral prompt' },
+          { key: 'useOfficialGrowthTables', label: 'Use official CDC 2000 BMI-for-age LMS z-score tables' },
+        ].map((opt) => (
+          <label key={opt.key} className="flex items-center justify-between rounded-lg border border-amber-200 bg-white p-2.5 cursor-pointer">
+            <span className="font-medium text-slate-700">{opt.label}</span>
+            <input
+              type="checkbox"
+              checked={Boolean((settings as any)[opt.key])}
+              onChange={(e) => setSettings({ ...settings, [opt.key]: e.target.checked })}
+            />
+          </label>
+        ))}
+        <input
+          placeholder="Reviewed by Doctor (Name / Medical Reg. No)"
+          value={settings.thresholdsReviewedByDoctor || ''}
+          onChange={(e) => setSettings({ ...settings, thresholdsReviewedByDoctor: e.target.value })}
+          className="w-full rounded-lg border border-amber-200 bg-white p-2"
+        />
+      </div>
       <div className="flex justify-end">
         <button type="button" onClick={save} className="rounded-lg bg-[#087bae] px-4 py-2 font-semibold text-white cursor-pointer">Save Settings</button>
       </div>
