@@ -314,6 +314,50 @@ namespace Backend.Tests.Controllers
         }
 
         [Fact]
+        public async Task BookDoctorAppointmentFromGrowth_CreatesAppointmentMeetingCircularAndDoctorChat()
+        {
+            var tenant = new AppTenantInfo { Id = "tenant-a", Identifier = "school-a", IsActive = true };
+            await using var db = CreateInMemoryDb(nameof(BookDoctorAppointmentFromGrowth_CreatesAppointmentMeetingCircularAndDoctorChat), tenant);
+            db.Students.Add(new Student
+            {
+                StudentId = 501,
+                BranchId = 1,
+                StudentName = "Aarav Reddy",
+                AdmissionNumber = "2026EN0006",
+                Email = "aarav@school.test",
+                Status = "Active"
+            });
+            db.Users.Add(new User
+            {
+                UserId = 88,
+                FullName = "Dr. Meera Nair",
+                Email = "doctor@school.test",
+                Role = "Doctor",
+                PasswordHash = "x"
+            });
+            await db.SaveChangesAsync();
+
+            var controller = BuildController(db, _tempRoot);
+            var res = await controller.BookDoctorAppointmentFromGrowth(new BookDoctorAppointmentDto
+            {
+                PersonType = "Student",
+                StudentId = 501,
+                DoctorUserId = 88,
+                DoctorName = "Dr. Meera Nair",
+                DoctorEmail = "doctor@school.test",
+                ScheduledDate = DateTime.UtcNow.AddDays(1),
+                Reason = "Growth / BMI follow-up"
+            });
+
+            var ok = Assert.IsType<OkObjectResult>(res);
+            Assert.NotNull(ok.Value);
+            Assert.Equal(1, await db.HealthFollowUpAppointments.CountAsync());
+            Assert.Equal(1, await db.Meetings.CountAsync(m => m.MeetingTitle == "Doctor Appointment: Aarav Reddy"));
+            Assert.Equal(1, await db.Circulars.CountAsync(c => c.TargetAudience == "Doctor" && c.Category == "HEALTH"));
+            Assert.Equal(1, await db.DirectChatMessages.CountAsync(m => m.ReceiverId == "USR-88" && !m.IsRead));
+        }
+
+        [Fact]
         public async Task GetStudentHealthDetail_MapsPrescriptionItemsViaPrescriptionId_AndReturnsDetail()
         {
             var tenant = new AppTenantInfo { Id = "tenant-a", Identifier = "school-a", IsActive = true };

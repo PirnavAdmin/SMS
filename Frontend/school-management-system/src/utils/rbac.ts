@@ -423,11 +423,18 @@ export const isAnnouncementAudienceMatch = (
     return true;
   }
 
-  // 3. Staff members (Teachers, Support Staff, Driver, Warden, Librarian, Accountant, Receptionist, HR, Transport, etc.)
+  // 2b. Doctor / Nurse specific notices
+  if (role.includes('doctor') && aud.includes('DOCTOR')) {
+    return true;
+  }
+
+  // 3. Staff members (Teachers, Support Staff, Doctor, Nurse, Driver, Warden, Librarian, Accountant, Receptionist, HR, Transport, etc.)
   const isStaff =
     role.includes('teacher') ||
     role.includes('faculty') ||
     role.includes('staff') ||
+    role.includes('doctor') ||
+    role.includes('nurse') ||
     role.includes('warden') ||
     role.includes('librarian') ||
     role.includes('accountant') ||

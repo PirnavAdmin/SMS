@@ -3202,15 +3202,24 @@ public class HealthController : ControllerBase
 
         string patientName = "Patient";
         string? patientOrParentEmail = null;
+        string? patientPhone = null;
+        string? studentAdmissionNo = null;
+        string? studentClassName = null;
         string? parentUserIdStr = null;
         int? parentUserIdInt = null;
         string parentDisplayName = "Parent / Guardian";
 
         if (dto.PersonType == "Student" && dto.StudentId.HasValue)
         {
-            var student = await _db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == dto.StudentId.Value && !s.IsDeleted);
+            var student = await _db.Students.AsNoTracking()
+                .FirstOrDefaultAsync(s => s.StudentId == dto.StudentId.Value && !s.IsDeleted);
             if (student == null) return NotFound(new { message = "Student not found." });
             patientName = student.StudentName;
+            studentAdmissionNo = student.AdmissionNumber;
+            studentClassName = student.ClassId > 0
+                ? await _db.Classes.AsNoTracking().Where(c => c.ClassId == student.ClassId).Select(c => c.ClassName).FirstOrDefaultAsync()
+                : null;
+            patientPhone = student.FatherMobile ?? student.MotherMobile ?? student.MobileNumber;
 
             var parentMap = await _db.ParentStudentMappings.AsNoTracking()
                 .Include(m => m.ParentUser)
@@ -3221,9 +3230,15 @@ public class HealthController : ControllerBase
             if (parentMap?.ParentUser != null)
             {
                 parentUserIdInt = parentMap.ParentUser.UserId;
-                parentUserIdStr = parentMap.ParentUser.UserId.ToString();
+                parentUserIdStr = $"PAR-{student.StudentId}";
                 parentDisplayName = string.IsNullOrWhiteSpace(parentMap.ParentUser.FullName) ? "Parent / Guardian" : parentMap.ParentUser.FullName;
                 patientOrParentEmail = parentMap.ParentUser.Email;
+                if (string.IsNullOrWhiteSpace(patientPhone))
+                    patientPhone = parentMap.ParentUser.MobileNumber;
+            }
+            else
+            {
+                parentUserIdStr = $"PAR-{student.StudentId}";
             }
             if (string.IsNullOrWhiteSpace(patientOrParentEmail))
                 patientOrParentEmail = student.Email;
@@ -3235,11 +3250,12 @@ public class HealthController : ControllerBase
             patientName = $"{staff.FirstName} {staff.LastName}".Trim();
             parentDisplayName = patientName;
             patientOrParentEmail = staff.Email;
+            patientPhone = staff.Phone;
 
             var staffUser = !string.IsNullOrWhiteSpace(staff.Email)
                 ? await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == staff.Email.ToLower())
                 : null;
-            if (staffUser != null) parentUserIdStr = staffUser.UserId.ToString();
+            parentUserIdStr = staffUser != null ? $"USR-{staffUser.UserId}" : $"TEA-{staff.StaffId}";
         }
         else
         {
@@ -3300,7 +3316,7 @@ public class HealthController : ControllerBase
                 $"APPT:{appt.Id}");
         }
 
-        // 2. Resolve Doctor UserId & Email and send in-app message
+        // 2. Resolve Doctor UserId / StaffId & Email and send in-app message
         User? doctorUser = null;
         if (dto.DoctorUserId.HasValue)
         {
@@ -3317,16 +3333,30 @@ public class HealthController : ControllerBase
             doctorUser = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Role == "Doctor" && u.FullName.ToLower().Contains(dn));
         }
 
+        Staff? doctorStaff = null;
+        if (doctorUser == null)
+        {
+            var docNameLower = appt.AssignedDoctor.ToLowerInvariant();
+            var docEmailLower = dto.DoctorEmail?.Trim().ToLowerInvariant();
+            doctorStaff = await _db.Staff.AsNoTracking().FirstOrDefaultAsync(s =>
+                (!string.IsNullOrEmpty(docEmailLower) && s.Email != null && s.Email.ToLower() == docEmailLower) ||
+                ((s.FirstName + " " + s.LastName).Trim().ToLower() == docNameLower));
+        }
+
+        var doctorReceiverId = doctorUser != null
+            ? $"USR-{doctorUser.UserId}"
+            : (doctorStaff != null ? $"TEA-{doctorStaff.StaffId}" : null);
+
         bool doctorMessaged = false;
-        if (doctorUser != null)
+        if (!string.IsNullOrWhiteSpace(doctorReceiverId))
         {
             _db.DirectChatMessages.Add(new DirectChatMessage
             {
                 SenderId = senderId,
                 SenderName = senderName,
                 SenderRole = senderRole,
-                ReceiverId = doctorUser.UserId.ToString(),
-                ReceiverName = doctorUser.FullName,
+                ReceiverId = doctorReceiverId,
+                ReceiverName = doctorUser?.FullName ?? appt.AssignedDoctor,
                 ReceiverRole = "Doctor",
                 MessageText = $"[New Appointment #{appt.Id}] {msgSummary}",
                 IsRead = false,
@@ -3334,6 +3364,32 @@ public class HealthController : ControllerBase
             });
             doctorMessaged = true;
         }
+
+        // 2b. Create Meeting in Communication Hub (Meetings & Schedules)
+        _db.Meetings.Add(new Meeting
+        {
+            MeetingAudience = "Individual Meeting",
+            ParticipantType = dto.PersonType == "Staff" ? "Staff" : "Parent",
+            ParticipantName = $"{patientName} (Doctor: {appt.AssignedDoctor})",
+            ParticipantPhone = patientPhone ?? string.Empty,
+            WardStudentName = dto.PersonType == "Student" ? patientName : null,
+            WardAdmissionNo = studentAdmissionNo,
+            WardClass = studentClassName,
+            MeetingTitle = $"Doctor Appointment: {patientName}",
+            Agenda = $"{appt.Reason}{(string.IsNullOrWhiteSpace(appt.Notes) ? "" : $" — {appt.Notes}")}",
+            MeetingMode = "In-Person",
+            MeetingRoom = "Medical Room",
+            MeetingDate = scheduledUtc.Date,
+            StartTime = scheduledUtc.ToString("HH:mm"),
+            EndTime = scheduledUtc.AddMinutes(30).ToString("HH:mm"),
+            MeetingStatus = "SCHEDULED",
+            Priority = "High",
+            TotalRecipients = 2,
+            OrganizerName = appt.AssignedDoctor,
+            OrganizerRole = "Doctor",
+            CreatedAt = DateTime.UtcNow
+        });
+
         await _db.SaveChangesAsync();
 
         // 3. Send Emails to both Parent & Concerned Doctor
@@ -3371,6 +3427,20 @@ public class HealthController : ControllerBase
                     htmlBody);
             }
         }
+
+        // 3b. Publish Notification Circular for Doctor bell icon
+        _db.Circulars.Add(new Circular
+        {
+            Title = $"Doctor Appointment: {patientName}",
+            Category = "HEALTH",
+            Content = msgSummary,
+            TargetAudience = "Doctor",
+            CreatedDate = scheduledUtc.Date >= DateTime.UtcNow.Date ? scheduledUtc : DateTime.UtcNow,
+            SmsSent = false,
+            EmailSent = doctorEmailSent || parentEmailSent,
+            PushDelivered = true
+        });
+        await _db.SaveChangesAsync();
 
         await LogHealthAuditAsync("HEALTH_APPOINTMENT_BOOK", $"Booked AppointmentId={appt.Id} for {dto.PersonType} ID={dto.StudentId ?? dto.StaffId} with {appt.AssignedDoctor}");
 

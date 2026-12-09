@@ -348,7 +348,9 @@ public class CommunicationController : ControllerBase
                               string.Equals(userRole, "Principal", StringComparison.OrdinalIgnoreCase) ||
                               string.Equals(userRole, "Teacher", StringComparison.OrdinalIgnoreCase) ||
                               string.Equals(userRole, "HR", StringComparison.OrdinalIgnoreCase) ||
-                              User.IsInRole("Admin") || User.IsInRole("Principal") || User.IsInRole("Teacher");
+                              string.Equals(userRole, "Doctor", StringComparison.OrdinalIgnoreCase) ||
+                              string.Equals(userRole, "Nurse", StringComparison.OrdinalIgnoreCase) ||
+                              User.IsInRole("Admin") || User.IsInRole("Principal") || User.IsInRole("Teacher") || User.IsInRole("Doctor");
 
         if (!isAdminOrStaff)
         {
