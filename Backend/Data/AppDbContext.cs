@@ -388,7 +388,14 @@ namespace SMS.Api.Data
             modelBuilder.Entity<SMS.Api.Models.Health.InfirmaryVisit>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
             modelBuilder.Entity<SMS.Api.Models.Health.InfirmaryMedicationRecord>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
             modelBuilder.Entity<SMS.Api.Models.Health.InfirmaryReferral>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
-            modelBuilder.Entity<SMS.Api.Models.Health.MedicalPrescription>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+            modelBuilder.Entity<SMS.Api.Models.Health.MedicalPrescription>(entity =>
+            {
+                entity.HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+                entity.HasMany(p => p.Items)
+                    .WithOne()
+                    .HasForeignKey(i => i.PrescriptionId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
             modelBuilder.Entity<SMS.Api.Models.Health.MedicalPrescriptionItem>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
             modelBuilder.Entity<SMS.Api.Models.Health.MedicalDocument>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
             modelBuilder.Entity<SMS.Api.Models.Health.HealthCheckupSchedule>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);

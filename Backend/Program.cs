@@ -4016,9 +4016,14 @@ EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEF
                     `symptoms` VARCHAR(1500) NULL,
                     `injury_details` VARCHAR(1000) NULL,
                     `temperature` VARCHAR(30) NULL,
+                    `temperature_c` DECIMAL(4,1) NULL,
                     `blood_pressure` VARCHAR(30) NULL,
+                    `systolic` INT NULL,
+                    `diastolic` INT NULL,
                     `pulse` VARCHAR(30) NULL,
+                    `pulse_bpm` INT NULL,
                     `oxygen_saturation` VARCHAR(30) NULL,
+                    `spo2` INT NULL,
                     `height_cm` DECIMAL(6,2) NULL,
                     `weight_kg` DECIMAL(6,2) NULL,
                     `assessment_notes` VARCHAR(1500) NULL,
@@ -4052,6 +4057,9 @@ EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEF
                     `administered_by` VARCHAR(150) NULL,
                     `notes` VARCHAR(500) NULL,
                     `branch_id` INT NULL,
+                    `allergy_warning_shown` TINYINT(1) NOT NULL DEFAULT 0,
+                    `allergy_override_reason` VARCHAR(500) NULL,
+                    `allergy_override_by` VARCHAR(150) NULL,
                     INDEX `idx_imr_visit` (`TenantId`, `visit_id`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -4101,6 +4109,9 @@ EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEF
                     `academic_year_id` INT NULL,
                     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    `allergy_warning_shown` TINYINT(1) NOT NULL DEFAULT 0,
+                    `allergy_override_reason` VARCHAR(500) NULL,
+                    `allergy_override_by` VARCHAR(150) NULL,
                     INDEX `idx_mp_person` (`TenantId`, `person_type`, `student_id`, `staff_id`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -4129,6 +4140,7 @@ EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEF
                     `title` VARCHAR(200) NOT NULL,
                     `file_url` VARCHAR(500) NOT NULL,
                     `file_name` VARCHAR(255) NULL,
+                    `stored_file_name` VARCHAR(255) NULL,
                     `content_type` VARCHAR(100) NULL,
                     `file_size_bytes` BIGINT NOT NULL DEFAULT 0,
                     `is_confidential` TINYINT(1) NOT NULL DEFAULT 1,
@@ -4245,6 +4257,10 @@ EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEF
                     `is_read` TINYINT(1) NOT NULL DEFAULT 0,
                     `branch_id` INT NULL,
                     `sent_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    `delivery_channel` VARCHAR(30) NOT NULL DEFAULT 'InApp',
+                    `retry_count` INT NOT NULL DEFAULT 0,
+                    `last_error` VARCHAR(500) NULL,
+                    `delivered_at` DATETIME(6) NULL,
                     INDEX `idx_ipn_parent` (`TenantId`, `parent_user_id`, `student_id`),
                     INDEX `idx_ipn_dedup` (`TenantId`, `dedup_key`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -4260,6 +4276,12 @@ EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEF
                     `require_consent_for_checkups` TINYINT(1) NOT NULL DEFAULT 0,
                     `default_checkup_reminder_days` INT NOT NULL DEFAULT 7,
                     `auto_generate_recurring_checkups` TINYINT(1) NOT NULL DEFAULT 1,
+                    `allergy_check_enabled` TINYINT(1) NOT NULL DEFAULT 0,
+                    `abnormal_vitals_check_enabled` TINYINT(1) NOT NULL DEFAULT 0,
+                    `use_official_growth_tables` TINYINT(1) NOT NULL DEFAULT 0,
+                    `vital_thresholds_json` TEXT NULL,
+                    `thresholds_reviewed_by_doctor` VARCHAR(150) NULL,
+                    `thresholds_reviewed_at` DATETIME(6) NULL,
                     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                     INDEX `idx_hms_branch` (`TenantId`, `branch_id`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -4306,6 +4328,89 @@ EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEF
         catch (Exception finEx)
         {
             Console.WriteLine($"[Finance Init] Note: {finEx.Message}");
+        }
+
+        // Health module tables and Phase 1/2/4 columns (isolated so unrelated init warnings cannot skip Health upgrades)
+        try
+        {
+            await context.Database.ExecuteSqlRawAsync(@"
+                CREATE TABLE IF NOT EXISTS `health_infirmary_requests` (
+                    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    `TenantId` VARCHAR(64) NOT NULL DEFAULT 'tenant-default',
+                    `branch_id` INT NULL,
+                    `student_id` INT NOT NULL,
+                    `requested_by_user_id` INT NOT NULL,
+                    `requested_by_name` VARCHAR(150) NOT NULL,
+                    `reason` VARCHAR(300) NOT NULL,
+                    `urgency` VARCHAR(30) NOT NULL DEFAULT 'Normal',
+                    `status` VARCHAR(30) NOT NULL DEFAULT 'Requested',
+                    `left_class_at` DATETIME(6) NOT NULL,
+                    `returned_to_class_at` DATETIME(6) NULL,
+                    `visit_id` INT NULL,
+                    `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+                    `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+                    INDEX `ix_hir_tenant_branch_status` (`TenantId`, `branch_id`, `status`),
+                    INDEX `ix_hir_student` (`TenantId`, `student_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+            ");
+
+            var healthDbConn = Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetDbConnection(context.Database);
+            var healthDbName = healthDbConn.Database;
+            var healthWasOpen = healthDbConn.State == System.Data.ConnectionState.Open;
+            if (!healthWasOpen) await healthDbConn.OpenAsync();
+            try
+            {
+                var healthCols = new (string table, string colName, string colDef)[]
+                {
+                    ("infirmary_visits", "temperature_c", "DECIMAL(4,1) NULL"),
+                    ("infirmary_visits", "systolic", "INT NULL"),
+                    ("infirmary_visits", "diastolic", "INT NULL"),
+                    ("infirmary_visits", "pulse_bpm", "INT NULL"),
+                    ("infirmary_visits", "spo2", "INT NULL"),
+                    ("infirmary_medication_records", "allergy_warning_shown", "TINYINT(1) NOT NULL DEFAULT 0"),
+                    ("infirmary_medication_records", "allergy_override_reason", "VARCHAR(500) NULL"),
+                    ("infirmary_medication_records", "allergy_override_by", "VARCHAR(150) NULL"),
+                    ("medical_prescriptions", "allergy_warning_shown", "TINYINT(1) NOT NULL DEFAULT 0"),
+                    ("medical_prescriptions", "allergy_override_reason", "VARCHAR(500) NULL"),
+                    ("medical_prescriptions", "allergy_override_by", "VARCHAR(150) NULL"),
+                    ("medical_documents", "stored_file_name", "VARCHAR(255) NULL"),
+                    ("infirmary_parent_notifications", "delivery_channel", "VARCHAR(30) NOT NULL DEFAULT 'InApp'"),
+                    ("infirmary_parent_notifications", "retry_count", "INT NOT NULL DEFAULT 0"),
+                    ("infirmary_parent_notifications", "last_error", "VARCHAR(500) NULL"),
+                    ("infirmary_parent_notifications", "delivered_at", "DATETIME(6) NULL"),
+                    ("health_module_settings", "allergy_check_enabled", "TINYINT(1) NOT NULL DEFAULT 0"),
+                    ("health_module_settings", "abnormal_vitals_check_enabled", "TINYINT(1) NOT NULL DEFAULT 0"),
+                    ("health_module_settings", "use_official_growth_tables", "TINYINT(1) NOT NULL DEFAULT 0"),
+                    ("health_module_settings", "vital_thresholds_json", "TEXT NULL"),
+                    ("health_module_settings", "thresholds_reviewed_by_doctor", "VARCHAR(150) NULL"),
+                    ("health_module_settings", "thresholds_reviewed_at", "DATETIME(6) NULL")
+                };
+
+                foreach (var (table, colName, colDef) in healthCols)
+                {
+                    using var cmd = healthDbConn.CreateCommand();
+                    cmd.CommandText = $"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = '{healthDbName}' AND TABLE_NAME = '{table}' AND COLUMN_NAME = '{colName}';";
+                    var colExists = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+                    if (colExists == 0)
+                    {
+                        cmd.CommandText = $"ALTER TABLE `{table}` ADD COLUMN `{colName}` {colDef};";
+                        await cmd.ExecuteNonQueryAsync();
+                    }
+                }
+            }
+            finally
+            {
+                if (!healthWasOpen && healthDbConn.State == System.Data.ConnectionState.Open)
+                {
+                    await healthDbConn.CloseAsync();
+                }
+            }
+
+            Console.WriteLine("[Health Init] Verified health tables and columns in MySQL database.");
+        }
+        catch (Exception healthEx)
+        {
+            Console.WriteLine($"[Health Init] Note: {healthEx.Message}");
         }
       }
     }

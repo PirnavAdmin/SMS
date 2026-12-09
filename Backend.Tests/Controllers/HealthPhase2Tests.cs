@@ -313,6 +313,99 @@ namespace Backend.Tests.Controllers
             Assert.Null(cleared.Bmi);
         }
 
+        [Fact]
+        public async Task GetStudentHealthDetail_MapsPrescriptionItemsViaPrescriptionId_AndReturnsDetail()
+        {
+            var tenant = new AppTenantInfo { Id = "tenant-a", Identifier = "school-a", IsActive = true };
+            await using var db = CreateInMemoryDb(nameof(GetStudentHealthDetail_MapsPrescriptionItemsViaPrescriptionId_AndReturnsDetail), tenant);
+
+            var itemEntityType = db.Model.FindEntityType(typeof(MedicalPrescriptionItem));
+            Assert.NotNull(itemEntityType);
+            Assert.Null(itemEntityType!.FindProperty("MedicalPrescriptionId"));
+            var rxFk = Assert.Single(itemEntityType.GetForeignKeys());
+            var fkProp = Assert.Single(rxFk.Properties);
+            Assert.Equal(nameof(MedicalPrescriptionItem.PrescriptionId), fkProp.Name);
+
+            var mysqlOptions = new DbContextOptionsBuilder<AppDbContext>()
+                .UseMySql("Server=localhost;Database=sms_test;User=root;Password=root;", new MySqlServerVersion(new Version(8, 0, 36)))
+                .Options;
+            await using var mysqlDb = new AppDbContext(tenant, mysqlOptions);
+            var mysqlItemEntityType = mysqlDb.Model.FindEntityType(typeof(MedicalPrescriptionItem));
+            Assert.NotNull(mysqlItemEntityType);
+            Assert.Null(mysqlItemEntityType!.FindProperty("MedicalPrescriptionId"));
+            var mysqlFkProp = Assert.Single(Assert.Single(mysqlItemEntityType.GetForeignKeys()).Properties);
+            Assert.Equal(nameof(MedicalPrescriptionItem.PrescriptionId), mysqlFkProp.Name);
+            Assert.Equal("prescription_id", mysqlFkProp.GetColumnName());
+
+            db.Students.Add(new Student
+            {
+                StudentId = 505,
+                BranchId = 1,
+                StudentName = "Aadhya Kandukuri",
+                AdmissionNumber = "ADM-2026-0280",
+                Status = "Active"
+            });
+            db.StudentHealthProfiles.Add(new StudentHealthProfile
+            {
+                StudentId = 505,
+                BranchId = 1,
+                BloodGroup = "O+",
+                BloodGroupStatus = "Verified"
+            });
+            db.InfirmaryVisits.Add(new InfirmaryVisit
+            {
+                BranchId = 1,
+                VisitCode = "INF-505-1",
+                PersonType = "Student",
+                StudentId = 505,
+                ComplaintCategory = "Fever",
+                TemperatureC = 37.8m,
+                Systolic = 110,
+                Diastolic = 70,
+                PulseBpm = 88,
+                Spo2 = 99,
+                VisitDateTime = DateTime.UtcNow,
+                VisitOutcome = "Returned to Class"
+            });
+            db.MedicalPrescriptions.Add(new MedicalPrescription
+            {
+                BranchId = 1,
+                PrescriptionCode = "RX-505-1",
+                PersonType = "Student",
+                StudentId = 505,
+                DoctorName = "Dr. Rao",
+                Diagnosis = "Seasonal Cold",
+                AllergyWarningShown = false,
+                PrescriptionDate = DateTime.UtcNow,
+                Items = new List<MedicalPrescriptionItem>
+                {
+                    new() { MedicineName = "Cetirizine", Dosage = "5mg", Route = "Oral", Frequency = "OD", Duration = "3 Days" }
+                }
+            });
+            db.MedicalDocuments.Add(new MedicalDocument
+            {
+                BranchId = 1,
+                PersonType = "Student",
+                StudentId = 505,
+                DocumentType = "Prescription",
+                Title = "Clinic Note",
+                FileUrl = "/uploads/clinic.pdf",
+                FileName = "clinic.pdf",
+                StoredFileName = "stored_clinic.pdf"
+            });
+            await db.SaveChangesAsync();
+
+            var controller = BuildController(db, _tempRoot);
+            var detailRes = await controller.GetStudentHealthDetail(505);
+            var ok = Assert.IsType<OkObjectResult>(detailRes);
+            Assert.NotNull(ok.Value);
+
+            var json = System.Text.Json.JsonSerializer.Serialize(ok.Value);
+            Assert.Contains("Aadhya Kandukuri", json);
+            Assert.Contains("Cetirizine", json);
+            Assert.Contains("RX-505-1", json);
+        }
+
         private sealed class LocalWebHostEnv : IWebHostEnvironment
         {
             public LocalWebHostEnv(string root) { ContentRootPath = root; WebRootPath = root; }
