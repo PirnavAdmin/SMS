@@ -204,6 +204,16 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "health",
   ],
   Staff: ["dashboard", /* "ai-assistant", */ "staff", "communication", "events", "sports", "training", "health"],
+  Doctor: [
+    "dashboard",
+    "communication",
+    "events",
+    "health",
+    "health-dashboard",
+    "health-profiles",
+    "health-clinical",
+    "health-admin",
+  ],
   "Sports HOD": [
     "dashboard",
     "students",
@@ -317,6 +327,7 @@ export const normalizeRoleForRbac = (roleStr: string): Role => {
     return "Canteen Staff";
   if (clean === "parent") return "Parent";
   if (clean === "student") return "Student";
+  if (clean === "doctor" || clean === "school doctor") return "Doctor";
   return "Staff";
 };
 

@@ -12,6 +12,7 @@ import {
   Plus,
   Search,
   Stethoscope,
+  Upload,
   UserCheck,
   Users,
   Video,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import {
   createInfirmaryVisitApi,
+  createPrescriptionApi,
   fetchHealthDashboardApi,
   fetchScheduledAppointmentsApi,
   fetchStaffHealthDetailApi,
@@ -32,6 +34,7 @@ import {
   recordHealthMeasurementApi,
   sendVisitChatToParentApi,
   updateAppointmentStatusApi,
+  uploadMedicalDocumentApi,
   upsertStaffHealthProfileApi,
   upsertStudentHealthProfileApi,
   type ScheduledDoctorAppointment,
@@ -52,9 +55,98 @@ const BLOOD_GROUPS = ['Unknown', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-
 const BLOOD_STATUSES = ['Unknown', 'Not Verified', 'Verified'];
 
 export const HealthDashboardView: React.FC<{ onNavigateTab?: (tab: string) => void }> = ({ onNavigateTab }) => {
+  const { addToast } = useToast();
   const [data, setData] = useState<HealthDashboardResponse | null>(null);
   const [appointments, setAppointments] = useState<ScheduledDoctorAppointment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [rxTarget, setRxTarget] = useState<ScheduledDoctorAppointment | null>(null);
+  const [rxFile, setRxFile] = useState<File | null>(null);
+  const [rxSaving, setRxSaving] = useState(false);
+  const [rxForm, setRxForm] = useState({
+    doctorName: '',
+    doctorRegistrationNo: '',
+    diagnosis: '',
+    medicineName: '',
+    dosage: '',
+    frequency: 'Twice Daily',
+    duration: '5 Days',
+    instructions: '',
+    markCompleted: true,
+  });
+
+  const openRxModal = (a: ScheduledDoctorAppointment) => {
+    setRxTarget(a);
+    setRxFile(null);
+    setRxForm({
+      doctorName: a.assignedDoctor || '',
+      doctorRegistrationNo: '',
+      diagnosis: a.reason || '',
+      medicineName: '',
+      dosage: '',
+      frequency: 'Twice Daily',
+      duration: '5 Days',
+      instructions: '',
+      markCompleted: true,
+    });
+  };
+
+  const handleSaveAppointmentRx = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rxTarget || rxSaving) return;
+    if (!rxForm.diagnosis.trim() && !rxForm.medicineName.trim() && !rxFile) {
+      addToast('Enter diagnosis/medicine or upload a prescription file.', 'error');
+      return;
+    }
+    setRxSaving(true);
+    try {
+      let documentUrl: string | undefined;
+      let documentName: string | undefined;
+      if (rxFile) {
+        const fd = new FormData();
+        fd.append('file', rxFile);
+        fd.append('personType', rxTarget.personType);
+        if (rxTarget.personType === 'Student' && rxTarget.studentId) fd.append('studentId', String(rxTarget.studentId));
+        if (rxTarget.personType === 'Staff' && rxTarget.staffId) fd.append('staffId', String(rxTarget.staffId));
+        fd.append('documentType', 'Prescription');
+        fd.append('title', `Prescription - ${rxTarget.personName} (${rxForm.doctorName || 'Doctor'})`);
+        const doc = await uploadMedicalDocumentApi(fd);
+        documentUrl = doc.fileUrl;
+        documentName = doc.fileName;
+      }
+
+      await createPrescriptionApi({
+        personType: rxTarget.personType,
+        studentId: rxTarget.personType === 'Student' ? rxTarget.studentId : null,
+        staffId: rxTarget.personType === 'Staff' ? rxTarget.staffId : null,
+        doctorName: rxForm.doctorName.trim() || rxTarget.assignedDoctor || 'Doctor',
+        doctorRegistrationNo: rxForm.doctorRegistrationNo.trim() || undefined,
+        diagnosis: rxForm.diagnosis.trim() || undefined,
+        documentUrl,
+        documentName,
+        items: rxForm.medicineName.trim()
+          ? [{
+              medicineName: rxForm.medicineName.trim(),
+              dosage: rxForm.dosage.trim(),
+              route: 'Oral',
+              frequency: rxForm.frequency.trim(),
+              duration: rxForm.duration.trim(),
+              instructions: rxForm.instructions.trim(),
+            }]
+          : [],
+      });
+
+      if (rxForm.markCompleted) {
+        await updateAppointmentStatusApi(rxTarget.id, 'Completed');
+      }
+      addToast('Prescription saved and visible to patient/parent.', 'success');
+      setRxTarget(null);
+      loadDashboard();
+    } catch (err: any) {
+      addToast(err?.message || 'Failed to save prescription.', 'error');
+    } finally {
+      setRxSaving(false);
+    }
+  };
 
   const loadDashboard = () => {
     Promise.all([
@@ -219,12 +311,36 @@ export const HealthDashboardView: React.FC<{ onNavigateTab?: (tab: string) => vo
               <div key={a.id} className="rounded-xl border border-sky-100 bg-sky-50/40 p-3 space-y-1.5">
                 <div className="flex items-center justify-between font-semibold text-slate-900">
                   <span>{a.personName} ({a.personType})</span>
-                  <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] text-sky-800">{a.status}</span>
+                  <div className="flex items-center gap-1">
+                    {a.meetingMode && (
+                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] text-indigo-700 border border-indigo-200">
+                        {a.meetingMode === 'Online' ? 'Virtual' : a.meetingMode}
+                      </span>
+                    )}
+                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] text-sky-800">{a.status}</span>
+                  </div>
                 </div>
                 <div className="text-slate-600">Doctor: <strong>{a.assignedDoctor || 'Doctor'}</strong></div>
                 <div className="text-slate-600">{new Date(a.scheduledDate).toLocaleString()}</div>
                 {a.reason && <div className="text-slate-500">{a.reason}</div>}
-                <div className="flex gap-2 pt-1">
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {a.onlineMeetingUrl && (
+                    <a
+                      href={a.onlineMeetingUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                    >
+                      <Video className="h-3 w-3" /> Join Call
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => openRxModal(a)}
+                    className="rounded-md bg-[#087bae] px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                  >
+                    Write / Upload Rx
+                  </button>
                   <button
                     type="button"
                     onClick={async () => {
@@ -251,6 +367,113 @@ export const HealthDashboardView: React.FC<{ onNavigateTab?: (tab: string) => vo
           </div>
         )}
       </div>
+
+      {rxTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <form
+            data-skip-global-validation="true"
+            onSubmit={handleSaveAppointmentRx}
+            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl space-y-3 text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <h3 className="text-base font-bold text-slate-900">
+                Write / Upload Prescription — {rxTarget.personName} ({rxTarget.personType})
+              </h3>
+              <button type="button" onClick={() => setRxTarget(null)} className="cursor-pointer">
+                <X className="h-5 w-5 text-slate-400" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                required
+                placeholder="Doctor Name"
+                value={rxForm.doctorName}
+                onChange={(e) => setRxForm({ ...rxForm, doctorName: e.target.value })}
+                className="rounded-lg border border-slate-200 p-2"
+              />
+              <input
+                placeholder="Medical Reg. No (optional)"
+                value={rxForm.doctorRegistrationNo}
+                onChange={(e) => setRxForm({ ...rxForm, doctorRegistrationNo: e.target.value })}
+                className="rounded-lg border border-slate-200 p-2"
+              />
+            </div>
+            <textarea
+              placeholder="Diagnosis / Clinical Advice"
+              rows={2}
+              value={rxForm.diagnosis}
+              onChange={(e) => setRxForm({ ...rxForm, diagnosis: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 p-2"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                placeholder="Medicine Name"
+                value={rxForm.medicineName}
+                onChange={(e) => setRxForm({ ...rxForm, medicineName: e.target.value })}
+                className="rounded-lg border border-slate-200 p-2"
+              />
+              <input
+                placeholder="Dosage (e.g. 250mg)"
+                value={rxForm.dosage}
+                onChange={(e) => setRxForm({ ...rxForm, dosage: e.target.value })}
+                className="rounded-lg border border-slate-200 p-2"
+              />
+              <input
+                placeholder="Frequency (e.g. Twice Daily)"
+                value={rxForm.frequency}
+                onChange={(e) => setRxForm({ ...rxForm, frequency: e.target.value })}
+                className="rounded-lg border border-slate-200 p-2"
+              />
+              <input
+                placeholder="Duration (e.g. 5 Days)"
+                value={rxForm.duration}
+                onChange={(e) => setRxForm({ ...rxForm, duration: e.target.value })}
+                className="rounded-lg border border-slate-200 p-2"
+              />
+            </div>
+            <input
+              placeholder="Instructions (e.g. After meals)"
+              value={rxForm.instructions}
+              onChange={(e) => setRxForm({ ...rxForm, instructions: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 p-2"
+            />
+            <label className="flex items-center gap-2 rounded-lg border border-dashed border-slate-300 p-2.5 cursor-pointer">
+              <Upload className="h-4 w-4 text-sky-600" />
+              <span>{rxFile ? rxFile.name : 'Upload signed PDF / Image prescription (optional)'}</span>
+              <input
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.webp"
+                className="hidden"
+                onChange={(e) => setRxFile(e.target.files?.[0] || null)}
+              />
+            </label>
+            <label className="flex items-center gap-2 text-slate-700 font-medium">
+              <input
+                type="checkbox"
+                checked={rxForm.markCompleted}
+                onChange={(e) => setRxForm({ ...rxForm, markCompleted: e.target.checked })}
+              />
+              Mark appointment as Completed after saving prescription
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRxTarget(null)}
+                className="rounded-lg border border-slate-200 px-4 py-2 font-semibold text-slate-600 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={rxSaving}
+                className="rounded-lg bg-[#087bae] px-4 py-2 font-semibold text-white cursor-pointer disabled:opacity-60"
+              >
+                {rxSaving ? 'Saving...' : 'Save & Send Prescription'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };
@@ -915,6 +1138,113 @@ export const StudentHealthProfilesView: React.FC = () => {
           </div>
         )}
       </div>
+
+      {rxTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <form
+            data-skip-global-validation="true"
+            onSubmit={handleSaveAppointmentRx}
+            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl space-y-3 text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <h3 className="text-base font-bold text-slate-900">
+                Write / Upload Prescription — {rxTarget.personName} ({rxTarget.personType})
+              </h3>
+              <button type="button" onClick={() => setRxTarget(null)} className="cursor-pointer">
+                <X className="h-5 w-5 text-slate-400" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                required
+                placeholder="Doctor Name"
+                value={rxForm.doctorName}
+                onChange={(e) => setRxForm({ ...rxForm, doctorName: e.target.value })}
+                className="rounded-lg border border-slate-200 p-2"
+              />
+              <input
+                placeholder="Medical Reg. No (optional)"
+                value={rxForm.doctorRegistrationNo}
+                onChange={(e) => setRxForm({ ...rxForm, doctorRegistrationNo: e.target.value })}
+                className="rounded-lg border border-slate-200 p-2"
+              />
+            </div>
+            <textarea
+              placeholder="Diagnosis / Clinical Advice"
+              rows={2}
+              value={rxForm.diagnosis}
+              onChange={(e) => setRxForm({ ...rxForm, diagnosis: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 p-2"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                placeholder="Medicine Name"
+                value={rxForm.medicineName}
+                onChange={(e) => setRxForm({ ...rxForm, medicineName: e.target.value })}
+                className="rounded-lg border border-slate-200 p-2"
+              />
+              <input
+                placeholder="Dosage (e.g. 250mg)"
+                value={rxForm.dosage}
+                onChange={(e) => setRxForm({ ...rxForm, dosage: e.target.value })}
+                className="rounded-lg border border-slate-200 p-2"
+              />
+              <input
+                placeholder="Frequency (e.g. Twice Daily)"
+                value={rxForm.frequency}
+                onChange={(e) => setRxForm({ ...rxForm, frequency: e.target.value })}
+                className="rounded-lg border border-slate-200 p-2"
+              />
+              <input
+                placeholder="Duration (e.g. 5 Days)"
+                value={rxForm.duration}
+                onChange={(e) => setRxForm({ ...rxForm, duration: e.target.value })}
+                className="rounded-lg border border-slate-200 p-2"
+              />
+            </div>
+            <input
+              placeholder="Instructions (e.g. After meals)"
+              value={rxForm.instructions}
+              onChange={(e) => setRxForm({ ...rxForm, instructions: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 p-2"
+            />
+            <label className="flex items-center gap-2 rounded-lg border border-dashed border-slate-300 p-2.5 cursor-pointer">
+              <Upload className="h-4 w-4 text-sky-600" />
+              <span>{rxFile ? rxFile.name : 'Upload signed PDF / Image prescription (optional)'}</span>
+              <input
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.webp"
+                className="hidden"
+                onChange={(e) => setRxFile(e.target.files?.[0] || null)}
+              />
+            </label>
+            <label className="flex items-center gap-2 text-slate-700 font-medium">
+              <input
+                type="checkbox"
+                checked={rxForm.markCompleted}
+                onChange={(e) => setRxForm({ ...rxForm, markCompleted: e.target.checked })}
+              />
+              Mark appointment as Completed after saving prescription
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRxTarget(null)}
+                className="rounded-lg border border-slate-200 px-4 py-2 font-semibold text-slate-600 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={rxSaving}
+                className="rounded-lg bg-[#087bae] px-4 py-2 font-semibold text-white cursor-pointer disabled:opacity-60"
+              >
+                {rxSaving ? 'Saving...' : 'Save & Send Prescription'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

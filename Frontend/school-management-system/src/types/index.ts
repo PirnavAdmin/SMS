@@ -1,4 +1,4 @@
-export type Role = 'Super Admin' | 'Admin' | 'Teacher' | 'Staff' | 'Parent' | 'Student' | 'Principal' | 'HR' | 'Accountant' | 'Librarian' | 'Transport Manager' | 'Driver' | 'Hostel Warden' | 'Receptionist' | 'Sports HOD' | 'Sports Coach' | 'Canteen Staff';
+export type Role = 'Super Admin' | 'Admin' | 'Teacher' | 'Staff' | 'Parent' | 'Student' | 'Principal' | 'HR' | 'Accountant' | 'Librarian' | 'Transport Manager' | 'Driver' | 'Hostel Warden' | 'Receptionist' | 'Sports HOD' | 'Sports Coach' | 'Canteen Staff' | 'Doctor';
 export type UserRole = Role;
 
 export type StudentType = 'Day Scholar' | 'Hosteller' | 'Residential' | 'Non-Residential';

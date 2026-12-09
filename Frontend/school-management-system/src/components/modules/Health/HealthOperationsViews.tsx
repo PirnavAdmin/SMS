@@ -222,6 +222,7 @@ export const HeightWeightMonitoringView: React.FC = () => {
     scheduledDate: '',
     reason: '',
     notes: '',
+    appointmentMode: 'Virtual' as 'Virtual' | 'In-Person',
   });
 
   const openBookDoctorModal = async (m: HealthMeasurement) => {
@@ -237,6 +238,7 @@ export const HeightWeightMonitoringView: React.FC = () => {
       scheduledDate: localIso,
       reason: `BMI ${m.bmi} — ${m.growthReferenceCategory || 'Growth evaluation'}`,
       notes: m.notes || '',
+      appointmentMode: 'Virtual',
     });
 
     try {
@@ -275,6 +277,7 @@ export const HeightWeightMonitoringView: React.FC = () => {
         scheduledDate: new Date(bookingForm.scheduledDate).toISOString(),
         reason: bookingForm.reason.trim(),
         notes: bookingForm.notes.trim() || undefined,
+        appointmentMode: bookingForm.appointmentMode,
       });
       const notes: string[] = ['Doctor appointment scheduled'];
       if (res.parentMessaged || res.parentEmailSent) notes.push('parent notified');
@@ -541,6 +544,20 @@ export const HeightWeightMonitoringView: React.FC = () => {
                 onChange={(e) => setBookingForm({ ...bookingForm, doctorEmail: e.target.value })}
                 className="w-full rounded-lg border border-slate-200 p-2"
               />
+            </div>
+
+            <div>
+              <label className="mb-1 block font-semibold text-slate-700">
+                Appointment Mode <span className="text-rose-600">*</span>
+              </label>
+              <select
+                value={bookingForm.appointmentMode}
+                onChange={(e) => setBookingForm({ ...bookingForm, appointmentMode: e.target.value as 'Virtual' | 'In-Person' })}
+                className="w-full rounded-lg border border-slate-200 p-2"
+              >
+                <option value="Virtual">Virtual Consultation (Video Call)</option>
+                <option value="In-Person">In-Person (Medical Room)</option>
+              </select>
             </div>
 
             <div>
@@ -968,8 +985,9 @@ export const PrescriptionsView: React.FC = () => {
   const [showNew, setShowNew] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [form, setForm] = useState({
-    personType: 'Student',
+    personType: 'Student' as 'Student' | 'Staff',
     studentId: '',
+    staffId: '',
     doctorName: '',
     doctorRegistrationNo: '',
     diagnosis: '',
@@ -996,6 +1014,18 @@ export const PrescriptionsView: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (form.personType === 'Student' && !form.studentId) {
+      addToast('Please select a student.', 'error');
+      return;
+    }
+    if (form.personType === 'Staff' && !form.staffId) {
+      addToast('Please select a staff member.', 'error');
+      return;
+    }
+    if (!form.diagnosis.trim() && !form.medicineName.trim() && !file) {
+      addToast('Enter a diagnosis/medicine or attach a prescription file.', 'error');
+      return;
+    }
     try {
       let documentUrl: string | undefined;
       let documentName: string | undefined;
@@ -1003,7 +1033,8 @@ export const PrescriptionsView: React.FC = () => {
         const fd = new FormData();
         fd.append('file', file);
         fd.append('personType', form.personType);
-        if (form.studentId) fd.append('studentId', form.studentId);
+        if (form.personType === 'Student' && form.studentId) fd.append('studentId', form.studentId);
+        if (form.personType === 'Staff' && form.staffId) fd.append('staffId', form.staffId);
         fd.append('documentType', 'Prescription');
         fd.append('title', `Prescription - ${form.doctorName}`);
         const doc = await uploadMedicalDocumentApi(fd);
@@ -1013,7 +1044,8 @@ export const PrescriptionsView: React.FC = () => {
 
       await createPrescriptionApi({
         personType: form.personType,
-        studentId: form.studentId ? Number(form.studentId) : null,
+        studentId: form.personType === 'Student' && form.studentId ? Number(form.studentId) : null,
+        staffId: form.personType === 'Staff' && form.staffId ? Number(form.staffId) : null,
         doctorName: form.doctorName,
         doctorRegistrationNo: form.doctorRegistrationNo,
         diagnosis: form.diagnosis,
@@ -1032,6 +1064,7 @@ export const PrescriptionsView: React.FC = () => {
       });
       addToast('Prescription recorded cleanly.', 'success');
       setShowNew(false);
+      setFile(null);
       load();
     } catch (err: any) {
       addToast(err.message || 'Only authorized doctors/medical personnel can prescribe.', 'error');
@@ -1088,12 +1121,32 @@ export const PrescriptionsView: React.FC = () => {
               <h3 className="text-base font-bold text-slate-900">Record / Upload Doctor Prescription</h3>
               <button type="button" onClick={() => setShowNew(false)}><X className="h-5 w-5 text-slate-400" /></button>
             </div>
-            <PersonSearchPicker
-              personType="Student"
-              selectedId={form.studentId}
-              required
-              onSelect={(p) => setForm({ ...form, studentId: p?.kind === 'Student' ? String(p.data.studentId) : '' })}
-            />
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">Patient Type *</label>
+                <select
+                  value={form.personType}
+                  onChange={(e) => setForm({ ...form, personType: e.target.value as 'Student' | 'Staff', studentId: '', staffId: '' })}
+                  className="w-full rounded-lg border border-slate-200 p-2"
+                >
+                  <option value="Student">Student</option>
+                  <option value="Staff">Staff</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block font-semibold text-slate-700">{form.personType} *</label>
+                <PersonSearchPicker
+                  personType={form.personType}
+                  selectedId={form.personType === 'Student' ? form.studentId : form.staffId}
+                  required
+                  onSelect={(p) => {
+                    if (!p) setForm({ ...form, studentId: '', staffId: '' });
+                    else if (p.kind === 'Student') setForm({ ...form, studentId: String(p.data.studentId), staffId: '' });
+                    else setForm({ ...form, staffId: String(p.data.staffId), studentId: '' });
+                  }}
+                />
+              </div>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <input required placeholder="Doctor Name" value={form.doctorName} onChange={(e) => setForm({ ...form, doctorName: e.target.value })} className="rounded-lg border border-slate-200 p-2" />
               <input placeholder="Medical Reg. No" value={form.doctorRegistrationNo} onChange={(e) => setForm({ ...form, doctorRegistrationNo: e.target.value })} className="rounded-lg border border-slate-200 p-2" />

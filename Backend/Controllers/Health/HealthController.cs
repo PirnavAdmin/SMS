@@ -557,10 +557,11 @@ public class HealthController : ControllerBase
             .OrderByDescending(d => d.UploadedAt)
             .ToListAsync();
 
-        var followUps = await _db.HealthFollowUpAppointments.AsNoTracking()
+        var followUpsRaw = await _db.HealthFollowUpAppointments.AsNoTracking()
             .Where(f => f.PersonType == "Student" && f.StudentId == studentId)
             .OrderBy(f => f.ScheduledDate)
             .ToListAsync();
+        var followUps = await EnrichFollowUpsWithMeetingLinksAsync(followUpsRaw);
 
         // Apply disclosure policy when accessed by Parent
         var role = GetUserRole();
@@ -781,6 +782,11 @@ public class HealthController : ControllerBase
             .Where(d => d.PersonType == "Staff" && d.StaffId == staffId)
             .OrderByDescending(d => d.UploadedAt)
             .ToListAsync();
+        var staffFollowUpsRaw = await _db.HealthFollowUpAppointments.AsNoTracking()
+            .Where(f => f.PersonType == "Staff" && f.StaffId == staffId)
+            .OrderBy(f => f.ScheduledDate)
+            .ToListAsync();
+        var followUps = await EnrichFollowUpsWithMeetingLinksAsync(staffFollowUpsRaw);
 
         await LogHealthAuditAsync("STAFF_HEALTH_VIEW", $"Viewed health profile for StaffId={staffId}");
 
@@ -810,7 +816,8 @@ public class HealthController : ControllerBase
             visits,
             prescriptions,
             checkupResults,
-            documents
+            documents,
+            followUps
         });
     }
 
@@ -3067,6 +3074,56 @@ public class HealthController : ControllerBase
 
     #region Doctors & Scheduled Appointments (Growth Referral Booking)
 
+    private async Task<Dictionary<int, (string MeetingMode, string? OnlineMeetingUrl)>> ResolveMeetingLinksForAppointmentsAsync(IEnumerable<int> appointmentIds)
+    {
+        var idSet = appointmentIds.Distinct().ToHashSet();
+        var map = new Dictionary<int, (string MeetingMode, string? OnlineMeetingUrl)>();
+        if (idSet.Count == 0) return map;
+
+        var meetings = await _db.Meetings.AsNoTracking()
+            .Where(m => m.Agenda != null && m.Agenda.Contains("[APPT:"))
+            .Select(m => new { m.Agenda, m.MeetingMode, m.OnlineMeetingUrl })
+            .ToListAsync();
+
+        foreach (var m in meetings)
+        {
+            if (string.IsNullOrWhiteSpace(m.Agenda)) continue;
+            var start = m.Agenda.IndexOf("[APPT:", StringComparison.Ordinal);
+            if (start < 0) continue;
+            var end = m.Agenda.IndexOf(']', start);
+            if (end <= start + 6) continue;
+            if (int.TryParse(m.Agenda.Substring(start + 6, end - start - 6), out var apptId) && idSet.Contains(apptId))
+            {
+                map[apptId] = (m.MeetingMode ?? "In-Person", m.OnlineMeetingUrl);
+            }
+        }
+        return map;
+    }
+
+    private async Task<List<object>> EnrichFollowUpsWithMeetingLinksAsync(List<HealthFollowUpAppointment> followUps)
+    {
+        var map = await ResolveMeetingLinksForAppointmentsAsync(followUps.Select(f => f.Id));
+        return followUps.Select(f =>
+        {
+            map.TryGetValue(f.Id, out var mtg);
+            return (object)new
+            {
+                f.Id,
+                f.PersonType,
+                f.StudentId,
+                f.StaffId,
+                f.ScheduledDate,
+                f.Reason,
+                f.AssignedDoctor,
+                f.Status,
+                f.Notes,
+                f.CreatedAt,
+                MeetingMode = mtg.MeetingMode ?? "In-Person",
+                OnlineMeetingUrl = mtg.OnlineMeetingUrl
+            };
+        }).ToList();
+    }
+
     [HttpGet("doctors")]
     public async Task<IActionResult> GetAvailableDoctors()
     {
@@ -3164,24 +3221,31 @@ public class HealthController : ControllerBase
                 .ToDictionaryAsync(s => s.StaffId, s => $"{s.FirstName} {s.LastName}".Trim())
             : new Dictionary<int, string>();
 
-        var result = items.Select(a => new
+        var meetingMap = await ResolveMeetingLinksForAppointmentsAsync(items.Select(a => a.Id));
+        var result = items.Select(a =>
         {
-            a.Id,
-            a.PersonType,
-            a.StudentId,
-            a.StaffId,
-            PersonName = a.PersonType == "Student" && a.StudentId.HasValue && studentMap.TryGetValue(a.StudentId.Value, out var st)
-                ? st.StudentName
-                : (a.StaffId.HasValue && staffMap.TryGetValue(a.StaffId.Value, out var sf) ? sf : "Unknown"),
-            PersonCode = a.PersonType == "Student" && a.StudentId.HasValue && studentMap.TryGetValue(a.StudentId.Value, out var st2)
-                ? st2.AdmissionNumber
-                : "",
-            a.ScheduledDate,
-            a.Reason,
-            a.AssignedDoctor,
-            a.Status,
-            a.Notes,
-            a.CreatedAt
+            meetingMap.TryGetValue(a.Id, out var mtg);
+            return new
+            {
+                a.Id,
+                a.PersonType,
+                a.StudentId,
+                a.StaffId,
+                PersonName = a.PersonType == "Student" && a.StudentId.HasValue && studentMap.TryGetValue(a.StudentId.Value, out var st)
+                    ? st.StudentName
+                    : (a.StaffId.HasValue && staffMap.TryGetValue(a.StaffId.Value, out var sf) ? sf : "Unknown"),
+                PersonCode = a.PersonType == "Student" && a.StudentId.HasValue && studentMap.TryGetValue(a.StudentId.Value, out var st2)
+                    ? st2.AdmissionNumber
+                    : "",
+                a.ScheduledDate,
+                a.Reason,
+                a.AssignedDoctor,
+                a.Status,
+                a.Notes,
+                a.CreatedAt,
+                MeetingMode = string.IsNullOrWhiteSpace(mtg.MeetingMode) ? "In-Person" : mtg.MeetingMode,
+                OnlineMeetingUrl = mtg.OnlineMeetingUrl
+            };
         });
 
         await LogHealthReadAuditAsync("HEALTH_APPOINTMENTS_VIEW", $"count={items.Count}");
@@ -3279,8 +3343,13 @@ public class HealthController : ControllerBase
         _db.HealthFollowUpAppointments.Add(appt);
         await _db.SaveChangesAsync();
 
+        var isVirtual = string.IsNullOrWhiteSpace(dto.AppointmentMode) ||
+                        dto.AppointmentMode.Trim().Equals("Virtual", StringComparison.OrdinalIgnoreCase) ||
+                        dto.AppointmentMode.Trim().Equals("Online", StringComparison.OrdinalIgnoreCase);
+        var meetingUrl = isVirtual ? $"https://meet.jit.si/SMS-Health-{Guid.NewGuid().ToString("N")[..8]}" : null;
+
         var whenFormatted = scheduledUtc.ToString("dd MMM yyyy, hh:mm tt");
-        var msgSummary = $"Doctor Appointment Scheduled for {patientName} with {appt.AssignedDoctor} on {whenFormatted}. Reason: {appt.Reason}.";
+        var msgSummary = $"Doctor Appointment Scheduled for {patientName} with {appt.AssignedDoctor} on {whenFormatted}. Reason: {appt.Reason}.{(isVirtual ? $" Join Virtual Consultation: {meetingUrl}" : "")}";
 
         // 1. In-app message & notification to Parent (or Staff member)
         bool parentMessaged = false;
@@ -3376,9 +3445,10 @@ public class HealthController : ControllerBase
             WardAdmissionNo = studentAdmissionNo,
             WardClass = studentClassName,
             MeetingTitle = $"Doctor Appointment: {patientName}",
-            Agenda = $"{appt.Reason}{(string.IsNullOrWhiteSpace(appt.Notes) ? "" : $" — {appt.Notes}")}",
-            MeetingMode = "In-Person",
-            MeetingRoom = "Medical Room",
+            Agenda = $"[APPT:{appt.Id}] {appt.Reason}{(string.IsNullOrWhiteSpace(appt.Notes) ? "" : $" — {appt.Notes}")}",
+            MeetingMode = isVirtual ? "Online" : "In-Person",
+            OnlineMeetingUrl = meetingUrl,
+            MeetingRoom = isVirtual ? "Virtual Consultation" : "Medical Room",
             MeetingDate = scheduledUtc.Date,
             StartTime = scheduledUtc.ToString("HH:mm"),
             EndTime = scheduledUtc.AddMinutes(30).ToString("HH:mm"),
@@ -3447,6 +3517,7 @@ public class HealthController : ControllerBase
         return Ok(new
         {
             appointment = appt,
+            onlineMeetingUrl = meetingUrl,
             parentMessaged,
             parentEmailSent,
             doctorMessaged,

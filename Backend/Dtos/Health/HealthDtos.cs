@@ -249,6 +249,7 @@ public class BookDoctorAppointmentDto
     public DateTime ScheduledDate { get; set; }
     public string? Reason { get; set; }
     public string? Notes { get; set; }
+    public string? AppointmentMode { get; set; } = "Virtual"; // Virtual | In-Person
 }
 
 public class AppointmentStatusUpdateDto

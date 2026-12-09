@@ -32,7 +32,7 @@ public class CommunicationController : ControllerBase
     {
         int totalAnnouncements = 12;
         int activeCirculars = 8;
-        int scheduledMeetings = 5;
+        int scheduledMeetings = 0;
         int activeNoticeBoard = 15;
 
         try
@@ -343,16 +343,47 @@ public class CommunicationController : ControllerBase
 
         var isStudent = string.Equals(userRole, "Student", StringComparison.OrdinalIgnoreCase) || User.IsInRole("Student");
         var isParent = string.Equals(userRole, "Parent", StringComparison.OrdinalIgnoreCase) || User.IsInRole("Parent");
-        var isAdminOrStaff = string.Equals(userRole, "Admin", StringComparison.OrdinalIgnoreCase) ||
+        var isDoctor = string.Equals(userRole, "Doctor", StringComparison.OrdinalIgnoreCase) || User.IsInRole("Doctor");
+        var isAdminOrStaff = !isDoctor && (
+                              string.Equals(userRole, "Admin", StringComparison.OrdinalIgnoreCase) ||
                               string.Equals(userRole, "Super Admin", StringComparison.OrdinalIgnoreCase) ||
                               string.Equals(userRole, "Principal", StringComparison.OrdinalIgnoreCase) ||
                               string.Equals(userRole, "Teacher", StringComparison.OrdinalIgnoreCase) ||
                               string.Equals(userRole, "HR", StringComparison.OrdinalIgnoreCase) ||
-                              string.Equals(userRole, "Doctor", StringComparison.OrdinalIgnoreCase) ||
                               string.Equals(userRole, "Nurse", StringComparison.OrdinalIgnoreCase) ||
-                              User.IsInRole("Admin") || User.IsInRole("Principal") || User.IsInRole("Teacher") || User.IsInRole("Doctor");
+                              User.IsInRole("Admin") || User.IsInRole("Principal") || User.IsInRole("Teacher"));
 
-        if (!isAdminOrStaff)
+        if (isDoctor)
+        {
+            var docName = userName;
+            if (string.IsNullOrWhiteSpace(docName) && int.TryParse(userId, out var docUid) && docUid > 0)
+            {
+                docName = await _context.Users.AsNoTracking()
+                    .Where(u => u.UserId == docUid)
+                    .Select(u => u.FullName)
+                    .FirstOrDefaultAsync() ?? "";
+            }
+            if (string.IsNullOrWhiteSpace(docName) && !string.IsNullOrWhiteSpace(userEmail))
+            {
+                docName = await _context.Users.AsNoTracking()
+                    .Where(u => u.Email != null && u.Email.ToLower() == userEmail.ToLower())
+                    .Select(u => u.FullName)
+                    .FirstOrDefaultAsync() ?? "";
+            }
+            var docLower = (docName ?? "").Trim().ToLower();
+            if (!string.IsNullOrEmpty(docLower))
+            {
+                query = query.Where(m =>
+                    (m.OrganizerName != null && m.OrganizerName.ToLower().Contains(docLower)) ||
+                    (m.ParticipantName != null && m.ParticipantName.ToLower().Contains(docLower)) ||
+                    (m.MeetingTitle != null && m.MeetingTitle.ToLower().Contains(docLower)));
+            }
+            else
+            {
+                query = query.Where(m => m.OrganizerRole != null && m.OrganizerRole.ToLower() == "doctor");
+            }
+        }
+        else if (!isAdminOrStaff)
         {
             if (isStudent)
             {

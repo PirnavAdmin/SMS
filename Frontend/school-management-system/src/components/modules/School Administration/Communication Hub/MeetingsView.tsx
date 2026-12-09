@@ -2,7 +2,8 @@ import React, { useState, useRef, useEffect } from 'react';
 import { 
   Users, User, Calendar, Clock, MapPin, Video, Plus, X, Search, CheckCircle2, 
   AlertCircle, ShieldAlert, Check, XCircle, Lock, Edit, Trash2, Link as LinkIcon, Building2,
-  UserX, Filter, Save, Bookmark, Repeat, AlertTriangle, ShieldCheck, Layers, BadgeCheck, CheckSquare, Square, Sparkles
+  UserX, Filter, Save, Bookmark, Repeat, AlertTriangle, ShieldCheck, Layers, BadgeCheck, CheckSquare, Square, Sparkles,
+  ChevronLeft, ChevronRight, LayoutGrid
 } from 'lucide-react';
 import { 
   SchoolMeeting, MeetingAudience, MeetingParticipantType, MeetingMode, 
@@ -38,10 +39,11 @@ export const MeetingsView: React.FC = () => {
   const userRoleLower = (user?.role || role || '').toLowerCase();
   const isAdminOrPrincipal = role === 'Super Admin' || role === 'Admin' || role === 'Principal' || role === 'HR' || userRoleLower.includes('admin') || userRoleLower.includes('principal');
   const isTeacher = role === 'Teacher' || userRoleLower.includes('teacher');
+  const isDoctor = role === 'Doctor' || userRoleLower.includes('doctor');
   const isStudent = role === 'Student' || userRoleLower.includes('student');
   const isParent = role === 'Parent' || userRoleLower.includes('parent');
   // All verified roles (including Students and Parents) can schedule and manage their meetings
-  const canManageMeetings = isAdminOrPrincipal || isTeacher || isStudent || isParent;
+  const canManageMeetings = isAdminOrPrincipal || isTeacher || isDoctor || isStudent || isParent;
 
   // Identify current student and enrolled class for isolation
   const currentStudent = isStudent ? students.find(s => 
@@ -62,7 +64,10 @@ export const MeetingsView: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  // Pagination State
+  // Pagination & Calendar View State
+  const [viewMode, setViewMode] = useState<'calendar' | 'cards'>(() => (isDoctor ? 'calendar' : 'cards'));
+  const [calendarMode, setCalendarMode] = useState<'week' | 'month'>('week');
+  const [calendarAnchorDate, setCalendarAnchorDate] = useState<Date>(() => new Date());
   const [meetingPage, setMeetingPage] = useState<number>(1);
   const [meetingPageSize, setMeetingPageSize] = useState<number>(6);
 
@@ -783,15 +788,43 @@ export const MeetingsView: React.FC = () => {
           </div>
         </div>
 
-        {canManageMeetings && (
-          <button
-            onClick={handleOpenAddModal}
-            className="px-3.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold rounded-xl shadow-sm shadow-sky-600/30 flex items-center gap-1.5 transition cursor-pointer h-[34px]"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Schedule Meeting</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-0.5">
+            <button
+              type="button"
+              onClick={() => setViewMode('calendar')}
+              className={`px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                viewMode === 'calendar'
+                  ? 'bg-white dark:bg-slate-900 text-sky-700 dark:text-sky-300 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Calendar</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('cards')}
+              className={`px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                viewMode === 'cards'
+                  ? 'bg-white dark:bg-slate-900 text-sky-700 dark:text-sky-300 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Cards</span>
+            </button>
+          </div>
+          {canManageMeetings && (
+            <button
+              onClick={handleOpenAddModal}
+              className="px-3.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold rounded-xl shadow-sm shadow-sky-600/30 flex items-center gap-1.5 transition cursor-pointer h-[34px]"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Schedule Meeting</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* KPI Overview Cards Bar */}
@@ -962,6 +995,248 @@ export const MeetingsView: React.FC = () => {
         const totalMeetingPages = Math.ceil(totalMeetingItems / meetingPageSize) || 1;
         const meetingStartIndex = (meetingPage - 1) * meetingPageSize;
         const paginatedMeetings = filtered.slice(meetingStartIndex, meetingStartIndex + meetingPageSize);
+
+        if (viewMode === 'calendar') {
+          const toIsoDate = (d: Date) => {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+          };
+          const todayIso = toIsoDate(new Date());
+
+          const meetingsByDate = new Map<string, SchoolMeeting[]>();
+          filtered.forEach(m => {
+            const key = (m.meetingDate || '').slice(0, 10);
+            if (!key) return;
+            const arr = meetingsByDate.get(key) || [];
+            arr.push(m);
+            meetingsByDate.set(key, arr);
+          });
+
+          const shiftAnchor = (dir: -1 | 1) => {
+            const d = new Date(calendarAnchorDate);
+            if (calendarMode === 'week') d.setDate(d.getDate() + dir * 7);
+            else d.setMonth(d.getMonth() + dir);
+            setCalendarAnchorDate(d);
+          };
+
+          const getWeekDays = () => {
+            const start = new Date(calendarAnchorDate);
+            const day = start.getDay();
+            const diff = day === 0 ? -6 : 1 - day; // Monday start like Teams
+            start.setDate(start.getDate() + diff);
+            return Array.from({ length: 7 }, (_, i) => {
+              const d = new Date(start);
+              d.setDate(start.getDate() + i);
+              return d;
+            });
+          };
+
+          const getMonthCells = () => {
+            const year = calendarAnchorDate.getFullYear();
+            const month = calendarAnchorDate.getMonth();
+            const firstOfMonth = new Date(year, month, 1);
+            const startOffset = firstOfMonth.getDay();
+            const gridStart = new Date(year, month, 1 - startOffset);
+            return Array.from({ length: 42 }, (_, i) => {
+              const d = new Date(gridStart);
+              d.setDate(gridStart.getDate() + i);
+              return d;
+            });
+          };
+
+          const weekDays = getWeekDays();
+          const hours = Array.from({ length: 11 }, (_, i) => i + 8); // 08:00 - 18:00
+          const parseHour = (t?: string) => {
+            if (!t) return 9;
+            const [hh] = t.split(':');
+            const n = parseInt(hh, 10);
+            return Number.isFinite(n) ? n : 9;
+          };
+
+          const headerTitle =
+            calendarMode === 'week'
+              ? `${weekDays[0].toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${weekDays[6].toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
+              : calendarAnchorDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+
+          return (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+              {/* Teams-style Calendar Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 px-4 py-3 bg-slate-50/70 dark:bg-slate-800/50">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCalendarAnchorDate(new Date())}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => shiftAnchor(-1)}
+                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 cursor-pointer"
+                    title="Previous"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => shiftAnchor(1)}
+                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 cursor-pointer"
+                    title="Next"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                  <h3 className="ml-2 text-sm font-black text-slate-900 dark:text-white">{headerTitle}</h3>
+                </div>
+                <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setCalendarMode('week')}
+                    className={`px-3 py-1 rounded-md cursor-pointer ${calendarMode === 'week' ? 'bg-sky-600 text-white' : 'text-slate-600 dark:text-slate-300'}`}
+                  >
+                    Week
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCalendarMode('month')}
+                    className={`px-3 py-1 rounded-md cursor-pointer ${calendarMode === 'month' ? 'bg-sky-600 text-white' : 'text-slate-600 dark:text-slate-300'}`}
+                  >
+                    Month
+                  </button>
+                </div>
+              </div>
+
+              {calendarMode === 'week' ? (
+                <div className="overflow-x-auto">
+                  <div className="min-w-[820px]">
+                    <div className="grid grid-cols-8 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900">
+                      <div className="px-2 py-2.5 text-[11px] font-bold text-slate-400 text-right border-r border-slate-200 dark:border-slate-800">
+                        Time
+                      </div>
+                      {weekDays.map((d) => {
+                        const iso = toIsoDate(d);
+                        const isToday = iso === todayIso;
+                        return (
+                          <div
+                            key={iso}
+                            className={`px-2 py-2 text-center border-r last:border-r-0 border-slate-200 dark:border-slate-800 ${
+                              isToday ? 'bg-sky-50/80 dark:bg-sky-950/30' : ''
+                            }`}
+                          >
+                            <div className={`text-[10px] font-bold uppercase ${isToday ? 'text-sky-600' : 'text-slate-400'}`}>
+                              {d.toLocaleDateString(undefined, { weekday: 'short' })}
+                            </div>
+                            <div className={`mt-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-black ${
+                              isToday ? 'bg-sky-600 text-white' : 'text-slate-800 dark:text-slate-200'
+                            }`}>
+                              {d.getDate()}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {hours.map((hr) => (
+                      <div key={hr} className="grid grid-cols-8 border-b last:border-b-0 border-slate-100 dark:border-slate-800/70 min-h-[60px]">
+                        <div className="px-2 py-1.5 text-[11px] font-semibold text-slate-400 text-right border-r border-slate-200 dark:border-slate-800">
+                          {formatTo12Hour(`${String(hr).padStart(2, '0')}:00`)}
+                        </div>
+                        {weekDays.map((d) => {
+                          const iso = toIsoDate(d);
+                          const isToday = iso === todayIso;
+                          const slotMeetings = (meetingsByDate.get(iso) || []).filter((m) => {
+                            const mh = parseHour(m.startTime);
+                            if (hr === 8 && mh < 8) return true;
+                            if (hr === 18 && mh >= 18) return true;
+                            return mh === hr;
+                          });
+                          return (
+                            <div
+                              key={`${iso}-${hr}`}
+                              className={`p-1 border-r last:border-r-0 border-slate-100 dark:border-slate-800/70 space-y-1 ${
+                                isToday ? 'bg-sky-50/25 dark:bg-sky-950/10' : ''
+                              }`}
+                            >
+                              {slotMeetings.map((m) => (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  onClick={() => setViewingMeeting(m)}
+                                  className={`w-full text-left rounded-lg border-l-4 px-2 py-1 text-[11px] shadow-xs transition hover:brightness-95 cursor-pointer ${
+                                    m.status === 'Completed'
+                                      ? 'border-l-blue-600 bg-blue-50 text-blue-900 dark:bg-blue-950/50 dark:text-blue-200'
+                                      : m.status === 'Cancelled'
+                                        ? 'border-l-rose-600 bg-rose-50 text-rose-900 dark:bg-rose-950/50 dark:text-rose-200 line-through'
+                                        : 'border-l-sky-600 bg-sky-50 text-sky-950 dark:bg-sky-950/60 dark:text-sky-100'
+                                  }`}
+                                >
+                                  <div className="font-bold truncate">{m.title}</div>
+                                  <div className="text-[10px] opacity-80 truncate">
+                                    {formatTo12Hour(m.startTime)} {m.roomVenue ? `• ${m.roomVenue}` : ''}
+                                  </div>
+                                </button>
+                              ))}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-7">
+                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((wd) => (
+                    <div key={wd} className="border-b border-r last:border-r-0 border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 py-2 text-center text-[11px] font-extrabold uppercase text-slate-500">
+                      {wd}
+                    </div>
+                  ))}
+                  {getMonthCells().map((d) => {
+                    const iso = toIsoDate(d);
+                    const isCurrentMonth = d.getMonth() === calendarAnchorDate.getMonth();
+                    const isToday = iso === todayIso;
+                    const dayMeetings = meetingsByDate.get(iso) || [];
+                    return (
+                      <div
+                        key={iso}
+                        className={`min-h-[105px] border-b border-r border-slate-100 dark:border-slate-800 p-1.5 space-y-1 ${
+                          !isCurrentMonth ? 'bg-slate-50/60 dark:bg-slate-950/40 opacity-60' : ''
+                        } ${isToday ? 'bg-sky-50/40 dark:bg-sky-950/20' : ''}`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
+                            isToday ? 'bg-sky-600 text-white' : 'text-slate-700 dark:text-slate-300'
+                          }`}>
+                            {d.getDate()}
+                          </span>
+                          {dayMeetings.length > 0 && (
+                            <span className="text-[10px] font-bold text-sky-600">{dayMeetings.length}</span>
+                          )}
+                        </div>
+                        <div className="space-y-1">
+                          {dayMeetings.slice(0, 3).map((m) => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => setViewingMeeting(m)}
+                              className="w-full text-left truncate rounded bg-sky-100/90 dark:bg-sky-950/70 px-1.5 py-0.5 text-[10px] font-semibold text-sky-900 dark:text-sky-200 hover:bg-sky-200/80 cursor-pointer"
+                            >
+                              {formatTo12Hour(m.startTime)} · {m.title}
+                            </button>
+                          ))}
+                          {dayMeetings.length > 3 && (
+                            <div className="text-[10px] font-bold text-slate-400 px-1">+{dayMeetings.length - 3} more</div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        }
 
         if (filtered.length === 0) {
           return (

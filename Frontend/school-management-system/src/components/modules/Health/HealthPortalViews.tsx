@@ -8,6 +8,7 @@ import {
   MessageSquare,
   ShieldCheck,
   Stethoscope,
+  Video,
 } from 'lucide-react';
 import {
   downloadMedicalDocumentApi,
@@ -158,7 +159,36 @@ export const StudentHealthPortalView: React.FC = () => {
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2">
-          <h3 className="text-sm font-bold text-slate-900">Health Notifications &amp; Follow-Ups</h3>
+          <h3 className="text-sm font-bold text-slate-900">Scheduled Doctor Appointments &amp; Notifications</h3>
+          {((detail as any).followUps ?? []).map((a: any) => (
+            <div key={`appt-${a.id}`} className="rounded-lg border border-sky-200 bg-sky-50/60 p-2.5 text-xs space-y-1">
+              <div className="flex items-center justify-between font-semibold text-sky-900">
+                <span>Dr. {a.assignedDoctor || 'Doctor'}</span>
+                <span className="rounded-full bg-white px-2 py-0.5 text-[10px] border border-sky-200">{a.status}</span>
+              </div>
+              <div className="text-slate-700">{new Date(a.scheduledDate).toLocaleString()}</div>
+              {a.reason && <div className="text-slate-600">{a.reason}</div>}
+              {a.onlineMeetingUrl && a.status === 'Scheduled' && (
+                <a
+                  href={a.onlineMeetingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                >
+                  <Video className="h-3 w-3" /> Join Virtual Consultation
+                </a>
+              )}
+            </div>
+          ))}
+          {(detail.prescriptions ?? []).map((rx) => (
+            <div key={`rx-${rx.id}`} className="rounded-lg border border-emerald-100 bg-emerald-50/50 p-2.5 text-xs space-y-0.5">
+              <div className="font-semibold text-emerald-900">{rx.prescriptionCode} • Dr. {rx.doctorName}</div>
+              {rx.diagnosis && <div className="text-slate-700">{rx.diagnosis}</div>}
+              {rx.items?.map((it, idx) => (
+                <div key={idx} className="text-slate-600">• {it.medicineName} ({it.dosage}) — {it.frequency} {it.duration}</div>
+              ))}
+            </div>
+          ))}
           {notifications.slice(0, 6).map((n) => (
             <div key={n.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 text-xs">
               <div className="font-semibold text-slate-800">{n.title}</div>
@@ -329,9 +359,10 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
             <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2">
               <h3 className="text-sm font-bold text-slate-900">Prescriptions &amp; Secure Documents</h3>
               {(detail.prescriptions ?? []).map((rx) => (
-                <div key={rx.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 text-xs">
+                <div key={rx.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 text-xs space-y-0.5">
                   <div className="font-semibold">{rx.prescriptionCode} • Dr. {rx.doctorName}</div>
-                  {rx.items?.map((it, i) => <div key={i} className="text-slate-600">• {it.medicineName} ({it.dosage})</div>)}
+                  {rx.diagnosis && <div className="text-slate-700">{rx.diagnosis}</div>}
+                  {rx.items?.map((it, i) => <div key={i} className="text-slate-600">• {it.medicineName} ({it.dosage}) — {it.frequency} {it.duration}</div>)}
                 </div>
               ))}
               {(detail.documents ?? []).map((d) => (
@@ -347,13 +378,23 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
             <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2">
               <h3 className="text-sm font-bold text-slate-900">Scheduled Doctor Appointments &amp; Notifications</h3>
               {((detail as any).followUps ?? []).map((a: any) => (
-                <div key={`appt-${a.id}`} className="rounded-lg border border-sky-200 bg-sky-50/60 p-2.5 text-xs space-y-0.5">
+                <div key={`appt-${a.id}`} className="rounded-lg border border-sky-200 bg-sky-50/60 p-2.5 text-xs space-y-1">
                   <div className="flex items-center justify-between font-semibold text-sky-900">
                     <span>Dr. {a.assignedDoctor || 'Doctor'}</span>
                     <span className="rounded-full bg-white px-2 py-0.5 text-[10px] border border-sky-200">{a.status}</span>
                   </div>
                   <div className="text-slate-700">{new Date(a.scheduledDate).toLocaleString()}</div>
                   {a.reason && <div className="text-slate-600">{a.reason}</div>}
+                  {a.onlineMeetingUrl && a.status === 'Scheduled' && (
+                    <a
+                      href={a.onlineMeetingUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                    >
+                      <Video className="h-3 w-3" /> Join Virtual Consultation
+                    </a>
+                  )}
                 </div>
               ))}
               {notifications.slice(0, 6).map((n) => (
@@ -429,11 +470,34 @@ export const StaffHealthPortalView: React.FC = () => {
             </div>
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2 text-xs">
-                <h3 className="text-sm font-bold text-slate-900">My Prescriptions</h3>
+                <h3 className="text-sm font-bold text-slate-900">My Scheduled Doctor Appointments &amp; Prescriptions</h3>
+                {(detail.followUps ?? []).map((a: any) => (
+                  <div key={`staff-appt-${a.id}`} className="rounded-lg border border-sky-200 bg-sky-50/60 p-2.5 space-y-1">
+                    <div className="flex items-center justify-between font-semibold text-sky-900">
+                      <span>Dr. {a.assignedDoctor || 'Doctor'}</span>
+                      <span className="rounded-full bg-white px-2 py-0.5 text-[10px] border border-sky-200">{a.status}</span>
+                    </div>
+                    <div className="text-slate-700">{new Date(a.scheduledDate).toLocaleString()}</div>
+                    {a.reason && <div className="text-slate-600">{a.reason}</div>}
+                    {a.onlineMeetingUrl && a.status === 'Scheduled' && (
+                      <a
+                        href={a.onlineMeetingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                      >
+                        <Video className="h-3 w-3" /> Join Virtual Consultation
+                      </a>
+                    )}
+                  </div>
+                ))}
                 {(detail.prescriptions ?? []).map((rx: any) => (
-                  <div key={rx.id} className="rounded-lg bg-slate-50 p-2.5">
+                  <div key={rx.id} className="rounded-lg bg-slate-50 p-2.5 space-y-0.5">
                     <div className="font-semibold">{rx.prescriptionCode} • Dr. {rx.doctorName}</div>
                     {rx.diagnosis && <div className="text-slate-600">{rx.diagnosis}</div>}
+                    {(rx.items ?? []).map((it: any, idx: number) => (
+                      <div key={idx} className="text-slate-600">• {it.medicineName} ({it.dosage}) — {it.frequency} {it.duration}</div>
+                    ))}
                   </div>
                 ))}
               </div>

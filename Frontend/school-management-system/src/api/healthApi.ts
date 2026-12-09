@@ -265,6 +265,8 @@ export interface ScheduledDoctorAppointment {
   status: string;
   notes?: string;
   createdAt: string;
+  meetingMode?: string;
+  onlineMeetingUrl?: string | null;
 }
 
 export const fetchAvailableDoctorsApi = () =>
@@ -284,9 +286,11 @@ export const bookDoctorAppointmentFromGrowthApi = (payload: {
   scheduledDate: string;
   reason?: string;
   notes?: string;
+  appointmentMode?: 'Virtual' | 'In-Person';
 }) =>
   apiClient<{
     appointment: any;
+    onlineMeetingUrl?: string | null;
     parentMessaged: boolean;
     parentEmailSent: boolean;
     doctorMessaged: boolean;
