@@ -584,20 +584,115 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isHealthActive =
     activeModule === "health" || activeModule.startsWith("health-");
 
-  const [financeExpanded, setFinanceExpanded] = useState(isFinanceActive);
-  const [hostelExpanded, setHostelExpanded] = useState(isHostelActive);
-  const [transportExpanded, setTransportExpanded] = useState(isTransportActive);
-  const [uniformExpanded, setUniformExpanded] = useState(isUniformActive);
-  const [libraryExpanded, setLibraryExpanded] = useState(isLibraryActive);
-  const [staffExpanded, setStaffExpanded] = useState(isStaffActive);
-  const [academicsExpanded, setAcademicsExpanded] = useState(isAcademicsActive);
-  const [sportsExpanded, setSportsExpanded] = useState(isSportsActive);
-  const [canteenExpanded, setCanteenExpanded] = useState(isCanteenActive);
-  const [healthExpanded, setHealthExpanded] = useState(isHealthActive);
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  type SubMenuKey =
+    | "finance"
+    | "hostel"
+    | "transport"
+    | "uniform"
+    | "library"
+    | "staff"
+    | "academics"
+    | "sports"
+    | "canteen"
+    | "health";
+
+  const activeSubMenuKey: SubMenuKey | null = isFinanceActive
+    ? "finance"
+    : isHostelActive
+      ? "hostel"
+      : isTransportActive
+        ? "transport"
+        : isUniformActive
+          ? "uniform"
+          : isLibraryActive
+            ? "library"
+            : isStaffActive
+              ? "staff"
+              : isAcademicsActive
+                ? "academics"
+                : isSportsActive
+                  ? "sports"
+                  : isCanteenActive
+                    ? "canteen"
+                    : isHealthActive
+                      ? "health"
+                      : null;
+
+  const [expandedSubMenu, setExpandedSubMenu] = useState<SubMenuKey | null>(activeSubMenuKey);
+  const financeExpanded = expandedSubMenu === "finance";
+  const hostelExpanded = expandedSubMenu === "hostel";
+  const transportExpanded = expandedSubMenu === "transport";
+  const uniformExpanded = expandedSubMenu === "uniform";
+  const libraryExpanded = expandedSubMenu === "library";
+  const staffExpanded = expandedSubMenu === "staff";
+  const academicsExpanded = expandedSubMenu === "academics";
+  const sportsExpanded = expandedSubMenu === "sports";
+  const canteenExpanded = expandedSubMenu === "canteen";
+  const healthExpanded = expandedSubMenu === "health";
+
+  const toggleSubMenu = (key: SubMenuKey) => {
+    if (isDesktop) {
+      setExpandedSubMenu(null);
+      return;
+    }
+    setExpandedSubMenu((prev) => (prev === key ? null : key));
+  };
+
+  const activeGroupTitle: string | null = (() => {
+    if (isCanteenUser) {
+      if (isCanteenActive) return "Canteen Management";
+      if (["communication", "chat", "meetings", "events"].includes(activeModule)) return "Notices & Calendar";
+      if (isStaffActive || activeModule === "dashboard") return "Core Operations";
+      return null;
+    }
+    if (isSuperAdmin) return "Super Admin";
+    if (isStaffActive || activeModule === "dashboard" || activeModule === "virtual-id") return "Core Operations";
+    if (
+      [
+        "admissions",
+        "admissions-add",
+        "students",
+        "student-directory",
+        "attendance",
+        "student-promotion",
+        "certificates",
+        "transfer-certificates",
+        "alumni",
+      ].includes(activeModule)
+    ) {
+      return "Student Management";
+    }
+    if (
+      isAcademicsActive ||
+      ["examination", "exam-results", "marks-entry", "report-cards", "examination-report-cards", "homework"].includes(activeModule)
+    ) {
+      return "Academics";
+    }
+    if (
+      isFinanceActive ||
+      isHostelActive ||
+      isTransportActive ||
+      isUniformActive ||
+      isLibraryActive ||
+      isCanteenActive ||
+      activeModule === "inventory"
+    ) {
+      return "Finance & Logistics";
+    }
+    if (
+      isSportsActive ||
+      isHealthActive ||
+      ["training", "communication", "chat", "meetings", "events", "reports", "settings"].includes(activeModule)
+    ) {
+      return "Administration";
+    }
+    return null;
+  })();
+
+  const [expandedGroup, setExpandedGroup] = useState<string | null>(() => activeGroupTitle ?? "Core Operations");
 
   const toggleGroupCollapse = (title: string) => {
-    setCollapsedGroups((prev) => ({ ...prev, [title]: !prev[title] }));
+    setExpandedGroup((prev) => (prev === title ? null : title));
   };
 
   const [hoverFlyout, setHoverFlyout] = useState<{
@@ -654,169 +749,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const navRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
-    if (isFinanceActive) {
-      setFinanceExpanded(true);
-      setHostelExpanded(false);
-      setTransportExpanded(false);
-      setUniformExpanded(false);
-      setLibraryExpanded(false);
-      setStaffExpanded(false);
-      setAcademicsExpanded(false);
-      setSportsExpanded(false);
-    } else if (isHostelActive) {
-      setHostelExpanded(true);
-      setFinanceExpanded(false);
-      setTransportExpanded(false);
-      setUniformExpanded(false);
-      setLibraryExpanded(false);
-      setStaffExpanded(false);
-      setAcademicsExpanded(false);
-      setSportsExpanded(false);
-    } else if (isTransportActive) {
-      setTransportExpanded(true);
-      setFinanceExpanded(false);
-      setHostelExpanded(false);
-      setUniformExpanded(false);
-      setLibraryExpanded(false);
-      setStaffExpanded(false);
-      setAcademicsExpanded(false);
-      setSportsExpanded(false);
-    } else if (isUniformActive) {
-      setUniformExpanded(true);
-      setFinanceExpanded(false);
-      setHostelExpanded(false);
-      setTransportExpanded(false);
-      setLibraryExpanded(false);
-      setStaffExpanded(false);
-      setAcademicsExpanded(false);
-      setSportsExpanded(false);
-    } else if (isLibraryActive) {
-      setLibraryExpanded(true);
-      setFinanceExpanded(false);
-      setHostelExpanded(false);
-      setTransportExpanded(false);
-      setUniformExpanded(false);
-      setStaffExpanded(false);
-      setAcademicsExpanded(false);
-      setSportsExpanded(false);
-    } else if (isStaffActive) {
-      setStaffExpanded(true);
-      setFinanceExpanded(false);
-      setHostelExpanded(false);
-      setTransportExpanded(false);
-      setUniformExpanded(false);
-      setLibraryExpanded(false);
-      setAcademicsExpanded(false);
-      setSportsExpanded(false);
-    } else if (isAcademicsActive) {
-      setAcademicsExpanded(true);
-      setFinanceExpanded(false);
-      setHostelExpanded(false);
-      setTransportExpanded(false);
-      setUniformExpanded(false);
-      setLibraryExpanded(false);
-      setStaffExpanded(false);
-      setSportsExpanded(false);
-    } else if (isSportsActive) {
-      setSportsExpanded(true);
-      setFinanceExpanded(false);
-      setHostelExpanded(false);
-      setTransportExpanded(false);
-      setUniformExpanded(false);
-      setLibraryExpanded(false);
-      setStaffExpanded(false);
-      setAcademicsExpanded(false);
-      setCanteenExpanded(false);
-    } else if (isCanteenActive) {
-      setCanteenExpanded(true);
-      setFinanceExpanded(false);
-      setHostelExpanded(false);
-      setTransportExpanded(false);
-      setUniformExpanded(false);
-      setLibraryExpanded(false);
-      setStaffExpanded(false);
-      setAcademicsExpanded(false);
-      setSportsExpanded(false);
-      setHealthExpanded(false);
-    } else if (isHealthActive) {
-      setHealthExpanded(true);
-      setFinanceExpanded(false);
-      setHostelExpanded(false);
-      setTransportExpanded(false);
-      setUniformExpanded(false);
-      setLibraryExpanded(false);
-      setStaffExpanded(false);
-      setAcademicsExpanded(false);
-      setSportsExpanded(false);
-      setCanteenExpanded(false);
-    } else {
-      setFinanceExpanded(false);
-      setHostelExpanded(false);
-      setTransportExpanded(false);
-      setUniformExpanded(false);
-      setLibraryExpanded(false);
-      setStaffExpanded(false);
-      setAcademicsExpanded(false);
-      setSportsExpanded(false);
-      setCanteenExpanded(false);
-      setHealthExpanded(false);
-    }
-
-    const activeGroupTitle = (() => {
-      if (isCanteenUser) {
-        if (isCanteenActive) return "Canteen Management";
-        if (["communication", "chat", "meetings", "events"].includes(activeModule)) return "Notices & Calendar";
-        if (isStaffActive || activeModule === "dashboard") return "Core Operations";
-        return null;
-      }
-      if (isSuperAdmin) return "Super Admin";
-      if (isStaffActive || activeModule === "dashboard") return "Core Operations";
-      if (
-        [
-          "admissions",
-          "admissions-add",
-          "students",
-          "student-directory",
-          "attendance",
-          "student-promotion",
-          "certificates",
-          "transfer-certificates",
-          "alumni",
-        ].includes(activeModule)
-      ) {
-        return "Student Management";
-      }
-      if (
-        isAcademicsActive ||
-        ["examination", "exam-results", "marks-entry", "report-cards", "examination-report-cards", "homework"].includes(activeModule)
-      ) {
-        return "Academics";
-      }
-      if (
-        isFinanceActive ||
-        isHostelActive ||
-        isTransportActive ||
-        isUniformActive ||
-        isLibraryActive ||
-        isCanteenActive ||
-        activeModule === "inventory"
-      ) {
-        return "Finance & Logistics";
-      }
-      if (
-        isSportsActive ||
-        isHealthActive ||
-        ["training", "communication", "chat", "meetings", "events", "reports", "settings"].includes(activeModule)
-      ) {
-        return "Administration";
-      }
-      return null;
-    })();
+    setExpandedSubMenu(activeSubMenuKey);
 
     if (activeGroupTitle) {
-      setCollapsedGroups((prev) =>
-        prev[activeGroupTitle] ? { ...prev, [activeGroupTitle]: false } : prev
-      );
+      setExpandedGroup(activeGroupTitle);
     }
 
     const timer = setTimeout(() => {
@@ -831,16 +767,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return () => clearTimeout(timer);
   }, [
     activeModule,
-    isFinanceActive,
-    isHostelActive,
-    isTransportActive,
-    isUniformActive,
-    isLibraryActive,
-    isStaffActive,
-    isAcademicsActive,
-    isSportsActive,
-    isCanteenActive,
-    isHealthActive,
+    activeSubMenuKey,
+    activeGroupTitle,
   ]);
 
   const pendingAdmissions = (admissions || []).filter(
@@ -1656,7 +1584,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           if (visibleItems.length === 0 && !hasCustomModules) return null;
 
-          const isGroupCollapsed = Boolean(collapsedGroups[group.title]);
+          const isGroupCollapsed = expandedGroup !== group.title;
 
           return (
             <div
@@ -1696,14 +1624,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onMouseEnter={(e) => isDesktop && openFlyout("finance", "Finance & Fees", e.currentTarget, financeSubItems)}
                         onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !isDesktop ? !financeExpanded : false;
-                          setFinanceExpanded(newExpanded);
-                          if (newExpanded) {
-                            setStaffExpanded(false);
-                            setHostelExpanded(false);
-                            setTransportExpanded(false);
-                            setUniformExpanded(false);
-                          }
+                          toggleSubMenu("finance");
                           if (!isFinanceActive) {
                             setActiveModule(
                               role.toLowerCase() === "parent" ||
@@ -1812,14 +1733,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onMouseEnter={(e) => isDesktop && openFlyout("hostel", "Hostel Management", e.currentTarget, hostelSubItems)}
                         onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !isDesktop ? !hostelExpanded : false;
-                          setHostelExpanded(newExpanded);
-                          if (newExpanded) {
-                            setStaffExpanded(false);
-                            setFinanceExpanded(false);
-                            setTransportExpanded(false);
-                            setUniformExpanded(false);
-                          }
+                          toggleSubMenu("hostel");
                           if (
                             role.toLowerCase() === "parent" ||
                             role.toLowerCase() === "student"
@@ -1928,14 +1842,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onMouseEnter={(e) => isDesktop && openFlyout("transport", "Transport Management", e.currentTarget, transportSubItems)}
                         onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !isDesktop ? !transportExpanded : false;
-                          setTransportExpanded(newExpanded);
-                          if (newExpanded) {
-                            setStaffExpanded(false);
-                            setFinanceExpanded(false);
-                            setHostelExpanded(false);
-                            setUniformExpanded(false);
-                          }
+                          toggleSubMenu("transport");
                           if (
                             role.toLowerCase() === "parent" ||
                             role.toLowerCase() === "student"
@@ -2052,14 +1959,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onMouseEnter={(e) => isDesktop && openFlyout("uniform", "Uniform Management", e.currentTarget, uniformSubItems)}
                         onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !isDesktop ? !uniformExpanded : false;
-                          setUniformExpanded(newExpanded);
-                          if (newExpanded) {
-                            setStaffExpanded(false);
-                            setFinanceExpanded(false);
-                            setHostelExpanded(false);
-                            setTransportExpanded(false);
-                          }
+                          toggleSubMenu("uniform");
                           if (!isUniformActive) {
                             setActiveModule("uniform-dashboard");
                           }
@@ -2156,16 +2056,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onMouseEnter={(e) => isDesktop && openFlyout("library", "Library Management", e.currentTarget, librarySubItems)}
                         onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !isDesktop ? !libraryExpanded : false;
-                          setLibraryExpanded(newExpanded);
-                          if (newExpanded) {
-                            setStaffExpanded(false);
-                            setFinanceExpanded(false);
-                            setHostelExpanded(false);
-                            setTransportExpanded(false);
-                            setUniformExpanded(false);
-                            setAcademicsExpanded(false);
-                          }
+                          toggleSubMenu("library");
                           if (!isLibraryActive) {
                             setActiveModule("library");
                           }
@@ -2259,18 +2150,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onMouseEnter={(e) => isDesktop && openFlyout("canteen", "Canteen Management", e.currentTarget, canteenSubItems)}
                         onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !isDesktop ? !canteenExpanded : false;
-                          setCanteenExpanded(newExpanded);
-                          if (newExpanded) {
-                            setStaffExpanded(false);
-                            setFinanceExpanded(false);
-                            setHostelExpanded(false);
-                            setTransportExpanded(false);
-                            setUniformExpanded(false);
-                            setLibraryExpanded(false);
-                            setAcademicsExpanded(false);
-                            setSportsExpanded(false);
-                          }
+                          toggleSubMenu("canteen");
                           if (!isCanteenActive) {
                             setActiveModule("canteen-dashboard");
                           }
@@ -2380,15 +2260,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onMouseEnter={(e) => isDesktop && openFlyout("academics", "Academic Management", e.currentTarget, academicSubItems)}
                         onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !isDesktop ? !academicsExpanded : false;
-                          setAcademicsExpanded(newExpanded);
-                          if (newExpanded) {
-                            setFinanceExpanded(false);
-                            setHostelExpanded(false);
-                            setTransportExpanded(false);
-                            setUniformExpanded(false);
-                            setStaffExpanded(false);
-                          }
+                          toggleSubMenu("academics");
                           if (!isAcademicsActive) {
                             setActiveModule("academic-dashboard");
                           }
@@ -2485,14 +2357,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onMouseEnter={(e) => isDesktop && openFlyout("staff", "Faculty & Staff", e.currentTarget, staffSubItems)}
                         onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !isDesktop ? !staffExpanded : false;
-                          setStaffExpanded(newExpanded);
-                          if (newExpanded) {
-                            setFinanceExpanded(false);
-                            setHostelExpanded(false);
-                            setTransportExpanded(false);
-                            setUniformExpanded(false);
-                          }
+                          toggleSubMenu("staff");
                           if (!isStaffActive) {
                             if (
                               safeRole === "parent" ||
@@ -2653,18 +2518,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onMouseEnter={(e) => isDesktop && openFlyout("sports", "Sports Management", e.currentTarget, sportsSubItems)}
                         onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const newExpanded = !isDesktop ? !sportsExpanded : false;
-                          setSportsExpanded(newExpanded);
-                          if (newExpanded) {
-                            setStaffExpanded(false);
-                            setFinanceExpanded(false);
-                            setHostelExpanded(false);
-                            setTransportExpanded(false);
-                            setUniformExpanded(false);
-                            setLibraryExpanded(false);
-                            setAcademicsExpanded(false);
-                            setHealthExpanded(false);
-                          }
+                          toggleSubMenu("sports");
                           if (!isSportsActive) {
                             handleNav("sports-dashboard");
                           }
@@ -2788,16 +2642,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onMouseEnter={(e) => isDesktop && openFlyout("health", "Health & Wellness", e.currentTarget, healthSubItems)}
                         onMouseLeave={() => isDesktop && scheduleCloseFlyout()}
                         onClick={() => {
-                          const next = !isDesktop ? !healthExpanded : false;
-                          setHealthExpanded(next);
-                          if (next) {
-                            setStaffExpanded(false);
-                            setFinanceExpanded(false);
-                            setHostelExpanded(false);
-                            setTransportExpanded(false);
-                            setUniformExpanded(false);
-                            setAcademicsExpanded(false);
-                          }
+                          toggleSubMenu("health");
                           if (!isHealthActive) {
                             handleNav("health-dashboard");
                           }
@@ -2871,13 +2716,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     data-active={isActive ? "true" : undefined}
                     onClick={() => {
                       handleNav(item.id);
-                      setStaffExpanded(false);
-                      setFinanceExpanded(false);
-                      setHostelExpanded(false);
-                      setTransportExpanded(false);
-                      setUniformExpanded(false);
-                      setAcademicsExpanded(false);
-                      setSportsExpanded(false);
+                      setExpandedSubMenu(null);
                     }}
                     title={effectiveCollapsed ? item.label : undefined}
                     className={`flex items-center transition-all active:scale-98 ${
