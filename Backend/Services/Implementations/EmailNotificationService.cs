@@ -844,4 +844,55 @@ public class EmailNotificationService : IEmailNotificationService
             return result;
         }
     }
+
+    public async Task<bool> SendHealthAlertEmailAsync(
+        string recipientEmail,
+        string recipientName,
+        string subject,
+        string htmlBody)
+    {
+        if (string.IsNullOrWhiteSpace(recipientEmail) || !recipientEmail.Contains('@'))
+        {
+            _logger.LogWarning("[EMAIL] Skipped health alert email. Invalid or empty email: {Email}", recipientEmail);
+            return false;
+        }
+
+        try
+        {
+            var smtpHost = _configuration["Smtp:Host"] ?? "smtp.gmail.com";
+            var smtpPort = int.TryParse(_configuration["Smtp:Port"], out var p) ? p : 587;
+            var senderEmail = _configuration["Smtp:Email"] ?? "pirnavsms@gmail.com";
+            var senderPassword = _configuration["Smtp:Password"] ?? "";
+
+            if (string.IsNullOrWhiteSpace(senderPassword))
+            {
+                _logger.LogWarning("[EMAIL] SMTP Password not configured. Health alert email not sent.");
+                return false;
+            }
+
+            using var client = new SmtpClient(smtpHost, smtpPort)
+            {
+                UseDefaultCredentials = false,
+                Credentials = new NetworkCredential(senderEmail, senderPassword),
+                EnableSsl = true,
+                Timeout = 15000
+            };
+
+            using var mailMessage = new MailMessage
+            {
+                From = new MailAddress(senderEmail, "Pirnav Schools Health & Wellness"),
+                Subject = subject,
+                IsBodyHtml = true,
+                Body = htmlBody
+            };
+            mailMessage.To.Add(recipientEmail.Trim());
+            await client.SendMailAsync(mailMessage);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "[EMAIL ERROR] Failed sending health alert email to {Email}", recipientEmail);
+            return false;
+        }
+    }
 }

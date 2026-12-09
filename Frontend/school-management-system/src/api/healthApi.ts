@@ -244,6 +244,58 @@ export const acceptTeacherInfirmaryRequestApi = (id: number) =>
 export const returnTeacherInfirmaryRequestToClassApi = (id: number) =>
   apiClient(`/api/health/teacher/infirmary-requests/${id}/return-to-class`, { method: 'POST' });
 
+export interface DoctorOption {
+  userId?: number | null;
+  fullName: string;
+  email?: string;
+  phone?: string;
+  designation?: string;
+}
+
+export interface ScheduledDoctorAppointment {
+  id: number;
+  personType: 'Student' | 'Staff';
+  studentId?: number;
+  staffId?: number;
+  personName: string;
+  personCode?: string;
+  scheduledDate: string;
+  reason?: string;
+  assignedDoctor?: string;
+  status: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export const fetchAvailableDoctorsApi = () =>
+  apiClient<DoctorOption[]>('/api/health/doctors');
+
+export const fetchScheduledAppointmentsApi = (status?: string) =>
+  apiClient<ScheduledDoctorAppointment[]>(`/api/health/appointments${status ? `?status=${encodeURIComponent(status)}` : ''}`);
+
+export const bookDoctorAppointmentFromGrowthApi = (payload: {
+  personType: 'Student' | 'Staff';
+  studentId?: number | null;
+  staffId?: number | null;
+  measurementId?: number;
+  doctorUserId?: number | null;
+  doctorName: string;
+  doctorEmail?: string;
+  scheduledDate: string;
+  reason?: string;
+  notes?: string;
+}) =>
+  apiClient<{
+    appointment: any;
+    parentMessaged: boolean;
+    parentEmailSent: boolean;
+    doctorMessaged: boolean;
+    doctorEmailSent: boolean;
+  }>('/api/health/appointments/book-from-growth', { method: 'POST', body: JSON.stringify(payload) });
+
+export const updateAppointmentStatusApi = (id: number, status: 'Scheduled' | 'Completed' | 'Cancelled', notes?: string) =>
+  apiClient(`/api/health/appointments/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status, notes }) });
+
 export const fetchMyHealthPortalApi = (studentId?: number) =>
   apiClient<any>(`/api/health/portal/me${studentId ? `?studentId=${studentId}` : ''}`);
 

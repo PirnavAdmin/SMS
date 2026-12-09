@@ -237,6 +237,26 @@ public class TeacherInfirmaryRequestCreateDto
     public DateTime? LeftClassAt { get; set; }
 }
 
+public class BookDoctorAppointmentDto
+{
+    public string PersonType { get; set; } = "Student";
+    public int? StudentId { get; set; }
+    public int? StaffId { get; set; }
+    public int? MeasurementId { get; set; }
+    public int? DoctorUserId { get; set; }
+    public string DoctorName { get; set; } = string.Empty;
+    public string? DoctorEmail { get; set; }
+    public DateTime ScheduledDate { get; set; }
+    public string? Reason { get; set; }
+    public string? Notes { get; set; }
+}
+
+public class AppointmentStatusUpdateDto
+{
+    public string Status { get; set; } = "Completed";
+    public string? Notes { get; set; }
+}
+
 public class PagedResultDto<T>
 {
     public List<T> Items { get; set; } = new();

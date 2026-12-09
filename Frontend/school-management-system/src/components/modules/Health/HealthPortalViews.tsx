@@ -345,7 +345,17 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2">
-              <h3 className="text-sm font-bold text-slate-900">Health Notifications</h3>
+              <h3 className="text-sm font-bold text-slate-900">Scheduled Doctor Appointments &amp; Notifications</h3>
+              {((detail as any).followUps ?? []).map((a: any) => (
+                <div key={`appt-${a.id}`} className="rounded-lg border border-sky-200 bg-sky-50/60 p-2.5 text-xs space-y-0.5">
+                  <div className="flex items-center justify-between font-semibold text-sky-900">
+                    <span>Dr. {a.assignedDoctor || 'Doctor'}</span>
+                    <span className="rounded-full bg-white px-2 py-0.5 text-[10px] border border-sky-200">{a.status}</span>
+                  </div>
+                  <div className="text-slate-700">{new Date(a.scheduledDate).toLocaleString()}</div>
+                  {a.reason && <div className="text-slate-600">{a.reason}</div>}
+                </div>
+              ))}
               {notifications.slice(0, 6).map((n) => (
                 <div key={n.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 text-xs">
                   <div className="font-semibold text-slate-800">{n.title}</div>

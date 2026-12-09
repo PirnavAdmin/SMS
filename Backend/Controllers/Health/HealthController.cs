@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -15,6 +16,7 @@ using SMS.Api.Helpers;
 using SMS.Api.Models;
 using SMS.Api.Models.Health;
 using SMS.Api.Services.Health;
+using SMS.Api.Services.Interfaces;
 
 namespace SMS.Api.Controllers.Health;
 
@@ -29,17 +31,20 @@ public class HealthController : ControllerBase
     private readonly IWebHostEnvironment _env;
     private readonly IMedicalFileStorage _fileStorage;
     private readonly IConfiguration? _config;
+    private readonly IEmailNotificationService? _emailService;
 
     public HealthController(
         AppDbContext db,
         IWebHostEnvironment env,
         IMedicalFileStorage? fileStorage = null,
-        IConfiguration? config = null)
+        IConfiguration? config = null,
+        IEmailNotificationService? emailService = null)
     {
         _db = db;
         _env = env;
         _fileStorage = fileStorage ?? new LocalMedicalFileStorage(env);
         _config = config;
+        _emailService = emailService;
     }
 
     #region Auth, Branch & Audit Helpers
@@ -56,6 +61,27 @@ public class HealthController : ControllerBase
         User.FindFirst(ClaimTypes.Name)?.Value
         ?? User.FindFirst("name")?.Value
         ?? "System User";
+
+    private async Task<string> ResolveCurrentUserDisplayNameAsync()
+    {
+        var claimName = User.FindFirst(ClaimTypes.Name)?.Value
+                        ?? User.FindFirst("name")?.Value;
+        if (!string.IsNullOrWhiteSpace(claimName))
+            return claimName.Trim();
+
+        var uid = GetUserId();
+        if (uid.HasValue)
+        {
+            var dbName = await _db.Users.AsNoTracking()
+                .Where(u => u.UserId == uid.Value)
+                .Select(u => u.FullName)
+                .FirstOrDefaultAsync();
+            if (!string.IsNullOrWhiteSpace(dbName))
+                return dbName.Trim();
+        }
+
+        return User.FindFirst(ClaimTypes.Email)?.Value ?? "System User";
+    }
 
     private string GetUserRole()
     {
@@ -816,6 +842,7 @@ public class HealthController : ControllerBase
             _db.StaffHealthProfiles.Add(profile);
         }
 
+        var heightOrWeightChanged = profile.Id == 0 || profile.HeightCm != dto.HeightCm || profile.WeightKg != dto.WeightKg;
         profile.BloodGroup = string.IsNullOrWhiteSpace(dto.BloodGroup) ? "Unknown" : dto.BloodGroup.Trim();
         profile.BloodGroupStatus = profile.BloodGroup == "Unknown"
             ? "Unknown"
@@ -826,12 +853,46 @@ public class HealthController : ControllerBase
         {
             profile.Bmi = PediatricGrowthHelper.ComputeBmi(dto.HeightCm.Value, dto.WeightKg.Value);
         }
+        else
+        {
+            profile.Bmi = null;
+        }
         profile.KnownAllergies = dto.KnownAllergies;
         profile.ExistingMedicalInfo = dto.ExistingMedicalInfo;
         profile.EmergencyContactName = dto.EmergencyContactName;
         profile.EmergencyContactPhone = dto.EmergencyContactPhone;
         profile.UpdatedBy = GetUserName();
         profile.UpdatedAt = DateTime.UtcNow;
+
+        if (dto.HeightCm.HasValue && dto.WeightKg.HasValue && dto.HeightCm > 0 && dto.WeightKg > 0 && profile.Bmi.HasValue)
+        {
+            var hasExistingMeasurement = await _db.HealthMeasurements.AsNoTracking()
+                .AnyAsync(m => m.PersonType == "Staff" && m.StaffId == dto.StaffId);
+            if (heightOrWeightChanged || !hasExistingMeasurement)
+            {
+                var settings = await GetOrCreateSettingsAsync(branchId);
+                var useOfficialGrowth = IsFeatureFlagEnabled(settings.UseOfficialGrowthTables, "UseOfficialGrowthTables");
+                var nowUtc = DateTime.UtcNow;
+                var category = PediatricGrowthHelper.ClassifyGrowthReference(
+                    profile.Bmi.Value, staff.DateOfBirth, staff.Gender, nowUtc, true, useOfficialGrowth);
+                var recordedByName = await ResolveCurrentUserDisplayNameAsync();
+                _db.HealthMeasurements.Add(new HealthMeasurement
+                {
+                    PersonType = "Staff",
+                    StaffId = dto.StaffId,
+                    HeightCm = dto.HeightCm.Value,
+                    WeightKg = dto.WeightKg.Value,
+                    Bmi = profile.Bmi.Value,
+                    GrowthReferenceCategory = category,
+                    MeasurementDate = nowUtc,
+                    RecordedBy = recordedByName,
+                    Source = "Staff Profile",
+                    BranchId = branchId,
+                    AcademicYearId = GetAcademicYearId(),
+                    CreatedAt = nowUtc
+                });
+            }
+        }
 
         await _db.SaveChangesAsync();
         await LogHealthAuditAsync("STAFF_HEALTH_UPDATE", $"Updated StaffId={dto.StaffId}");
@@ -876,6 +937,51 @@ public class HealthController : ControllerBase
                 staffId = await ResolveCurrentStaffIdAsync();
                 if (!staffId.HasValue) return Ok(new PagedResultDto<object> { Page = page, PageSize = pageSize });
                 personType = "Staff";
+            }
+        }
+
+        if ((string.IsNullOrWhiteSpace(personType) || personType.Equals("Staff", StringComparison.OrdinalIgnoreCase)) && !studentId.HasValue)
+        {
+            var missingStaffProfiles = await _db.StaffHealthProfiles.AsNoTracking()
+                .Where(sp => sp.HeightCm.HasValue && sp.HeightCm > 0 && sp.WeightKg.HasValue && sp.WeightKg > 0
+                    && (!branchId.HasValue || sp.BranchId == branchId.Value || sp.BranchId == null)
+                    && (!staffId.HasValue || sp.StaffId == staffId.Value)
+                    && !_db.HealthMeasurements.Any(m => m.PersonType == "Staff" && m.StaffId == sp.StaffId))
+                .ToListAsync();
+
+            if (missingStaffProfiles.Count > 0)
+            {
+                var missingIds = missingStaffProfiles.Select(x => x.StaffId).Distinct().ToList();
+                var staffLookup = await _db.Staff.AsNoTracking()
+                    .Where(s => missingIds.Contains(s.StaffId))
+                    .ToDictionaryAsync(s => s.StaffId);
+                var settings = await GetOrCreateSettingsAsync(branchId);
+                var useOfficialGrowth = IsFeatureFlagEnabled(settings.UseOfficialGrowthTables, "UseOfficialGrowthTables");
+
+                foreach (var sp in missingStaffProfiles)
+                {
+                    staffLookup.TryGetValue(sp.StaffId, out var sf);
+                    var bmiVal = sp.Bmi ?? PediatricGrowthHelper.ComputeBmi(sp.HeightCm!.Value, sp.WeightKg!.Value);
+                    var measDate = sp.UpdatedAt == default ? DateTime.UtcNow : sp.UpdatedAt;
+                    var category = PediatricGrowthHelper.ClassifyGrowthReference(
+                        bmiVal, sf?.DateOfBirth, sf?.Gender, measDate, true, useOfficialGrowth);
+                    _db.HealthMeasurements.Add(new HealthMeasurement
+                    {
+                        PersonType = "Staff",
+                        StaffId = sp.StaffId,
+                        HeightCm = sp.HeightCm!.Value,
+                        WeightKg = sp.WeightKg!.Value,
+                        Bmi = bmiVal,
+                        GrowthReferenceCategory = category,
+                        MeasurementDate = measDate,
+                        RecordedBy = string.IsNullOrWhiteSpace(sp.UpdatedBy) ? (sp.CreatedBy ?? "System") : sp.UpdatedBy,
+                        Source = "Staff Profile",
+                        BranchId = sp.BranchId ?? branchId,
+                        AcademicYearId = GetAcademicYearId(),
+                        CreatedAt = measDate
+                    });
+                }
+                await _db.SaveChangesAsync();
             }
         }
 
@@ -971,6 +1077,7 @@ public class HealthController : ControllerBase
             return BadRequest(new { message = "Valid StudentId or StaffId is required." });
         }
 
+        var recordedByName = await ResolveCurrentUserDisplayNameAsync();
         var entity = new HealthMeasurement
         {
             PersonType = dto.PersonType,
@@ -981,7 +1088,7 @@ public class HealthController : ControllerBase
             Bmi = bmi,
             GrowthReferenceCategory = category,
             MeasurementDate = measDate,
-            RecordedBy = GetUserName(),
+            RecordedBy = recordedByName,
             Source = string.IsNullOrWhiteSpace(dto.Source) ? "Manual" : dto.Source.Trim(),
             Notes = dto.Notes,
             BranchId = branchId,
@@ -2954,6 +3061,341 @@ public class HealthController : ControllerBase
                     .Where(v => !branchId.HasValue || v.BranchId == branchId.Value)
                     .OrderByDescending(v => v.VisitDateTime)));
         }
+    }
+
+    #endregion
+
+    #region Doctors & Scheduled Appointments (Growth Referral Booking)
+
+    [HttpGet("doctors")]
+    public async Task<IActionResult> GetAvailableDoctors()
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var branchId = GetBranchId();
+
+        var doctorUsers = await _db.Users.AsNoTracking()
+            .Where(u => u.Role == "Doctor")
+            .Select(u => new
+            {
+                UserId = (int?)u.UserId,
+                FullName = u.FullName,
+                Email = u.Email,
+                Phone = u.MobileNumber,
+                Designation = "Doctor"
+            })
+            .ToListAsync();
+
+        var staffQuery = _db.Staff.AsNoTracking()
+            .Where(s => s.IsActive == true &&
+                        ((s.Designation != null && s.Designation.ToLower().Contains("doctor")) ||
+                         (s.EmployeeCategory != null && s.EmployeeCategory.ToLower().Contains("doctor"))));
+        if (branchId.HasValue)
+        {
+            var bName = await _db.Branches.AsNoTracking()
+                .Where(b => b.BranchId == branchId.Value)
+                .Select(b => b.BranchName)
+                .FirstOrDefaultAsync();
+            if (!string.IsNullOrWhiteSpace(bName))
+                staffQuery = staffQuery.Where(s => s.BranchName != null && s.BranchName.ToLower() == bName.Trim().ToLower());
+        }
+
+        var doctorStaff = await staffQuery
+            .Select(s => new
+            {
+                UserId = (int?)null,
+                FullName = (s.FirstName + " " + s.LastName).Trim(),
+                Email = s.Email,
+                Phone = s.Phone,
+                Designation = s.Designation ?? "Doctor"
+            })
+            .ToListAsync();
+
+        var combined = doctorUsers
+            .Concat(doctorStaff)
+            .Where(d => !string.IsNullOrWhiteSpace(d.FullName))
+            .GroupBy(d => d.Email?.ToLowerInvariant() ?? d.FullName.ToLowerInvariant())
+            .Select(g => g.OrderByDescending(x => x.UserId.HasValue).First())
+            .OrderBy(d => d.FullName)
+            .ToList();
+
+        return Ok(combined);
+    }
+
+    [HttpGet("appointments")]
+    public async Task<IActionResult> GetScheduledAppointments([FromQuery] string? status = null)
+    {
+        var branchId = GetBranchId();
+        var role = GetUserRole();
+        var q = _db.HealthFollowUpAppointments.AsNoTracking().AsQueryable();
+        if (branchId.HasValue) q = q.Where(a => a.BranchId == branchId.Value);
+
+        if (role == RoleHelper.Parent)
+        {
+            var wardIds = await ResolveParentStudentIdsAsync();
+            q = q.Where(a => a.PersonType == "Student" && a.StudentId.HasValue && wardIds.Contains(a.StudentId.Value));
+        }
+        else if (role == RoleHelper.Student)
+        {
+            var sid = await ResolveCurrentStudentIdAsync();
+            if (!sid.HasValue) return Ok(Array.Empty<object>());
+            q = q.Where(a => a.PersonType == "Student" && a.StudentId == sid.Value);
+        }
+        else if (!IsHealthAdminOrPrincipal())
+        {
+            var staffId = await ResolveCurrentStaffIdAsync();
+            if (!staffId.HasValue) return Ok(Array.Empty<object>());
+            q = q.Where(a => a.PersonType == "Staff" && a.StaffId == staffId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(status) && status != "All")
+            q = q.Where(a => a.Status == status);
+
+        var items = await q.OrderBy(a => a.ScheduledDate).Take(200).ToListAsync();
+        var sIds = items.Where(a => a.StudentId.HasValue).Select(a => a.StudentId!.Value).Distinct().ToList();
+        var stIds = items.Where(a => a.StaffId.HasValue).Select(a => a.StaffId!.Value).Distinct().ToList();
+
+        var studentMap = sIds.Count > 0
+            ? await _db.Students.AsNoTracking().Where(s => sIds.Contains(s.StudentId))
+                .ToDictionaryAsync(s => s.StudentId, s => new { s.StudentName, s.AdmissionNumber })
+            : new Dictionary<int, dynamic>().ToDictionary(k => k.Key, k => new { StudentName = "", AdmissionNumber = "" });
+
+        var staffMap = stIds.Count > 0
+            ? await _db.Staff.AsNoTracking().Where(s => stIds.Contains(s.StaffId))
+                .ToDictionaryAsync(s => s.StaffId, s => $"{s.FirstName} {s.LastName}".Trim())
+            : new Dictionary<int, string>();
+
+        var result = items.Select(a => new
+        {
+            a.Id,
+            a.PersonType,
+            a.StudentId,
+            a.StaffId,
+            PersonName = a.PersonType == "Student" && a.StudentId.HasValue && studentMap.TryGetValue(a.StudentId.Value, out var st)
+                ? st.StudentName
+                : (a.StaffId.HasValue && staffMap.TryGetValue(a.StaffId.Value, out var sf) ? sf : "Unknown"),
+            PersonCode = a.PersonType == "Student" && a.StudentId.HasValue && studentMap.TryGetValue(a.StudentId.Value, out var st2)
+                ? st2.AdmissionNumber
+                : "",
+            a.ScheduledDate,
+            a.Reason,
+            a.AssignedDoctor,
+            a.Status,
+            a.Notes,
+            a.CreatedAt
+        });
+
+        await LogHealthReadAuditAsync("HEALTH_APPOINTMENTS_VIEW", $"count={items.Count}");
+        return Ok(result);
+    }
+
+    [HttpPost("appointments/book-from-growth")]
+    public async Task<IActionResult> BookDoctorAppointmentFromGrowth([FromBody] BookDoctorAppointmentDto dto)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        if (string.IsNullOrWhiteSpace(dto.DoctorName))
+            return BadRequest(new { message = "Doctor name is required." });
+
+        var branchId = GetBranchId();
+        var senderId = GetUserId()?.ToString() ?? "health-admin";
+        var senderName = await ResolveCurrentUserDisplayNameAsync();
+        var senderRole = GetUserRole();
+
+        string patientName = "Patient";
+        string? patientOrParentEmail = null;
+        string? parentUserIdStr = null;
+        int? parentUserIdInt = null;
+        string parentDisplayName = "Parent / Guardian";
+
+        if (dto.PersonType == "Student" && dto.StudentId.HasValue)
+        {
+            var student = await _db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == dto.StudentId.Value && !s.IsDeleted);
+            if (student == null) return NotFound(new { message = "Student not found." });
+            patientName = student.StudentName;
+
+            var parentMap = await _db.ParentStudentMappings.AsNoTracking()
+                .Include(m => m.ParentUser)
+                .Where(m => m.StudentId == student.StudentId && m.Status == "Active")
+                .OrderByDescending(m => m.IsPrimaryContact)
+                .FirstOrDefaultAsync();
+
+            if (parentMap?.ParentUser != null)
+            {
+                parentUserIdInt = parentMap.ParentUser.UserId;
+                parentUserIdStr = parentMap.ParentUser.UserId.ToString();
+                parentDisplayName = string.IsNullOrWhiteSpace(parentMap.ParentUser.FullName) ? "Parent / Guardian" : parentMap.ParentUser.FullName;
+                patientOrParentEmail = parentMap.ParentUser.Email;
+            }
+            if (string.IsNullOrWhiteSpace(patientOrParentEmail))
+                patientOrParentEmail = student.Email;
+        }
+        else if (dto.PersonType == "Staff" && dto.StaffId.HasValue)
+        {
+            var staff = await _db.Staff.AsNoTracking().FirstOrDefaultAsync(s => s.StaffId == dto.StaffId.Value);
+            if (staff == null) return NotFound(new { message = "Staff member not found." });
+            patientName = $"{staff.FirstName} {staff.LastName}".Trim();
+            parentDisplayName = patientName;
+            patientOrParentEmail = staff.Email;
+
+            var staffUser = !string.IsNullOrWhiteSpace(staff.Email)
+                ? await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == staff.Email.ToLower())
+                : null;
+            if (staffUser != null) parentUserIdStr = staffUser.UserId.ToString();
+        }
+        else
+        {
+            return BadRequest(new { message = "Valid StudentId or StaffId is required." });
+        }
+
+        var scheduledUtc = dto.ScheduledDate == default ? DateTime.UtcNow.AddDays(1) : dto.ScheduledDate;
+        var appt = new HealthFollowUpAppointment
+        {
+            PersonType = dto.PersonType,
+            StudentId = dto.StudentId,
+            StaffId = dto.StaffId,
+            ScheduledDate = scheduledUtc,
+            Reason = string.IsNullOrWhiteSpace(dto.Reason) ? "Growth / BMI follow-up evaluation" : dto.Reason.Trim(),
+            AssignedDoctor = dto.DoctorName.Trim(),
+            Status = "Scheduled",
+            Notes = dto.Notes,
+            BranchId = branchId,
+            CreatedAt = DateTime.UtcNow
+        };
+        _db.HealthFollowUpAppointments.Add(appt);
+        await _db.SaveChangesAsync();
+
+        var whenFormatted = scheduledUtc.ToString("dd MMM yyyy, hh:mm tt");
+        var msgSummary = $"Doctor Appointment Scheduled for {patientName} with {appt.AssignedDoctor} on {whenFormatted}. Reason: {appt.Reason}.";
+
+        // 1. In-app message & notification to Parent (or Staff member)
+        bool parentMessaged = false;
+        if (!string.IsNullOrWhiteSpace(parentUserIdStr))
+        {
+            _db.DirectChatMessages.Add(new DirectChatMessage
+            {
+                SenderId = senderId,
+                SenderName = senderName,
+                SenderRole = senderRole,
+                ReceiverId = parentUserIdStr,
+                ReceiverName = parentDisplayName,
+                ReceiverRole = dto.PersonType == "Student" ? "Parent" : "Staff",
+                MessageText = $"[Health & Wellness] {msgSummary}",
+                IsRead = false,
+                CreatedAt = DateTime.UtcNow
+            });
+            parentMessaged = true;
+        }
+
+        if (dto.PersonType == "Student" && dto.StudentId.HasValue)
+        {
+            await CreateDeduplicatedNotificationAsync(
+                dto.StudentId.Value,
+                parentUserIdInt,
+                null,
+                null,
+                null,
+                "DoctorAppointment",
+                "InApp",
+                $"Doctor Appointment: {patientName}",
+                msgSummary,
+                $"APPT:{appt.Id}");
+        }
+
+        // 2. Resolve Doctor UserId & Email and send in-app message
+        User? doctorUser = null;
+        if (dto.DoctorUserId.HasValue)
+        {
+            doctorUser = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == dto.DoctorUserId.Value);
+        }
+        if (doctorUser == null && !string.IsNullOrWhiteSpace(dto.DoctorEmail))
+        {
+            var em = dto.DoctorEmail.Trim().ToLowerInvariant();
+            doctorUser = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == em);
+        }
+        if (doctorUser == null)
+        {
+            var dn = appt.AssignedDoctor.ToLowerInvariant();
+            doctorUser = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Role == "Doctor" && u.FullName.ToLower().Contains(dn));
+        }
+
+        bool doctorMessaged = false;
+        if (doctorUser != null)
+        {
+            _db.DirectChatMessages.Add(new DirectChatMessage
+            {
+                SenderId = senderId,
+                SenderName = senderName,
+                SenderRole = senderRole,
+                ReceiverId = doctorUser.UserId.ToString(),
+                ReceiverName = doctorUser.FullName,
+                ReceiverRole = "Doctor",
+                MessageText = $"[New Appointment #{appt.Id}] {msgSummary}",
+                IsRead = false,
+                CreatedAt = DateTime.UtcNow
+            });
+            doctorMessaged = true;
+        }
+        await _db.SaveChangesAsync();
+
+        // 3. Send Emails to both Parent & Concerned Doctor
+        bool parentEmailSent = false;
+        bool doctorEmailSent = false;
+        if (_emailService != null)
+        {
+            var htmlBody = $@"
+                <div style=""font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:auto;padding:20px;border:1px solid #e2e8f0;border-radius:12px;"">
+                    <h2 style=""color:#087bae;margin-top:0;"">Doctor Appointment Scheduled</h2>
+                    <p><strong>Patient:</strong> {WebUtility.HtmlEncode(patientName)} ({WebUtility.HtmlEncode(dto.PersonType)})</p>
+                    <p><strong>Doctor:</strong> {WebUtility.HtmlEncode(appt.AssignedDoctor)}</p>
+                    <p><strong>Scheduled Date:</strong> {WebUtility.HtmlEncode(whenFormatted)}</p>
+                    <p><strong>Reason:</strong> {WebUtility.HtmlEncode(appt.Reason ?? "-")}</p>
+                    {(string.IsNullOrWhiteSpace(appt.Notes) ? "" : $"<p><strong>Notes:</strong> {WebUtility.HtmlEncode(appt.Notes)}</p>")}
+                    <p style=""color:#64748b;font-size:12px;"">Scheduled by {WebUtility.HtmlEncode(senderName)} via Pirnav School Health &amp; Wellness.</p>
+                </div>";
+
+            if (!string.IsNullOrWhiteSpace(patientOrParentEmail))
+            {
+                parentEmailSent = await _emailService.SendHealthAlertEmailAsync(
+                    patientOrParentEmail,
+                    parentDisplayName,
+                    $"Doctor Appointment Scheduled for {patientName}",
+                    htmlBody);
+            }
+
+            var docEmail = doctorUser?.Email ?? dto.DoctorEmail;
+            if (!string.IsNullOrWhiteSpace(docEmail))
+            {
+                doctorEmailSent = await _emailService.SendHealthAlertEmailAsync(
+                    docEmail,
+                    appt.AssignedDoctor,
+                    $"New Health Appointment: {patientName} ({whenFormatted})",
+                    htmlBody);
+            }
+        }
+
+        await LogHealthAuditAsync("HEALTH_APPOINTMENT_BOOK", $"Booked AppointmentId={appt.Id} for {dto.PersonType} ID={dto.StudentId ?? dto.StaffId} with {appt.AssignedDoctor}");
+
+        return Ok(new
+        {
+            appointment = appt,
+            parentMessaged,
+            parentEmailSent,
+            doctorMessaged,
+            doctorEmailSent
+        });
+    }
+
+    [HttpPatch("appointments/{id:int}/status")]
+    public async Task<IActionResult> UpdateAppointmentStatus(int id, [FromBody] AppointmentStatusUpdateDto dto)
+    {
+        if (!IsHealthAdminOrPrincipal()) return Forbid();
+        var appt = await _db.HealthFollowUpAppointments.FirstOrDefaultAsync(a => a.Id == id);
+        if (appt == null) return NotFound();
+
+        appt.Status = string.IsNullOrWhiteSpace(dto.Status) ? appt.Status : dto.Status.Trim();
+        if (!string.IsNullOrWhiteSpace(dto.Notes)) appt.Notes = dto.Notes.Trim();
+        await _db.SaveChangesAsync();
+        await LogHealthAuditAsync("HEALTH_APPOINTMENT_STATUS", $"AppointmentId={id}, Status={appt.Status}");
+        return Ok(appt);
     }
 
     #endregion

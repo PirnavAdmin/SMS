@@ -266,6 +266,53 @@ namespace Backend.Tests.Controllers
             Assert.NotNull(ok.Value);
         }
 
+        [Fact]
+        public async Task UpsertStaffProfile_CreatesUpdatesAndClearsBmi()
+        {
+            var tenant = new AppTenantInfo { Id = "tenant-a", Identifier = "school-a", IsActive = true };
+            await using var db = CreateInMemoryDb(nameof(UpsertStaffProfile_CreatesUpdatesAndClearsBmi), tenant);
+            db.Staff.Add(new Staff
+            {
+                StaffId = 401,
+                EmployeeId = "EMP-401",
+                FirstName = "Ananya",
+                LastName = "Reddy",
+                IsActive = true
+            });
+            await db.SaveChangesAsync();
+
+            var controller = BuildController(db, _tempRoot);
+            var createRes = await controller.UpsertStaffProfile(new StaffHealthProfileUpsertDto
+            {
+                StaffId = 401,
+                BloodGroup = "B+",
+                BloodGroupStatus = "Verified",
+                HeightCm = 167m,
+                WeightKg = 67m
+            });
+            var okCreate = Assert.IsType<OkObjectResult>(createRes);
+            var created = Assert.IsType<StaffHealthProfile>(okCreate.Value);
+            Assert.Equal(24.02m, created.Bmi);
+
+            var measRes = await controller.GetMeasurements(personType: "Staff", staffId: 401);
+            var okMeas = Assert.IsType<OkObjectResult>(measRes);
+            var measPaged = Assert.IsType<PagedResultDto<object>>(okMeas.Value);
+            Assert.Equal(1, measPaged.Total);
+            Assert.Single(measPaged.Items);
+
+            var clearRes = await controller.UpsertStaffProfile(new StaffHealthProfileUpsertDto
+            {
+                StaffId = 401,
+                BloodGroup = "B+",
+                BloodGroupStatus = "Verified",
+                HeightCm = null,
+                WeightKg = null
+            });
+            var okClear = Assert.IsType<OkObjectResult>(clearRes);
+            var cleared = Assert.IsType<StaffHealthProfile>(okClear.Value);
+            Assert.Null(cleared.Bmi);
+        }
+
         private sealed class LocalWebHostEnv : IWebHostEnvironment
         {
             public LocalWebHostEnv(string root) { ContentRootPath = root; WebRootPath = root; }

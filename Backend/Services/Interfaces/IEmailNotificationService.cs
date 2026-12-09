@@ -52,6 +52,12 @@ public interface IEmailNotificationService
         string? companyName = null);
 
     Task<EmailDeliveryResultDto> SendSportsIncidentAlertEmailAsync(SportsIncidentEmailRequest request);
+
+    Task<bool> SendHealthAlertEmailAsync(
+        string recipientEmail,
+        string recipientName,
+        string subject,
+        string htmlBody);
 }
 
 public class SportsIncidentEmailRequest

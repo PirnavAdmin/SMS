@@ -6,18 +6,22 @@ import {
   FileText,
   Pencil,
   Plus,
+  Printer,
   RefreshCw,
   ShieldAlert,
+  Stethoscope,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import {
+  bookDoctorAppointmentFromGrowthApi,
   createCheckupScheduleApi,
   createPrescriptionApi,
   createReferralApi,
   deleteCheckupScheduleApi,
   downloadMedicalDocumentApi,
+  fetchAvailableDoctorsApi,
   fetchCheckupSchedulesApi,
   fetchCheckupTrackingApi,
   fetchHealthMeasurementsApi,
@@ -41,6 +45,9 @@ import { PaginationBar } from './PaginationBar';
 import { PersonSearchPicker } from './PersonSearchPicker';
 import { useToast } from '../../../context/ToastContext';
 import { exportToExcel } from '../../../utils/excelExport';
+import type {
+  DoctorOption,
+} from '../../../api/healthApi';
 import type {
   HealthCheckupSchedule,
   HealthMeasurement,
@@ -141,7 +148,6 @@ export const HeightWeightMonitoringView: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const pageSize = 25;
-  const [personFilter, setPersonFilter] = useState<'All' | 'Student' | 'Staff'>('All');
   const [healthFilter, setHealthFilter] = useState<'All' | 'Healthy' | 'Unhealthy'>('All');
   const [form, setForm] = useState({
     personType: 'Student' as 'Student' | 'Staff',
@@ -154,7 +160,7 @@ export const HeightWeightMonitoringView: React.FC = () => {
 
   const load = () => {
     fetchHealthMeasurementsApi(
-      personFilter === 'All' ? undefined : personFilter,
+      form.personType,
       undefined,
       undefined,
       page,
@@ -167,7 +173,7 @@ export const HeightWeightMonitoringView: React.FC = () => {
 
   useEffect(() => {
     load();
-  }, [page, personFilter, healthFilter]);
+  }, [page, form.personType, healthFilter]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -206,16 +212,133 @@ export const HeightWeightMonitoringView: React.FC = () => {
   const healthyCount = measurements.filter((m) => isHealthyCategory(m.growthReferenceCategory)).length;
   const unhealthyCount = measurements.length - healthyCount;
 
+  const [doctors, setDoctors] = useState<DoctorOption[]>([]);
+  const [bookingTarget, setBookingTarget] = useState<HealthMeasurement | null>(null);
+  const [bookingSaving, setBookingSaving] = useState(false);
+  const [bookingForm, setBookingForm] = useState({
+    doctorUserId: '',
+    doctorName: '',
+    doctorEmail: '',
+    scheduledDate: '',
+    reason: '',
+    notes: '',
+  });
+
+  const openBookDoctorModal = async (m: HealthMeasurement) => {
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    tomorrow.setMinutes(0, 0, 0);
+    const localIso = new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+
+    setBookingTarget(m);
+    setBookingForm({
+      doctorUserId: '',
+      doctorName: '',
+      doctorEmail: '',
+      scheduledDate: localIso,
+      reason: `BMI ${m.bmi} — ${m.growthReferenceCategory || 'Growth evaluation'}`,
+      notes: m.notes || '',
+    });
+
+    try {
+      const list = await fetchAvailableDoctorsApi();
+      setDoctors(list);
+      if (list.length > 0) {
+        setBookingForm((prev) => ({
+          ...prev,
+          doctorUserId: list[0].userId ? String(list[0].userId) : '',
+          doctorName: list[0].fullName,
+          doctorEmail: list[0].email || '',
+        }));
+      }
+    } catch {
+      setDoctors([]);
+    }
+  };
+
+  const handleBookDoctor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bookingTarget) return;
+    if (!bookingForm.doctorName.trim()) {
+      addToast('Please select or enter the doctor name.', 'error');
+      return;
+    }
+    setBookingSaving(true);
+    try {
+      const res = await bookDoctorAppointmentFromGrowthApi({
+        personType: bookingTarget.personType,
+        studentId: bookingTarget.studentId ?? null,
+        staffId: bookingTarget.staffId ?? null,
+        measurementId: bookingTarget.id,
+        doctorUserId: bookingForm.doctorUserId ? Number(bookingForm.doctorUserId) : null,
+        doctorName: bookingForm.doctorName.trim(),
+        doctorEmail: bookingForm.doctorEmail.trim() || undefined,
+        scheduledDate: new Date(bookingForm.scheduledDate).toISOString(),
+        reason: bookingForm.reason.trim(),
+        notes: bookingForm.notes.trim() || undefined,
+      });
+      const notes: string[] = ['Doctor appointment scheduled'];
+      if (res.parentMessaged || res.parentEmailSent) notes.push('parent notified');
+      if (res.doctorMessaged || res.doctorEmailSent) notes.push('doctor notified');
+      addToast(`${notes.join(' • ')}.`, 'success');
+      setBookingTarget(null);
+    } catch (err: any) {
+      addToast(err?.message || 'Failed to book doctor appointment.', 'error');
+    } finally {
+      setBookingSaving(false);
+    }
+  };
+
+  const handlePrintMeasurements = () => {
+    const win = window.open('', '_blank', 'width=960,height=720');
+    if (!win) {
+      addToast('Please allow pop-ups to print the report.', 'error');
+      return;
+    }
+    const rowsHtml = measurements
+      .map((m) => {
+        const healthy = isHealthyCategory(m.growthReferenceCategory);
+        return `<tr>
+          <td>${new Date(m.measurementDate).toLocaleDateString()}</td>
+          <td>${m.personName ?? '-'} (${m.personType})</td>
+          <td>${m.heightCm} cm</td>
+          <td>${m.weightKg} kg</td>
+          <td><strong>${m.bmi}</strong></td>
+          <td>${healthy ? 'Healthy' : 'Needs Attention'}</td>
+          <td>${m.growthReferenceCategory ?? '-'}</td>
+          <td>${m.recordedBy ?? '-'}</td>
+        </tr>`;
+      })
+      .join('');
+
+    win.document.write(`<!doctype html><html><head><title>Height & Weight Monitoring Report</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 24px; color: #0f172a; }
+        h2 { margin: 0 0 4px; color: #087bae; }
+        p { margin: 0 0 16px; font-size: 12px; color: #475569; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; }
+        th { background: #f1f5f9; }
+      </style></head><body>
+      <h2>Height &amp; Weight Monitoring Report (${form.personType})</h2>
+      <p>Health Filter: ${healthFilter} &bull; Generated: ${new Date().toLocaleString()} &bull; Records: ${measurements.length}</p>
+      <table><thead><tr>
+        <th>Date</th><th>Patient</th><th>Height</th><th>Weight</th><th>BMI</th><th>Health Status</th><th>Growth Reference</th><th>Recorded By</th>
+      </tr></thead><tbody>${rowsHtml}</tbody></table>
+      <script>window.onload = function(){ window.print(); };</script>
+    </body></html>`);
+    win.document.close();
+  };
+
   return (
-    <div className="space-y-4">
-      <form data-skip-global-validation="true" onSubmit={handleSubmit} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-6 items-end text-xs">
+    <div className="space-y-2.5">
+      <form data-skip-global-validation="true" onSubmit={handleSubmit} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-3 md:grid-cols-6 items-end text-xs">
         <div>
           <label className="mb-1 block font-semibold text-slate-700">
             Type <span className="text-rose-600">*</span>
           </label>
           <select
             value={form.personType}
-            onChange={(e) => setForm({ ...form, personType: e.target.value as 'Student' | 'Staff', studentId: '', staffId: '' })}
+            onChange={(e) => { setForm({ ...form, personType: e.target.value as 'Student' | 'Staff', studentId: '', staffId: '' }); setPage(1); }}
             className="w-full rounded-lg border border-slate-200 p-2"
           >
             <option value="Student">Student</option>
@@ -256,22 +379,9 @@ export const HeightWeightMonitoringView: React.FC = () => {
         <button type="submit" className="rounded-lg bg-[#087bae] px-4 py-2 font-semibold text-white cursor-pointer">Record Measurement</button>
       </form>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-slate-600">Person:</span>
-          {(['All', 'Student', 'Staff'] as const).map((pt) => (
-            <button
-              key={pt}
-              type="button"
-              onClick={() => { setPersonFilter(pt); setPage(1); }}
-              className={`rounded-lg px-2.5 py-1 font-semibold cursor-pointer ${
-                personFilter === pt ? 'bg-[#087bae] text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              {pt}
-            </button>
-          ))}
-          <span className="ml-2 font-semibold text-slate-600">Health Status:</span>
+          <span className="font-semibold text-slate-600">Health Status:</span>
           {([
             { id: 'All', label: 'All' },
             { id: 'Healthy', label: `Healthy (${healthyCount})` },
@@ -295,6 +405,13 @@ export const HeightWeightMonitoringView: React.FC = () => {
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          onClick={handlePrintMeasurements}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+        >
+          <Printer className="h-3.5 w-3.5" /> Print
+        </button>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -309,12 +426,13 @@ export const HeightWeightMonitoringView: React.FC = () => {
               <th className="px-4 py-3">Health Status</th>
               <th className="px-4 py-3">Pediatric / Growth Reference</th>
               <th className="px-4 py-3">Recorded By</th>
+              <th className="px-4 py-3">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {measurements.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-6 text-center text-slate-400">
+                <td colSpan={9} className="px-4 py-6 text-center text-slate-400">
                   No matching measurements found.
                 </td>
               </tr>
@@ -336,6 +454,19 @@ export const HeightWeightMonitoringView: React.FC = () => {
                   </td>
                   <td className="px-4 py-3 text-slate-700">{m.growthReferenceCategory}</td>
                   <td className="px-4 py-3 text-slate-500">{m.recordedBy}</td>
+                  <td className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => openBookDoctorModal(m)}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                        healthy
+                          ? 'border border-slate-200 text-slate-600 hover:bg-slate-50'
+                          : 'bg-rose-600 text-white hover:bg-rose-700'
+                      }`}
+                    >
+                      <Stethoscope className="h-3 w-3" /> Book Doctor
+                    </button>
+                  </td>
                 </tr>
               );
             })}
@@ -343,6 +474,126 @@ export const HeightWeightMonitoringView: React.FC = () => {
         </table>
       </div>
       <PaginationBar page={page} pageSize={pageSize} total={total} onPageChange={setPage} />
+
+      {bookingTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <form data-skip-global-validation="true" onSubmit={handleBookDoctor} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl space-y-3 text-xs">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Send to Doctor &amp; Book Appointment</h3>
+                <p className="text-[11px] text-slate-500">
+                  {bookingTarget.personName} ({bookingTarget.personType}) • BMI {bookingTarget.bmi}
+                </p>
+              </div>
+              <button type="button" onClick={() => setBookingTarget(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {doctors.length > 0 && (
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  Select Concerned Doctor <span className="text-rose-600">*</span>
+                </label>
+                <select
+                  value={bookingForm.doctorUserId || bookingForm.doctorName}
+                  onChange={(e) => {
+                    const doc = doctors.find((d) => String(d.userId ?? d.fullName) === e.target.value);
+                    if (doc) {
+                      setBookingForm({
+                        ...bookingForm,
+                        doctorUserId: doc.userId ? String(doc.userId) : '',
+                        doctorName: doc.fullName,
+                        doctorEmail: doc.email || '',
+                      });
+                    }
+                  }}
+                  className="w-full rounded-lg border border-slate-200 p-2"
+                >
+                  {doctors.map((d) => (
+                    <option key={d.userId ?? d.fullName} value={d.userId ? String(d.userId) : d.fullName}>
+                      {d.fullName} {d.email ? `(${d.email})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label className="mb-1 block font-semibold text-slate-700">
+                Doctor Name <span className="text-rose-600">*</span>
+              </label>
+              <input
+                required
+                placeholder="e.g. Dr. Ramesh Kumar"
+                value={bookingForm.doctorName}
+                onChange={(e) => setBookingForm({ ...bookingForm, doctorName: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 p-2"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block font-semibold text-slate-700">Doctor Email (optional)</label>
+              <input
+                type="email"
+                placeholder="doctor@school.org"
+                value={bookingForm.doctorEmail}
+                onChange={(e) => setBookingForm({ ...bookingForm, doctorEmail: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 p-2"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block font-semibold text-slate-700">
+                Appointment Date &amp; Time <span className="text-rose-600">*</span>
+              </label>
+              <input
+                required
+                type="datetime-local"
+                value={bookingForm.scheduledDate}
+                onChange={(e) => setBookingForm({ ...bookingForm, scheduledDate: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 p-2"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block font-semibold text-slate-700">
+                Reason <span className="text-rose-600">*</span>
+              </label>
+              <input
+                required
+                value={bookingForm.reason}
+                onChange={(e) => setBookingForm({ ...bookingForm, reason: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 p-2"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block font-semibold text-slate-700">Notes</label>
+              <textarea
+                rows={2}
+                placeholder="Additional clinical instructions..."
+                value={bookingForm.notes}
+                onChange={(e) => setBookingForm({ ...bookingForm, notes: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 p-2"
+              />
+            </div>
+
+            <p className="rounded-lg bg-sky-50 p-2 text-[11px] text-sky-800">
+              Booking sends an email &amp; in-app message to both the parent/patient and the concerned doctor, and adds this appointment to both portals.
+            </p>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" onClick={() => setBookingTarget(null)} className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold text-slate-600 cursor-pointer">
+                Cancel
+              </button>
+              <button type="submit" disabled={bookingSaving} className="rounded-lg bg-[#087bae] px-4 py-1.5 font-semibold text-white cursor-pointer disabled:opacity-60">
+                {bookingSaving ? 'Booking & Notifying...' : 'Confirm & Notify'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };
