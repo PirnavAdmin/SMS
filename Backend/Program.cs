@@ -2904,6 +2904,7 @@ using (var scope = app.Services.CreateScope())
         EnsureColumnExists("sports_registrations", "ConsentDocumentUrl", "LONGTEXT NULL");
         EnsureColumnExists("sports_registrations", "EventId", "int NULL");
         EnsureColumnExists("sports_events", "ParticipatingSchoolsJson", "LONGTEXT NULL");
+EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEFAULT 'Individual'");
         EnsureColumnExists("sports_events", "WinnerName", "VARCHAR(150) NULL");
         EnsureColumnExists("sports_events", "RunnerUpName", "VARCHAR(150) NULL");
         EnsureColumnExists("sports_equipments", "LostQuantity", "int NOT NULL DEFAULT 0");

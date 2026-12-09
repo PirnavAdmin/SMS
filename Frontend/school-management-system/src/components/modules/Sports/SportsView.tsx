@@ -31,6 +31,8 @@ import { SportsReportsTab } from './SportsReportsTab';
 export interface SportsViewProps {
   initialTab?: string;
   onTabChange?: (tabId: string) => void;
+  pendingRegisterEventId?: number | null;
+  onClearPendingRegisterEventId?: () => void;
 }
 
 const SPORTS_TABS = [
@@ -57,7 +59,12 @@ const EMPTY_LOOKUPS: SportsLookupsResponse = {
   branches: [],
 };
 
-export const SportsView: React.FC<SportsViewProps> = ({ initialTab, onTabChange }) => {
+export const SportsView: React.FC<SportsViewProps> = ({
+  initialTab,
+  onTabChange,
+  pendingRegisterEventId,
+  onClearPendingRegisterEventId,
+}) => {
   const { role, selectedBranch, selectedAcademicYear } = useAuth();
   const normalizedRole = useMemo(() => normalizeRoleForRbac(role), [role]);
 
@@ -279,6 +286,8 @@ export const SportsView: React.FC<SportsViewProps> = ({ initialTab, onTabChange 
               canProvideConsent={canProvideConsent}
               canViewMedical={canViewMedical}
               isStudentRole={isStudentOrParent}
+              pendingRegisterEventId={pendingRegisterEventId}
+              onClearPendingRegisterEventId={onClearPendingRegisterEventId}
               onChanged={refreshSharedLookups}
             />
           )}
