@@ -776,7 +776,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
             </div>
             <form noValidate onSubmit={handleSaveItem} className={CANTEEN_UI.modalBody}>
               <div>
-                <label className={CANTEEN_UI.label}>Outlet *</label>
+                <label className={CANTEEN_UI.label}>Outlet <span className="text-red-500">*</span></label>
                 <select
                   value={itemForm.outletId}
                   onChange={(e) => {
@@ -792,7 +792,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className={CANTEEN_UI.label}>Ingredient Name *</label>
+                  <label className={CANTEEN_UI.label}>Ingredient Name <span className="text-red-500">*</span></label>
                   <input
                     type="text"
                     value={itemForm.ingredientName}
@@ -805,7 +805,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
                   {itemErrors.ingredientName && <p className={CANTEEN_UI.fieldError}>{itemErrors.ingredientName}</p>}
                 </div>
                 <div>
-                  <label className={CANTEEN_UI.label}>Category *</label>
+                  <label className={CANTEEN_UI.label}>Category <span className="text-red-500">*</span></label>
                   <input
                     list="canteen-inv-categories"
                     type="text"
@@ -825,7 +825,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className={CANTEEN_UI.label}>Quantity *</label>
+                  <label className={CANTEEN_UI.label}>Quantity <span className="text-red-500">*</span></label>
                   <input
                     type="number"
                     step="0.01"
@@ -840,7 +840,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
                   {itemErrors.availableQuantity && <p className={CANTEEN_UI.fieldError}>{itemErrors.availableQuantity}</p>}
                 </div>
                 <div>
-                  <label className={CANTEEN_UI.label}>Unit *</label>
+                  <label className={CANTEEN_UI.label}>Unit <span className="text-red-500">*</span></label>
                   <input
                     list="canteen-inv-units"
                     type="text"
@@ -858,7 +858,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
                   </datalist>
                 </div>
                 <div>
-                  <label className={CANTEEN_UI.label}>Reorder Level *</label>
+                  <label className={CANTEEN_UI.label}>Reorder Level <span className="text-red-500">*</span></label>
                   <input
                     type="number"
                     step="0.01"
@@ -922,7 +922,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
                 ))}
               </div>
               <div>
-                <label className={CANTEEN_UI.label}>Quantity ({usageTarget.unit}) *</label>
+                <label className={CANTEEN_UI.label}>Quantity ({usageTarget.unit}) <span className="text-red-500">*</span></label>
                 <input
                   type="number"
                   step="0.01"
@@ -943,7 +943,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
                 )}
               </div>
               <div>
-                <label className={CANTEEN_UI.label}>Reason *</label>
+                <label className={CANTEEN_UI.label}>Reason <span className="text-red-500">*</span></label>
                 <input
                   type="text"
                   value={usageReason}
@@ -981,7 +981,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
             </div>
             <form noValidate onSubmit={handleSubmitRequisition} className={CANTEEN_UI.modalBody}>
               <div>
-                <label className={CANTEEN_UI.label}>Outlet *</label>
+                <label className={CANTEEN_UI.label}>Outlet <span className="text-red-500">*</span></label>
                 <select
                   value={reqForm.outletId}
                   onChange={(e) => {
@@ -996,7 +996,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
                 {reqErrors.outletId && <p className={CANTEEN_UI.fieldError}>{reqErrors.outletId}</p>}
               </div>
               <div>
-                <label className={CANTEEN_UI.label}>Ingredient Name *</label>
+                <label className={CANTEEN_UI.label}>Ingredient Name <span className="text-red-500">*</span></label>
                 <input
                   type="text"
                   value={reqForm.itemName}
@@ -1011,7 +1011,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className={CANTEEN_UI.label}>Quantity *</label>
+                  <label className={CANTEEN_UI.label}>Quantity <span className="text-red-500">*</span></label>
                   <input
                     type="number"
                     step="0.01"
@@ -1026,7 +1026,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
                   {reqErrors.requestedQuantity && <p className={CANTEEN_UI.fieldError}>{reqErrors.requestedQuantity}</p>}
                 </div>
                 <div>
-                  <label className={CANTEEN_UI.label}>Unit *</label>
+                  <label className={CANTEEN_UI.label}>Unit <span className="text-red-500">*</span></label>
                   <input
                     list="canteen-inv-units"
                     type="text"
@@ -1041,7 +1041,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
                   {reqErrors.unit && <p className={CANTEEN_UI.fieldError}>{reqErrors.unit}</p>}
                 </div>
                 <div>
-                  <label className={CANTEEN_UI.label}>Urgency *</label>
+                  <label className={CANTEEN_UI.label}>Urgency <span className="text-red-500">*</span></label>
                   <select
                     value={reqForm.urgency}
                     onChange={(e) => {
@@ -1088,7 +1088,7 @@ export const CanteenInventoryTab: React.FC<CanteenInventoryTabProps> = ({
             </div>
             <div className={CANTEEN_UI.modalBody}>
               <div>
-                <label className={CANTEEN_UI.label}>Received Quantity ({receiptTarget.unit}) *</label>
+                <label className={CANTEEN_UI.label}>Received Quantity ({receiptTarget.unit}) <span className="text-red-500">*</span></label>
                 <input
                   type="number"
                   step="0.01"

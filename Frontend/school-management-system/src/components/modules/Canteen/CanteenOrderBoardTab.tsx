@@ -621,7 +621,7 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
             </div>
             <div className={CANTEEN_UI.modalBody}>
               <div>
-                <label className={CANTEEN_UI.label}>Reason for Cancellation *</label>
+                <label className={CANTEEN_UI.label}>Reason for Cancellation <span className="text-red-500">*</span></label>
                 <textarea
                   rows={3}
                   value={cancelReason}
@@ -682,7 +682,7 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className={CANTEEN_UI.label}>Outlet *</label>
+                      <label className={CANTEEN_UI.label}>Outlet <span className="text-red-500">*</span></label>
                       <select
                         value={posOutletId}
                         onChange={(e) => {
@@ -700,7 +700,7 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
                       {posErrors.outletId && <p className={CANTEEN_UI.fieldError}>{posErrors.outletId}</p>}
                     </div>
                     <div>
-                      <label className={CANTEEN_UI.label}>Order Type *</label>
+                      <label className={CANTEEN_UI.label}>Order Type <span className="text-red-500">*</span></label>
                       <select
                         value={posOrderType}
                         onChange={(e) => {
@@ -770,7 +770,7 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className={CANTEEN_UI.label}>Customer Type *</label>
+                      <label className={CANTEEN_UI.label}>Customer Type <span className="text-red-500">*</span></label>
                       <select
                         value={posCustomerRole}
                         onChange={(e) => {
@@ -819,7 +819,7 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className={CANTEEN_UI.label}>Customer Name *</label>
+                      <label className={CANTEEN_UI.label}>Customer Name <span className="text-red-500">*</span></label>
                       <input
                         type="text"
                         value={posCustomerName}
@@ -833,7 +833,7 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
                       {posErrors.customerName && <p className={CANTEEN_UI.fieldError}>{posErrors.customerName}</p>}
                     </div>
                     <div>
-                      <label className={CANTEEN_UI.label}>Payment Method *</label>
+                      <label className={CANTEEN_UI.label}>Payment Method <span className="text-red-500">*</span></label>
                       <select
                         value={posPaymentMethod}
                         onChange={(e) => {
