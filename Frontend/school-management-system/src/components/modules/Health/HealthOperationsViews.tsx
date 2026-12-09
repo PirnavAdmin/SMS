@@ -141,26 +141,42 @@ export const HeightWeightMonitoringView: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const pageSize = 25;
-  const [students, setStudents] = useState<StudentHealthSummary[]>([]);
-  const [form, setForm] = useState({ studentId: '', heightCm: '', weightKg: '', notes: '' });
+  const [personFilter, setPersonFilter] = useState<'All' | 'Student' | 'Staff'>('All');
+  const [healthFilter, setHealthFilter] = useState<'All' | 'Healthy' | 'Unhealthy'>('All');
+  const [form, setForm] = useState({
+    personType: 'Student' as 'Student' | 'Staff',
+    studentId: '',
+    staffId: '',
+    heightCm: '',
+    weightKg: '',
+    notes: '',
+  });
 
   const load = () => {
-    fetchHealthMeasurementsApi(undefined, undefined, undefined, page, pageSize)
+    fetchHealthMeasurementsApi(
+      personFilter === 'All' ? undefined : personFilter,
+      undefined,
+      undefined,
+      page,
+      pageSize,
+      healthFilter === 'All' ? undefined : healthFilter.toLowerCase()
+    )
       .then((res) => { setMeasurements(res.items); setTotal(res.total); })
       .catch(() => { setMeasurements([]); setTotal(0); });
-    fetchStudentHealthProfilesApi(undefined, undefined, 1, 100)
-      .then((res) => setStudents(res.items))
-      .catch(() => setStudents([]));
   };
 
   useEffect(() => {
     load();
-  }, [page]);
+  }, [page, personFilter, healthFilter]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.studentId) {
+    if (form.personType === 'Student' && !form.studentId) {
       addToast('Please select a student from the search dropdown.', 'error');
+      return;
+    }
+    if (form.personType === 'Staff' && !form.staffId) {
+      addToast('Please select a staff member from the search dropdown.', 'error');
       return;
     }
     const heightCm = Number(form.heightCm);
@@ -171,32 +187,54 @@ export const HeightWeightMonitoringView: React.FC = () => {
     }
     try {
       await recordHealthMeasurementApi({
-        personType: 'Student',
-        studentId: Number(form.studentId),
+        personType: form.personType,
+        studentId: form.personType === 'Student' ? Number(form.studentId) : null,
+        staffId: form.personType === 'Staff' ? Number(form.staffId) : null,
         heightCm,
         weightKg,
         notes: form.notes,
       });
       addToast('Growth measurement saved.', 'success');
-      setForm({ studentId: '', heightCm: '', weightKg: '', notes: '' });
+      setForm({ ...form, studentId: '', staffId: '', heightCm: '', weightKg: '', notes: '' });
       load();
     } catch (err: any) {
       addToast(err.message || 'Failed to save measurement', 'error');
     }
   };
 
+  const isHealthyCategory = (cat?: string) => (cat || '').toLowerCase().includes('healthy');
+  const healthyCount = measurements.filter((m) => isHealthyCategory(m.growthReferenceCategory)).length;
+  const unhealthyCount = measurements.length - healthyCount;
+
   return (
     <div className="space-y-4">
-      <form data-skip-global-validation="true" onSubmit={handleSubmit} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-5 items-end text-xs">
+      <form data-skip-global-validation="true" onSubmit={handleSubmit} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-6 items-end text-xs">
         <div>
           <label className="mb-1 block font-semibold text-slate-700">
-            Student <span className="text-rose-600">*</span>
+            Type <span className="text-rose-600">*</span>
+          </label>
+          <select
+            value={form.personType}
+            onChange={(e) => setForm({ ...form, personType: e.target.value as 'Student' | 'Staff', studentId: '', staffId: '' })}
+            className="w-full rounded-lg border border-slate-200 p-2"
+          >
+            <option value="Student">Student</option>
+            <option value="Staff">Staff</option>
+          </select>
+        </div>
+        <div>
+          <label className="mb-1 block font-semibold text-slate-700">
+            {form.personType} <span className="text-rose-600">*</span>
           </label>
           <PersonSearchPicker
-            personType="Student"
-            selectedId={form.studentId}
+            personType={form.personType}
+            selectedId={form.personType === 'Student' ? form.studentId : form.staffId}
             required
-            onSelect={(p) => setForm({ ...form, studentId: p?.kind === 'Student' ? String(p.data.studentId) : '' })}
+            onSelect={(p) => {
+              if (!p) setForm({ ...form, studentId: '', staffId: '' });
+              else if (p.kind === 'Student') setForm({ ...form, studentId: String(p.data.studentId), staffId: '' });
+              else setForm({ ...form, staffId: String(p.data.staffId), studentId: '' });
+            }}
           />
         </div>
         <div>
@@ -218,6 +256,47 @@ export const HeightWeightMonitoringView: React.FC = () => {
         <button type="submit" className="rounded-lg bg-[#087bae] px-4 py-2 font-semibold text-white cursor-pointer">Record Measurement</button>
       </form>
 
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-slate-600">Person:</span>
+          {(['All', 'Student', 'Staff'] as const).map((pt) => (
+            <button
+              key={pt}
+              type="button"
+              onClick={() => { setPersonFilter(pt); setPage(1); }}
+              className={`rounded-lg px-2.5 py-1 font-semibold cursor-pointer ${
+                personFilter === pt ? 'bg-[#087bae] text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {pt}
+            </button>
+          ))}
+          <span className="ml-2 font-semibold text-slate-600">Health Status:</span>
+          {([
+            { id: 'All', label: 'All' },
+            { id: 'Healthy', label: `Healthy (${healthyCount})` },
+            { id: 'Unhealthy', label: `Not Healthy / Attention (${unhealthyCount})` },
+          ] as const).map((hf) => (
+            <button
+              key={hf.id}
+              type="button"
+              onClick={() => { setHealthFilter(hf.id); setPage(1); }}
+              className={`rounded-lg px-2.5 py-1 font-semibold cursor-pointer ${
+                healthFilter === hf.id
+                  ? hf.id === 'Healthy'
+                    ? 'bg-emerald-600 text-white'
+                    : hf.id === 'Unhealthy'
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-slate-800 text-white'
+                  : 'border border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {hf.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
           <thead className="bg-slate-50 font-semibold text-slate-600">
@@ -227,22 +306,39 @@ export const HeightWeightMonitoringView: React.FC = () => {
               <th className="px-4 py-3">Height (cm)</th>
               <th className="px-4 py-3">Weight (kg)</th>
               <th className="px-4 py-3">BMI</th>
+              <th className="px-4 py-3">Health Status</th>
               <th className="px-4 py-3">Pediatric / Growth Reference</th>
               <th className="px-4 py-3">Recorded By</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {measurements.map((m) => (
-              <tr key={m.id}>
-                <td className="px-4 py-3 text-slate-600">{new Date(m.measurementDate).toLocaleDateString()}</td>
-                <td className="px-4 py-3 font-semibold text-slate-900">{m.personName} ({m.personType})</td>
-                <td className="px-4 py-3">{m.heightCm} cm</td>
-                <td className="px-4 py-3">{m.weightKg} kg</td>
-                <td className="px-4 py-3 font-bold text-sky-700">{m.bmi}</td>
-                <td className="px-4 py-3 text-slate-700">{m.growthReferenceCategory}</td>
-                <td className="px-4 py-3 text-slate-500">{m.recordedBy}</td>
+            {measurements.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="px-4 py-6 text-center text-slate-400">
+                  No matching measurements found.
+                </td>
               </tr>
-            ))}
+            ) : measurements.map((m) => {
+              const healthy = isHealthyCategory(m.growthReferenceCategory);
+              return (
+                <tr key={m.id}>
+                  <td className="px-4 py-3 text-slate-600">{new Date(m.measurementDate).toLocaleDateString()}</td>
+                  <td className="px-4 py-3 font-semibold text-slate-900">{m.personName} ({m.personType})</td>
+                  <td className="px-4 py-3">{m.heightCm} cm</td>
+                  <td className="px-4 py-3">{m.weightKg} kg</td>
+                  <td className="px-4 py-3 font-bold text-sky-700">{m.bmi}</td>
+                  <td className="px-4 py-3">
+                    <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      healthy ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                    }`}>
+                      {healthy ? 'Healthy' : 'Needs Attention'}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-slate-700">{m.growthReferenceCategory}</td>
+                  <td className="px-4 py-3 text-slate-500">{m.recordedBy}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

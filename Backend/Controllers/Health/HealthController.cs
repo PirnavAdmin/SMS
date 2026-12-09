@@ -848,6 +848,7 @@ public class HealthController : ControllerBase
         [FromQuery] string? personType = null,
         [FromQuery] int? studentId = null,
         [FromQuery] int? staffId = null,
+        [FromQuery] string? healthStatus = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 25)
     {
@@ -883,6 +884,14 @@ public class HealthController : ControllerBase
         if (!string.IsNullOrWhiteSpace(personType)) query = query.Where(m => m.PersonType == personType);
         if (studentId.HasValue) query = query.Where(m => m.StudentId == studentId.Value);
         if (staffId.HasValue) query = query.Where(m => m.StaffId == staffId.Value);
+        if (!string.IsNullOrWhiteSpace(healthStatus))
+        {
+            var hs = healthStatus.Trim().ToLowerInvariant();
+            if (hs == "healthy")
+                query = query.Where(m => m.GrowthReferenceCategory != null && m.GrowthReferenceCategory.ToLower().Contains("healthy"));
+            else if (hs == "unhealthy" || hs == "needs-attention")
+                query = query.Where(m => m.GrowthReferenceCategory != null && !m.GrowthReferenceCategory.ToLower().Contains("healthy") && m.GrowthReferenceCategory != "Not Assessed");
+        }
 
         var total = await query.CountAsync();
         var list = await query.OrderByDescending(m => m.MeasurementDate)
@@ -1417,6 +1426,7 @@ public class HealthController : ControllerBase
     public async Task<IActionResult> GetPrescriptions(
         [FromQuery] int? studentId = null,
         [FromQuery] int? staffId = null,
+        [FromQuery] string? healthStatus = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 25)
     {
@@ -1603,6 +1613,7 @@ public class HealthController : ControllerBase
     public async Task<IActionResult> GetMedicalDocuments(
         [FromQuery] int? studentId = null,
         [FromQuery] int? staffId = null,
+        [FromQuery] string? healthStatus = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 25)
     {

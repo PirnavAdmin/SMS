@@ -74,12 +74,14 @@ export const fetchHealthMeasurementsApi = (
   studentId?: number,
   staffId?: number,
   page = 1,
-  pageSize = 25
+  pageSize = 25,
+  healthStatus?: string
 ) => {
   const params = new URLSearchParams();
-  if (personType) params.set('personType', personType);
+  if (personType && personType !== 'All') params.set('personType', personType);
   if (studentId) params.set('studentId', String(studentId));
   if (staffId) params.set('staffId', String(staffId));
+  if (healthStatus && healthStatus !== 'All') params.set('healthStatus', healthStatus);
   params.set('page', String(page));
   params.set('pageSize', String(pageSize));
   return fetchPaged<HealthMeasurement>(`/api/health/measurements?${params.toString()}`, page, pageSize);
