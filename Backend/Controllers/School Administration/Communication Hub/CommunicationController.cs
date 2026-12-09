@@ -21,10 +21,85 @@ using System.Threading.Tasks;
 public class CommunicationController : ControllerBase
 {
     private readonly AppDbContext _context;
+    private static bool _readTableEnsured = false;
+    private static readonly object _readTableLock = new();
 
     public CommunicationController(AppDbContext context)
     {
         _context = context;
+    }
+
+    private void EnsureReadTableCreated()
+    {
+        if (_readTableEnsured) return;
+        lock (_readTableLock)
+        {
+            if (_readTableEnsured) return;
+            try
+            {
+                _context.Database.ExecuteSqlRaw(@"
+                    CREATE TABLE IF NOT EXISTS `notification_read_states` (
+                        `id` int NOT NULL AUTO_INCREMENT,
+                        `TenantId` varchar(64) NULL,
+                        `user_key` varchar(255) NOT NULL,
+                        `notification_id` varchar(100) NOT NULL,
+                        `read_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        PRIMARY KEY (`id`),
+                        UNIQUE KEY `uq_notif_read_tenant_user_notif` (`TenantId`, `user_key`, `notification_id`),
+                        KEY `idx_notif_read_user` (`TenantId`, `user_key`)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+                _readTableEnsured = true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[CommunicationController] Read state table ensure notice: {ex.Message}");
+            }
+        }
+    }
+
+    private string ResolveCurrentUserKey()
+    {
+        var email = (User.FindFirst(ClaimTypes.Email)?.Value
+            ?? User.FindFirst("email")?.Value
+            ?? string.Empty).Trim().ToLowerInvariant();
+
+        var userId = (User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? User.FindFirst("sub")?.Value
+            ?? User.FindFirst("id")?.Value
+            ?? User.FindFirst("UserId")?.Value
+            ?? Request.Headers["X-User-Id"].FirstOrDefault()
+            ?? string.Empty).Trim().ToLowerInvariant();
+
+        var role = (User.FindFirst(ClaimTypes.Role)?.Value
+            ?? User.FindFirst("role")?.Value
+            ?? Request.Headers["X-User-Role"].FirstOrDefault()
+            ?? Request.Headers["User-Role"].FirstOrDefault()
+            ?? string.Empty).Trim().ToLowerInvariant();
+
+        var roleBucket = role == "student"
+            ? "student"
+            : (role == "parent" || role == "parent / guardian")
+                ? "parent"
+                : (role.Contains("admin") ? "admin" : "user");
+
+        string rawKey;
+        if (!string.IsNullOrEmpty(email))
+        {
+            rawKey = $"{roleBucket}:{email}";
+        }
+        else if (!string.IsNullOrEmpty(userId))
+        {
+            rawKey = $"{roleBucket}:{userId}";
+        }
+        else
+        {
+            var name = (User.FindFirst(ClaimTypes.Name)?.Value
+                ?? User.FindFirst("name")?.Value
+                ?? "user").Trim().ToLowerInvariant();
+            rawKey = $"{roleBucket}:{name}";
+        }
+
+        return rawKey.Length > 255 ? rawKey.Substring(0, 255) : rawKey;
     }
 
     [HttpGet("stats")]
@@ -292,9 +367,141 @@ public class CommunicationController : ControllerBase
         {
             _context.Circulars.Remove(c);
             await _context.SaveChangesAsync();
+
+            try
+            {
+                EnsureReadTableCreated();
+                var idStr = id.ToString();
+                var staleReadStates = await _context.NotificationReadStates
+                    .Where(r => r.NotificationId == idStr)
+                    .ToListAsync();
+                if (staleReadStates.Count > 0)
+                {
+                    _context.NotificationReadStates.RemoveRange(staleReadStates);
+                    await _context.SaveChangesAsync();
+                }
+            }
+            catch { }
         }
 
         return Ok(new { success = true, message = "Notification deleted successfully from database." });
+    }
+
+    [HttpGet("notifications/read-ids")]
+    [HttpGet("circulars/read-ids")]
+    [HttpGet("announcements/read-ids")]
+    public async Task<IActionResult> GetReadNotificationIds()
+    {
+        EnsureReadTableCreated();
+        var userKey = ResolveCurrentUserKey();
+
+        var readIds = await _context.NotificationReadStates
+            .AsNoTracking()
+            .Where(r => r.UserKey == userKey)
+            .Select(r => r.NotificationId)
+            .Distinct()
+            .ToListAsync();
+
+        return Ok(new { success = true, readIds });
+    }
+
+    public class MarkNotificationsReadRequest
+    {
+        public List<string>? NotificationIds { get; set; }
+        public string? NotificationId { get; set; }
+    }
+
+    [HttpPost("notifications/mark-read")]
+    [HttpPost("circulars/mark-read")]
+    [HttpPost("announcements/mark-read")]
+    public async Task<IActionResult> MarkNotificationsRead([FromBody] MarkNotificationsReadRequest? request)
+    {
+        EnsureReadTableCreated();
+        var userKey = ResolveCurrentUserKey();
+
+        var requestedIds = new HashSet<string>(StringComparer.Ordinal);
+        if (request?.NotificationIds != null)
+        {
+            foreach (var rawId in request.NotificationIds)
+            {
+                var clean = (rawId ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(clean) && clean.Length <= 100)
+                {
+                    requestedIds.Add(clean);
+                }
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(request?.NotificationId))
+        {
+            var clean = request.NotificationId.Trim();
+            if (clean.Length <= 100)
+            {
+                requestedIds.Add(clean);
+            }
+        }
+
+        var existingIdsList = await _context.NotificationReadStates
+            .AsNoTracking()
+            .Where(r => r.UserKey == userKey)
+            .Select(r => r.NotificationId)
+            .ToListAsync();
+
+        var existingSet = new HashSet<string>(existingIdsList, StringComparer.Ordinal);
+        var toInsert = requestedIds.Where(id => !existingSet.Contains(id)).ToList();
+
+        if (toInsert.Count > 0)
+        {
+            var now = DateTime.UtcNow;
+            foreach (var notifId in toInsert)
+            {
+                _context.NotificationReadStates.Add(new NotificationReadState
+                {
+                    UserKey = userKey,
+                    NotificationId = notifId,
+                    ReadAt = now
+                });
+            }
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                // Handle concurrent duplicate insert gracefully
+                _context.ChangeTracker.Clear();
+                foreach (var notifId in toInsert)
+                {
+                    var alreadyExists = await _context.NotificationReadStates
+                        .AsNoTracking()
+                        .AnyAsync(r => r.UserKey == userKey && r.NotificationId == notifId);
+                    if (!alreadyExists)
+                    {
+                        _context.NotificationReadStates.Add(new NotificationReadState
+                        {
+                            UserKey = userKey,
+                            NotificationId = notifId,
+                            ReadAt = now
+                        });
+                        try { await _context.SaveChangesAsync(); } catch { _context.ChangeTracker.Clear(); }
+                    }
+                }
+            }
+        }
+
+        var updatedReadIds = await _context.NotificationReadStates
+            .AsNoTracking()
+            .Where(r => r.UserKey == userKey)
+            .Select(r => r.NotificationId)
+            .Distinct()
+            .ToListAsync();
+
+        return Ok(new
+        {
+            success = true,
+            markedCount = toInsert.Count,
+            readIds = updatedReadIds
+        });
     }
 
     // =========================================================

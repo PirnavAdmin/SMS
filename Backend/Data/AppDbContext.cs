@@ -137,6 +137,7 @@ namespace SMS.Api.Data
         public DbSet<Circular> Circulars { get; set; } = null!;
         public DbSet<Meeting> Meetings { get; set; } = null!;
         public DbSet<DirectChatMessage> DirectChatMessages { get; set; } = null!;
+        public DbSet<NotificationReadState> NotificationReadStates { get; set; } = null!;
 
         // AI Assistant Chat History
         public DbSet<AiConversation> AiConversations { get; set; } = null!;
@@ -1488,6 +1489,7 @@ namespace SMS.Api.Data
             modelBuilder.Entity<Circular>().ToTable("circulars");
             modelBuilder.Entity<Meeting>().ToTable("meetings");
             modelBuilder.Entity<DirectChatMessage>().ToTable("direct_chat_messages");
+            modelBuilder.Entity<NotificationReadState>().ToTable("notification_read_states");
             modelBuilder.Entity<AiConversation>().ToTable("ai_conversations");
             modelBuilder.Entity<AiChatMessage>().ToTable("ai_chat_messages");
             modelBuilder.Entity<SchoolEvent>().ToTable("school_events");
