@@ -3787,6 +3787,18 @@ namespace SMS.Api.Controllers.Sports
             if (evt.EventStatus == "Completed" && !IsFullSportsAdmin())
                 return StatusCode(403, new { success = false, message = "Results cannot be modified after event completion without Admin / Sports HOD authorization." });
 
+            var expectedParticipantType = string.Equals(evt.ParticipantType, "Team", StringComparison.OrdinalIgnoreCase)
+                ? "Team"
+                : "Individual";
+            if (!string.Equals(dto.ParticipantType?.Trim(), expectedParticipantType, StringComparison.OrdinalIgnoreCase))
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = $"Event '{evt.EventName}' is configured as {expectedParticipantType}. Please select a {expectedParticipantType.ToLowerInvariant()} participant."
+                });
+            }
+
             var roundKey = (dto.MatchRound ?? "").Trim().ToLower();
             var dupResult = await _context.SportsResults.AnyAsync(r =>
                 !r.IsDeleted &&
@@ -3928,6 +3940,9 @@ namespace SMS.Api.Controllers.Sports
                 a.Position = result.Position;
                 a.MedalType = result.MedalType;
                 a.AchievementTitle = result.AchievementTitle ?? a.AchievementTitle;
+                a.AchievementDescription = result.AchievementDescription;
+                a.AchievementDate = result.AchievementDate;
+                a.Remarks = result.Remarks;
                 a.CertificateNumber = result.CertificateNumber ?? a.CertificateNumber;
                 a.CertificateFileUrl = result.CertificateFileUrl ?? a.CertificateFileUrl;
             }
