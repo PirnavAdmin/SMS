@@ -273,7 +273,7 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
           <button
             type="button"
             onClick={() => {
-              setFbForm({ customerName: '', customerRole: 'Student', rating: '', category: '', subject: '', message: '' });
+              setFbForm({ customerName: '', customerRole: '', rating: '', category: '', subject: '', message: '' });
               setFbModalOpen(true);
             }}
             className={CANTEEN_UI.btnPrimary}

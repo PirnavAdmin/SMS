@@ -8,6 +8,7 @@ import {
   CanteenMenuItemDto,
   CanteenOrderDto,
   CanteenOutletDto,
+  CanteenSettingsDto,
   createCanteenOrderApi,
   refundCanteenOrderApi,
   updateCanteenOrderStatusApi,
@@ -27,6 +28,7 @@ interface CanteenOrderBoardTabProps {
   menuItems: CanteenMenuItemDto[];
   outlets: CanteenOutletDto[];
   lookups: CanteenLookupsDto | null;
+  settings?: CanteenSettingsDto;
   selectedOutletId: string;
   isReadOnly: boolean;
   onRefresh: () => Promise<void>;
@@ -37,6 +39,7 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
   menuItems,
   outlets,
   lookups,
+  settings,
   selectedOutletId: _selectedOutletId,
   isReadOnly,
   onRefresh,
@@ -152,6 +155,15 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
   }, [cart, menuItems]);
 
   const cartSubtotal = cartLines.reduce((acc, l) => acc + l.total, 0);
+
+  const enabledPaymentMethods = useMemo(() => {
+    const methods: string[] = [];
+    if (settings?.allowCash) methods.push('Cash');
+    if (settings?.allowUpi) methods.push('UPI');
+    if (settings?.allowCards) methods.push('Card');
+    if (settings?.allowWallet) methods.push('Wallet');
+    return methods;
+  }, [settings]);
 
   const openPosModal = () => {
     setPosOutletId('');
@@ -828,14 +840,21 @@ export const CanteenOrderBoardTab: React.FC<CanteenOrderBoardTabProps> = ({
                           setPosPaymentMethod(e.target.value);
                           setPosErrors((p) => ({ ...p, paymentMethod: '' }));
                         }}
+                        disabled={enabledPaymentMethods.length === 0}
                         className={`${CANTEEN_UI.select} ${posErrors.paymentMethod ? CANTEEN_UI.inputError : ''}`}
                       >
-                        <option value="">Select Payment Method</option>
-                        <option value="Cash">Cash</option>
-                        <option value="UPI">UPI</option>
-                        <option value="Card">Card</option>
-                        <option value="Wallet">Wallet</option>
+                        <option value="">
+                          {enabledPaymentMethods.length === 0 ? 'Configure in Outlets & Settings' : 'Select Payment Method'}
+                        </option>
+                        {enabledPaymentMethods.map((method) => (
+                          <option key={method} value={method}>{method}</option>
+                        ))}
                       </select>
+                      {enabledPaymentMethods.length === 0 && !posErrors.paymentMethod && (
+                        <p className="text-[10.5px] font-semibold text-amber-600 dark:text-amber-400 mt-1">
+                          Enable payment methods under Outlets &amp; Settings first.
+                        </p>
+                      )}
                       {posErrors.paymentMethod && <p className={CANTEEN_UI.fieldError}>{posErrors.paymentMethod}</p>}
                     </div>
                   </div>

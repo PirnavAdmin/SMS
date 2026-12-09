@@ -330,6 +330,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ initialTab, onTabChang
               menuItems={menuItems}
               outlets={outlets}
               lookups={lookups}
+              settings={settings}
               selectedOutletId={selectedOutletId}
               isReadOnly={isReadOnly}
               onRefresh={() => loadAll(true)}

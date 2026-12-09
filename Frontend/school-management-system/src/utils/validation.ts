@@ -298,6 +298,78 @@ export const PERSONAL_EMAIL_DOMAINS = new Set([
 const DOMAIN_KEYBOARD_MASH_REGEX =
   /(qwerty|wertyu|ertyui|rtyuio|tyuiop|asdfgh|sdfghj|dfghjk|fghjkl|zxcvbn|xcvbnm|poiuyt|lkjhgf|mnbvcx|asdf|fdsa|zxcv|vcxz|qwer|rewq|dfdf|fdfd|hjkl|ghjk|jklm|sdsd|jkjk)/i;
 
+const VALID_DOMAIN_TLDS = new Set([
+  // Generic & Business
+  'com', 'org', 'net', 'edu', 'gov', 'mil', 'int', 'info', 'biz', 'pro', 'name', 'coop', 'aero', 'museum',
+  // Education & Academy
+  'school', 'academy', 'college', 'university', 'institute', 'education', 'training', 'learn',
+  // Modern / Tech / Business
+  'io', 'ai', 'app', 'dev', 'tech', 'cloud', 'digital', 'online', 'site', 'website', 'store', 'shop',
+  'blog', 'live', 'news', 'space', 'club', 'global', 'world', 'network', 'systems', 'solutions',
+  'services', 'center', 'hub', 'xyz', 'me', 'tv', 'cc', 'fm', 'to', 'link', 'agency', 'today', 'group',
+  'foundation', 'community', 'international', 'management', 'consulting',
+  // Country codes (ccTLDs)
+  'in', 'co', 'uk', 'us', 'ca', 'au', 'nz', 'de', 'fr', 'es', 'it', 'nl', 'be', 'ch', 'at', 'se',
+  'no', 'fi', 'dk', 'ie', 'pl', 'cz', 'ru', 'ua', 'za', 'br', 'mx', 'ar', 'cl', 'jp', 'cn', 'kr',
+  'sg', 'my', 'id', 'th', 'vn', 'ph', 'pk', 'bd', 'lk', 'np', 'ae', 'sa', 'qa', 'kw', 'om', 'bh',
+  'eg', 'ng', 'ke', 'gh', 'eu', 'ac', 'pt', 'gr', 'ro', 'hu', 'il', 'hk', 'tw', 'tr', 'asia',
+]);
+
+const TYPO_DOMAIN_TLDS = new Set([
+  'comm', 'commm', 'commmm', 'commmmm', 'coom', 'coomm', 'con', 'cmo', 'cm', 'xom',
+  'edus', 'eduu', 'eduuu', 'orgg', 'orggg', 'nett', 'nettt', 'gmai', 'innd',
+]);
+
+const WEBSITE_EXTRA_TLDS = new Set(['portal']);
+
+/**
+ * Validates domain labels, TLD spelling, and dummy/typo domain patterns shared by email & website validators.
+ */
+function isValidDomainHostname(rawDomain: string, extraTlds?: Set<string>): boolean {
+  const domain = rawDomain.toLowerCase();
+  const domainParts = domain.split('.');
+  if (domainParts.length < 2) return false;
+
+  for (const seg of domainParts) {
+    if (!seg || seg.startsWith('-') || seg.endsWith('-') || !/^[a-zA-Z0-9-]+$/.test(seg)) {
+      return false;
+    }
+  }
+
+  const tld = domainParts[domainParts.length - 1];
+  const secondLevel = domainParts[domainParts.length - 2];
+  const isCompoundTld = domainParts.length >= 3 && TWO_LEVEL_CCTLDS.has(secondLevel) && tld.length === 2;
+  const mainDomainLabel = isCompoundTld
+    ? domainParts[domainParts.length - 3]
+    : domainParts[domainParts.length - 2];
+  const rootDomain = isCompoundTld
+    ? domainParts.slice(-3).join('.')
+    : domainParts.slice(-2).join('.');
+
+  if (!tld || tld.length < 2 || !/^[a-zA-Z]+$/.test(tld)) return false;
+  if (/(.)\1{2,}/.test(tld) || /^(.)\1+$/.test(tld)) return false;
+
+  if (/^co+m+$/.test(tld) && tld !== 'com') return false;
+  if (/^or+g+$/.test(tld) && tld !== 'org') return false;
+  if (/^ne+t+$/.test(tld) && tld !== 'net') return false;
+  if (/^ed+u+$/.test(tld) && tld !== 'edu') return false;
+  if (/^go+v+$/.test(tld) && tld !== 'gov') return false;
+
+  if (TYPO_DOMAIN_TLDS.has(tld)) return false;
+  if (!VALID_DOMAIN_TLDS.has(tld) && !extraTlds?.has(tld)) return false;
+
+  if (INVALID_DUMMY_DOMAINS.has(domain) || INVALID_DUMMY_DOMAINS.has(rootDomain)) return false;
+  if (DUMMY_DOMAIN_LABELS.has(mainDomainLabel)) return false;
+
+  const nonTldParts = domainParts.slice(0, -(isCompoundTld ? 2 : 1));
+  for (const seg of nonTldParts) {
+    if (DUMMY_DOMAIN_LABELS.has(seg)) return false;
+    if (seg !== 'www' && /^([a-zA-Z0-9])\1+$/i.test(seg) && seg.length >= 2) return false;
+  }
+
+  return true;
+}
+
 /**
  * Validates an email address and its domain format.
  */
@@ -407,85 +479,8 @@ export function validateEmail(email: string, required: boolean = false): { isVal
   }
 
   // 5. TLD validation
-  if (!tld || tld.length < 2 || !/^[a-zA-Z]+$/.test(tld)) {
+  if (!isValidDomainHostname(domain)) {
     return { isValid: false, error: 'Please enter a valid email address.' };
-  }
-
-  // Disallow any character repeated 3 or more times anywhere in TLD (e.g. "commmm", "orggg", "innn")
-  if (/(.)\1{2,}/.test(tld)) {
-    return { isValid: false, error: 'Please enter a valid email address.' };
-  }
-
-  // Disallow repetitive dummy TLDs like "innnnnn", "aaaaaa"
-  if (/^(.)\1+$/.test(tld)) {
-    return { isValid: false, error: 'Please enter a valid email address.' };
-  }
-
-  // Disallow typos/variations of standard TLDs:
-  if (/^co+m+$/.test(tld) && tld !== 'com') {
-    return { isValid: false, error: 'Please enter a valid email address.' };
-  }
-  if (/^or+g+$/.test(tld) && tld !== 'org') {
-    return { isValid: false, error: 'Please enter a valid email address.' };
-  }
-  if (/^ne+t+$/.test(tld) && tld !== 'net') {
-    return { isValid: false, error: 'Please enter a valid email address.' };
-  }
-  if (/^ed+u+$/.test(tld) && tld !== 'edu') {
-    return { isValid: false, error: 'Please enter a valid email address.' };
-  }
-  if (/^go+v+$/.test(tld) && tld !== 'gov') {
-    return { isValid: false, error: 'Please enter a valid email address.' };
-  }
-
-  const typoTLDs = new Set([
-    'comm', 'commm', 'commmm', 'commmmm', 'coom', 'coomm', 'con', 'cmo', 'cm', 'xom',
-    'edus', 'eduu', 'eduuu', 'orgg', 'orggg', 'nett', 'nettt', 'gmai', 'innd'
-  ]);
-  if (typoTLDs.has(tld)) {
-    return { isValid: false, error: 'Please enter a valid email address.' };
-  }
-
-  // List of recognized valid standard ICANN gTLDs and ccTLDs
-  const VALID_TLDS = new Set([
-    // Generic & Business
-    'com', 'org', 'net', 'edu', 'gov', 'mil', 'int', 'info', 'biz', 'pro', 'name', 'coop', 'aero', 'museum',
-    // Education & Academy
-    'school', 'academy', 'college', 'university', 'institute', 'education', 'training', 'learn',
-    // Modern / Tech / Business
-    'io', 'ai', 'app', 'dev', 'tech', 'cloud', 'digital', 'online', 'site', 'website', 'store', 'shop',
-    'blog', 'live', 'news', 'space', 'club', 'global', 'world', 'network', 'systems', 'solutions',
-    'services', 'center', 'hub', 'xyz', 'me', 'tv', 'cc', 'fm', 'to', 'link', 'agency', 'today', 'group',
-    'foundation', 'community', 'international', 'management', 'consulting',
-    // Country codes (ccTLDs)
-    'in', 'co', 'uk', 'us', 'ca', 'au', 'nz', 'de', 'fr', 'es', 'it', 'nl', 'be', 'ch', 'at', 'se',
-    'no', 'fi', 'dk', 'ie', 'pl', 'cz', 'ru', 'ua', 'za', 'br', 'mx', 'ar', 'cl', 'jp', 'cn', 'kr',
-    'sg', 'my', 'id', 'th', 'vn', 'ph', 'pk', 'bd', 'lk', 'np', 'ae', 'sa', 'qa', 'kw', 'om', 'bh',
-    'eg', 'ng', 'ke', 'gh', 'eu', 'ac', 'pt', 'gr', 'ro', 'hu', 'il', 'hk', 'tw', 'tr', 'asia'
-  ]);
-
-  if (!VALID_TLDS.has(tld)) {
-    return { isValid: false, error: 'Please enter a valid email address.' };
-  }
-
-  // 6. Potentially invalid / dummy / placeholder / disposable domain validation
-  if (INVALID_DUMMY_DOMAINS.has(domain) || INVALID_DUMMY_DOMAINS.has(rootDomain)) {
-    return { isValid: false, error: 'Please enter a valid email address.' };
-  }
-
-  if (DUMMY_DOMAIN_LABELS.has(mainDomainLabel)) {
-    return { isValid: false, error: 'Please enter a valid email address.' };
-  }
-
-  // Check all non-TLD segments for dummy keywords or single repeated characters
-  const nonTldParts = domainParts.slice(0, -(isCompoundTld ? 2 : 1));
-  for (const seg of nonTldParts) {
-    if (DUMMY_DOMAIN_LABELS.has(seg)) {
-      return { isValid: false, error: 'Please enter a valid email address.' };
-    }
-    if (/^([a-zA-Z0-9])\1+$/i.test(seg) && seg.length >= 2) {
-      return { isValid: false, error: 'Please enter a valid email address.' };
-    }
   }
 
   // Single-character domain label before TLD is invalid (e.g. "a.com")
@@ -1031,13 +1026,19 @@ export function validateWebsiteUrl(url: string, required: boolean = false): { is
   }
 
   // Must have a valid web URL format with scheme or standard domain + TLD
-  const urlPattern = /^(https?:\/\/)?([a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,24}(:\d+)?(\/[^\s]*)?$/i;
-  if (!urlPattern.test(trimmed)) {
-    return { isValid: false, error: 'Please enter a valid website URL (e.g. https://smscloud.portal or https://school.edu).' };
+  const urlPattern = /^(https?:\/\/)?((?:[a-zA-Z0-9](?:[a-zA-Z0-9\-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,24})(:\d+)?(\/[^\s]*)?$/i;
+  const match = urlPattern.exec(trimmed);
+  if (!match) {
+    return { isValid: false, error: 'Please enter a valid website URL (e.g. www.school.edu or https://school.edu).' };
+  }
+
+  const hostname = match[2];
+  if (!isValidDomainHostname(hostname, WEBSITE_EXTRA_TLDS)) {
+    return { isValid: false, error: 'Please enter a valid website URL domain' };
   }
 
   // Check for repetitive characters or keyboard mashing in hostname
-  if (/(.)\1{4,}/.test(trimmed) || KEYBOARD_MASH_REGEX.test(trimmed)) {
+  if (/(.)\1{4,}/.test(hostname) || KEYBOARD_MASH_REGEX.test(hostname)) {
     return { isValid: false, error: 'Please enter a valid website URL.' };
   }
 

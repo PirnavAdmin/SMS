@@ -255,18 +255,17 @@ export const SchoolLogoUploader: React.FC<SchoolLogoUploaderProps> = ({
           });
 
           try {
-            localStorage.setItem("tenant_school_logo", finalUrl);
-            localStorage.setItem("school_logo", finalUrl);
-            localStorage.setItem("logoUrl", finalUrl);
-            localStorage.setItem("schoolLogo", finalUrl);
-            window.dispatchEvent(new Event("school_profile_updated"));
-          } catch (e) {
-            console.warn("localStorage quota note:", e);
-          }
+            window.dispatchEvent(new CustomEvent("school_profile_updated", { detail: { logoUrl: finalUrl } }));
+          } catch {}
 
-          // Asynchronously notify backend API (in background)
+          // Persist to backend API and apply server-hosted URL
           try {
-            await uploadSchoolLogoFileApi(file);
+            const uploadRes: any = await uploadSchoolLogoFileApi(file);
+            const serverUrl = uploadRes?.logoUrl || uploadRes?.data?.logoUrl || '';
+            if (serverUrl) {
+              onChange(serverUrl);
+              window.dispatchEvent(new CustomEvent("school_profile_updated", { detail: { logoUrl: serverUrl } }));
+            }
           } catch (apiErr) {
             console.warn("Backend logo file upload note:", apiErr);
           }
@@ -313,8 +312,7 @@ export const SchoolLogoUploader: React.FC<SchoolLogoUploaderProps> = ({
     analyzeImage(finalUrl);
     try {
       await uploadSchoolLogoApi(finalUrl);
-      localStorage.setItem("school_logo", finalUrl);
-      window.dispatchEvent(new Event("school_profile_updated"));
+      window.dispatchEvent(new CustomEvent("school_profile_updated", { detail: { logoUrl: finalUrl } }));
     } catch (err) {
       console.warn("Backend logo URL update note:", err);
     }
@@ -326,10 +324,7 @@ export const SchoolLogoUploader: React.FC<SchoolLogoUploaderProps> = ({
     setMeta(null);
     try {
       await uploadSchoolLogoApi('', 'PNG');
-      localStorage.setItem("school_logo", "");
-      localStorage.setItem("logoUrl", "");
-      localStorage.setItem("schoolLogo", "");
-      window.dispatchEvent(new Event("school_profile_updated"));
+      window.dispatchEvent(new CustomEvent("school_profile_updated", { detail: { logoUrl: '' } }));
     } catch (err) {}
   };
 
@@ -338,10 +333,7 @@ export const SchoolLogoUploader: React.FC<SchoolLogoUploaderProps> = ({
     setUrlInput('');
     setMeta(null);
     try {
-      localStorage.setItem("school_logo", "");
-      localStorage.setItem("logoUrl", "");
-      localStorage.setItem("schoolLogo", "");
-      window.dispatchEvent(new Event("school_profile_updated"));
+      window.dispatchEvent(new CustomEvent("school_profile_updated", { detail: { logoUrl: '' } }));
       await uploadSchoolLogoApi('');
     } catch (err) {
       console.warn("Backend logo clear note:", err);

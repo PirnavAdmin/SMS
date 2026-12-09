@@ -99,7 +99,7 @@ export function buildNormalizedStudentCardData(params: {
       : 'Self Transport';
 
   return {
-    fullName: `${liveStudent?.firstName || ''} ${liveStudent?.lastName || ''}`.trim() || liveStudent?.name || 'Student',
+    fullName: `${liveStudent?.firstName || ''} ${liveStudent?.lastName || ''}`.trim() || liveStudent?.name || '',
     studentId: String(studentIdResolved || ''),
     admissionNo: liveStudent?.admissionNo,
     rollNo: liveStudent?.rollNo,
@@ -144,12 +144,12 @@ export function buildNormalizedStaffCardData(params: {
     fullName:
       `${staff?.firstName || ''} ${staff?.lastName || ''}`.trim() ||
       staff?.name ||
-      'Staff Member',
+      '',
     employeeId: String(
       staff?.empId || staff?.employeeId || staff?.teacherCode || staff?.employeeCode || staff?.id || ''
     ),
-    designation: staff?.designation || staff?.role || 'Staff Member',
-    department: staff?.department || 'General',
+    designation: staff?.designation || staff?.role || '',
+    department: staff?.department || '',
     joiningDate: staff?.joiningDate || '',
     phone: staff?.phone || staff?.mobileNumber || staff?.mobile || '',
     email: staff?.email || schoolProfile?.email || '',
@@ -246,11 +246,15 @@ const SchoolLogoBadge: React.FC<{
 
   if (resolved) {
     return (
-      <img
-        src={resolved}
-        alt={schoolName || 'School Logo'}
-        className={`${sizeClass} ${roundedClass} ${bgClass} object-contain p-0.5 shadow-sm shrink-0`}
-      />
+      <div
+        className={`${sizeClass} ${roundedClass} ${bgClass} p-0.5 shadow-sm shrink-0 flex items-center justify-center overflow-hidden`}
+      >
+        <img
+          src={resolved}
+          alt={schoolName || 'School Logo'}
+          className="w-full h-full object-contain"
+        />
+      </div>
     );
   }
   return (
@@ -305,6 +309,57 @@ const CompactSignatureBlock: React.FC<{
   );
 };
 
+function getAdaptiveIdCardMetrics(rowCount: number) {
+  if (rowCount <= 1) {
+    return {
+      gridGap: 'gap-y-4',
+      portraitText: 'text-[11.5px]',
+      tableRowPad: 'py-3',
+      tableText: 'text-[11px]',
+      landscapeSpace: 'space-y-3',
+      landscapeText: 'text-[12.5px]',
+    };
+  }
+  if (rowCount === 2) {
+    return {
+      gridGap: 'gap-y-3.5',
+      portraitText: 'text-[11px]',
+      tableRowPad: 'py-2.5',
+      tableText: 'text-[10.5px]',
+      landscapeSpace: 'space-y-2.5',
+      landscapeText: 'text-[12px]',
+    };
+  }
+  if (rowCount === 3) {
+    return {
+      gridGap: 'gap-y-3',
+      portraitText: 'text-[10.5px]',
+      tableRowPad: 'py-2',
+      tableText: 'text-[10px]',
+      landscapeSpace: 'space-y-2',
+      landscapeText: 'text-[11.5px]',
+    };
+  }
+  if (rowCount === 4) {
+    return {
+      gridGap: 'gap-y-2.5',
+      portraitText: 'text-[10px]',
+      tableRowPad: 'py-1.5',
+      tableText: 'text-[10px]',
+      landscapeSpace: 'space-y-1.5',
+      landscapeText: 'text-[11.5px]',
+    };
+  }
+  return {
+    gridGap: 'gap-y-1.5',
+    portraitText: 'text-[9.5px]',
+    tableRowPad: 'py-1.5',
+    tableText: 'text-[9.5px]',
+    landscapeSpace: 'space-y-1.5',
+    landscapeText: 'text-[11px]',
+  };
+}
+
 function parseInstructionLines(raw?: string): string[] {
   if (!raw || !raw.trim()) return [];
   return raw
@@ -330,7 +385,12 @@ export const StudentIdCardRenderer: React.FC<StudentIdCardRendererProps> = ({
   onPhotoUpload,
   printMode = false,
 }) => {
-  const schoolName = school?.name || 'School Name';
+  const waveGradId = `stu-wave-${React.useId().replace(/:/g, '')}`;
+  const schoolName = school?.name || '';
+  const isUsingSchoolAddress =
+    !student.address ||
+    (Boolean(school?.address) &&
+      student.address.trim().toLowerCase() === school.address!.trim().toLowerCase());
   const sessionLabel = config.validTill?.trim() || student.academicYear || school?.academicYear || '';
   const formattedDob = formatReadableCardDate(
     student.dob,
@@ -360,31 +420,31 @@ export const StudentIdCardRenderer: React.FC<StudentIdCardRendererProps> = ({
             printMode ? 'shadow-none border-slate-300' : ''
           }`}
         >
-          {/* Curved Top Gradient Header with generous top space so circular photo never overlaps school name/campus */}
-          <div className="relative h-[116px] shrink-0 overflow-hidden" style={{ background: waveGradient }}>
-            <div className="relative z-10 px-5 pt-3 flex items-start justify-between gap-3 text-white">
-              <div className="flex items-center gap-2.5 min-w-0 max-w-[54%]">
+          {/* Curved Top Gradient Header */}
+          <div className="relative h-[104px] shrink-0 overflow-hidden" style={{ background: waveGradient }}>
+            <div className="relative z-10 px-5 pt-3.5 flex items-center justify-between gap-3 text-white">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 <SchoolLogoBadge
                   logoUrl={school?.logoUrl}
                   schoolName={schoolName}
-                  sizeClass="w-9 h-9"
+                  sizeClass="w-11 h-11"
                   roundedClass="rounded-xl"
-                  bgClass="bg-white/95"
+                  bgClass="bg-white ring-2 ring-white/25"
                 />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-extrabold leading-tight tracking-tight text-white truncate">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-black uppercase leading-tight tracking-wider text-white truncate">
                     {schoolName}
                   </p>
-                  {student.branch && (
-                    <p className="text-[8.5px] font-medium text-white/85 truncate mt-0.5">
-                      {student.branch} Campus
+                  {school?.tagline && (
+                    <p className="text-[7px] uppercase tracking-[0.11em] font-semibold text-white/85 truncate mt-0.5">
+                      {school.tagline}
                     </p>
                   )}
                 </div>
               </div>
 
               <div className="text-right shrink-0">
-                <h3 className="font-serif font-black text-lg sm:text-[20px] leading-[1.05] tracking-wide uppercase text-white drop-shadow-xs max-w-[185px] break-words">
+                <h3 className="font-serif font-black text-[17px] leading-[1.05] tracking-wide uppercase text-white drop-shadow-xs max-w-[148px] break-words">
                   {config.cardTitle || 'STUDENT ID CARD'}
                 </h3>
                 {config.showAcademicYear && sessionLabel && (
@@ -395,20 +455,20 @@ export const StudentIdCardRenderer: React.FC<StudentIdCardRendererProps> = ({
               </div>
             </div>
 
-            {/* White wave carve placed along the bottom 34px of header */}
+            {/* White wave carve placed along the bottom 28px of header */}
             <svg
-              viewBox="0 0 465 34"
+              viewBox="0 0 465 28"
               preserveAspectRatio="none"
-              className="absolute bottom-0 left-0 w-full h-[34px] z-10 pointer-events-none"
+              className="absolute bottom-0 left-0 w-full h-[28px] z-10 pointer-events-none"
             >
               <path
-                d="M0,11 C90,38 185,20 285,20 L405,20 C438,20 456,11 465,0 L465,34 L0,34 Z"
+                d="M0,9 C90,32 185,16 285,16 L405,16 C438,16 456,9 465,0 L465,28 L0,28 Z"
                 fill="#ffffff"
               />
             </svg>
           </div>
 
-          <div className="relative flex-1 bg-white px-5 pt-0 pb-2.5 flex items-center">
+          <div className="relative flex-1 bg-white px-6 py-2 flex items-center justify-center">
             {config.showWavePattern && (
               <svg
                 viewBox="0 0 465 160"
@@ -428,12 +488,12 @@ export const StudentIdCardRenderer: React.FC<StudentIdCardRendererProps> = ({
               </svg>
             )}
 
-            <div className={`relative z-20 flex ${hasBottomCode ? 'items-start' : 'items-center'} gap-4 w-full`}>
+            <div className="relative z-20 flex items-center justify-center gap-6 max-w-full">
               {/* Left Column */}
               {(config.showPhoto || hasBottomCode) && (
                 <div
                   className={`flex flex-col items-center shrink-0 ${
-                    hasBottomCode ? '-mt-10 w-32' : 'mt-0 w-28'
+                    config.showBarcode && config.showQrCode ? '-mt-4 w-28' : hasBottomCode ? '-mt-2 w-28' : 'w-28'
                   }`}
                 >
                   {config.showPhoto && (
@@ -489,53 +549,53 @@ export const StudentIdCardRenderer: React.FC<StudentIdCardRendererProps> = ({
               )}
 
               {/* Right Column: Dynamic Metadata */}
-              <div className="flex-1 w-full text-[11px] space-y-1 min-w-0">
-                <div className="grid grid-cols-[78px_10px_1fr] items-baseline">
-                  <span className="font-semibold text-slate-700">Name</span>
-                  <span className="text-slate-500 font-bold">:</span>
-                  <span className="font-extrabold text-slate-900 truncate">{student.fullName}</span>
-                </div>
+              {(() => {
+                const activeLandscapeCount =
+                  2 +
+                  ((config.showClassSection || config.showRollNo) && classDisplay ? 1 : 0) +
+                  (config.showDob ? 1 : 0) +
+                  (config.showBloodGroup ? 1 : 0);
+                const lm = getAdaptiveIdCardMetrics(activeLandscapeCount);
+                return (
+                  <div className={`w-auto min-w-0 max-w-[265px] ${lm.landscapeText} ${lm.landscapeSpace}`}>
+                    <div className="grid grid-cols-[78px_10px_minmax(0,1fr)] items-baseline">
+                      <span className="font-semibold text-slate-700">Name</span>
+                      <span className="text-slate-500 font-bold">:</span>
+                      <span className="font-extrabold text-slate-900 truncate">{student.fullName}</span>
+                    </div>
 
-                <div className="grid grid-cols-[78px_10px_1fr] items-baseline">
-                  <span className="font-semibold text-slate-700">Student ID</span>
-                  <span className="text-slate-500 font-bold">:</span>
-                  <span className="font-mono font-bold text-slate-900">{student.studentId || '—'}</span>
-                </div>
+                    <div className="grid grid-cols-[78px_10px_minmax(0,1fr)] items-baseline">
+                      <span className="font-semibold text-slate-700">Student ID</span>
+                      <span className="text-slate-500 font-bold">:</span>
+                      <span className="font-mono font-bold text-slate-900 truncate">{student.studentId || '—'}</span>
+                    </div>
 
-                {(config.showClassSection || config.showRollNo) && classDisplay && (
-                  <div className="grid grid-cols-[78px_10px_1fr] items-baseline">
-                    <span className="font-semibold text-slate-700">Class</span>
-                    <span className="text-slate-500 font-bold">:</span>
-                    <span className="font-bold text-slate-800">{classDisplay}</span>
+                    {(config.showClassSection || config.showRollNo) && classDisplay && (
+                      <div className="grid grid-cols-[78px_10px_minmax(0,1fr)] items-baseline">
+                        <span className="font-semibold text-slate-700">Class</span>
+                        <span className="text-slate-500 font-bold">:</span>
+                        <span className="font-bold text-slate-800 truncate">{classDisplay}</span>
+                      </div>
+                    )}
+
+                    {config.showDob && (
+                      <div className="grid grid-cols-[78px_10px_minmax(0,1fr)] items-baseline">
+                        <span className="font-semibold text-slate-700">D.O.B</span>
+                        <span className="text-slate-500 font-bold">:</span>
+                        <span className="font-semibold text-slate-800 truncate">{formattedDob}</span>
+                      </div>
+                    )}
+
+                    {config.showBloodGroup && (
+                      <div className="grid grid-cols-[78px_10px_minmax(0,1fr)] items-baseline">
+                        <span className="font-semibold text-slate-700">Blood Group</span>
+                        <span className="text-slate-500 font-bold">:</span>
+                        <span className="font-bold text-rose-600 truncate">{student.bloodGroup || '—'}</span>
+                      </div>
+                    )}
                   </div>
-                )}
-
-                {config.showDob && (
-                  <div className="grid grid-cols-[78px_10px_1fr] items-baseline">
-                    <span className="font-semibold text-slate-700">D.O.B</span>
-                    <span className="text-slate-500 font-bold">:</span>
-                    <span className="font-semibold text-slate-800">{formattedDob}</span>
-                  </div>
-                )}
-
-                {config.showBloodGroup && (
-                  <div className="grid grid-cols-[78px_10px_1fr] items-baseline">
-                    <span className="font-semibold text-slate-700">Blood Group</span>
-                    <span className="text-slate-500 font-bold">:</span>
-                    <span className="font-bold text-rose-600">{student.bloodGroup || 'Not Specified'}</span>
-                  </div>
-                )}
-
-                {config.showAddress && (
-                  <div className="grid grid-cols-[78px_10px_1fr] items-start">
-                    <span className="font-semibold text-slate-700">Address</span>
-                    <span className="text-slate-500 font-bold">:</span>
-                    <span className="font-medium text-slate-800 leading-snug line-clamp-2">
-                      {student.address || school?.address || 'Not Specified'}
-                    </span>
-                  </div>
-                )}
-              </div>
+                );
+              })()}
             </div>
           </div>
 
@@ -552,22 +612,24 @@ export const StudentIdCardRenderer: React.FC<StudentIdCardRendererProps> = ({
         }`}
       >
         {/* Matching Curved School Header */}
-        <div className="relative h-[74px] shrink-0 overflow-hidden" style={{ background: waveGradient }}>
-          <div className="relative z-10 px-5 pt-2.5 flex items-center justify-between gap-3 text-white">
-            <div className="flex items-center gap-2.5 min-w-0">
+        <div className="relative h-[66px] shrink-0 overflow-hidden" style={{ background: waveGradient }}>
+          <div className="relative z-10 px-5 pt-2 flex items-center justify-between gap-3 text-white">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <SchoolLogoBadge
                 logoUrl={school?.logoUrl}
                 schoolName={schoolName}
                 sizeClass="w-8 h-8"
                 roundedClass="rounded-lg"
-                bgClass="bg-white/95"
+                bgClass="bg-white ring-1 ring-white/25"
               />
-              <div className="min-w-0">
-                <h4 className="font-extrabold text-[11px] uppercase tracking-wider text-white truncate">
+              <div className="min-w-0 flex-1">
+                <h4 className="font-black text-[11px] uppercase tracking-wider text-white truncate">
                   {schoolName}
                 </h4>
-                {student.branch && (
-                  <p className="text-[8.5px] text-white/85 truncate">{student.branch} Campus</p>
+                {school?.tagline && (
+                  <p className="text-[6px] uppercase tracking-[0.1em] font-semibold text-white/85 truncate mt-0.5">
+                    {school.tagline}
+                  </p>
                 )}
               </div>
             </div>
@@ -579,19 +641,19 @@ export const StudentIdCardRenderer: React.FC<StudentIdCardRendererProps> = ({
           </div>
 
           <svg
-            viewBox="0 0 465 22"
+            viewBox="0 0 465 18"
             preserveAspectRatio="none"
-            className="absolute bottom-0 left-0 w-full h-[22px] z-10 pointer-events-none"
+            className="absolute bottom-0 left-0 w-full h-[18px] z-10 pointer-events-none"
           >
             <path
-              d="M0,14 C125,0 285,22 465,6 L465,22 L0,22 Z"
+              d="M0,12 C125,0 285,18 465,5 L465,18 L0,18 Z"
               fill="#ffffff"
             />
           </svg>
         </div>
 
         {/* Clean Balanced Backside Body */}
-        <div className="relative px-5 py-2.5 flex-1 flex flex-col justify-between gap-2 overflow-hidden">
+        <div className="relative px-4 py-1.5 flex-1 flex flex-col justify-between gap-1.5 overflow-hidden min-h-0">
           {config.showWavePattern && (
             <svg
               viewBox="0 0 465 160"
@@ -611,75 +673,81 @@ export const StudentIdCardRenderer: React.FC<StudentIdCardRendererProps> = ({
             </svg>
           )}
 
-          <div className="relative z-10 space-y-2">
-            {/* Two-column Emergency Contact + Student Address Row */}
-            <div className="grid grid-cols-12 gap-2.5 items-stretch">
-              {config.showEmergencyContact && (
-                <div
-                  className={`${
-                    config.showAddress ? 'col-span-5' : 'col-span-12'
-                  } p-2.5 rounded-xl bg-slate-50/95 border border-slate-200/80 flex flex-col justify-center gap-1`}
-                >
-                  <div className="flex items-center gap-1.5">
+          <div className="relative z-10 space-y-1.5">
+            {/* Two-column Emergency Contact + Residential Address Row (omit duplicate if address matches school address) */}
+            {(() => {
+              const showTopAddressCard = Boolean(config.showAddress && !isUsingSchoolAddress);
+              if (!config.showEmergencyContact && !showTopAddressCard) return null;
+              return (
+                <div className="grid grid-cols-12 gap-2 items-stretch">
+                  {config.showEmergencyContact && (
                     <div
-                      className="w-5 h-5 rounded-md flex items-center justify-center text-white shrink-0"
-                      style={{ backgroundColor: config.primaryColor }}
+                      className={`${
+                        showTopAddressCard ? 'col-span-5' : 'col-span-12'
+                      } p-2 rounded-xl bg-slate-50/95 border border-slate-200/80 flex flex-col justify-center gap-0.5`}
                     >
-                      <Phone className="w-3 h-3" />
+                      <div className="flex items-center gap-1.5">
+                        <div
+                          className="w-4 h-4 rounded-md flex items-center justify-center text-white shrink-0"
+                          style={{ backgroundColor: config.primaryColor }}
+                        >
+                          <Phone className="w-2.5 h-2.5" />
+                        </div>
+                        <span className="text-[7.5px] font-extrabold uppercase tracking-wider text-slate-500">
+                          Emergency Contact
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1.5 pl-0.5">
+                        <span className="font-mono font-extrabold text-[11px] text-slate-900 truncate">
+                          {student.emergencyContact || school?.phone || '—'}
+                        </span>
+                        {config.showBloodGroup && student.bloodGroup && (
+                          <span className="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-600 text-[8px] font-black shrink-0">
+                            {student.bloodGroup}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <span className="text-[8px] font-extrabold uppercase tracking-wider text-slate-500">
-                      Emergency Contact
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-1.5 pl-0.5">
-                    <span className="font-mono font-extrabold text-[11.5px] text-slate-900 truncate">
-                      {student.emergencyContact || school?.phone || 'Not Specified'}
-                    </span>
-                    {config.showBloodGroup && student.bloodGroup && (
-                      <span className="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-600 text-[8.5px] font-black shrink-0">
-                        {student.bloodGroup}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )}
+                  )}
 
-              {config.showAddress && (
-                <div
-                  className={`${
-                    config.showEmergencyContact ? 'col-span-7' : 'col-span-12'
-                  } p-2.5 rounded-xl bg-slate-50/95 border border-slate-200/80 flex flex-col justify-center gap-1 min-w-0`}
-                >
-                  <div className="flex items-center gap-1.5">
+                  {showTopAddressCard && (
                     <div
-                      className="w-5 h-5 rounded-md flex items-center justify-center text-white shrink-0"
-                      style={{ backgroundColor: config.secondaryColor }}
+                      className={`${
+                        config.showEmergencyContact ? 'col-span-7' : 'col-span-12'
+                      } p-2 rounded-xl bg-slate-50/95 border border-slate-200/80 flex flex-col justify-center gap-0.5 min-w-0`}
                     >
-                      <MapPin className="w-3 h-3" />
+                      <div className="flex items-center gap-1.5">
+                        <div
+                          className="w-4 h-4 rounded-md flex items-center justify-center text-white shrink-0"
+                          style={{ backgroundColor: config.secondaryColor }}
+                        >
+                          <MapPin className="w-2.5 h-2.5" />
+                        </div>
+                        <span className="text-[7.5px] font-extrabold uppercase tracking-wider text-slate-500">
+                          Residential Address
+                        </span>
+                      </div>
+                      <p className="text-[9px] font-semibold text-slate-800 leading-tight line-clamp-2 pl-0.5">
+                        {student.address || '—'}
+                      </p>
                     </div>
-                    <span className="text-[8px] font-extrabold uppercase tracking-wider text-slate-500">
-                      Residential Address
-                    </span>
-                  </div>
-                  <p className="text-[9.5px] font-semibold text-slate-800 leading-snug line-clamp-2 pl-0.5">
-                    {student.address || 'Address not specified'}
-                  </p>
+                  )}
                 </div>
-              )}
-            </div>
+              );
+            })()}
 
             {(config.showFatherDetails || config.showMotherDetails) && (
-              <div className="px-2.5 py-1.5 rounded-lg bg-slate-50/80 border border-slate-200/70 grid grid-cols-2 gap-2 text-[9px]">
+              <div className="px-2.5 py-1 rounded-lg bg-slate-50/80 border border-slate-200/70 grid grid-cols-2 gap-2 text-[8.5px]">
                 {config.showFatherDetails && (
                   <div className="truncate">
-                    <span className="font-bold text-slate-400 uppercase text-[7.5px] mr-1">Father:</span>
+                    <span className="font-bold text-slate-400 uppercase text-[7px] mr-1">Father:</span>
                     <span className="font-bold text-slate-800">{student.fatherName || '—'}</span>
                     {student.fatherPhone && <span className="font-mono text-slate-600 ml-1">({student.fatherPhone})</span>}
                   </div>
                 )}
                 {config.showMotherDetails && (
                   <div className="truncate">
-                    <span className="font-bold text-slate-400 uppercase text-[7.5px] mr-1">Mother:</span>
+                    <span className="font-bold text-slate-400 uppercase text-[7px] mr-1">Mother:</span>
                     <span className="font-bold text-slate-800">{student.motherName || '—'}</span>
                     {student.motherPhone && <span className="font-mono text-slate-600 ml-1">({student.motherPhone})</span>}
                   </div>
@@ -688,7 +756,7 @@ export const StudentIdCardRenderer: React.FC<StudentIdCardRendererProps> = ({
             )}
 
             {config.showTransportOrHostel && (
-              <div className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/70 flex items-center justify-between text-[9px]">
+              <div className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/70 flex items-center justify-between text-[8.5px]">
                 <span className="font-semibold text-slate-500">
                   {student.isHosteller ? 'Hostel:' : 'Transport:'}
                 </span>
@@ -699,9 +767,9 @@ export const StudentIdCardRenderer: React.FC<StudentIdCardRendererProps> = ({
             )}
 
             {parseInstructionLines(config.instructions).length > 0 && (
-              <div className="space-y-0.5 text-[7.5px] text-slate-500 leading-snug px-0.5">
-                {parseInstructionLines(config.instructions).map((line, i) => (
-                  <p key={i} className="leading-snug">
+              <div className="space-y-0.5 text-[7px] text-slate-500 leading-tight px-0.5">
+                {parseInstructionLines(config.instructions).slice(0, 2).map((line, i) => (
+                  <p key={i} className="leading-tight truncate">
                     {line}
                   </p>
                 ))}
@@ -710,16 +778,20 @@ export const StudentIdCardRenderer: React.FC<StudentIdCardRendererProps> = ({
           </div>
 
           {/* Bottom Row: School Address/Contact + Reduced Principal Signature */}
-          <div className="relative z-10 flex items-end justify-between gap-4 pt-2 border-t border-slate-200/80">
-            <div className="text-[8.5px] text-slate-600 space-y-0.5 min-w-0">
-              <p className="text-[7.5px] font-extrabold uppercase tracking-wider text-slate-400">
+          <div className="relative z-10 flex items-end justify-between gap-4 pt-1.5 border-t border-slate-200/80 shrink-0">
+            <div className="text-[8px] text-slate-600 space-y-0.5 min-w-0">
+              <p className="text-[7px] font-extrabold uppercase tracking-wider text-slate-400">
                 School Address
               </p>
-              <p className="font-bold text-slate-800 leading-snug line-clamp-1">
-                {school?.address || 'School Campus'}
+              <p className="font-bold text-slate-800 leading-tight line-clamp-1">
+                {school?.address || ''}
               </p>
-              <p className="font-mono text-[8px] text-slate-500 truncate">
-                {[school?.phone ? `Ph: ${school.phone}` : null, school?.email || null]
+              <p className="font-mono text-[7.5px] text-slate-500 leading-tight line-clamp-2">
+                {[
+                  school?.phone ? `Ph: ${school.phone}` : null,
+                  school?.email || null,
+                  school?.website || null,
+                ]
                   .filter(Boolean)
                   .join(' • ')}
               </p>
@@ -738,278 +810,471 @@ export const StudentIdCardRenderer: React.FC<StudentIdCardRendererProps> = ({
           </div>
         </div>
 
-        <div className="h-3 w-full shrink-0" style={{ background: waveGradient }} />
+        <div className="h-2 w-full shrink-0" style={{ background: waveGradient }} />
       </div>
     );
   }
 
-  // TEMPLATE 2: CLASSIC PORTRAIT
-  const classicHeaderBg = `linear-gradient(90deg, ${config.primaryColor}, ${config.secondaryColor})`;
+  // TEMPLATE 2: CLASSIC PORTRAIT (Hexagon Portrait & Wave Card)
+  const waveStart = config.primaryColor || '#5b21b6';
+  const waveEnd = config.secondaryColor || '#3b0764';
+  const waveAccent = config.accentColor || '#f472b6';
+  const schoolAddress = school?.address || '';
+  const hexClip = 'polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)';
+
+  const studentFrontRows = [
+    config.showRollNo &&
+    student.rollNo &&
+    student.rollNo.trim().toLowerCase() !== (student.studentId || '').trim().toLowerCase()
+      ? {
+          label: 'ROLL NO',
+          value: student.rollNo,
+          mono: true,
+        }
+      : null,
+    {
+      label: 'STUDENT ID',
+      value: student.studentId || '—',
+      mono: true,
+    },
+    config.showClassSection && student.classSection
+      ? {
+          label: 'CLASS',
+          value: student.classSection,
+        }
+      : null,
+    config.showAcademicYear && sessionLabel
+      ? {
+          label: 'SESSION',
+          value: sessionLabel,
+          mono: true,
+        }
+      : null,
+    config.showDob
+      ? {
+          label: 'D.O.B',
+          value: formattedDob,
+        }
+      : null,
+    config.showBloodGroup
+      ? {
+          label: 'BLOOD GROUP',
+          value: student.bloodGroup || '—',
+          isBlood: true,
+        }
+      : null,
+  ].filter(Boolean) as Array<{
+    label: string;
+    value: string;
+    mono?: boolean;
+    isBlood?: boolean;
+  }>;
+
   if (side === 'front') {
     return (
       <div
-        className={`w-full max-w-[310px] sm:w-[310px] h-[495px] shrink-0 rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden flex flex-col justify-between font-sans transition-all ${
-          printMode ? 'shadow-none border-slate-400 bg-white text-black' : ''
+        className={`w-full max-w-[310px] sm:w-[310px] h-[495px] shrink-0 rounded-2xl bg-white border border-slate-200 shadow-xl overflow-hidden flex flex-col justify-between font-sans text-slate-900 select-none ${
+          printMode ? 'shadow-none border-slate-300' : ''
         }`}
       >
-        <div className="p-3.5 text-white relative text-center" style={{ background: classicHeaderBg }}>
-          <div className="flex items-center justify-center gap-2.5">
-            <SchoolLogoBadge
-              logoUrl={school?.logoUrl}
-              schoolName={schoolName}
-              sizeClass="w-10 h-10"
-              roundedClass="rounded-xl"
-              bgClass="bg-white"
-            />
-            <div className="text-left overflow-hidden">
-              <h4 className="font-black text-xs uppercase tracking-wider leading-tight text-white truncate max-w-[200px]">
-                {schoolName}
-              </h4>
-              <p className="text-[9px] text-white/80 font-medium truncate max-w-[200px]">
-                {student.branch
-                  ? `${student.branch} Campus`
-                  : school?.tagline || ''}
-              </p>
+        <div>
+          {/* Top Wave Header with Lanyard Slot & Centered School Crest */}
+          <div className="relative h-[138px] w-full overflow-hidden">
+            <svg viewBox="0 0 310 138" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
+              <defs>
+                <linearGradient id={`${waveGradId}-front`} x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor={waveStart} />
+                  <stop offset="100%" stopColor={waveEnd} />
+                </linearGradient>
+              </defs>
+              <path
+                d="M0,112 C75,88 125,112 185,124 C235,134 275,126 310,112 L310,138 L0,138 Z"
+                fill="#ffffff"
+              />
+              <path
+                d="M0,106 C75,82 125,106 185,118 C235,128 275,120 310,106 L310,113 C275,127 235,135 185,125 C125,113 75,89 0,113 Z"
+                fill={waveAccent}
+              />
+              <path
+                d="M0,0 L310,0 L310,106 C275,120 235,128 185,118 C125,106 75,82 0,106 Z"
+                fill={`url(#${waveGradId}-front)`}
+              />
+            </svg>
+
+            <div className="relative z-10 flex flex-col items-center pt-2.5 px-4 text-white">
+              <div className="w-11 h-2 rounded-full bg-white/95 shadow-inner mb-3" />
+              <div className="flex items-center justify-center gap-2.5 max-w-full">
+                <SchoolLogoBadge
+                  logoUrl={school?.logoUrl}
+                  schoolName={schoolName}
+                  sizeClass="w-9 h-9"
+                  roundedClass="rounded-xl"
+                  bgClass="bg-white/95 ring-1 ring-white/30"
+                />
+                <div className="min-w-0 text-left">
+                  <h4 className="font-black text-[12.5px] uppercase tracking-wider leading-tight text-white line-clamp-1 max-w-[195px]">
+                    {schoolName}
+                  </h4>
+                  {school?.tagline && (
+                    <p className="text-[6.5px] uppercase tracking-[0.1em] text-white/85 font-semibold truncate max-w-[195px] mt-0.5">
+                      {school.tagline}
+                    </p>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="mt-2.5 py-1 px-3 bg-white/15 backdrop-blur-sm rounded-lg flex items-center justify-between text-[9px] font-black tracking-wider uppercase text-white/95 border border-white/20">
-            <span>{config.cardTitle || 'STUDENT IDENTITY CARD'}</span>
-            {config.showAcademicYear && sessionLabel && (
-              <span className="font-mono text-amber-300">{sessionLabel}</span>
-            )}
-          </div>
-        </div>
-
-        <div className="p-4 flex flex-col items-center flex-1 space-y-3">
+          {/* Overlapping Hexagon Photo Frame */}
           {config.showPhoto && (
-            <div className="relative group">
+            <div className="relative z-20 -mt-[56px] flex justify-center">
               <div
-                className="w-24 h-28 rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-800 border-2 shadow-md flex items-center justify-center shrink-0"
-                style={{ borderColor: config.primaryColor }}
+                className="relative group flex items-center justify-center shadow-md"
+                style={{
+                  width: 122,
+                  height: 106,
+                  clipPath: hexClip,
+                  backgroundColor: waveAccent,
+                  padding: 3,
+                }}
               >
-                {student.photoUrl ? (
-                  <img src={student.photoUrl} alt={student.fullName} className="w-full h-full object-cover" />
-                ) : (
-                  <div className="flex flex-col items-center justify-center text-slate-400 p-2 text-center">
-                    <User className="w-10 h-10 text-slate-400 mb-1" />
-                    <span className="text-[9px] font-bold">No Photo</span>
+                <div
+                  className="w-full h-full flex items-center justify-center"
+                  style={{
+                    clipPath: hexClip,
+                    backgroundColor: '#ffffff',
+                    padding: 3,
+                  }}
+                >
+                  <div
+                    className="w-full h-full overflow-hidden bg-slate-100 flex items-center justify-center"
+                    style={{ clipPath: hexClip }}
+                  >
+                    {student.photoUrl ? (
+                      <img src={student.photoUrl} alt={student.fullName} className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="flex flex-col items-center justify-center text-slate-400">
+                        <User className="w-9 h-9 mb-0.5" />
+                        <span className="text-[8.5px] font-bold">No Photo</span>
+                      </div>
+                    )}
                   </div>
+                </div>
+
+                {onPhotoUpload && (
+                  <label
+                    className="absolute inset-0 bg-slate-950/60 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white cursor-pointer transition-opacity text-[9px] font-bold gap-1"
+                    style={{ clipPath: hexClip }}
+                  >
+                    <Camera className="w-4 h-4" />
+                    <span>Change</span>
+                    <input type="file" accept="image/*" onChange={onPhotoUpload} className="hidden" />
+                  </label>
                 )}
               </div>
+            </div>
+          )}
+        </div>
 
-              {onPhotoUpload && (
-                <label className="absolute inset-0 bg-slate-950/60 rounded-2xl opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white cursor-pointer transition-opacity text-[9px] font-bold gap-1">
-                  <Camera className="w-4 h-4" />
-                  <span>Change</span>
-                  <input type="file" accept="image/*" onChange={onPhotoUpload} className="hidden" />
-                </label>
+        {/* Auto-spaced Name + Dynamic Info Rows */}
+        {(() => {
+          const sfMetrics = getAdaptiveIdCardMetrics(studentFrontRows.length);
+          return (
+            <div className="flex-1 flex flex-col justify-evenly px-4 py-1.5 min-h-0">
+              <div className="text-center">
+                <h3
+                  className="font-extrabold text-[17px] uppercase tracking-wider leading-tight truncate"
+                  style={{ color: waveEnd }}
+                >
+                  {student.fullName}
+                </h3>
+                <p
+                  className="text-[9.5px] font-extrabold uppercase tracking-[0.22em] mt-0.5"
+                  style={{ color: waveAccent }}
+                >
+                  STUDENT
+                </p>
+                <div
+                  className="w-10 h-[2.5px] rounded-full mx-auto mt-1.5"
+                  style={{ backgroundColor: waveAccent }}
+                />
+              </div>
+
+              {studentFrontRows.length > 0 && (
+                <div className={`mx-auto w-fit max-w-[274px] grid grid-cols-[auto_14px_minmax(0,auto)] items-center ${sfMetrics.gridGap} ${sfMetrics.portraitText}`}>
+                  {studentFrontRows.map((row) => (
+                    <React.Fragment key={row.label}>
+                      <span className="font-extrabold uppercase tracking-wider text-slate-800 text-center whitespace-nowrap">
+                        {row.label}
+                      </span>
+                      <span className="font-bold text-slate-400 text-center">:</span>
+                      <span
+                        className={`font-semibold text-slate-700 text-center flex items-center justify-center gap-1 min-w-0 ${
+                          row.isBlood ? 'text-rose-600 font-bold' : row.mono ? 'font-mono' : ''
+                        }`}
+                      >
+                        {row.isBlood && <Heart className="w-2.5 h-2.5 fill-rose-500 text-rose-500 shrink-0" />}
+                        <span className="truncate max-w-[165px]">{row.value}</span>
+                      </span>
+                    </React.Fragment>
+                  ))}
+                </div>
               )}
+            </div>
+          );
+        })()}
+
+        {/* Bottom Optional Barcode & Curved Footer Banner */}
+        <div className="relative pt-1">
+          {config.showBarcode && student.studentId && (
+            <div className="px-4 pb-1 flex justify-center">
+              <IdBarcodeSvg value={student.studentId} className="h-4 w-24 text-slate-800" />
             </div>
           )}
 
-          <div className="text-center space-y-1 w-full">
-            <h3 className="font-black text-slate-900 dark:text-white text-base leading-tight print:text-black">
-              {student.fullName}
-            </h3>
-            <div className="flex items-center justify-center gap-1.5 flex-wrap">
-              {config.showClassSection && student.classSection && (
-                <span className="px-2.5 py-0.5 rounded-full bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 text-[10px] font-extrabold border border-brand-200 dark:border-brand-800">
-                  Class: {student.classSection}
-                </span>
-              )}
-              {config.showRollNo &&
-                student.rollNo &&
-                student.rollNo.trim().toLowerCase() !== (student.studentId || '').trim().toLowerCase() && (
-                  <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-mono font-bold">
-                    Roll #{student.rollNo}
-                  </span>
+          <div className="relative h-[50px] w-full overflow-hidden flex items-end justify-center pb-2.5">
+            <svg viewBox="0 0 310 50" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
+              <path
+                d="M0,12 C70,0 140,18 215,18 C255,18 285,12 310,6 L310,50 L0,50 Z"
+                fill={waveAccent}
+              />
+              <path
+                d="M0,18 C70,6 140,24 215,24 C255,24 285,18 310,12 L310,50 L0,50 Z"
+                fill={`url(#${waveGradId}-front)`}
+              />
+            </svg>
+            <span className="relative z-10 text-[10.5px] font-extrabold uppercase tracking-[0.18em] text-white truncate max-w-[260px]">
+              {config.cardTitle || 'STUDENT ID CARD'}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // CLASSIC PORTRAIT BACK SIDE (Matching Hexagon & Wave Sample)
+  const instructionLines = parseInstructionLines(config.instructions);
+  const termsLines =
+    instructionLines.length > 0
+      ? instructionLines
+      : [
+          'This card is the property of the school and must be carried at all times while on campus.',
+          'If lost or found, please return immediately to the school office.',
+        ];
+
+  const studentBackRows = [
+    config.showEmergencyContact
+      ? {
+          label: 'EMERGENCY CONTACT',
+          value: student.emergencyContact || school?.phone || '—',
+          mono: true,
+        }
+      : null,
+    config.showFatherDetails
+      ? {
+          label: 'FATHER',
+          value: student.fatherName || '—',
+          subValue: student.fatherPhone || '',
+        }
+      : null,
+    config.showMotherDetails
+      ? {
+          label: 'MOTHER',
+          value: student.motherName || '—',
+          subValue: student.motherPhone || '',
+        }
+      : null,
+    config.showTransportOrHostel
+      ? {
+          label: student.isHosteller ? 'HOSTEL' : 'TRANSPORT',
+          value: student.isHosteller ? student.hostelText || '—' : student.transportText || '—',
+          wrap: true,
+        }
+      : null,
+    config.showAddress && (student.address || school?.address)
+      ? {
+          label: isUsingSchoolAddress ? 'SCHOOL ADDRESS' : 'ADDRESS',
+          value: student.address || school?.address || '',
+          wrap: true,
+        }
+      : null,
+  ].filter(Boolean) as Array<{
+    label: string;
+    value: string;
+    subValue?: string;
+    mono?: boolean;
+    wrap?: boolean;
+  }>;
+
+  const backFooterText =
+    school?.website ||
+    school?.email ||
+    (school?.phone ? `Ph: ${school.phone}` : schoolName);
+
+  return (
+    <div
+      className={`w-full max-w-[310px] sm:w-[310px] h-[495px] shrink-0 rounded-2xl bg-white border border-slate-200 shadow-xl overflow-hidden flex flex-col justify-between font-sans text-slate-900 select-none ${
+        printMode ? 'shadow-none border-slate-300' : ''
+      }`}
+    >
+      <div>
+        {/* Matching Top Wave Header */}
+        <div className="relative h-[100px] w-full overflow-hidden">
+          <svg viewBox="0 0 310 110" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
+            <defs>
+              <linearGradient id={`${waveGradId}-back`} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor={waveStart} />
+                <stop offset="100%" stopColor={waveEnd} />
+              </linearGradient>
+            </defs>
+            <path
+              d="M0,90 C75,68 125,88 185,98 C235,106 275,98 310,86 L310,110 L0,110 Z"
+              fill="#ffffff"
+            />
+            <path
+              d="M0,84 C75,62 125,82 185,92 C235,100 275,92 310,80 L310,87 C275,99 235,107 185,99 C125,89 75,69 0,91 Z"
+              fill={waveAccent}
+            />
+            <path
+              d="M0,0 L310,0 L310,80 C275,92 235,100 185,92 C125,82 75,62 0,84 Z"
+              fill={`url(#${waveGradId}-back)`}
+            />
+          </svg>
+
+          <div className="relative z-10 flex flex-col items-center pt-2 px-4 text-white">
+            <div className="w-11 h-2 rounded-full bg-white/95 shadow-inner mb-2" />
+            <div className="flex items-center justify-center gap-2.5 max-w-full">
+              <SchoolLogoBadge
+                logoUrl={school?.logoUrl}
+                schoolName={schoolName}
+                sizeClass="w-8 h-8"
+                roundedClass="rounded-lg"
+                bgClass="bg-white/95 ring-1 ring-white/30"
+              />
+              <div className="min-w-0 text-left">
+                <h4 className="font-black text-[11.5px] uppercase tracking-wider leading-tight text-white line-clamp-1 max-w-[195px]">
+                  {schoolName}
+                </h4>
+                {school?.tagline && (
+                  <p className="text-[6px] uppercase tracking-[0.1em] text-white/85 font-semibold truncate max-w-[195px] mt-0.5">
+                    {school.tagline}
+                  </p>
                 )}
+              </div>
             </div>
           </div>
+        </div>
+      </div>
 
-          <div className="w-full grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-[10px]">
-            <div>
-              <span className="text-slate-400 font-medium block">Student ID:</span>
-              <span className="font-mono font-black text-brand-700 dark:text-brand-300">
-                {student.studentId || '—'}
-              </span>
+      {/* Centered Label : Value Details (above Terms & Conditions) */}
+      {studentBackRows.length > 0 && (() => {
+        const sbMetrics = getAdaptiveIdCardMetrics(studentBackRows.length);
+        return (
+          <div className="flex-1 flex flex-col justify-evenly px-3.5 py-1.5 min-h-0">
+            <div className={`mx-auto w-fit max-w-[276px] grid grid-cols-[auto_14px_minmax(0,auto)] items-center ${sbMetrics.gridGap} ${sbMetrics.portraitText}`}>
+              {studentBackRows.map((row) => (
+                <React.Fragment key={row.label}>
+                  <span className="font-extrabold uppercase tracking-wide text-slate-800 text-center leading-tight">
+                    {row.label}
+                  </span>
+                  <span className="font-bold text-slate-400 text-center">:</span>
+                  <div className="text-center min-w-0 max-w-[160px]">
+                    <span
+                      className={`font-semibold text-slate-700 block ${
+                        row.wrap ? 'leading-snug line-clamp-2 text-[8.5px]' : 'leading-tight break-words'
+                      } ${row.mono ? 'font-mono font-bold' : ''}`}
+                    >
+                      {row.value}
+                    </span>
+                    {row.subValue && (
+                      <span className="block font-mono font-medium text-[8px] text-slate-500 leading-tight mt-0.5">
+                        {row.subValue}
+                      </span>
+                    )}
+                  </div>
+                </React.Fragment>
+              ))}
             </div>
-            {config.showDob && (
-              <div>
-                <span className="text-slate-400 font-medium block">Date of Birth:</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200">{formattedDob}</span>
-              </div>
-            )}
-            {config.showBloodGroup && (
-              <div>
-                <span className="text-slate-400 font-medium block">Blood Group:</span>
-                <span className="font-black text-rose-500 flex items-center gap-1">
-                  <Heart className="w-2.5 h-2.5 fill-rose-500" />
-                  {student.bloodGroup || 'Not Specified'}
-                </span>
-              </div>
-            )}
-            {config.showEmergencyContact && (
-              <div>
-                <span className="text-slate-400 font-medium block">Emergency Contact:</span>
-                <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                  {student.emergencyContact || 'N/A'}
-                </span>
-              </div>
-            )}
           </div>
+        );
+      })()}
 
-          <div className="w-full flex items-end justify-between pt-1 border-t border-slate-100 dark:border-slate-800/80">
-            <div className="shrink-0 flex items-center gap-2">
-              {config.showBarcode && student.studentId && (
-                <IdBarcodeSvg
-                  value={student.studentId}
-                  className="h-5 w-24 text-slate-800 dark:text-slate-100 print:text-black"
-                />
-              )}
-              {config.showQrCode && (
+      <div className="shrink-0">
+        {/* Terms & Conditions (bottom section above signature/footer) */}
+        <div className="px-4 pb-2 text-center">
+          <h3
+            className="font-extrabold text-[10.5px] uppercase tracking-[0.14em]"
+            style={{ color: waveEnd }}
+          >
+            TERMS &amp; CONDITIONS
+          </h3>
+          <div
+            className="w-9 h-[2.5px] rounded-full mx-auto mt-0.5"
+            style={{ backgroundColor: waveAccent }}
+          />
+          <div className="mt-1 space-y-0.5 text-[7.5px] text-slate-500 leading-snug max-w-[255px] mx-auto">
+            {termsLines.slice(0, 3).map((line, i) => (
+              <p key={i}>{line}</p>
+            ))}
+          </div>
+        </div>
+
+        {/* QR Code + Authorized Signature Row */}
+        {(config.showQrCode || config.showSignature) && (
+          <div className="px-6 pb-1.5 flex items-end justify-between gap-3">
+            {config.showQrCode ? (
+              <div className="p-1 bg-white rounded-md border border-slate-200/80 shadow-2xs shrink-0">
                 <IdQrCodeSvg
-                  value={`STU:${student.studentId}|${student.fullName}`}
-                  size={34}
-                  color={config.secondaryColor}
+                  value={`STU:${student.studentId}|${student.fullName}|${schoolName}`}
+                  size={50}
+                  color={waveEnd}
                 />
-              )}
-            </div>
+              </div>
+            ) : (
+              <div />
+            )}
             {config.showSignature && (
               <CompactSignatureBlock
                 signatureImageUrl={config.signatureImageUrl}
                 principalName={school?.principalName}
                 showPrincipalName={config.showPrincipalName}
-                label={config.signatoryLabel || 'Principal Signature'}
-                color={config.secondaryColor}
-                align="right"
+                label={config.signatoryLabel || 'AUTHORIZED SIGNATURE'}
+                color={waveStart}
+                align="center"
               />
             )}
           </div>
-        </div>
-      </div>
-    );
-  }
-
-  // CLASSIC PORTRAIT BACK SIDE: Clean Emergency Contact + School Design + Reduced Principal Signature
-  return (
-    <div
-      className={`w-full max-w-[310px] sm:w-[310px] h-[495px] shrink-0 rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden flex flex-col justify-between font-sans transition-all ${
-        printMode ? 'shadow-none border-slate-400 bg-white text-black' : ''
-      }`}
-    >
-      <div className="p-3.5 text-white text-center" style={{ background: classicHeaderBg }}>
-        <div className="flex items-center justify-center gap-2 mb-1">
-          <SchoolLogoBadge
-            logoUrl={school?.logoUrl}
-            schoolName={schoolName}
-            sizeClass="w-8 h-8"
-            roundedClass="rounded-lg"
-            bgClass="bg-white"
-          />
-          <h4 className="font-black text-[11px] uppercase tracking-wider text-white truncate max-w-[190px]">
-            {schoolName}
-          </h4>
-        </div>
-        {sessionLabel && (
-          <p className="text-[8.5px] font-mono text-white/80">Session {sessionLabel}</p>
         )}
-      </div>
 
-      <div className="p-4 flex-1 flex flex-col justify-between space-y-3 text-[10px]">
-        <div className="space-y-2.5">
-          {config.showEmergencyContact && (
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 space-y-1">
-              <span className="text-[8.5px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                <Phone className="w-3 h-3 text-brand-600" /> Emergency Contact
-              </span>
-              <p className="font-mono font-extrabold text-sm text-slate-900 dark:text-white">
-                {student.emergencyContact || school?.phone || 'Not Specified'}
-              </p>
-            </div>
-          )}
+        {/* Return Address Line (avoid duplicating School Address if already listed above) */}
+        {(schoolAddress || school?.phone) && (
+          <p className="px-4 pb-1 text-[7px] text-slate-500 text-center leading-tight line-clamp-2">
+            {config.showAddress && isUsingSchoolAddress
+              ? `If found, please return to the school office${school?.phone ? ` • Ph: ${school.phone}` : ''}`
+              : `If found, please return to: ${[schoolAddress, school?.phone ? `Ph: ${school.phone}` : null].filter(Boolean).join(' • ')}`}
+          </p>
+        )}
 
-          {(config.showFatherDetails || config.showMotherDetails) && (
-            <div className="space-y-1.5 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-              {config.showFatherDetails && (
-                <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-700/60 pb-1">
-                  <div>
-                    <span className="text-[8px] font-black uppercase text-slate-400 block">Father</span>
-                    <span className="font-bold text-slate-900 dark:text-white">{student.fatherName || '—'}</span>
-                  </div>
-                  <span className="font-mono font-bold text-slate-700 dark:text-slate-200">{student.fatherPhone || '—'}</span>
-                </div>
-              )}
-              {config.showMotherDetails && (
-                <div className="flex items-center justify-between pt-0.5">
-                  <div>
-                    <span className="text-[8px] font-black uppercase text-slate-400 block">Mother</span>
-                    <span className="font-bold text-slate-900 dark:text-white">{student.motherName || '—'}</span>
-                  </div>
-                  <span className="font-mono font-bold text-slate-700 dark:text-slate-200">{student.motherPhone || '—'}</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {config.showAddress && student.address && (
-            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-0.5">
-              <span className="text-[8.5px] font-black uppercase text-slate-400 flex items-center gap-1">
-                <MapPin className="w-3 h-3 text-brand-600" /> Residential Address
-              </span>
-              <p className="font-medium text-slate-800 dark:text-slate-200 text-[9.5px] leading-snug">
-                {student.address}
-              </p>
-            </div>
-          )}
-
-          {config.showTransportOrHostel && (
-            <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 flex items-center justify-between text-[9.5px]">
-              <span className="font-semibold text-slate-500">
-                {student.isHosteller ? 'Hostel:' : 'Transport:'}
-              </span>
-              <span className="font-bold text-slate-900 dark:text-white truncate max-w-[165px]">
-                {student.isHosteller ? student.hostelText : student.transportText}
-              </span>
-            </div>
-          )}
-
-          {parseInstructionLines(config.instructions).length > 0 && (
-            <div className="p-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-900/60 text-[8px] text-amber-900 dark:text-amber-200/90 leading-snug space-y-0.5">
-              {parseInstructionLines(config.instructions).map((line, i) => (
-                <p key={i}>{line}</p>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 flex items-end justify-between gap-2">
-          <div className="text-[8px] text-slate-500 space-y-0.5 min-w-0">
-            <p className="font-bold text-slate-700 dark:text-slate-300 leading-tight line-clamp-2">
-              {school?.address || 'School Campus'}
-            </p>
-            <p className="font-mono truncate">
-              {[school?.phone ? `Ph: ${school.phone}` : null, school?.email || null]
-                .filter(Boolean)
-                .join(' • ')}
-            </p>
-          </div>
-
-          {config.showSignature && (
-            <CompactSignatureBlock
-              signatureImageUrl={config.signatureImageUrl}
-              principalName={school?.principalName}
-              showPrincipalName={config.showPrincipalName}
-              label={config.signatoryLabel || 'Principal Signature'}
-              color={config.secondaryColor}
-              align="right"
+        {/* Bottom Wave Footer */}
+        <div className="relative h-[42px] w-full overflow-hidden flex items-end justify-center pb-1.5">
+          <svg viewBox="0 0 310 46" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
+            <path
+              d="M0,10 C70,0 140,16 215,16 C255,16 285,10 310,5 L310,46 L0,46 Z"
+              fill={waveAccent}
             />
-          )}
+            <path
+              d="M0,16 C70,5 140,22 215,22 C255,22 285,16 310,11 L310,46 L0,46 Z"
+              fill={`url(#${waveGradId}-back)`}
+            />
+          </svg>
+          <span
+            className="relative z-10 text-[9.5px] font-bold tracking-wide text-white truncate max-w-[260px]"
+            style={{ background: 'transparent' }}
+          >
+            {backFooterText}
+          </span>
         </div>
       </div>
-
-      <div className="h-2 w-full shrink-0" style={{ background: classicHeaderBg }} />
     </div>
   );
 };
@@ -1029,24 +1294,119 @@ export const StaffIdCardRenderer: React.FC<StaffIdCardRendererProps> = ({
   side,
   printMode = false,
 }) => {
-  const schoolName = school?.name || 'School Name';
-  const schoolAddress = school?.address || 'School Campus Address';
+  const schoolName = school?.name || '';
+  const schoolAddress = school?.address || '';
   const joiningFormatted = formatReadableCardDate(staff.joiningDate, 'long');
   const noteResolved = (config.noteTemplate || '').replace(/\{\{schoolName\}\}/gi, schoolName);
-  const qrPayload = `EMP:${staff.employeeId}|${staff.fullName}|${staff.department}|${schoolName}`;
-  const validTillValue = config.validTill?.trim() || school?.academicYear || 'N/A';
+  const staffTermLines = parseInstructionLines(noteResolved);
+  const staffBackFooterText =
+    school?.website ||
+    school?.email ||
+    (school?.phone ? `Ph: ${school.phone}` : schoolName);
+
+  const renderStaffBackBodyAndFooter = (accentHex: string, footerStyle: React.CSSProperties, footerHeightClass: string) => (
+    <>
+      <div className="flex-1 flex flex-col justify-evenly items-center px-6 py-3 text-center min-h-0">
+        {(schoolAddress || school?.phone) && (
+          <div className="w-full max-w-[255px]">
+            <h4
+              className="font-extrabold text-[10.5px] uppercase tracking-[0.14em]"
+              style={{ color: config.primaryColor }}
+            >
+              {config.addressHeaderLabel || 'SCHOOL ADDRESS'}
+            </h4>
+            <div
+              className="w-9 h-[2.5px] rounded-full mx-auto mt-1"
+              style={{ backgroundColor: accentHex }}
+            />
+            <div className="mt-2 space-y-0.5 text-[8.5px] text-slate-600 leading-relaxed font-medium">
+              {schoolAddress && <p>{schoolAddress}</p>}
+              {school?.phone && <p className="font-mono font-semibold text-slate-700">Ph: {school.phone}</p>}
+            </div>
+          </div>
+        )}
+
+        {staffTermLines.length > 0 && (
+          <div className="w-full max-w-[255px]">
+            <h4
+              className="font-extrabold text-[10.5px] uppercase tracking-[0.14em]"
+              style={{ color: config.primaryColor }}
+            >
+              TERMS &amp; CONDITIONS
+            </h4>
+            <div
+              className="w-9 h-[2.5px] rounded-full mx-auto mt-1"
+              style={{ backgroundColor: accentHex }}
+            />
+            <div className="mt-2 space-y-1 text-[8px] text-slate-500 leading-relaxed">
+              {staffTermLines.slice(0, 3).map((line, i) => (
+                <p key={i}>{line}</p>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="shrink-0">
+        {config.showSignature && (
+          <div className="px-6 pb-3 flex justify-center">
+            <CompactSignatureBlock
+              signatureImageUrl={config.signatureImageUrl}
+              principalName={school?.principalName}
+              showPrincipalName={config.showPrincipalName}
+              label={config.signatoryLabel || 'Principal Signature'}
+              color={config.primaryColor}
+              align="center"
+            />
+          </div>
+        )}
+
+        <div
+          className={`${footerHeightClass} w-full border-t-[3px] flex items-center justify-center px-4 text-white`}
+          style={footerStyle}
+        >
+          <span className="text-[9.5px] font-bold tracking-wide truncate max-w-[260px]">
+            {staffBackFooterText}
+          </span>
+        </div>
+      </div>
+    </>
+  );
+
+  const renderStaffBrandHeader = (taglineFallback?: string) => (
+    <div className="relative z-10 px-4 flex items-center justify-center gap-3 max-w-full">
+      <SchoolLogoBadge
+        logoUrl={school?.logoUrl}
+        schoolName={schoolName}
+        sizeClass="w-11 h-11"
+        roundedClass="rounded-xl"
+        bgClass="bg-white/95 ring-1 ring-white/30"
+      />
+      <div className="min-w-0 text-left">
+        <h4 className="font-black text-[13.5px] uppercase tracking-wider leading-tight text-white line-clamp-1 max-w-[212px]">
+          {schoolName}
+        </h4>
+        {(school?.tagline || taglineFallback) && (
+          <p className="text-[6px] uppercase tracking-[0.09em] font-semibold text-white/85 truncate max-w-[212px] mt-0.5">
+            {school?.tagline || taglineFallback}
+          </p>
+        )}
+      </div>
+    </div>
+  );
 
   if (config.templateId === 'corporate-wave') {
     const tableRowStyle = { backgroundColor: config.tableTintColor || '#eaf4fd' };
 
     if (side === 'front') {
       const frontRows = [
-        config.showDepartment ? { label: 'Department:', value: staff.department || 'N/A' } : null,
-        config.showEmployeeId ? { label: 'Employee ID:', value: staff.employeeId || 'N/A', mono: true } : null,
+        config.showDepartment ? { label: 'Department:', value: staff.department || '—' } : null,
+        config.showEmployeeId ? { label: 'Employee ID:', value: staff.employeeId || '—', mono: true } : null,
         config.showJoiningDate ? { label: 'Date of Joining:', value: joiningFormatted } : null,
-        config.showPhone ? { label: 'Contact:', value: staff.phone || 'N/A', mono: true } : null,
-        config.showEmail ? { label: 'Email:', value: staff.email || 'N/A' } : null,
+        config.showPhone ? { label: 'Contact:', value: staff.phone || '—', mono: true } : null,
+        config.showEmail ? { label: 'Email:', value: staff.email || '—' } : null,
       ].filter(Boolean) as Array<{ label: string; value: string; mono?: boolean }>;
+      const corpMetrics = getAdaptiveIdCardMetrics(frontRows.length);
 
       return (
         <div
@@ -1055,121 +1415,116 @@ export const StaffIdCardRenderer: React.FC<StaffIdCardRendererProps> = ({
           }`}
         >
           <div>
-            <div className="relative h-[155px] w-full overflow-hidden">
+            <div className="relative h-[144px] w-full overflow-hidden">
               <svg viewBox="0 0 310 155" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
                 <path
                   d="M0,70 C55,115 95,120 155,75 C215,125 265,120 310,60 L310,155 L0,155 Z"
                   fill="#ffffff"
                 />
                 <path
-                  d="M0,74 C45,112 86,118 155,95 C220,122 268,116 310,68 L310,0 L0,0 Z"
+                  d="M0,78 C45,116 86,120 155,98 C220,124 268,118 310,72 L310,0 L0,0 Z"
                   fill={config.secondaryColor}
                 />
                 <path
-                  d="M0,0 L310,0 L310,48 L175,92 C160,97 150,97 135,92 L0,48 Z"
+                  d="M0,0 L310,0 L310,56 L175,96 C160,100 150,100 135,96 L0,56 Z"
                   fill={config.primaryColor}
                 />
               </svg>
 
-              <div className="relative z-10 px-5 pt-4 flex items-center justify-center gap-2.5">
-                <SchoolLogoBadge
-                  logoUrl={school?.logoUrl}
-                  schoolName={schoolName}
-                  sizeClass="w-9 h-9"
-                  roundedClass="rounded-xl"
-                  bgClass="bg-white/95"
-                />
-                <h4 className="font-extrabold text-[11.5px] uppercase tracking-wider leading-tight text-white line-clamp-2 max-w-[185px] text-left">
-                  {schoolName}
-                </h4>
-              </div>
+              <div className="pt-2.5">{renderStaffBrandHeader()}</div>
             </div>
 
             {config.showPhoto && (
-              <div className="relative z-20 -mt-[82px] flex justify-center">
-                <div className="w-[116px] h-[116px] rounded-full overflow-hidden bg-slate-100 border-[4px] border-white shadow-lg flex items-center justify-center">
+              <div className="relative z-20 -mt-[56px] flex justify-center">
+                <div className="w-[104px] h-[104px] rounded-full overflow-hidden bg-slate-100 border-[4px] border-white shadow-lg flex items-center justify-center">
                   {staff.photoUrl ? (
                     <img src={staff.photoUrl} alt={staff.fullName} className="w-full h-full object-cover" />
                   ) : (
                     <div className="flex flex-col items-center justify-center text-slate-400">
-                      <User className="w-10 h-10 mb-0.5" />
+                      <User className="w-9 h-9 mb-0.5" />
                       <span className="text-[9px] font-bold">No Photo</span>
                     </div>
                   )}
                 </div>
               </div>
             )}
+          </div>
 
-            <div className="px-4 pt-3 text-center">
+          <div className="flex-1 flex flex-col justify-evenly px-4 py-1.5 min-h-0">
+            <div className="text-center">
               <h3
-                className="font-serif font-extrabold text-[18px] uppercase tracking-tight leading-snug"
+                className="font-serif font-extrabold text-[17.5px] uppercase tracking-tight leading-snug"
                 style={{ color: config.primaryColor }}
               >
                 {staff.fullName}
               </h3>
 
               {config.showDesignation && (
-                <div className="mt-1.5 flex justify-center">
+                <div className="mt-1 flex justify-center">
                   <span
-                    className="inline-block px-4 py-1 rounded-md text-[11px] font-bold text-white shadow-xs"
+                    className="inline-block px-4 py-0.5 rounded-md text-[10.5px] font-bold text-white shadow-xs"
                     style={{ backgroundColor: config.secondaryColor }}
                   >
-                    {staff.designation || 'Staff Member'}
+                    {staff.designation || '—'}
                   </span>
                 </div>
               )}
             </div>
 
-            <div className="px-4 pt-3.5">
+            {frontRows.length > 0 && (
               <div className="rounded-xl overflow-hidden border border-white/80 divide-y divide-white">
                 {frontRows.map((row) => (
                   <div
                     key={row.label}
-                    className="grid grid-cols-[105px_1fr] items-center px-3 py-1.5 text-[10.5px]"
+                    className={`grid grid-cols-2 items-center text-center px-2.5 ${corpMetrics.tableRowPad} ${corpMetrics.tableText} gap-1`}
                     style={tableRowStyle}
                   >
-                    <span className="font-bold text-slate-900">{row.label}</span>
-                    <span className={`font-medium text-slate-800 truncate ${row.mono ? 'font-mono text-[10px]' : ''}`}>
+                    <span className="font-bold text-slate-900 text-center">{row.label}</span>
+                    <span
+                      className={`font-medium text-slate-800 text-center break-all leading-tight ${
+                        row.mono ? 'font-mono' : ''
+                      }`}
+                    >
                       {row.value}
                     </span>
                   </div>
                 ))}
               </div>
-            </div>
+            )}
           </div>
 
-          <div className="relative pt-3">
-            <div className="px-4 pb-2 flex items-end justify-between relative z-10">
-              {config.showQrCode ? (
-                <div className="p-1 bg-white rounded-md shadow-xs border border-slate-100">
-                  <IdQrCodeSvg value={qrPayload} size={46} color={config.primaryColor} />
-                </div>
-              ) : (
-                <div />
-              )}
-              {config.showBarcode && staff.employeeId && (
-                <div className="bg-white/90 px-1.5 py-0.5 rounded">
-                  <IdBarcodeSvg value={staff.employeeId} className="h-6 w-28 text-slate-900" />
-                </div>
-              )}
-            </div>
+          <div className="shrink-0">
+            {(config.showQrCode || (config.showBarcode && staff.employeeId)) && (
+              <div className="px-4 pb-1.5 flex items-end justify-between gap-2">
+                {config.showQrCode ? (
+                  <div className="p-1 bg-white rounded-md shadow-xs border border-slate-100">
+                    <IdQrCodeSvg value={qrPayload} size={40} color={config.primaryColor} />
+                  </div>
+                ) : (
+                  <div />
+                )}
+                {config.showBarcode && staff.employeeId && (
+                  <div className="bg-white/90 px-1.5 py-0.5 rounded">
+                    <IdBarcodeSvg value={staff.employeeId} className="h-5 w-24 text-slate-900" />
+                  </div>
+                )}
+              </div>
+            )}
 
-            <svg viewBox="0 0 310 54" preserveAspectRatio="none" className="w-full h-12 -mt-6 block">
-              <path d="M175,54 C210,16 250,4 310,34 L310,54 Z" fill={config.secondaryColor} />
-              <path d="M55,54 L145,10 C158,3 172,4 185,12 L255,54 Z" fill={config.primaryColor} />
-            </svg>
+            <div
+              className="h-[34px] w-full border-t-[3px] flex items-center justify-center px-4 text-white"
+              style={{ backgroundColor: config.primaryColor, borderTopColor: config.secondaryColor }}
+            >
+              <span className="text-[10.5px] font-extrabold uppercase tracking-[0.18em] truncate">
+                {config.cardTitle || 'STAFF ID CARD'}
+              </span>
+            </div>
           </div>
         </div>
       );
     }
 
-    const backRows = [
-      config.showEmergencyContact
-        ? { label: 'Emergency Contact:', value: staff.emergencyContact || staff.phone || 'N/A', mono: true }
-        : null,
-      config.showBloodGroup ? { label: 'Blood Group:', value: staff.bloodGroup || 'Not Specified' } : null,
-      config.showValidTill ? { label: 'Valid Till:', value: validTillValue } : null,
-    ].filter(Boolean) as Array<{ label: string; value: string; mono?: boolean }>;
+  const qrPayload = `EMP:${staff.employeeId}|${staff.fullName}|${staff.department}|${schoolName}`;
 
     return (
       <div
@@ -1178,221 +1533,163 @@ export const StaffIdCardRenderer: React.FC<StaffIdCardRendererProps> = ({
         }`}
       >
         <div>
-          <div className="relative pb-9 overflow-hidden">
-            <svg viewBox="0 0 310 148" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
+          <div className="relative h-[108px] w-full overflow-hidden">
+            <svg viewBox="0 0 310 124" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
               <path
-                d="M0,78 C55,118 96,120 155,95 C220,122 268,116 310,68 L310,0 L0,0 Z"
+                d="M0,78 C55,116 96,118 155,94 C220,120 268,114 310,68 L310,0 L0,0 Z"
                 fill={config.secondaryColor}
               />
               <path
-                d="M0,0 L310,0 L310,52 L175,110 C160,116 150,116 135,110 L0,52 Z"
+                d="M0,0 L310,0 L310,56 L175,96 C160,100 150,100 135,96 L0,56 Z"
                 fill={config.primaryColor}
               />
             </svg>
 
-            <div className="relative z-10 px-5 pt-4 pb-3 text-center text-white space-y-1">
-              <p className="text-[10px] font-black uppercase tracking-wider" style={{ color: config.secondaryColor }}>
-                {config.addressHeaderLabel || 'SCHOOL ADDRESS'}
-              </p>
-              <p className="text-[11px] font-extrabold leading-tight">{schoolName}</p>
-              <p className="text-[9.5px] text-white/85 leading-snug line-clamp-2">
-                {schoolAddress}
-                {staff.branch ? ` • ${staff.branch} Branch` : ''}
-              </p>
-            </div>
+            <div className="pt-3">{renderStaffBrandHeader()}</div>
           </div>
-
-          <div className="relative z-20 -mt-9 flex justify-center">
-            <div className="w-16 h-16 rounded-full bg-white shadow-md border border-slate-100 flex items-center justify-center p-1.5">
-              <SchoolLogoBadge
-                logoUrl={school?.logoUrl}
-                schoolName={schoolName}
-                sizeClass="w-12 h-12"
-                roundedClass="rounded-full"
-                bgClass="bg-white"
-              />
-            </div>
-          </div>
-
-          <div className="px-4 pt-2 text-center">
-            <h3
-              className="font-serif font-extrabold text-[17px] uppercase tracking-wide"
-              style={{ color: config.primaryColor }}
-            >
-              {config.cardTitle || 'STAFF ID CARD'}
-            </h3>
-          </div>
-
-          <div className="px-4 pt-3">
-            <div className="rounded-xl overflow-hidden border border-white/80 divide-y divide-white">
-              {backRows.map((row) => (
-                <div
-                  key={row.label}
-                  className="grid grid-cols-[120px_1fr] items-center px-3 py-1.5 text-[10.5px]"
-                  style={tableRowStyle}
-                >
-                  <span className="font-bold text-slate-900">{row.label}</span>
-                  <span className={`font-medium text-slate-800 truncate ${row.mono ? 'font-mono text-[10px]' : ''}`}>
-                    {row.value}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {noteResolved.trim() && (
-            <div className="px-5 pt-3.5 text-[9.5px] text-slate-700 leading-relaxed font-serif">
-              <span className="font-extrabold">Note: </span>
-              {noteResolved}
-            </div>
-          )}
-
-          {config.showSignature && (
-            <div className="px-6 pt-4 flex justify-center">
-              <CompactSignatureBlock
-                signatureImageUrl={config.signatureImageUrl}
-                principalName={school?.principalName}
-                showPrincipalName={config.showPrincipalName}
-                label={config.signatoryLabel || 'AUTHORIZED SIGNATURE'}
-                color={config.primaryColor}
-                align="center"
-              />
-            </div>
-          )}
         </div>
 
-        <div className="relative pt-3">
-          <div className="px-4 pb-2 flex items-end justify-between relative z-10">
-            {config.showQrCode ? (
-              <div className="p-1 bg-white rounded-md shadow-xs border border-slate-100">
-                <IdQrCodeSvg value={qrPayload} size={46} color={config.primaryColor} />
-              </div>
-            ) : (
-              <div />
-            )}
-          </div>
-
-          <svg viewBox="0 0 310 54" preserveAspectRatio="none" className="w-full h-12 -mt-6 block">
-            <path d="M175,54 C210,16 250,4 310,34 L310,54 Z" fill={config.secondaryColor} />
-            <path d="M55,54 L145,10 C158,3 172,4 185,12 L255,54 Z" fill={config.primaryColor} />
-          </svg>
-        </div>
+        {renderStaffBackBodyAndFooter(
+          config.secondaryColor,
+          { backgroundColor: config.primaryColor, borderTopColor: config.secondaryColor },
+          'h-[34px]'
+        )}
       </div>
     );
   }
 
-  // STAFF CLASSIC PORTRAIT TEMPLATE
-  const headerGrad = `linear-gradient(90deg, ${config.primaryColor}, ${config.secondaryColor})`;
+  // STAFF CLASSIC PORTRAIT TEMPLATE (Clean Straight Banner & Circular Photo Sample)
+  const classicBannerBg = `linear-gradient(135deg, ${config.primaryColor} 0%, color-mix(in srgb, ${config.primaryColor} 78%, ${config.secondaryColor}) 100%)`;
+  const classicAccent = config.secondaryColor || '#0284c7';
+
+  const classicFrontRows = [
+    config.showEmployeeId
+      ? { label: 'Employee ID:', value: staff.employeeId || '—', mono: true }
+      : null,
+    config.showDepartment
+      ? { label: 'Department:', value: staff.department || '—' }
+      : null,
+    config.showJoiningDate
+      ? { label: 'Joining Date:', value: joiningFormatted }
+      : null,
+    config.showPhone
+      ? { label: 'Contact:', value: staff.phone || '—', mono: true }
+      : null,
+    config.showEmail
+      ? { label: 'Email:', value: staff.email || '—', breakAll: true }
+      : null,
+  ].filter(Boolean) as Array<{
+    label: string;
+    value: string;
+    mono?: boolean;
+    breakAll?: boolean;
+  }>;
+
   if (side === 'front') {
     return (
       <div
-        className={`w-full max-w-[310px] sm:w-[310px] h-[495px] shrink-0 rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden flex flex-col justify-between font-sans ${
-          printMode ? 'shadow-none border-slate-400 bg-white text-black' : ''
+        className={`w-full max-w-[310px] sm:w-[310px] h-[495px] shrink-0 rounded-2xl bg-white border border-slate-200 shadow-xl overflow-hidden flex flex-col justify-between font-sans text-slate-900 select-none ${
+          printMode ? 'shadow-none border-slate-300' : ''
         }`}
       >
-        <div className="p-3.5 text-white text-center" style={{ background: headerGrad }}>
-          <div className="flex items-center justify-center gap-2.5">
-            <SchoolLogoBadge
-              logoUrl={school?.logoUrl}
-              schoolName={schoolName}
-              sizeClass="w-10 h-10"
-              roundedClass="rounded-xl"
-              bgClass="bg-white"
-            />
-            <div className="text-left overflow-hidden">
-              <h4 className="font-black text-xs uppercase tracking-wider leading-tight text-white truncate max-w-[200px]">
-                {schoolName}
-              </h4>
-              <p className="text-[9px] text-white/80 font-medium truncate max-w-[200px]">
-                {staff.branch ? `${staff.branch} Campus` : school?.tagline || 'Staff Credential'}
-              </p>
-            </div>
+        <div>
+          {/* Straight Top Header with Decorative Circles & Accent Line */}
+          <div
+            className="relative h-[116px] w-full overflow-hidden border-b-[3px] flex items-start justify-center pt-3.5 text-white"
+            style={{ background: classicBannerBg, borderBottomColor: classicAccent }}
+          >
+            <div className="absolute -top-6 -right-6 w-24 h-24 rounded-full bg-white/10 pointer-events-none" />
+            <div className="absolute -bottom-8 -left-6 w-24 h-24 rounded-full bg-white/10 pointer-events-none" />
+
+            {renderStaffBrandHeader('Staff Credential')}
           </div>
 
-          <div className="mt-2.5 py-1 px-3 bg-white/15 rounded-lg flex items-center justify-between text-[9px] font-black tracking-wider uppercase text-white border border-white/20">
-            <span>{config.cardTitle || 'STAFF ID CARD'}</span>
-            {config.showValidTill && validTillValue !== 'N/A' && (
-              <span className="font-mono text-amber-300">{validTillValue}</span>
-            )}
-          </div>
+          {/* Overlapping Circular Photo */}
+          {config.showPhoto && (
+            <div className="relative z-20 -mt-[40px] flex justify-center">
+              <div
+                className="w-[104px] h-[104px] rounded-full p-[3px] bg-white shadow-md flex items-center justify-center"
+                style={{ boxShadow: `0 0 0 2.5px ${classicAccent}` }}
+              >
+                <div className="w-full h-full rounded-full overflow-hidden bg-slate-100 flex items-center justify-center">
+                  {staff.photoUrl ? (
+                    <img src={staff.photoUrl} alt={staff.fullName} className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="flex flex-col items-center justify-center text-slate-400">
+                      <User className="w-9 h-9 mb-0.5" />
+                      <span className="text-[8.5px] font-bold">No Photo</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="p-4 flex flex-col items-center flex-1 space-y-3">
-          {config.showPhoto && (
-            <div
-              className="w-24 h-28 rounded-2xl overflow-hidden bg-slate-100 border-2 shadow-md flex items-center justify-center"
-              style={{ borderColor: config.secondaryColor }}
-            >
-              {staff.photoUrl ? (
-                <img src={staff.photoUrl} alt={staff.fullName} className="w-full h-full object-cover" />
-              ) : (
-                <div className="flex flex-col items-center justify-center text-slate-400">
-                  <User className="w-10 h-10 mb-1" />
-                  <span className="text-[9px] font-bold">No Photo</span>
+        {/* Auto-spaced Name, Designation & Staff Information Rows */}
+        {(() => {
+          const cfMetrics = getAdaptiveIdCardMetrics(classicFrontRows.length);
+          return (
+            <div className="flex-1 flex flex-col justify-evenly px-4 py-1.5 min-h-0">
+              <div className="text-center">
+                <h3
+                  className="font-extrabold text-[17px] uppercase tracking-wider leading-tight truncate"
+                  style={{ color: config.primaryColor }}
+                >
+                  {staff.fullName}
+                </h3>
+                {config.showDesignation && (
+                  <p
+                    className="text-[9.5px] font-extrabold uppercase tracking-[0.18em] mt-0.5 truncate"
+                    style={{ color: classicAccent }}
+                  >
+                    {staff.designation}
+                  </p>
+                )}
+                <div
+                  className="w-10 h-[2.5px] rounded-full mx-auto mt-1.5"
+                  style={{ backgroundColor: classicAccent }}
+                />
+              </div>
+
+              {classicFrontRows.length > 0 && (
+                <div className={`mx-auto w-fit max-w-[274px] grid grid-cols-[auto_14px_minmax(0,auto)] items-center ${cfMetrics.gridGap} ${cfMetrics.portraitText}`}>
+                  {classicFrontRows.map((row) => (
+                    <React.Fragment key={row.label}>
+                      <span className="font-bold text-slate-800 text-center leading-tight whitespace-nowrap">
+                        {row.label.replace(/:$/, '')}
+                      </span>
+                      <span className="font-bold text-slate-400 text-center">:</span>
+                      <span
+                        className={`font-semibold text-slate-700 text-center leading-tight max-w-[165px] ${
+                          row.breakAll ? 'break-all' : 'truncate'
+                        } ${row.mono ? 'font-mono font-bold' : ''}`}
+                      >
+                        {row.value}
+                      </span>
+                    </React.Fragment>
+                  ))}
                 </div>
               )}
             </div>
+          );
+        })()}
+
+        <div className="shrink-0">
+          {config.showBarcode && staff.employeeId && (
+            <div className="px-4 pb-1.5 flex justify-center">
+              <IdBarcodeSvg value={staff.employeeId} className="h-4 w-24 text-slate-800" />
+            </div>
           )}
 
-          <div className="text-center space-y-1">
-            <h3 className="font-black text-slate-900 dark:text-white text-base leading-tight">
-              {staff.fullName}
-            </h3>
-            <div className="flex items-center justify-center gap-1.5 flex-wrap">
-              {config.showDesignation && (
-                <span className="px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[10px] font-extrabold border border-brand-200">
-                  {staff.designation}
-                </span>
-              )}
-              {config.showDepartment && (
-                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">
-                  {staff.department}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="w-full grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-[10px]">
-            {config.showEmployeeId && (
-              <div>
-                <span className="text-slate-400 font-medium block">Employee ID:</span>
-                <span className="font-mono font-black text-slate-900">{staff.employeeId || '—'}</span>
-              </div>
-            )}
-            {config.showJoiningDate && (
-              <div>
-                <span className="text-slate-400 font-medium block">Joining Date:</span>
-                <span className="font-bold text-slate-800">{joiningFormatted}</span>
-              </div>
-            )}
-            {config.showPhone && (
-              <div>
-                <span className="text-slate-400 font-medium block">Contact:</span>
-                <span className="font-mono font-bold text-slate-800">{staff.phone || 'N/A'}</span>
-              </div>
-            )}
-            {config.showEmail && (
-              <div className="overflow-hidden">
-                <span className="text-slate-400 font-medium block">Email:</span>
-                <span className="font-medium text-slate-800 truncate block">{staff.email || 'N/A'}</span>
-              </div>
-            )}
-          </div>
-
-          <div className="w-full flex items-end justify-between pt-1 border-t border-slate-100">
-            <div>
-              {config.showQrCode && <IdQrCodeSvg value={qrPayload} size={36} color={config.primaryColor} />}
-            </div>
-            {config.showSignature && (
-              <CompactSignatureBlock
-                signatureImageUrl={config.signatureImageUrl}
-                principalName={school?.principalName}
-                showPrincipalName={config.showPrincipalName}
-                label={config.signatoryLabel || 'AUTHORIZED SIGNATURE'}
-                color={config.primaryColor}
-                align="right"
-              />
-            )}
+          {/* Straight Bottom Footer Banner */}
+          <div
+            className="h-[42px] w-full border-t-[3px] flex items-center justify-center px-4 text-white"
+            style={{ background: classicBannerBg, borderTopColor: classicAccent }}
+          >
+            <span className="text-[10.5px] font-extrabold uppercase tracking-[0.18em] truncate">
+              {config.cardTitle || 'STAFF ID CARD'}
+            </span>
           </div>
         </div>
       </div>
@@ -1401,67 +1698,28 @@ export const StaffIdCardRenderer: React.FC<StaffIdCardRendererProps> = ({
 
   return (
     <div
-      className={`w-full max-w-[310px] sm:w-[310px] h-[495px] shrink-0 rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden flex flex-col justify-between font-sans ${
-        printMode ? 'shadow-none border-slate-400 bg-white text-black' : ''
+      className={`w-full max-w-[310px] sm:w-[310px] h-[495px] shrink-0 rounded-2xl bg-white border border-slate-200 shadow-xl overflow-hidden flex flex-col justify-between font-sans text-slate-900 select-none ${
+        printMode ? 'shadow-none border-slate-300' : ''
       }`}
     >
-      <div className="p-3 bg-slate-900 text-white text-center">
-        <h4 className="font-black text-[11px] uppercase tracking-wider text-amber-300">
-          {config.addressHeaderLabel || 'SCHOOL ADDRESS'}
-        </h4>
-        <p className="text-[9px] text-slate-300">{schoolName}</p>
-      </div>
-      <div className="p-4 flex-1 flex flex-col justify-between space-y-3 text-[10px]">
-        <div className="space-y-2">
-          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-            {config.showEmergencyContact && (
-              <div className="flex justify-between">
-                <span className="text-slate-500 font-semibold">Emergency Contact:</span>
-                <span className="font-mono font-bold text-slate-900">{staff.emergencyContact || staff.phone || 'N/A'}</span>
-              </div>
-            )}
-            {config.showBloodGroup && (
-              <div className="flex justify-between">
-                <span className="text-slate-500 font-semibold">Blood Group:</span>
-                <span className="font-bold text-rose-600">{staff.bloodGroup || 'Not Specified'}</span>
-              </div>
-            )}
-            {config.showValidTill && (
-              <div className="flex justify-between">
-                <span className="text-slate-500 font-semibold">Valid Till:</span>
-                <span className="font-bold text-slate-900">{validTillValue}</span>
-              </div>
-            )}
-          </div>
-          {noteResolved.trim() && (
-            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200/70 text-[9px] text-amber-950 leading-relaxed">
-              <span className="font-bold">Note: </span>
-              {noteResolved}
-            </div>
-          )}
-        </div>
+      <div>
+        {/* Matching Straight Top Header */}
+        <div
+          className="relative h-[94px] w-full overflow-hidden border-b-[3px] flex items-center justify-center text-white"
+          style={{ background: classicBannerBg, borderBottomColor: classicAccent }}
+        >
+          <div className="absolute -top-6 -right-6 w-24 h-24 rounded-full bg-white/10 pointer-events-none" />
+          <div className="absolute -bottom-8 -left-6 w-24 h-24 rounded-full bg-white/10 pointer-events-none" />
 
-        <div className="pt-2 border-t border-slate-200 flex items-end justify-between gap-2">
-          <div className="text-[8px] text-slate-500 space-y-0.5 min-w-0">
-            <p className="font-bold text-slate-700 leading-tight line-clamp-2">{schoolAddress}</p>
-            <p className="font-mono truncate">
-              {[school?.phone ? `Ph: ${school.phone}` : null, school?.email || null]
-                .filter(Boolean)
-                .join(' • ')}
-            </p>
-          </div>
-          {config.showSignature && (
-            <CompactSignatureBlock
-              signatureImageUrl={config.signatureImageUrl}
-              principalName={school?.principalName}
-              showPrincipalName={config.showPrincipalName}
-              label={config.signatoryLabel || 'AUTHORIZED SIGNATURE'}
-              color={config.primaryColor}
-              align="right"
-            />
-          )}
+          {renderStaffBrandHeader('Staff Credential')}
         </div>
       </div>
+
+      {renderStaffBackBodyAndFooter(
+        classicAccent,
+        { background: classicBannerBg, borderTopColor: classicAccent },
+        'h-[42px]'
+      )}
     </div>
   );
 };

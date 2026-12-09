@@ -148,7 +148,7 @@ export const StudentVirtualIdView: React.FC = () => {
     const displayName =
       user?.name && !['student', 'parent', 'user'].includes(user.name.toLowerCase())
         ? user.name
-        : 'Student';
+        : '';
     const nameParts = displayName.split(' ');
     return {
       id: (user as any)?.studentId || user?.id || '',
@@ -256,7 +256,7 @@ export const StudentVirtualIdView: React.FC = () => {
               </span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Official digital identity card synced with {schoolProfile?.name || 'School'} records
+              Official digital identity card synced with {schoolProfile?.name || 'institutional'} records
             </p>
           </div>
         </div>

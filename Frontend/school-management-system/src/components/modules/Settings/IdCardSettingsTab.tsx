@@ -72,6 +72,9 @@ export const IdCardSettingsTab: React.FC = () => {
   const [isUploadingSig, setIsUploadingSig] = useState(false);
   const [isLoadingDb, setIsLoadingDb] = useState(true);
 
+  const isEditingRef = useRef(isEditing);
+  isEditingRef.current = isEditing;
+
   const directoryFetchersRef = useRef({ fetchStudents, fetchStaff });
   directoryFetchersRef.current = { fetchStudents, fetchStaff };
 
@@ -79,15 +82,22 @@ export const IdCardSettingsTab: React.FC = () => {
     let mounted = true;
     setIsLoadingDb(true);
     const { fetchStudents: refreshStudents, fetchStaff: refreshStaff } = directoryFetchersRef.current;
-    Promise.all([
-      syncGlobalIdCardConfigFromServer(),
-      typeof refreshStudents === 'function' ? refreshStudents(true).catch(() => {}) : Promise.resolve(),
-      typeof refreshStaff === 'function' ? refreshStaff().catch(() => {}) : Promise.resolve(),
-    ])
-      .then(([synced]) => {
+
+    if (typeof refreshStudents === 'function') {
+      Promise.resolve(refreshStudents(true)).catch(() => {});
+    }
+    if (typeof refreshStaff === 'function') {
+      Promise.resolve(refreshStaff()).catch(() => {});
+    }
+
+    syncGlobalIdCardConfigFromServer()
+      .then((synced) => {
         if (!mounted) return;
-        setConfig(synced);
-        setSavedSnapshot(JSON.stringify(synced));
+        const snapshot = JSON.stringify(synced);
+        setSavedSnapshot(snapshot);
+        if (!isEditingRef.current) {
+          setConfig(synced);
+        }
       })
       .catch(() => {
         // Initial DB config not set yet; keep structural defaults
@@ -95,6 +105,7 @@ export const IdCardSettingsTab: React.FC = () => {
       .finally(() => {
         if (mounted) setIsLoadingDb(false);
       });
+
     return () => {
       mounted = false;
     };
@@ -145,6 +156,59 @@ export const IdCardSettingsTab: React.FC = () => {
   const realStudents = useMemo(() => (Array.isArray(students) ? students.filter(Boolean) : []), [students]);
   const realStaff = useMemo(() => (Array.isArray(staff) ? staff.filter(Boolean) : []), [staff]);
 
+  const resolveEnrolledStudentId = useMemo(() => {
+    const admList = Array.isArray(admissions) ? admissions : [];
+    return (st: any): string => {
+      if (!st) return '';
+      const stAdm = String(st.admissionNo || st.admissionNumber || '').trim();
+      const stReg = String(st.registrationNo || st.registrationNumber || '').trim();
+      const stFullName = `${st.firstName || ''} ${st.lastName || ''}`.trim().toLowerCase() || String(st.studentName || st.name || '').trim().toLowerCase();
+      const matchingAdm = admList.find((a: any) =>
+        (a?.admissionNo && stAdm && String(a.admissionNo).trim() === stAdm) ||
+        (a?.registrationNo && (stReg ? String(a.registrationNo).trim() === stReg : stAdm && String(a.registrationNo).trim() === stAdm)) ||
+        (a?.applicationNo && stAdm && String(a.applicationNo).trim() === stAdm) ||
+        (st.id && a?.id && String(a.id) === String(st.id)) ||
+        (stFullName && a?.applicantName && String(a.applicantName).trim().toLowerCase() === stFullName)
+      );
+
+      const postEnrollCandidates = [
+        st.rollNo,
+        st.rollNumber,
+        st.studentId,
+        matchingAdm?.studentId,
+        matchingAdm?.rollNo,
+        matchingAdm?.registrationNo,
+        st.registrationNo,
+        st.registrationNumber,
+      ]
+        .map((v) => String(v ?? '').trim())
+        .filter(Boolean);
+
+      const stuPrefixed = postEnrollCandidates.find((v) => v.toUpperCase().startsWith('STU-'));
+      if (stuPrefixed) return stuPrefixed;
+
+      const customFormatted = postEnrollCandidates.find(
+        (v) => isNaN(Number(v)) && !/^(ADM|REG|APP)-/i.test(v)
+      );
+      if (customFormatted) return customFormatted;
+
+      const fallbackFormatted = [
+        ...postEnrollCandidates,
+        st.admissionNo,
+        st.admissionNumber,
+      ]
+        .map((v) => String(v ?? '').trim())
+        .find((v) => Boolean(v) && isNaN(Number(v)));
+      if (fallbackFormatted) return fallbackFormatted;
+
+      return (
+        postEnrollCandidates[0] ||
+        stAdm ||
+        String(st.id ?? '').trim()
+      );
+    };
+  }, [admissions]);
+
   const selectedStudentRecord = useMemo(() => {
     if (!selectedStudentId || realStudents.length === 0) return null;
     return realStudents.find((s: any) => String(s.id) === String(selectedStudentId)) || null;
@@ -169,6 +233,17 @@ export const IdCardSettingsTab: React.FC = () => {
           name: rawDetail.studentName || rawDetail.name || selectedStudentRecord.name,
           admissionNo: rawDetail.admissionNumber || rawDetail.admissionNo || selectedStudentRecord.admissionNo,
           rollNo: rawDetail.rollNumber || rawDetail.rollNo || selectedStudentRecord.rollNo,
+          studentId:
+            (typeof rawDetail.rollNumber === 'string' && rawDetail.rollNumber.trim() && isNaN(Number(rawDetail.rollNumber.trim()))
+              ? rawDetail.rollNumber.trim()
+              : '') ||
+            (typeof selectedStudentRecord.studentId === 'string' && selectedStudentRecord.studentId.trim() && isNaN(Number(selectedStudentRecord.studentId.trim()))
+              ? selectedStudentRecord.studentId.trim()
+              : '') ||
+            rawDetail.rollNumber ||
+            selectedStudentRecord.rollNo ||
+            rawDetail.studentId ||
+            selectedStudentRecord.studentId,
           className: rawDetail.className || rawDetail.class || selectedStudentRecord.className,
           section: (rawDetail.sectionName || rawDetail.section || selectedStudentRecord.section || '').replace(/^Section\s*/i, '').trim(),
           dob: (rawDetail.dateOfBirth ? String(rawDetail.dateOfBirth).split('T')[0] : rawDetail.dob) || selectedStudentRecord.dob,
@@ -334,8 +409,7 @@ export const IdCardSettingsTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsEditing(true)}
-              disabled={isLoadingDb}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-60"
+              className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
             >
               <Edit3 className="w-3.5 h-3.5" />
               Edit Design
@@ -366,7 +440,7 @@ export const IdCardSettingsTab: React.FC = () => {
                 ) : (
                   <Save className="w-3.5 h-3.5" />
                 )}
-                {isSaving ? 'Syncing to DB...' : 'Save to Database'}
+                {isSaving ? 'Saving...' : 'Save'}
               </button>
             </>
           )}
@@ -777,7 +851,7 @@ export const IdCardSettingsTab: React.FC = () => {
                     ['showRollNo', 'Roll Number'],
                     ['showDob', 'Date of Birth'],
                     ['showBloodGroup', 'Blood Group'],
-                    ['showAddress', 'Address'],
+                    ['showAddress', 'Address (Back)'],
                     ['showEmergencyContact', 'Emergency Contact (Back)'],
                     ['showSignature', 'Principal Signature'],
                     ['showPrincipalName', 'Principal Name Text'],
@@ -809,7 +883,7 @@ export const IdCardSettingsTab: React.FC = () => {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-500 mb-1">Back Card Heading</label>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">Card Header Title</label>
                   <input
                     type="text"
                     value={config.staff.cardTitle}
@@ -849,7 +923,7 @@ export const IdCardSettingsTab: React.FC = () => {
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                    Ownership Note (supports <code className="text-sky-600">{'{{schoolName}}'}</code>)
+                    Terms &amp; Conditions (supports <code className="text-sky-600">{'{{schoolName}}'}</code>)
                   </label>
                   <textarea
                     rows={2}
@@ -872,9 +946,6 @@ export const IdCardSettingsTab: React.FC = () => {
                     ['showEmail', 'Email Address'],
                     ['showQrCode', 'QR Verification'],
                     ['showBarcode', 'Barcode'],
-                    ['showEmergencyContact', 'Emergency Contact'],
-                    ['showBloodGroup', 'Blood Group'],
-                    ['showValidTill', 'Valid Till'],
                     ['showSignature', 'Signature Block'],
                     ['showPrincipalName', 'Principal Name Text'],
                   ] as const
@@ -908,7 +979,7 @@ export const IdCardSettingsTab: React.FC = () => {
                 <select
                   value={selectedStudentId}
                   onChange={(e) => setSelectedStudentId(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 max-w-[200px]"
+                  className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 w-auto min-w-[210px] max-w-full sm:max-w-[320px]"
                 >
                   <option value="">Select Student</option>
                   {realStudents.map((st: any) => {
@@ -918,7 +989,7 @@ export const IdCardSettingsTab: React.FC = () => {
                       st.fullName ||
                       st.name ||
                       'Student';
-                    const labelCode = st.admissionNo || st.admissionNumber || st.studentId || st.id;
+                    const labelCode = resolveEnrolledStudentId(st);
                     return (
                       <option key={st.id} value={String(st.id)}>
                         {labelName} ({labelCode})
@@ -932,7 +1003,7 @@ export const IdCardSettingsTab: React.FC = () => {
                 <select
                   value={selectedStaffId}
                   onChange={(e) => setSelectedStaffId(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 max-w-[200px]"
+                  className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 w-auto min-w-[210px] max-w-full sm:max-w-[320px]"
                 >
                   <option value="">Select Staff</option>
                   {realStaff.map((sf: any) => {

@@ -63,7 +63,7 @@ import {
 import { PrintableCertificateContainer } from "../Certificates/PrintableCertificateContainer";
 import { formatDateDDMMYYYY } from "../../../utils/dateValidation";
 import { resolveMediaUrl, DEFAULT_USER_AVATAR, createOptimizedAvatarDataUrl } from "../../../utils/mediaUtils";
-import { validateFullName, validateEmail, validate10DigitPhone, validatePhoneNumber, sanitizePhoneInput, sanitizeEmailInput, validateCampusName, validateCampusCode, validateCampusAddress, validateAcademicSessionName, formatTitleCase, validateSearchQuery } from "../../../utils/validation";
+import { validateFullName, validateEmail, validateWebsiteUrl, validate10DigitPhone, validatePhoneNumber, sanitizePhoneInput, sanitizeEmailInput, validateCampusName, validateCampusCode, validateCampusAddress, validateAcademicSessionName, formatTitleCase, validateSearchQuery } from "../../../utils/validation";
 import { SchoolLogoUploader } from "./SchoolLogoUploader";
 import { CertificateSettingsTab } from "./CertificateSettingsTab";
 import { IdCardSettingsTab } from "./IdCardSettingsTab";
@@ -1080,7 +1080,7 @@ export const SettingsView: React.FC = () => {
   const [editingCampus, setEditingCampus] = useState<CampusItem | null>(null);
   const [deletingCampus, setDeletingCampus] = useState<CampusItem | null>(null);
   const [campusErrors, setCampusErrors] = useState<{ name?: string; code?: string; address?: string; phone?: string; email?: string; status?: string }>({});
-  const [schoolProfileErrors, setSchoolProfileErrors] = useState<{ name?: string; email?: string; principalName?: string; boardType?: string }>({});
+  const [schoolProfileErrors, setSchoolProfileErrors] = useState<{ name?: string; email?: string; website?: string; principalName?: string; boardType?: string }>({});
   const handleToggleEditSchoolProfile = () => {
     if (isEditingSchoolProfile) {
       setProfileForm(schoolProfile);
@@ -1231,26 +1231,49 @@ export const SettingsView: React.FC = () => {
       return;
     }
 
+    if (profileForm.website && profileForm.website.trim()) {
+      const websiteRes = validateWebsiteUrl(profileForm.website, false);
+      if (!websiteRes.isValid) {
+        setSchoolProfileErrors((prev) => ({ ...prev, website: websiteRes.error }));
+        addToast("error", "Invalid Website URL", websiteRes.error || "Please enter a valid website URL.");
+        return;
+      }
+    }
+
+    const trimmedProfile: SchoolProfile = {
+      ...profileForm,
+      name: profileForm.name.trim(),
+      tagline: profileForm.tagline?.trim() ?? "",
+      address: profileForm.address?.trim() ?? "",
+      phone: profileForm.phone?.trim() ?? "",
+      email: profileForm.email?.trim() ?? "",
+      website: profileForm.website?.trim() ?? "",
+      principalName: profileForm.principalName?.trim() ?? "",
+      boardType: profileForm.boardType?.trim() ?? "",
+      logoUrl: profileForm.logoUrl || "",
+    };
+
     setIsSavingSchoolProfile(true);
     try {
       // 1. Persist directly to backend database
       await updateSchoolSettingsApi({
-        schoolName: profileForm.name.trim(),
-        tagline: profileForm.tagline?.trim(),
-        address: profileForm.address?.trim(),
-        phone: profileForm.phone?.trim(),
-        email: profileForm.email?.trim(),
-        website: profileForm.website?.trim(),
-        principalName: profileForm.principalName?.trim(),
-        boardType: profileForm.boardType?.trim(),
-        logoUrl: profileForm.logoUrl || "",
+        schoolName: trimmedProfile.name,
+        tagline: trimmedProfile.tagline,
+        address: trimmedProfile.address,
+        phone: trimmedProfile.phone,
+        email: trimmedProfile.email,
+        website: trimmedProfile.website,
+        principalName: trimmedProfile.principalName,
+        boardType: trimmedProfile.boardType,
+        logoUrl: trimmedProfile.logoUrl,
       });
 
-      // 2. Update React application context state
-      updateSchoolProfile(profileForm);
+      // 2. Update React application context state & local form
+      setProfileForm(trimmedProfile);
+      updateSchoolProfile(trimmedProfile, { skipApi: true });
 
       // 3. Dynamically update browser tab title, favicon, and global branding
-      applySchoolBranding(profileForm.name, profileForm.logoUrl);
+      applySchoolBranding(trimmedProfile.name, trimmedProfile.logoUrl);
 
       if (refreshTenant) {
         await refreshTenant();
@@ -2576,20 +2599,35 @@ export const SettingsView: React.FC = () => {
                     <Layout className="w-4 h-4" />
                   </div>
                   <input
-                    type="url"
+                    type="text"
+                    inputMode="url"
                     disabled={!isEditingSchoolProfile}
                     maxLength={100}
-                    placeholder="e.g. https://school.edu"
+                    placeholder="e.g. www.school.edu or https://school.edu"
                     value={profileForm.website}
-                    onChange={(e) =>
-                      setProfileForm((prev) => ({ ...prev, website: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setProfileForm((prev) => ({ ...prev, website: val }));
+                      const res = validateWebsiteUrl(val, false);
+                      setSchoolProfileErrors((prev) => ({ ...prev, website: val.trim() ? res.error : undefined }));
+                    }}
+                    onBlur={() => {
+                      const res = validateWebsiteUrl(profileForm.website || "", false);
+                      setSchoolProfileErrors((prev) => ({ ...prev, website: res.error }));
+                    }}
                     className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm font-semibold transition ${!isEditingSchoolProfile
                       ? "bg-slate-50/80 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 cursor-not-allowed"
-                      : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+                      : schoolProfileErrors.website
+                        ? "bg-rose-50/30 border-rose-400 text-slate-900 dark:text-white focus:ring-2 focus:ring-rose-500/20"
+                        : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
                       }`}
                   />
                 </div>
+                {schoolProfileErrors.website && (
+                  <p className="mt-1 text-xs font-bold text-rose-500 flex items-center gap-1">
+                    <span>⚠️</span> {schoolProfileErrors.website}
+                  </p>
+                )}
               </div>
 
               {/* Principal Name */}

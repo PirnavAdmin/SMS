@@ -47,14 +47,14 @@ namespace SMS.Api.Repositories.Implementations.Settings
 
                 settings = new SchoolSettings
                 {
-                    SchoolName = school?.SchoolName ?? tenantName ?? "School Management System",
-                    Tagline = school != null ? $"{school.SchoolName} - Empowering Education" : "Empowering Minds, Shaping Tomorrow",
-                    Address = school?.Address ?? "School Campus Address",
-                    Phone = school?.Phone ?? "+91 0000000000",
-                    Email = school?.Email ?? "admin@school.internal",
-                    Website = school?.Website ?? "",
-                    PrincipalName = school?.PrincipalName ?? "Principal",
-                    LogoUrl = "",
+                    SchoolName = school?.SchoolName ?? tenantName ?? string.Empty,
+                    Tagline = string.Empty,
+                    Address = school?.Address ?? string.Empty,
+                    Phone = school?.Phone ?? string.Empty,
+                    Email = school?.Email ?? string.Empty,
+                    Website = school?.Website ?? string.Empty,
+                    PrincipalName = school?.PrincipalName ?? string.Empty,
+                    LogoUrl = string.Empty,
                     LogoFormat = "PNG",
                     CampusesJson = "[]",
                     CertificateTemplatesJson = "[]",

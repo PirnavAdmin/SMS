@@ -115,7 +115,7 @@ export const DEFAULT_STAFF_ID_CARD_CONFIG: StaffIdCardConfig = {
   showValidTill: true,
   validTill: '',
   noteTemplate:
-    'This ID card is the property of {{schoolName}} and must be returned upon request or termination.',
+    '1. This card must be carried daily and presented on demand.\n2. If lost or found, please return immediately to the school office.',
   showSignature: true,
   showPrincipalName: true,
   signatureImageUrl: '',
@@ -130,6 +130,13 @@ export const DEFAULT_GLOBAL_ID_CARD_CONFIG: GlobalIdCardConfig = {
 let inMemoryIdCardConfig: GlobalIdCardConfig = mergeGlobalIdCardConfig(null);
 
 export function mergeGlobalIdCardConfig(raw?: Partial<GlobalIdCardConfig> | null): GlobalIdCardConfig {
+  const rawStaffNote = raw?.staff?.noteTemplate;
+  const isLegacyStaffNote =
+    typeof rawStaffNote === 'string' &&
+    /^This ID card is the property of \{\{schoolName\}\} and must be returned upon request or termination\.?$/i.test(
+      rawStaffNote.trim()
+    );
+
   return {
     student: {
       ...DEFAULT_STUDENT_ID_CARD_CONFIG,
@@ -138,6 +145,7 @@ export function mergeGlobalIdCardConfig(raw?: Partial<GlobalIdCardConfig> | null
     staff: {
       ...DEFAULT_STAFF_ID_CARD_CONFIG,
       ...(raw?.staff || {}),
+      ...(isLegacyStaffNote ? { noteTemplate: DEFAULT_STAFF_ID_CARD_CONFIG.noteTemplate } : {}),
     },
     updatedAt: raw?.updatedAt,
   };

@@ -672,7 +672,7 @@ export interface CapacityCheckResult {
 
 interface DataContextType {
   schoolProfile: SchoolProfile;
-  updateSchoolProfile: (profile: Partial<SchoolProfile>) => void;
+  updateSchoolProfile: (profile: Partial<SchoolProfile>, options?: { skipApi?: boolean }) => void;
   academicYears: AcademicYearMaster[];
   addAcademicYear: (ay: Omit<AcademicYearMaster, "id">) => void;
   updateAcademicYear: (
@@ -7041,29 +7041,32 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     }).catch(() => {});
   };
 
-  const updateSchoolProfile = (profile: Partial<SchoolProfile>) => {
-    setSchoolProfile((prev) => {
-      const next = { ...prev, ...profile };
+  const updateSchoolProfile = (
+    profile: Partial<SchoolProfile>,
+    options?: { skipApi?: boolean },
+  ) => {
+    const nextProfile: SchoolProfile = { ...schoolProfile, ...profile };
+    setSchoolProfile((prev) => ({ ...prev, ...profile }));
 
+    if (!options?.skipApi) {
       // Asynchronously persist to database table
       updateSchoolSettingsApi({
-        schoolName: next.name,
-        tagline: next.tagline,
-        address: next.address,
-        phone: next.phone,
-        email: next.email,
-        website: next.website,
-        principalName: next.principalName,
-        logoUrl: next.logoUrl || "",
-        boardType: next.boardType ?? "",
+        schoolName: nextProfile.name,
+        tagline: nextProfile.tagline,
+        address: nextProfile.address,
+        phone: nextProfile.phone,
+        email: nextProfile.email,
+        website: nextProfile.website ?? "",
+        principalName: nextProfile.principalName,
+        logoUrl: nextProfile.logoUrl || "",
+        boardType: nextProfile.boardType ?? "",
       }).catch((err) => {
         console.warn("Failed to save school settings to backend API:", err);
       });
+    }
 
-      applySchoolBranding(next.name, next.logoUrl);
+    applySchoolBranding(nextProfile.name, nextProfile.logoUrl);
 
-      return next;
-    });
     try {
       window.dispatchEvent(new Event("school_profile_updated"));
     } catch (e) {}
@@ -7345,50 +7348,35 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     loadSchoolSettingsFromDb();
     loadReleasedExamResultsFromDb();
 
-    const handleProfileUpdate = () => {
-      try {
-        const storedLogo =
-          localStorage.getItem("school_logo") ??
-          localStorage.getItem("logoUrl") ??
-          localStorage.getItem("schoolLogo");
-
-        const stored =
-          localStorage.getItem("edu_db_profile") ||
-          localStorage.getItem("profile");
-        const parsed = stored ? JSON.parse(stored) : {};
-
-        setSchoolProfile((prev) => {
-          const base = prev || initialSchoolProfile;
-          const effectiveLogo =
-            storedLogo !== null
-              ? storedLogo
-              : parsed?.logoUrl !== undefined
-                ? parsed.logoUrl
-                : (base?.logoUrl ?? "");
-          const next = {
-            ...initialSchoolProfile,
-            ...base,
-            ...(parsed || {}),
-            logoUrl: effectiveLogo,
-          };
-          const isSame =
-            base.name === next.name &&
-            base.tagline === next.tagline &&
-            base.address === next.address &&
-            base.phone === next.phone &&
-            base.email === next.email &&
-            base.website === next.website &&
-            base.principalName === next.principalName &&
-            base.boardType === next.boardType &&
-            base.logoUrl === next.logoUrl;
-          if (isSame) return prev;
-          return next;
-        });
-      } catch (e) {}
+    const handleProfileUpdate = (evt?: Event) => {
+      const detail =
+        evt && 'detail' in evt && typeof (evt as CustomEvent).detail === 'object'
+          ? (evt as CustomEvent).detail
+          : null;
+      if (!detail) return;
+      setSchoolProfile((prev) => {
+        const base = prev || initialSchoolProfile;
+        const next = {
+          ...initialSchoolProfile,
+          ...base,
+          ...detail,
+        };
+        const isSame =
+          base.name === next.name &&
+          base.tagline === next.tagline &&
+          base.address === next.address &&
+          base.phone === next.phone &&
+          base.email === next.email &&
+          base.website === next.website &&
+          base.principalName === next.principalName &&
+          base.boardType === next.boardType &&
+          base.logoUrl === next.logoUrl;
+        if (isSame) return prev;
+        return next;
+      });
     };
 
     window.addEventListener("school_profile_updated", handleProfileUpdate);
-    window.addEventListener("storage", handleProfileUpdate);
     window.addEventListener("focus", loadSchoolSettingsFromDb);
     window.addEventListener("focus", loadReleasedExamResultsFromDb);
     window.addEventListener(
@@ -7404,7 +7392,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
     return () => {
       window.removeEventListener("school_profile_updated", handleProfileUpdate);
-      window.removeEventListener("storage", handleProfileUpdate);
       window.removeEventListener("focus", loadSchoolSettingsFromDb);
       window.removeEventListener("focus", loadReleasedExamResultsFromDb);
       window.removeEventListener(
