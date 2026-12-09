@@ -63,7 +63,7 @@ export const EventsView: React.FC = () => {
   const cleanRole = (role || user?.role || '').toLowerCase().trim();
   const canManageEvents = cleanRole === 'admin' || cleanRole === 'super admin' || cleanRole === 'superadmin' || cleanRole === 'principal';
   const isStudentOrParentRole = cleanRole === 'student' || cleanRole === 'parent';
-  const canAccessSportsRegistration = hasModuleAccess(role || user?.role || '', 'sports-events');
+  const canAccessSportsRegistration = hasModuleAccess(role || user?.role || '', 'sports-registration');
 
   const { addToast } = useToast();
 
@@ -185,16 +185,13 @@ export const EventsView: React.FC = () => {
   }, []);
 
   const getSportsRegUrl = React.useCallback((ev: SportsEventDto) => {
-    if (typeof window === 'undefined') return `?module=sports-events&registerEventId=${ev.eventId}`;
-    return `${window.location.origin}${window.location.pathname}?module=sports-events&registerEventId=${ev.eventId}`;
+    if (typeof window === 'undefined') return `?module=sports-registration&registerEventId=${ev.eventId}`;
+    return `${window.location.origin}${window.location.pathname}?module=sports-registration&registerEventId=${ev.eventId}`;
   }, []);
 
   const handleOpenSportsRegistration = React.useCallback((ev: SportsEventDto) => {
-    try {
-      sessionStorage.setItem('sms_pending_sports_event_registration_id', String(ev.eventId));
-    } catch {}
-    window.dispatchEvent(new CustomEvent('navigate_module', { detail: 'sports-events' }));
     window.dispatchEvent(new CustomEvent('open_sports_event_registration', { detail: { eventId: ev.eventId } }));
+    window.dispatchEvent(new CustomEvent('navigate_module', { detail: 'sports-registration' }));
   }, []);
 
   const handleCopySportsRegistrationLink = React.useCallback(async (ev: SportsEventDto) => {
@@ -1204,6 +1201,7 @@ export const EventsView: React.FC = () => {
                               const info = getSportsEventRegistrationInfo(rawEv);
                               const activeReg = isStudentOrParentRole ? activeRegByEventId.get(rawEv.eventId) : undefined;
                               const isEligible = isViewerEligibleForSportsEvent(rawEv);
+                              if (!activeReg && rawEv.participantType === 'Team') return null;
                               if (activeReg) {
                                 return (
                                   <span className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
@@ -1494,7 +1492,11 @@ export const EventsView: React.FC = () => {
                           {ev.competitionLevel}
                         </span>
                       </div>
-                      {regInfo.isOpen && isEligible ? (
+                      {ev.participantType === 'Team' ? (
+                        <span className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-sky-100 text-sky-700 dark:bg-sky-950/70 dark:text-sky-300 border border-sky-200 dark:border-sky-800 shrink-0">
+                          Team Fixtures
+                        </span>
+                      ) : regInfo.isOpen && isEligible ? (
                         <span className="px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 shrink-0">
                           Registration Open
                         </span>
@@ -1531,7 +1533,7 @@ export const EventsView: React.FC = () => {
                       <span>👤 <strong>Organizer:</strong> {ev.assignedCoachName || 'Sports Department'}</span>
                     </div>
 
-                    {((regInfo.isOpen && isEligible) || !!activeReg) && canAccessSportsRegistration && (
+                    {(((ev.participantType || 'Individual') !== 'Team' && regInfo.isOpen && isEligible) || !!activeReg) && canAccessSportsRegistration && (
                       <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-emerald-50/70 dark:bg-emerald-950/30 -mx-2 px-3 py-2.5 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/60">
                         <div className="text-[11px] text-emerald-800 dark:text-emerald-300 font-semibold">
                           <span className="block font-extrabold">
@@ -1707,7 +1709,7 @@ export const EventsView: React.FC = () => {
               const info = getSportsEventRegistrationInfo(sportsEv);
               const activeReg = isStudentOrParentRole ? activeRegByEventId.get(sportsEv.eventId) : undefined;
               const isEligible = isViewerEligibleForSportsEvent(sportsEv);
-              if (!activeReg && (!isEligible || !info.isOpen)) return null;
+              if (!activeReg && (sportsEv.participantType === 'Team' || !isEligible || !info.isOpen)) return null;
               return (
                 <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between gap-2">
                   <div>

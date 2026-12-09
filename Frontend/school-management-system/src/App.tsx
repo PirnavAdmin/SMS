@@ -373,16 +373,23 @@ const MainLayout: React.FC = () => {
   const { isAuthenticated, user, setUser, role, setRole } = useAuth();
   const { staff, driverMasters, students, admissions } = useData();
   const { setIsSuperAdminScreen, setIsLandingPage } = useTheme();
+  const [pendingSportsEventRegId, setPendingSportsEventRegId] = useState<number | null>(() => {
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const raw = urlParams.get("registerEventId");
+      const parsed = raw ? Number(raw) : NaN;
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    } catch {
+      return null;
+    }
+  });
   const [activeModule, setActiveModuleState] = useState<string>(() => {
     try {
       const urlParams = new URLSearchParams(window.location.search);
       const urlModule = urlParams.get("module");
       const urlRegEventId = urlParams.get("registerEventId");
-      if (urlModule === "sports-events" || urlRegEventId) {
-        if (urlRegEventId) {
-          sessionStorage.setItem("sms_pending_sports_event_registration_id", urlRegEventId);
-        }
-        const targetUrlMod = urlModule || "sports-events";
+      if (urlModule === "sports-events" || urlModule === "sports-registration" || urlRegEventId) {
+        const targetUrlMod = urlRegEventId ? "sports-registration" : (urlModule || "sports-registration");
         localStorage.setItem("active_module", targetUrlMod);
         urlParams.delete("module");
         urlParams.delete("registerEventId");
@@ -418,8 +425,18 @@ const MainLayout: React.FC = () => {
         setPendingChatContactId(targetId);
       }
     };
+    const handleOpenSportsReg = (e: Event) => {
+      const eventId = (e as CustomEvent<{ eventId?: number }>)?.detail?.eventId;
+      if (eventId && Number(eventId) > 0) {
+        setPendingSportsEventRegId(Number(eventId));
+      }
+    };
     window.addEventListener('open_chat_contact', handleOpenChatContact);
-    return () => window.removeEventListener('open_chat_contact', handleOpenChatContact);
+    window.addEventListener('open_sports_event_registration', handleOpenSportsReg);
+    return () => {
+      window.removeEventListener('open_chat_contact', handleOpenChatContact);
+      window.removeEventListener('open_sports_event_registration', handleOpenSportsReg);
+    };
   }, []);
 
   const setActiveModule = useCallback(
@@ -622,15 +639,8 @@ const MainLayout: React.FC = () => {
         const resumeMod = isTimeout
           ? localStorage.getItem("session_resume_module")
           : null;
-        const pendingRegEventId = (() => {
-          try {
-            return sessionStorage.getItem("sms_pending_sports_event_registration_id");
-          } catch {
-            return null;
-          }
-        })();
         const targetMod =
-          pendingRegEventId
+          pendingSportsEventRegId
             ? "sports-events"
             : resumeMod && resumeMod !== "dashboard"
             ? resumeMod
@@ -1540,7 +1550,12 @@ const MainLayout: React.FC = () => {
         return !hasModuleAccess(role || userRole, activeModule) ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
-          <SportsView initialTab={activeModule} onTabChange={setActiveModule} />
+          <SportsView
+            initialTab={activeModule}
+            onTabChange={setActiveModule}
+            pendingRegisterEventId={pendingSportsEventRegId}
+            onClearPendingRegisterEventId={() => setPendingSportsEventRegId(null)}
+          />
         );
       case "canteen":
       case "canteen-dashboard":

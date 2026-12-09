@@ -510,6 +510,7 @@ namespace SMS.Api.Controllers.Sports
             SportId = e.SportId,
             SportName = e.Sport?.SportName ?? "",
             CompetitionLevel = e.CompetitionLevel,
+            ParticipantType = string.Equals(e.ParticipantType, "Team", StringComparison.OrdinalIgnoreCase) ? "Team" : "Individual",
             EventDate = e.EventDate,
             StartTime = e.StartTime,
             EndTime = e.EndTime,
@@ -1374,53 +1375,6 @@ namespace SMS.Api.Controllers.Sports
             return Ok(new { success = true, data, total });
         }
 
-        [HttpPost("disciplines/seed-defaults")]
-        public async Task<IActionResult> SeedDefaultSports([FromQuery] string? branch = null)
-        {
-            if (!IsFullSportsAdmin()) return Forbid();
-            var br = ResolveBranch(branch);
-            var samples = new[]
-            {
-                new { Code = "SPT-CRK", Name = "Cricket", Cat = "Team", Type = "Outdoor", Min = 11, Max = 16, Eq = new[] { "Cricket Bat", "Leather Ball", "Stumps", "Pads & Gloves" } },
-                new { Code = "SPT-FTB", Name = "Football", Cat = "Team", Type = "Outdoor", Min = 11, Max = 18, Eq = new[] { "Football (Size 5)", "Cones", "Goal Nets", "Shin Guards" } },
-                new { Code = "SPT-BKB", Name = "Basketball", Cat = "Team", Type = "Outdoor", Min = 5, Max = 12, Eq = new[] { "Basketball (Size 7)", "Whistle", "Scoreboard" } },
-                new { Code = "SPT-VLB", Name = "Volleyball", Cat = "Team", Type = "Outdoor", Min = 6, Max = 12, Eq = new[] { "Volleyball", "Volleyball Net", "Knee Pads" } },
-                new { Code = "SPT-KBD", Name = "Kabaddi", Cat = "Team", Type = "Outdoor", Min = 7, Max = 12, Eq = new[] { "Kabaddi Mats", "Stopwatch" } },
-                new { Code = "SPT-KHK", Name = "Kho-Kho", Cat = "Team", Type = "Outdoor", Min = 9, Max = 12, Eq = new[] { "Kho-Kho Poles", "Stopwatch" } },
-                new { Code = "SPT-BDM", Name = "Badminton", Cat = "Individual", Type = "Indoor", Min = 1, Max = 4, Eq = new[] { "Badminton Racquets", "Shuttlecocks", "Badminton Net" } },
-                new { Code = "SPT-ATH", Name = "Athletics", Cat = "Individual", Type = "Outdoor", Min = 1, Max = 30, Eq = new[] { "Stopwatch", "Relay Batons", "Starting Blocks", "Measuring Tape" } },
-                new { Code = "SPT-CHS", Name = "Chess", Cat = "Individual", Type = "Indoor", Min = 1, Max = 4, Eq = new[] { "Chess Board", "Chess Clock" } },
-                new { Code = "SPT-SWM", Name = "Swimming", Cat = "Individual", Type = "Outdoor", Min = 1, Max = 10, Eq = new[] { "Kickboards", "Swimming Goggles", "Stopwatch" } },
-                new { Code = "SPT-TT", Name = "Table Tennis", Cat = "Individual", Type = "Indoor", Min = 1, Max = 4, Eq = new[] { "TT Paddles", "TT Balls", "TT Table & Net" } },
-            };
-
-            var existingCodes = await _context.Sports.Where(s => !s.IsDeleted).Select(s => s.SportCode.ToUpper()).ToListAsync();
-            int added = 0;
-            foreach (var sp in samples)
-            {
-                if (existingCodes.Contains(sp.Code)) continue;
-                _context.Sports.Add(new Sport
-                {
-                    SportCode = sp.Code,
-                    SportName = sp.Name,
-                    SportCategory = sp.Cat,
-                    SportType = sp.Type,
-                    MinPlayers = sp.Min,
-                    MaxPlayers = sp.Max,
-                    GenderEligibility = "Both",
-                    AgeGroup = "Under-14 / Under-17",
-                    RequiredEquipmentJson = SerializeList(sp.Eq),
-                    Status = "Active",
-                    BranchName = br,
-                    CreatedBy = GetUserName(),
-                    CreatedAt = DateTime.UtcNow
-                });
-                added++;
-            }
-            if (added > 0) await _context.SaveChangesAsync();
-            return Ok(new { success = true, added, message = added > 0 ? $"Added {added} standard sports." : "Standard sports already exist." });
-        }
-
         [HttpPost("disciplines")]
         public async Task<IActionResult> CreateDiscipline([FromBody] UpsertSportDto dto)
         {
@@ -2118,6 +2072,9 @@ namespace SMS.Api.Controllers.Sports
             if (student == null)
                 return (false, "Selected student does not exist.", null);
 
+            if (string.Equals(evt.ParticipantType, "Team", StringComparison.OrdinalIgnoreCase))
+                return (false, $"{evt.EventName} is configured as a Team event. Manage team fixtures instead.", student);
+
             if (evt.EventStatus == "Completed" || evt.EventStatus == "Cancelled")
                 return (false, $"Cannot register participants when event status is {evt.EventStatus}.", student);
 
@@ -2723,6 +2680,16 @@ namespace SMS.Api.Controllers.Sports
                 return BadRequest(new { success = false, message = "Registration deadline cannot be earlier than registration start date." });
             if (dto.RegistrationDeadline.HasValue && dto.RegistrationDeadline.Value.Date > dto.EventDate.Date)
                 return BadRequest(new { success = false, message = "Registration deadline cannot be after the event date." });
+            var rawParticipantType = (dto.ParticipantType ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(rawParticipantType) &&
+                !string.Equals(rawParticipantType, "Individual", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(rawParticipantType, "Team", StringComparison.OrdinalIgnoreCase))
+            {
+                return BadRequest(new { success = false, message = "Participation type must be Individual or Team." });
+            }
+            var participantType = string.Equals(rawParticipantType, "Team", StringComparison.OrdinalIgnoreCase)
+                ? "Team"
+                : "Individual";
 
             var entity = new SportsEvent
             {
@@ -2732,6 +2699,7 @@ namespace SMS.Api.Controllers.Sports
                 EventType = dto.EventType,
                 SportId = dto.SportId,
                 CompetitionLevel = dto.CompetitionLevel,
+                ParticipantType = participantType,
                 EventDate = dto.EventDate,
                 StartTime = dto.StartTime,
                 EndTime = dto.EndTime,
@@ -2779,12 +2747,23 @@ namespace SMS.Api.Controllers.Sports
                 return BadRequest(new { success = false, message = "Registration deadline cannot be earlier than registration start date." });
             if (dto.RegistrationDeadline.HasValue && dto.RegistrationDeadline.Value.Date > dto.EventDate.Date)
                 return BadRequest(new { success = false, message = "Registration deadline cannot be after the event date." });
+            var rawParticipantType = (dto.ParticipantType ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(rawParticipantType) &&
+                !string.Equals(rawParticipantType, "Individual", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(rawParticipantType, "Team", StringComparison.OrdinalIgnoreCase))
+            {
+                return BadRequest(new { success = false, message = "Participation type must be Individual or Team." });
+            }
+            var participantType = string.Equals(rawParticipantType, "Team", StringComparison.OrdinalIgnoreCase)
+                ? "Team"
+                : "Individual";
 
             entity.EventName = dto.EventName.Trim();
             entity.AcademicYear = dto.AcademicYear.Trim();
             entity.EventType = dto.EventType;
             entity.SportId = dto.SportId;
             entity.CompetitionLevel = dto.CompetitionLevel;
+            entity.ParticipantType = participantType;
             entity.EventDate = dto.EventDate;
             entity.StartTime = dto.StartTime;
             entity.EndTime = dto.EndTime;

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Trophy, Plus, Search, Edit2, Trash2, Eye, X, Sparkles, Upload, Image as ImageIcon
+  Trophy, Plus, Search, Edit2, Trash2, Eye, X, Upload, Image as ImageIcon
 } from 'lucide-react';
 import {
   SportDisciplineDto,
@@ -9,7 +9,6 @@ import {
   createSportDisciplineApi,
   updateSportDisciplineApi,
   deleteSportDisciplineApi,
-  seedDefaultSportsApi,
   uploadSportsFileApi,
 } from '../../../api/sports';
 import { useToast } from '../../../context/ToastContext';
@@ -90,17 +89,6 @@ export const SportsMasterTab: React.FC<SportsMasterTabProps> = ({
   useEffect(() => {
     loadData();
   }, [loadData]);
-
-  const handleSeedSamples = async () => {
-    try {
-      const res = await seedDefaultSportsApi(branch);
-      addToast('success', 'Standard Sports Loaded', res?.message || 'Sample sports initialized.');
-      loadData();
-      onChanged?.();
-    } catch (err: any) {
-      addToast('error', 'Failed', err?.message || 'Could not initialize sample sports.');
-    }
-  };
 
   const openAdd = () => {
     setEditingItem(null);
@@ -293,14 +281,6 @@ export const SportsMasterTab: React.FC<SportsMasterTabProps> = ({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={handleSeedSamples}
-              className={SPORTS_UI.btnSecondary}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>Load Standard Sports</span>
-            </button>
-            <button
-              type="button"
               onClick={openAdd}
               className={SPORTS_UI.btnPrimary}
             >
@@ -321,13 +301,10 @@ export const SportsMasterTab: React.FC<SportsMasterTabProps> = ({
           </div>
           <h4 className={SPORTS_UI.emptyTitle}>No Sports Configured</h4>
           <p className={SPORTS_UI.emptyText}>
-            Add individual or team sports or load standard school sports (Cricket, Football, Basketball, Athletics, Chess, etc.).
+            Add individual or team sports configured for your school.
           </p>
           {canManage && (
             <div className="flex flex-wrap justify-center gap-2 pt-2">
-              <button type="button" onClick={handleSeedSamples} className={SPORTS_UI.btnSecondary}>
-                Load 11 Sample Sports
-              </button>
               <button type="button" onClick={openAdd} className={SPORTS_UI.btnPrimary}>
                 <Plus className="w-4 h-4" /> Add Sport
               </button>
@@ -503,7 +480,7 @@ export const SportsMasterTab: React.FC<SportsMasterTabProps> = ({
                       type="text"
                       value={form.sportName}
                       onChange={(e) => setForm((p) => ({ ...p, sportName: e.target.value }))}
-                      placeholder="e.g. Cricket, Football"
+                      placeholder="Enter sport name"
                       className={SPORTS_UI.input}
                       required
                     />
@@ -514,7 +491,7 @@ export const SportsMasterTab: React.FC<SportsMasterTabProps> = ({
                       type="text"
                       value={form.sportCode}
                       onChange={(e) => setForm((p) => ({ ...p, sportCode: e.target.value.toUpperCase() }))}
-                      placeholder="e.g. SPT-CRK"
+                      placeholder="Enter sport code"
                       className={`${SPORTS_UI.input} font-mono font-bold`}
                       required
                     />
@@ -560,7 +537,7 @@ export const SportsMasterTab: React.FC<SportsMasterTabProps> = ({
                   </div>
                   <div>
                     <label className={SPORTS_UI.label}>Age Group</label>
-                    <input type="text" value={form.ageGroup} onChange={(e) => setForm((p) => ({ ...p, ageGroup: e.target.value }))} placeholder="e.g. Under-14 / Under-17" className={SPORTS_UI.input} />
+                    <input type="text" value={form.ageGroup} onChange={(e) => setForm((p) => ({ ...p, ageGroup: e.target.value }))} placeholder="Enter age group" className={SPORTS_UI.input} />
                   </div>
                   <div>
                     <label className={SPORTS_UI.label}>Status</label>
@@ -580,7 +557,7 @@ export const SportsMasterTab: React.FC<SportsMasterTabProps> = ({
                     type="text"
                     value={form.customEquipment}
                     onChange={(e) => setForm((p) => ({ ...p, customEquipment: e.target.value }))}
-                    placeholder="e.g. Bats, Stumps, Match Balls, Helmets"
+                    placeholder="Enter required equipment items (comma-separated)"
                     className={SPORTS_UI.input}
                   />
                 </div>

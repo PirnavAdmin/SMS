@@ -268,6 +268,7 @@ namespace SMS.Api.Dtos.Sports
         public int SportId { get; set; }
         public string SportName { get; set; } = string.Empty;
         public string CompetitionLevel { get; set; } = "Intra-School";
+        public string ParticipantType { get; set; } = "Individual";
         public DateTime EventDate { get; set; }
         public string StartTime { get; set; } = string.Empty;
         public string EndTime { get; set; } = string.Empty;
@@ -301,6 +302,7 @@ namespace SMS.Api.Dtos.Sports
         [Required]
         public int SportId { get; set; }
         public string CompetitionLevel { get; set; } = "Intra-School";
+        public string ParticipantType { get; set; } = "Individual";
         [Required]
         public DateTime EventDate { get; set; }
         public string StartTime { get; set; } = "09:00 AM";

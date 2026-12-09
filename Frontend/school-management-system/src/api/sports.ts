@@ -184,6 +184,7 @@ export interface SportsEventDto {
   sportId: number;
   sportName: string;
   competitionLevel: 'Intra-School' | 'Inter-School' | 'District' | 'State' | 'National';
+  participantType?: 'Individual' | 'Team';
   eventDate: string;
   startTime: string;
   endTime: string;
@@ -536,8 +537,6 @@ export const fetchSportsDashboardApi = async (params: { academicYear?: string; b
 export const fetchSportsDisciplinesApi = async (params: Record<string, any> = {}) => {
   return apiClient(`/api/sports/disciplines${qs(params)}`);
 };
-export const seedDefaultSportsApi = async (branch?: string) =>
-  apiClient(`/api/sports/disciplines/seed-defaults${qs({ branch })}`, { method: 'POST' });
 export const createSportDisciplineApi = async (payload: any) =>
   apiClient('/api/sports/disciplines', { method: 'POST', body: JSON.stringify(payload) });
 export const updateSportDisciplineApi = async (id: number, payload: any) =>

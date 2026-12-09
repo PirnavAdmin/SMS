@@ -376,6 +376,10 @@ namespace SMS.Api.Models.Sports
         [MaxLength(40)]
         public string CompetitionLevel { get; set; } = "Intra-School"; // Intra-School / Inter-School / District / State / National
 
+        [Required]
+        [MaxLength(20)]
+        public string ParticipantType { get; set; } = "Individual"; // Individual / Team
+
         public DateTime EventDate { get; set; }
 
         [MaxLength(30)]

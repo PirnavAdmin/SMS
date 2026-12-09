@@ -92,10 +92,8 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
   const [participants, setParticipants] = useState<EventParticipantDto[]>([]);
   const [loadingParticipants, setLoadingParticipants] = useState(false);
   const [submittingParticipant, setSubmittingParticipant] = useState(false);
-  const [pType, setPType] = useState<'Individual' | 'Team'>('Individual');
   const [pStudentId, setPStudentId] = useState('');
-  const [pTeamId, setPTeamId] = useState('');
-  const [pRound, setPRound] = useState('Round 1 / Heats');
+  const [pRound, setPRound] = useState('');
   const [pRemarks, setPRemarks] = useState('');
 
   // Inter-School Competition Fixtures & Matches modal
@@ -105,12 +103,12 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
   const [editingMatch, setEditingMatch] = useState<CompetitionMatchDto | null>(null);
   const [matchForm, setMatchForm] = useState({
     matchTitle: '',
-    matchRound: 'Quarter-Final',
+    matchRound: '',
     opponentSchool: '',
     opponentDetails: '',
     teamId: '',
     matchDate: getLocalTodayIso(),
-    matchTime: '10:00',
+    matchTime: '',
     venue: '',
     teamScore: '',
     opponentScore: '',
@@ -126,6 +124,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
     eventType: '' as '' | 'Sports Day' | 'Tournament' | 'Competition',
     sportId: '',
     competitionLevel: '' as '' | 'Intra-School' | 'Inter-School' | 'District' | 'State' | 'National',
+    participantType: '' as '' | 'Individual' | 'Team',
     eventDate: '',
     startTime: '',
     endTime: '',
@@ -231,6 +230,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       eventType: '',
       sportId: '',
       competitionLevel: '',
+      participantType: '',
       eventDate: '',
       startTime: '',
       endTime: '',
@@ -260,14 +260,15 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       eventType: ev.eventType,
       sportId: String(ev.sportId),
       competitionLevel: ev.competitionLevel,
+      participantType: ev.participantType === 'Team' ? 'Team' : 'Individual',
       eventDate: ev.eventDate ? String(ev.eventDate).split('T')[0] : '',
-      startTime: ev.startTime || '09:00',
-      endTime: ev.endTime || '16:00',
+      startTime: ev.startTime || '',
+      endTime: ev.endTime || '',
       venue: ev.venue || '',
       eligibleClasses: ev.eligibleClasses || [],
-      genderCategory: ev.genderCategory || 'Both',
+      genderCategory: ev.genderCategory || '',
       ageCategory: ev.ageCategory || '',
-      maxParticipants: String(ev.maxParticipants || 100),
+      maxParticipants: ev.maxParticipants ? String(ev.maxParticipants) : '',
       registrationStartDate: ev.registrationStartDate ? String(ev.registrationStartDate).split('T')[0] : '',
       registrationDeadline: ev.registrationDeadline ? String(ev.registrationDeadline).split('T')[0] : '',
       participatingSchoolsText: (ev.participatingSchools || []).join(', '),
@@ -310,8 +311,8 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       setFormError('Please select Academic Year.');
       return;
     }
-    if (!form.eventType || !form.competitionLevel || !form.eventStatus) {
-      setFormError('Please select Event Type, Competition Level, and Event Status.');
+    if (!form.eventType || !form.competitionLevel || !form.participantType || !form.eventStatus) {
+      setFormError('Please select Event Type, Event Format (Individual / Team), Competition Level, and Event Status.');
       return;
     }
     if (!form.sportId) {
@@ -355,6 +356,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
         eventType: form.eventType,
         sportId: Number(form.sportId),
         competitionLevel: form.competitionLevel,
+        participantType: form.participantType,
         eventDate: form.eventDate,
         startTime: form.startTime,
         endTime: form.endTime,
@@ -424,29 +426,18 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
 
   const isAlreadyRegisteredSelection = useMemo(() => {
     if (!participantEvent) return false;
-    if (pType === 'Individual') {
-      const targetStudentId = Number(pStudentId || 0);
-      if (!targetStudentId) return false;
-      return participants.some(
-        (p) =>
-          p.participantType === 'Individual' &&
-          Number(p.studentId || 0) === targetStudentId &&
-          p.approvalStatus !== 'Rejected',
-      );
-    }
-    const targetTeamId = Number(pTeamId || 0);
-    if (!targetTeamId) return false;
+    const targetStudentId = Number(pStudentId || 0);
+    if (!targetStudentId) return false;
     return participants.some(
       (p) =>
-        p.participantType === 'Team' &&
-        Number(p.teamId || 0) === targetTeamId &&
+        p.participantType === 'Individual' &&
+        Number(p.studentId || 0) === targetStudentId &&
         p.approvalStatus !== 'Rejected',
     );
-  }, [participantEvent, pType, pStudentId, pTeamId, participants]);
+  }, [participantEvent, pStudentId, participants]);
 
   const openParticipantsModal = useCallback(async (ev: SportsEventDto) => {
     setParticipantEvent(ev);
-    setPType('Individual');
     const eligible = Array.isArray(ev.eligibleClasses)
       ? ev.eligibleClasses.map((c) => c.trim().toLowerCase()).filter(Boolean)
       : [];
@@ -454,8 +445,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       ? lookups.students.filter((s) => eligible.includes((s.className || '').trim().toLowerCase()))
       : lookups.students;
     setPStudentId(!canManage && matchingStudents.length === 1 ? String(matchingStudents[0].studentId) : '');
-    setPTeamId('');
-    setPRound('Round 1 / Heats');
+    setPRound('');
     setPRemarks('');
     setLoadingParticipants(true);
     try {
@@ -467,53 +457,6 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       setLoadingParticipants(false);
     }
   }, [addToast, canManage, lookups.students]);
-
-  const tryOpenPendingEventRegistration = useCallback(async (targetIdRaw?: number | string | null) => {
-    const raw = targetIdRaw != null
-      ? String(targetIdRaw)
-      : (() => {
-          try {
-            return sessionStorage.getItem('sms_pending_sports_event_registration_id');
-          } catch {
-            return null;
-          }
-        })();
-    const targetId = raw ? Number(raw) : 0;
-    if (!targetId || loading) return;
-
-    let match = items.find((ev) => ev.eventId === targetId);
-    if (!match) {
-      try {
-        const res = await fetchSportsEventsApi({ branch, page: 1, pageSize: 100 });
-        const allItems: SportsEventDto[] = Array.isArray(res?.data) ? res.data : [];
-        match = allItems.find((ev) => ev.eventId === targetId);
-      } catch {
-        // Ignore lookup fallback errors
-      }
-    }
-
-    if (match) {
-      try {
-        sessionStorage.removeItem('sms_pending_sports_event_registration_id');
-      } catch {}
-      openParticipantsModal(match);
-    }
-  }, [branch, items, loading, openParticipantsModal]);
-
-  useEffect(() => {
-    tryOpenPendingEventRegistration(null);
-  }, [tryOpenPendingEventRegistration]);
-
-  useEffect(() => {
-    const onOpenEventReg = (e: Event) => {
-      const detailId = (e as CustomEvent<{ eventId?: number }>)?.detail?.eventId;
-      if (detailId) {
-        tryOpenPendingEventRegistration(detailId);
-      }
-    };
-    window.addEventListener('open_sports_event_registration', onOpenEventReg);
-    return () => window.removeEventListener('open_sports_event_registration', onOpenEventReg);
-  }, [tryOpenPendingEventRegistration]);
 
   const isOutsideRegWindow = (ev: SportsEventDto) => {
     const today = getLocalTodayIso();
@@ -527,21 +470,17 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
   const handleAddParticipant = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!participantEvent || submittingParticipant || isAlreadyRegisteredSelection) return;
-    if (pType === 'Individual' && !pStudentId) {
+    if (!pStudentId) {
       addToast('Please select a student.', 'warning');
-      return;
-    }
-    if (pType === 'Team' && !pTeamId) {
-      addToast('Please select a team.', 'warning');
       return;
     }
 
     setSubmittingParticipant(true);
     try {
       const addRes = await addEventParticipantApi(participantEvent.eventId, {
-        participantType: pType,
-        studentId: pType === 'Individual' ? Number(pStudentId) : null,
-        teamId: pType === 'Team' ? Number(pTeamId) : null,
+        participantType: 'Individual',
+        studentId: Number(pStudentId),
+        teamId: null,
         matchRound: pRound.trim() || null,
         remarks: pRemarks.trim() || null,
       });
@@ -551,7 +490,6 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       if (canManage || eligibleStudentOptions.length !== 1) {
         setPStudentId('');
       }
-      setPTeamId('');
       setPRemarks('');
       const res = await fetchEventParticipantsApi(participantEvent.eventId);
       setParticipants(Array.isArray(res?.data) ? res.data : []);
@@ -619,18 +557,15 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
     exportToExcel(rows, `${participantEvent.eventCode}_Participants`, 'Participants');
   };
 
-  // Competition Matches Handlers
-  const openMatchesModal = async (ev: SportsEventDto) => {
-    setMatchesEvent(ev);
-    setEditingMatch(null);
+  const resetMatchForm = useCallback((ev: SportsEventDto) => {
     setMatchForm({
       matchTitle: `${ev.sportName} Match`,
-      matchRound: 'Round 1',
+      matchRound: '',
       opponentSchool: '',
       opponentDetails: '',
       teamId: '',
       matchDate: ev.eventDate ? String(ev.eventDate).split('T')[0] : getLocalTodayIso(),
-      matchTime: ev.startTime || '10:00',
+      matchTime: ev.startTime || '',
       venue: ev.venue || '',
       teamScore: '',
       opponentScore: '',
@@ -639,6 +574,13 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       status: 'Scheduled',
       remarks: '',
     });
+  }, []);
+
+  // Competition Matches Handlers
+  const openMatchesModal = async (ev: SportsEventDto) => {
+    setMatchesEvent(ev);
+    setEditingMatch(null);
+    resetMatchForm(ev);
     setLoadingMatches(true);
     try {
       const res = await fetchCompetitionMatchesApi(ev.eventId);
@@ -653,6 +595,13 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
   const handleSaveMatch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!matchesEvent || !matchForm.matchTitle.trim()) return;
+    if (matchesEvent.competitionLevel === 'Intra-School' && matchForm.teamId && matchForm.opponentSchool) {
+      const selectedTeam1 = teams.find((t) => String(t.teamId) === matchForm.teamId);
+      if (selectedTeam1 && selectedTeam1.teamName === matchForm.opponentSchool) {
+        addToast('Please select two different teams for an Intra-School match.', 'warning');
+        return;
+      }
+    }
     setSaving(true);
     try {
       const payload = {
@@ -679,6 +628,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
         addToast('Match fixture added.', 'success');
       }
       setEditingMatch(null);
+      resetMatchForm(matchesEvent);
       const res = await fetchCompetitionMatchesApi(matchesEvent.eventId);
       setMatches(Array.isArray(res?.data) ? res.data : []);
       await loadData();
@@ -766,6 +716,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
             {items.map((ev) => {
               const regClosedLabel = isOutsideRegWindow(ev);
               const myReg = !canManage ? viewerRegStatusByEventId.get(ev.eventId) : undefined;
+              const isTeamEvent = ev.participantType === 'Team';
               return (
                 <div key={ev.eventId} className={`${SPORTS_UI.card} p-4 sm:p-5 flex flex-col justify-between transition-all hover:shadow-md`}>
                   <div className="space-y-2.5">
@@ -774,6 +725,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className={SPORTS_UI.codePill}>{ev.eventCode}</span>
                           <Badge size="sm" variant="purple">{ev.competitionLevel}</Badge>
+                          <Badge size="sm" variant={isTeamEvent ? 'info' : 'neutral'}>{isTeamEvent ? 'Team' : 'Individual'}</Badge>
                           {myReg && (
                             <Badge
                               size="sm"
@@ -816,9 +768,13 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                         </div>
                       )}
                       <div className="flex items-center justify-between pt-1">
-                        <span className="text-slate-500 dark:text-slate-400 font-medium">Participants / Matches</span>
+                        <span className="text-slate-500 dark:text-slate-400 font-medium">
+                          {isTeamEvent ? 'Fixtures' : 'Participants'}
+                        </span>
                         <span className="font-extrabold text-slate-900 dark:text-white">
-                          {ev.participantsCount}/{ev.maxParticipants} • {ev.matchesCount || 0} Fixtures
+                          {isTeamEvent
+                            ? `${ev.matchesCount || 0} Fixtures`
+                            : `${ev.participantsCount}/${ev.maxParticipants}`}
                         </span>
                       </div>
                       {ev.registrationDeadline && (
@@ -833,12 +789,15 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                   </div>
 
                   <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5">
-                    <button onClick={() => openParticipantsModal(ev)} className={`${SPORTS_UI.btnSecondary} flex-1 py-1.5 px-2.5 text-emerald-700 dark:text-emerald-400`}>
-                      <Users className="w-3.5 h-3.5" /> Participants
-                    </button>
-                    <button onClick={() => openMatchesModal(ev)} className={`${SPORTS_UI.btnSecondary} flex-1 py-1.5 px-2.5 text-sky-700 dark:text-sky-400`}>
-                      <Swords className="w-3.5 h-3.5" /> Fixtures
-                    </button>
+                    {isTeamEvent ? (
+                      <button onClick={() => openMatchesModal(ev)} className={`${SPORTS_UI.btnSecondary} flex-1 py-1.5 px-2.5 text-sky-700 dark:text-sky-400`}>
+                        <Swords className="w-3.5 h-3.5" /> Fixtures
+                      </button>
+                    ) : (
+                      <button onClick={() => openParticipantsModal(ev)} className={`${SPORTS_UI.btnSecondary} flex-1 py-1.5 px-2.5 text-emerald-700 dark:text-emerald-400`}>
+                        <Users className="w-3.5 h-3.5" /> Participants
+                      </button>
+                    )}
                     {canManage && (
                       <>
                         <button onClick={() => openEdit(ev)} className={SPORTS_UI.iconBtnEdit} title="Edit Event">
@@ -883,7 +842,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                 <form onSubmit={handleAddParticipant} className={`${SPORTS_UI.subPanel} space-y-3`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h4 className={SPORTS_UI.groupLabel}>Register Individual / Team</h4>
+                      <h4 className={SPORTS_UI.groupLabel}>Register Individual Student</h4>
                       <span className="px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
                         {participantEvent.participantsCount}/{participantEvent.maxParticipants} Approved
                       </span>
@@ -897,26 +856,10 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                       <span className="text-[11px] font-bold text-rose-600 dark:text-rose-400">{isOutsideRegWindow(participantEvent)}</span>
                     )}
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-                    <div>
-                      <label className={SPORTS_UI.filterLabel}>Type</label>
-                      <select value={pType} onChange={(e) => setPType(e.target.value as any)} className={SPORTS_UI.select}>
-                        <option value="Individual">Individual Student</option>
-                        <option value="Team">Team / Squad</option>
-                      </select>
-                    </div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
                     <div className="md:col-span-2">
-                      <label className={SPORTS_UI.filterLabel}>{pType === 'Individual' ? 'Student *' : 'Team *'}</label>
-                      {pType === 'Individual' ? (
-                        <SearchableSelect options={eligibleStudentOptions} value={pStudentId} onChange={setPStudentId} placeholder="Search eligible student..." />
-                      ) : (
-                        <select value={pTeamId} onChange={(e) => setPTeamId(e.target.value)} className={SPORTS_UI.select}>
-                          <option value="">-- Select Team --</option>
-                          {teams.filter((t) => t.sportId === participantEvent.sportId).map((t) => (
-                            <option key={t.teamId} value={t.teamId}>{t.teamName} ({t.teamCode})</option>
-                          ))}
-                        </select>
-                      )}
+                      <label className={SPORTS_UI.filterLabel}>Student <span className="text-rose-500">*</span></label>
+                      <SearchableSelect options={eligibleStudentOptions} value={pStudentId} onChange={setPStudentId} placeholder="Search eligible student..." />
                     </div>
                     <div>
                       <label className={SPORTS_UI.filterLabel}>Match / Round / Heat</label>
@@ -1048,170 +991,247 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       )}
 
       {/* Inter-School Competition Match Fixtures & Scores Modal */}
-      {matchesEvent && createPortal(
-        <div className={SPORTS_UI.modalBackdrop}>
-          <div className={`${SPORTS_UI.modalBox} max-w-4xl`}>
-            <div className={SPORTS_UI.modalHeader}>
-              <div>
-                <h3 className={SPORTS_UI.modalTitle}>Match Fixtures & Scores — {matchesEvent.eventName}</h3>
-                <p className={SPORTS_UI.modalSubtitle}>
-                  {matchesEvent.competitionLevel} • {matchesEvent.participatingSchools?.length ? `Schools: ${matchesEvent.participatingSchools.join(', ')}` : matchesEvent.venue}
-                </p>
-              </div>
-              <button onClick={() => setMatchesEvent(null)} className={SPORTS_UI.modalCloseBtn}><X className="w-4 h-4" /></button>
-            </div>
+      {matchesEvent && (() => {
+        const isIntraSchoolMatch = matchesEvent.competitionLevel === 'Intra-School';
+        const eventTeams = teams.filter(
+          (t) => t.sportId === matchesEvent.sportId && t.teamStatus !== 'Archived',
+        );
+        const selectedTeam1Name =
+          eventTeams.find((t) => String(t.teamId) === matchForm.teamId)?.teamName || '';
+        const hasCustomOpponentOption =
+          isIntraSchoolMatch &&
+          !!matchForm.opponentSchool &&
+          !eventTeams.some((t) => t.teamName === matchForm.opponentSchool);
 
-            <div className="p-5 sm:p-6 overflow-y-auto space-y-5 text-xs">
-              {canManage && (
-                <form onSubmit={handleSaveMatch} className={`${SPORTS_UI.subPanel} space-y-3`}>
-                  <h4 className={SPORTS_UI.groupLabel}>
-                    {editingMatch ? `Edit Fixture (${editingMatch.matchCode})` : 'Add Competition Match / Fixture'}
-                  </h4>
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                    <div>
-                      <label className={SPORTS_UI.filterLabel}>Match Title <span className="text-rose-500">*</span></label>
-                      <input type="text" value={matchForm.matchTitle} onChange={(e) => setMatchForm({ ...matchForm, matchTitle: e.target.value })} className={SPORTS_UI.input} required />
-                    </div>
-                    <div>
-                      <label className={SPORTS_UI.filterLabel}>Round</label>
-                      <input type="text" value={matchForm.matchRound} onChange={(e) => setMatchForm({ ...matchForm, matchRound: e.target.value })} placeholder="Quarter-Final / Final" className={SPORTS_UI.input} />
-                    </div>
-                    <div>
-                      <label className={SPORTS_UI.filterLabel}>School Team</label>
-                      <select value={matchForm.teamId} onChange={(e) => setMatchForm({ ...matchForm, teamId: e.target.value })} className={SPORTS_UI.select}>
-                        <option value="">-- Optional Team --</option>
-                        {teams.filter((t) => t.sportId === matchesEvent.sportId).map((t) => <option key={t.teamId} value={t.teamId}>{t.teamName}</option>)}
-                      </select>
-                    </div>
-                    <div>
-                      <label className={SPORTS_UI.filterLabel}>Opponent School / Team</label>
-                      <input type="text" value={matchForm.opponentSchool} onChange={(e) => setMatchForm({ ...matchForm, opponentSchool: e.target.value })} placeholder="e.g. St. Xavier High" className={SPORTS_UI.input} />
-                    </div>
-                    <div>
-                      <label className={SPORTS_UI.filterLabel}>Match Date</label>
-                      <DateInput value={matchForm.matchDate} onChange={(e) => setMatchForm({ ...matchForm, matchDate: e.target.value })} className={`${SPORTS_UI.input} font-mono`} />
-                    </div>
-                    <div>
-                      <label className={SPORTS_UI.filterLabel}>School Score</label>
-                      <input type="text" value={matchForm.teamScore} onChange={(e) => setMatchForm({ ...matchForm, teamScore: e.target.value })} placeholder="e.g. 145/4" className={SPORTS_UI.input} />
-                    </div>
-                    <div>
-                      <label className={SPORTS_UI.filterLabel}>Opponent Score</label>
-                      <input type="text" value={matchForm.opponentScore} onChange={(e) => setMatchForm({ ...matchForm, opponentScore: e.target.value })} placeholder="e.g. 132/8" className={SPORTS_UI.input} />
-                    </div>
-                    <div>
-                      <label className={SPORTS_UI.filterLabel}>Match Status</label>
-                      <select value={matchForm.status} onChange={(e) => setMatchForm({ ...matchForm, status: e.target.value as any })} className={SPORTS_UI.select}>
-                        <option value="Scheduled">Scheduled</option>
-                        <option value="In Progress">In Progress</option>
-                        <option value="Completed">Completed</option>
-                        <option value="Cancelled">Cancelled</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
-                    <div>
-                      <label className={SPORTS_UI.filterLabel}>Winner</label>
-                      <input type="text" value={matchForm.winnerName} onChange={(e) => setMatchForm({ ...matchForm, winnerName: e.target.value })} className={SPORTS_UI.input} />
-                    </div>
-                    <div>
-                      <label className={SPORTS_UI.filterLabel}>Runner-Up</label>
-                      <input type="text" value={matchForm.runnerUpName} onChange={(e) => setMatchForm({ ...matchForm, runnerUpName: e.target.value })} className={SPORTS_UI.input} />
-                    </div>
-                    <div className="flex justify-end gap-2">
-                      {editingMatch && (
-                        <button type="button" onClick={() => setEditingMatch(null)} className={SPORTS_UI.btnSecondary}>Reset</button>
-                      )}
-                      <button type="submit" disabled={saving} className={SPORTS_UI.btnPrimary}>
-                        {editingMatch ? 'Update Fixture' : 'Add Fixture'}
-                      </button>
-                    </div>
-                  </div>
-                </form>
-              )}
-
-              {loadingMatches ? (
-                <LoadingSpinner text="Loading match fixtures..." />
-              ) : matches.length === 0 ? (
-                <p className="text-xs text-slate-400 text-center py-6 font-medium">No match fixtures added yet.</p>
-              ) : (
-                <div className={SPORTS_UI.tableWrapper}>
-                  <div className="overflow-x-auto">
-                    <table className={SPORTS_UI.table}>
-                      <thead>
-                        <tr className={SPORTS_UI.theadTr}>
-                          <th className={SPORTS_UI.th}>Fixture</th>
-                          <th className={SPORTS_UI.th}>Opponent</th>
-                          <th className={SPORTS_UI.th}>Scoreboard</th>
-                          <th className={SPORTS_UI.th}>Winner / Runner-Up</th>
-                          <th className={SPORTS_UI.th}>Status</th>
-                          {canManage && <th className={`${SPORTS_UI.th} text-right`}>Actions</th>}
-                        </tr>
-                      </thead>
-                      <tbody className={SPORTS_UI.tbody}>
-                        {matches.map((m) => (
-                          <tr key={m.matchId} className={SPORTS_UI.tr}>
-                            <td className={SPORTS_UI.td}>
-                              <div className="font-bold text-slate-900 dark:text-white">{m.matchTitle}</div>
-                              <div className="text-[11px] text-slate-400 font-medium">{m.matchRound} • {formatToDDMMYYYY(m.matchDate)}</div>
-                            </td>
-                            <td className={SPORTS_UI.td}>{m.opponentSchool || m.opponentDetails || 'Intra-School'}</td>
-                            <td className={`${SPORTS_UI.td} font-mono font-semibold`}>{m.teamScore || '—'} vs {m.opponentScore || '—'}</td>
-                            <td className={SPORTS_UI.td}>
-                              <div className="font-bold text-emerald-700 dark:text-emerald-400">{m.winnerName || 'TBD'}</div>
-                              {m.runnerUpName && <div className="text-[11px] text-slate-400 font-medium">2nd: {m.runnerUpName}</div>}
-                            </td>
-                            <td className={SPORTS_UI.td}>
-                              <Badge
-                                size="sm"
-                                variant={m.status === 'Completed' ? 'success' : m.status === 'In Progress' ? 'warning' : m.status === 'Cancelled' ? 'danger' : 'info'}
-                              >
-                                {m.status}
-                              </Badge>
-                            </td>
-                            {canManage && (
-                              <td className={`${SPORTS_UI.td} text-right whitespace-nowrap`}>
-                                <div className="inline-flex items-center gap-1">
-                                  <button
-                                    onClick={() => {
-                                      setEditingMatch(m);
-                                      setMatchForm({
-                                        matchTitle: m.matchTitle,
-                                        matchRound: m.matchRound || '',
-                                        opponentSchool: m.opponentSchool || '',
-                                        opponentDetails: m.opponentDetails || '',
-                                        teamId: m.teamId ? String(m.teamId) : '',
-                                        matchDate: m.matchDate ? String(m.matchDate).split('T')[0] : getLocalTodayIso(),
-                                        matchTime: m.matchTime || '10:00',
-                                        venue: m.venue || '',
-                                        teamScore: m.teamScore || '',
-                                        opponentScore: m.opponentScore || '',
-                                        winnerName: m.winnerName || '',
-                                        runnerUpName: m.runnerUpName || '',
-                                        status: m.status,
-                                        remarks: m.remarks || '',
-                                      });
-                                    }}
-                                    className={SPORTS_UI.iconBtnEdit}
-                                  >
-                                    <Edit2 className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button onClick={() => handleDeleteMatch(m.matchId)} className={SPORTS_UI.iconBtnDelete}><Trash2 className="w-3.5 h-3.5" /></button>
-                                </div>
-                              </td>
-                            )}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+        return createPortal(
+          <div className={SPORTS_UI.modalBackdrop}>
+            <div className={`${SPORTS_UI.modalBox} max-w-4xl`}>
+              <div className={SPORTS_UI.modalHeader}>
+                <div>
+                  <h3 className={SPORTS_UI.modalTitle}>Match Fixtures & Scores — {matchesEvent.eventName}</h3>
+                  <p className={SPORTS_UI.modalSubtitle}>
+                    {matchesEvent.competitionLevel} • {matchesEvent.participatingSchools?.length ? `Schools: ${matchesEvent.participatingSchools.join(', ')}` : matchesEvent.venue}
+                  </p>
                 </div>
-              )}
+                <button onClick={() => setMatchesEvent(null)} className={SPORTS_UI.modalCloseBtn}><X className="w-4 h-4" /></button>
+              </div>
+
+              <div className="p-5 sm:p-6 overflow-y-auto space-y-5 text-xs">
+                {canManage && (
+                  <form onSubmit={handleSaveMatch} className={`${SPORTS_UI.subPanel} space-y-3`}>
+                    <h4 className={SPORTS_UI.groupLabel}>
+                      {editingMatch ? `Edit Fixture (${editingMatch.matchCode})` : 'Add Competition Match / Fixture'}
+                    </h4>
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                      <div>
+                        <label className={SPORTS_UI.filterLabel}>Match Title <span className="text-rose-500">*</span></label>
+                        <input type="text" value={matchForm.matchTitle} onChange={(e) => setMatchForm({ ...matchForm, matchTitle: e.target.value })} className={SPORTS_UI.input} required />
+                      </div>
+                      <div>
+                        <label className={SPORTS_UI.filterLabel}>Round</label>
+                        <input type="text" value={matchForm.matchRound} onChange={(e) => setMatchForm({ ...matchForm, matchRound: e.target.value })} placeholder="Enter match round" className={SPORTS_UI.input} />
+                      </div>
+                      {isIntraSchoolMatch ? (
+                        <div className="md:col-span-2">
+                          <label className={SPORTS_UI.filterLabel}>Team vs Team</label>
+                          <div className="flex items-center gap-2">
+                            <select
+                              value={matchForm.teamId}
+                              onChange={(e) => {
+                                const nextTeamId = e.target.value;
+                                const nextTeam = eventTeams.find((t) => String(t.teamId) === nextTeamId);
+                                setMatchForm((prev) => ({
+                                  ...prev,
+                                  teamId: nextTeamId,
+                                  opponentSchool:
+                                    nextTeam && prev.opponentSchool === nextTeam.teamName ? '' : prev.opponentSchool,
+                                }));
+                              }}
+                              className={SPORTS_UI.select}
+                            >
+                              <option value="">-- Select Team 1 --</option>
+                              {eventTeams.map((t) => (
+                                <option key={t.teamId} value={t.teamId}>{t.teamName}</option>
+                              ))}
+                            </select>
+                            <span className="text-[11px] font-black uppercase text-slate-400 shrink-0">vs</span>
+                            <select
+                              value={matchForm.opponentSchool}
+                              onChange={(e) => setMatchForm({ ...matchForm, opponentSchool: e.target.value })}
+                              className={SPORTS_UI.select}
+                            >
+                              <option value="">-- Select Team 2 --</option>
+                              {hasCustomOpponentOption && (
+                                <option value={matchForm.opponentSchool}>{matchForm.opponentSchool}</option>
+                              )}
+                              {eventTeams
+                                .filter((t) => !matchForm.teamId || String(t.teamId) !== matchForm.teamId)
+                                .map((t) => (
+                                  <option key={t.teamId} value={t.teamName}>{t.teamName}</option>
+                                ))}
+                            </select>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div>
+                            <label className={SPORTS_UI.filterLabel}>School Team</label>
+                            <select value={matchForm.teamId} onChange={(e) => setMatchForm({ ...matchForm, teamId: e.target.value })} className={SPORTS_UI.select}>
+                              <option value="">-- Optional Team --</option>
+                              {eventTeams.map((t) => <option key={t.teamId} value={t.teamId}>{t.teamName}</option>)}
+                            </select>
+                          </div>
+                          <div>
+                            <label className={SPORTS_UI.filterLabel}>Opponent School / Team</label>
+                            <input type="text" value={matchForm.opponentSchool} onChange={(e) => setMatchForm({ ...matchForm, opponentSchool: e.target.value })} placeholder="e.g. St. Xavier High" className={SPORTS_UI.input} />
+                          </div>
+                        </>
+                      )}
+                      <div>
+                        <label className={SPORTS_UI.filterLabel}>Match Date</label>
+                        <DateInput value={matchForm.matchDate} onChange={(e) => setMatchForm({ ...matchForm, matchDate: e.target.value })} className={`${SPORTS_UI.input} font-mono`} />
+                      </div>
+                      <div>
+                        <label className={SPORTS_UI.filterLabel}>
+                          {isIntraSchoolMatch ? (selectedTeam1Name ? `${selectedTeam1Name} Score` : 'Team 1 Score') : 'School Score'}
+                        </label>
+                        <input type="text" value={matchForm.teamScore} onChange={(e) => setMatchForm({ ...matchForm, teamScore: e.target.value })} placeholder="e.g. 145/4" className={SPORTS_UI.input} />
+                      </div>
+                      <div>
+                        <label className={SPORTS_UI.filterLabel}>
+                          {isIntraSchoolMatch ? (matchForm.opponentSchool ? `${matchForm.opponentSchool} Score` : 'Team 2 Score') : 'Opponent Score'}
+                        </label>
+                        <input type="text" value={matchForm.opponentScore} onChange={(e) => setMatchForm({ ...matchForm, opponentScore: e.target.value })} placeholder="e.g. 132/8" className={SPORTS_UI.input} />
+                      </div>
+                      <div>
+                        <label className={SPORTS_UI.filterLabel}>Match Status</label>
+                        <select value={matchForm.status} onChange={(e) => setMatchForm({ ...matchForm, status: e.target.value as any })} className={SPORTS_UI.select}>
+                          <option value="Scheduled">Scheduled</option>
+                          <option value="In Progress">In Progress</option>
+                          <option value="Completed">Completed</option>
+                          <option value="Cancelled">Cancelled</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                      <div>
+                        <label className={SPORTS_UI.filterLabel}>Winner</label>
+                        <input type="text" value={matchForm.winnerName} onChange={(e) => setMatchForm({ ...matchForm, winnerName: e.target.value })} className={SPORTS_UI.input} />
+                      </div>
+                      <div>
+                        <label className={SPORTS_UI.filterLabel}>Runner-Up</label>
+                        <input type="text" value={matchForm.runnerUpName} onChange={(e) => setMatchForm({ ...matchForm, runnerUpName: e.target.value })} className={SPORTS_UI.input} />
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        {editingMatch && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingMatch(null);
+                              resetMatchForm(matchesEvent);
+                            }}
+                            className={SPORTS_UI.btnSecondary}
+                          >
+                            Reset
+                          </button>
+                        )}
+                        <button type="submit" disabled={saving} className={SPORTS_UI.btnPrimary}>
+                          {editingMatch ? 'Update Fixture' : 'Add Fixture'}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                )}
+
+                {loadingMatches ? (
+                  <LoadingSpinner text="Loading match fixtures..." />
+                ) : matches.length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-6 font-medium">No match fixtures added yet.</p>
+                ) : (
+                  <div className={SPORTS_UI.tableWrapper}>
+                    <div className="overflow-x-auto">
+                      <table className={SPORTS_UI.table}>
+                        <thead>
+                          <tr className={SPORTS_UI.theadTr}>
+                            <th className={SPORTS_UI.th}>Fixture</th>
+                            <th className={SPORTS_UI.th}>{isIntraSchoolMatch ? 'Matchup' : 'Opponent'}</th>
+                            <th className={SPORTS_UI.th}>Scoreboard</th>
+                            <th className={SPORTS_UI.th}>Winner / Runner-Up</th>
+                            <th className={SPORTS_UI.th}>Status</th>
+                            {canManage && <th className={`${SPORTS_UI.th} text-right`}>Actions</th>}
+                          </tr>
+                        </thead>
+                        <tbody className={SPORTS_UI.tbody}>
+                          {matches.map((m) => (
+                            <tr key={m.matchId} className={SPORTS_UI.tr}>
+                              <td className={SPORTS_UI.td}>
+                                <div className="font-bold text-slate-900 dark:text-white">{m.matchTitle}</div>
+                                <div className="text-[11px] text-slate-400 font-medium">{m.matchRound} • {formatToDDMMYYYY(m.matchDate)}</div>
+                              </td>
+                              <td className={SPORTS_UI.td}>
+                                {isIntraSchoolMatch
+                                  ? (m.teamName && m.opponentSchool
+                                      ? `${m.teamName} vs ${m.opponentSchool}`
+                                      : m.teamName || m.opponentSchool || m.opponentDetails || 'Intra-School')
+                                  : (m.opponentSchool || m.opponentDetails || 'Intra-School')}
+                              </td>
+                              <td className={`${SPORTS_UI.td} font-mono font-semibold`}>{m.teamScore || '—'} vs {m.opponentScore || '—'}</td>
+                              <td className={SPORTS_UI.td}>
+                                <div className="font-bold text-emerald-700 dark:text-emerald-400">{m.winnerName || 'TBD'}</div>
+                                {m.runnerUpName && <div className="text-[11px] text-slate-400 font-medium">2nd: {m.runnerUpName}</div>}
+                              </td>
+                              <td className={SPORTS_UI.td}>
+                                <Badge
+                                  size="sm"
+                                  variant={m.status === 'Completed' ? 'success' : m.status === 'In Progress' ? 'warning' : m.status === 'Cancelled' ? 'danger' : 'info'}
+                                >
+                                  {m.status}
+                                </Badge>
+                              </td>
+                              {canManage && (
+                                <td className={`${SPORTS_UI.td} text-right whitespace-nowrap`}>
+                                  <div className="inline-flex items-center gap-1">
+                                    <button
+                                      onClick={() => {
+                                        setEditingMatch(m);
+                                        setMatchForm({
+                                          matchTitle: m.matchTitle,
+                                          matchRound: m.matchRound || '',
+                                          opponentSchool: m.opponentSchool || '',
+                                          opponentDetails: m.opponentDetails || '',
+                                          teamId: m.teamId ? String(m.teamId) : '',
+                                          matchDate: m.matchDate ? String(m.matchDate).split('T')[0] : getLocalTodayIso(),
+                                          matchTime: m.matchTime || '10:00',
+                                          venue: m.venue || '',
+                                          teamScore: m.teamScore || '',
+                                          opponentScore: m.opponentScore || '',
+                                          winnerName: m.winnerName || '',
+                                          runnerUpName: m.runnerUpName || '',
+                                          status: m.status,
+                                          remarks: m.remarks || '',
+                                        });
+                                      }}
+                                      className={SPORTS_UI.iconBtnEdit}
+                                    >
+                                      <Edit2 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button onClick={() => handleDeleteMatch(m.matchId)} className={SPORTS_UI.iconBtnDelete}><Trash2 className="w-3.5 h-3.5" /></button>
+                                  </div>
+                                </td>
+                              )}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        </div>,
-        document.body,
-      )}
+          </div>,
+          document.body,
+        );
+      })()}
 
       {/* Create / Edit Event Modal */}
       {isModalOpen && createPortal(
@@ -1230,7 +1250,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="md:col-span-2">
                   <label className={SPORTS_UI.label}>Event Name <span className="text-rose-500">*</span></label>
-                  <input type="text" value={form.eventName} onChange={(e) => setForm({ ...form, eventName: e.target.value })} placeholder="e.g. Inter-School District Cricket Cup 2026" className={SPORTS_UI.input} required />
+                  <input type="text" value={form.eventName} onChange={(e) => setForm({ ...form, eventName: e.target.value })} placeholder="Enter event name" className={SPORTS_UI.input} required />
                 </div>
                 <div>
                   <label className={SPORTS_UI.label}>Academic Year <span className="text-rose-500">*</span></label>
@@ -1240,23 +1260,33 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                   </select>
                 </div>
 
-                <div>
-                  <label className={SPORTS_UI.label}>Event Type</label>
-                  <select value={form.eventType} onChange={(e) => setForm({ ...form, eventType: e.target.value as any })} className={SPORTS_UI.select} required>
-                    <option value="">Select Event Type</option>
-                    {EVENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className={SPORTS_UI.label}>Sport <span className="text-rose-500">*</span></label>
-                  <SearchableSelect options={sportOptions} value={form.sportId} onChange={(val) => setForm({ ...form, sportId: val })} placeholder="Select sport" />
-                </div>
-                <div>
-                  <label className={SPORTS_UI.label}>Competition Level</label>
-                  <select value={form.competitionLevel} onChange={(e) => setForm({ ...form, competitionLevel: e.target.value as any })} className={SPORTS_UI.select} required>
-                    <option value="">Select Competition Level</option>
-                    {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
-                  </select>
+                <div className="md:col-span-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div>
+                    <label className={SPORTS_UI.label}>Event Type</label>
+                    <select value={form.eventType} onChange={(e) => setForm({ ...form, eventType: e.target.value as any })} className={SPORTS_UI.select} required>
+                      <option value="">Select Event Type</option>
+                      {EVENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className={SPORTS_UI.label}>Event Format <span className="text-rose-500">*</span></label>
+                    <select value={form.participantType} onChange={(e) => setForm({ ...form, participantType: e.target.value as any })} className={SPORTS_UI.select} required>
+                      <option value="">Select Format</option>
+                      <option value="Individual">Individual (Participants)</option>
+                      <option value="Team">Team (Fixtures)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={SPORTS_UI.label}>Sport <span className="text-rose-500">*</span></label>
+                    <SearchableSelect options={sportOptions} value={form.sportId} onChange={(val) => setForm({ ...form, sportId: val })} placeholder="Select sport" />
+                  </div>
+                  <div>
+                    <label className={SPORTS_UI.label}>Competition Level</label>
+                    <select value={form.competitionLevel} onChange={(e) => setForm({ ...form, competitionLevel: e.target.value as any })} className={SPORTS_UI.select} required>
+                      <option value="">Select Competition Level</option>
+                      {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
+                    </select>
+                  </div>
                 </div>
 
                 <div>
@@ -1294,7 +1324,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                 </div>
 
                 <div>
-                  <label className={SPORTS_UI.label}>Max Participants</label>
+                  <label className={SPORTS_UI.label}>{form.participantType === 'Team' ? 'Max Teams' : 'Max Participants'}</label>
                   <input type="number" min={1} value={form.maxParticipants} onChange={(e) => setForm({ ...form, maxParticipants: e.target.value })} className={SPORTS_UI.input} />
                 </div>
                 <div>
