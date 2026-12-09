@@ -640,7 +640,7 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
             <form noValidate onSubmit={handleSaveOutlet} className={CANTEEN_UI.modalBody}>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className={CANTEEN_UI.label}>Outlet Name *</label>
+                  <label className={CANTEEN_UI.label}>Outlet Name <span className="text-red-500">*</span></label>
                   <input
                     type="text"
                     value={outletForm.name}
@@ -670,7 +670,7 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className={CANTEEN_UI.label}>Open Time *</label>
+                  <label className={CANTEEN_UI.label}>Open Time <span className="text-red-500">*</span></label>
                   <input
                     type="time"
                     value={outletForm.openTime}
@@ -683,7 +683,7 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
                   {outletErrors.openTime && <p className={CANTEEN_UI.fieldError}>{outletErrors.openTime}</p>}
                 </div>
                 <div>
-                  <label className={CANTEEN_UI.label}>Close Time *</label>
+                  <label className={CANTEEN_UI.label}>Close Time <span className="text-red-500">*</span></label>
                   <input
                     type="time"
                     value={outletForm.closeTime}
@@ -779,7 +779,7 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
             >
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className={CANTEEN_UI.label}>Customer Name *</label>
+                  <label className={CANTEEN_UI.label}>Customer Name <span className="text-red-500">*</span></label>
                   <input
                     type="text"
                     value={fbForm.customerName}
@@ -792,7 +792,7 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
                   {fbErrors.customerName && <p className={CANTEEN_UI.fieldError}>{fbErrors.customerName}</p>}
                 </div>
                 <div>
-                  <label className={CANTEEN_UI.label}>Rating (1-5) *</label>
+                  <label className={CANTEEN_UI.label}>Rating (1-5) <span className="text-red-500">*</span></label>
                   <select
                     value={fbForm.rating}
                     onChange={(e) => {
@@ -808,7 +808,7 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
                 </div>
               </div>
               <div>
-                <label className={CANTEEN_UI.label}>Subject *</label>
+                <label className={CANTEEN_UI.label}>Subject <span className="text-red-500">*</span></label>
                 <input
                   type="text"
                   value={fbForm.subject}
@@ -821,7 +821,7 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
                 {fbErrors.subject && <p className={CANTEEN_UI.fieldError}>{fbErrors.subject}</p>}
               </div>
               <div>
-                <label className={CANTEEN_UI.label}>Message *</label>
+                <label className={CANTEEN_UI.label}>Message <span className="text-red-500">*</span></label>
                 <textarea
                   rows={3}
                   value={fbForm.message}
@@ -857,7 +857,7 @@ export const CanteenOutletsAndReportsTab: React.FC<CanteenOutletsAndReportsTabPr
             </div>
             <div className={CANTEEN_UI.modalBody}>
               <div>
-                <label className={CANTEEN_UI.label}>Resolution Note *</label>
+                <label className={CANTEEN_UI.label}>Resolution Note <span className="text-red-500">*</span></label>
                 <textarea
                   rows={3}
                   value={resolveNote}
