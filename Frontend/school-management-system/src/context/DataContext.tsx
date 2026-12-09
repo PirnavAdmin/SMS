@@ -24126,7 +24126,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       smsSent: true,
       emailSent: true,
       pushDelivered: true,
-    }).catch((e) => console.warn("API createNotification error:", e));
+    })
+      .then(() => {
+        fetchAnnouncementsData();
+      })
+      .catch((e) => console.warn("API createNotification error:", e));
 
     logActivity("Published Announcement", `Posted: ${newAnn.title}`);
   };
