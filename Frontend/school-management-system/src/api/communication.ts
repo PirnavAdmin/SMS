@@ -47,6 +47,30 @@ export const deleteNotificationApi = async (id: number | string) => {
   return apiClient(`/api/communications/notifications/${id}`, { method: 'DELETE' });
 };
 
+export const fetchReadNotificationIdsApi = async (): Promise<{
+  success: boolean;
+  readIds: string[];
+}> => {
+  return apiClient('/api/communications/notifications/read-ids', { method: 'GET' });
+};
+
+export const markNotificationsReadApi = async (notificationIds: (string | number)[]): Promise<{
+  success: boolean;
+  markedCount?: number;
+  readIds?: string[];
+}> => {
+  const cleanIds = Array.from(
+    new Set(notificationIds.map((id) => String(id).trim()).filter(Boolean))
+  );
+  if (cleanIds.length === 0) {
+    return { success: true, markedCount: 0, readIds: [] };
+  }
+  return apiClient('/api/communications/notifications/mark-read', {
+    method: 'POST',
+    body: JSON.stringify({ notificationIds: cleanIds })
+  });
+};
+
 // ============================
 // MEETINGS API
 // ============================

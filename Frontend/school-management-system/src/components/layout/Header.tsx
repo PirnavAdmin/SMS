@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Search, Sun, Moon, Palette, Bell, Shield, LogOut, Key, Calendar, CheckCircle2,
@@ -13,6 +13,7 @@ import { ConfirmModal } from '../common/ConfirmModal';
 import { resolveMediaUrl, DEFAULT_USER_AVATAR, getInitialsAvatar } from '../../utils/mediaUtils';
 import { fetchBranchesApi, createBranchApi, updateBranchApi, deleteBranchApi } from '../../api/settings';
 import { fetchChatUnreadCountApi, markAllChatMessagesReadApi, UnreadChatMessageSummary } from '../../api/chatApi';
+import { fetchReadNotificationIdsApi, markNotificationsReadApi } from '../../api/communication';
 import { isAnnouncementAudienceMatch } from '../../utils/rbac';
 
 interface HeaderProps {
@@ -375,29 +376,119 @@ export const Header: React.FC<HeaderProps> = ({
     }
   };
 
-  const userNotifStorageKey = useMemo(() => {
-    const userKey = (user?.id || user?.email || user?.name || role || 'user').toString().toLowerCase().trim();
-    return `sms_read_notif_ids_${userKey}`;
+  const userNotifKey = useMemo(() => {
+    return (user?.id || user?.email || user?.name || role || 'user').toString().toLowerCase().trim();
   }, [user, role]);
+
+  const userNotifStorageKey = `sms_read_notif_ids_${userNotifKey}`;
+  const userNotifSyncFlagKey = `sms_read_notif_synced_${userNotifKey}`;
+
+  const pendingReadIdsRef = useRef<Set<string>>(new Set());
 
   const [readNotifIds, setReadNotifIds] = useState<string[]>(() => {
     try {
-      const userKey = (user?.id || user?.email || user?.name || role || 'user').toString().toLowerCase().trim();
-      const saved = localStorage.getItem(`sms_read_notif_ids_${userKey}`);
-      if (saved) return JSON.parse(saved);
+      const saved = localStorage.getItem(userNotifStorageKey);
+      if (saved) return JSON.parse(saved).map((id: any) => String(id));
     } catch {}
     return [];
   });
 
-  // Reload read state when user switches logins
+  const applyReadNotifIds = useCallback((ids: string[], storageKey: string) => {
+    const normalized = Array.from(new Set(ids.map((id) => String(id).trim()).filter(Boolean)));
+    setReadNotifIds((prev) => {
+      if (
+        prev.length === normalized.length &&
+        prev.every((val, idx) => val === normalized[idx])
+      ) {
+        return prev;
+      }
+      return normalized;
+    });
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(normalized));
+    } catch {}
+  }, []);
+
+  // Reload and sync read notification state from backend across devices/sessions
   useEffect(() => {
+    pendingReadIdsRef.current.clear();
+
     try {
       const saved = localStorage.getItem(userNotifStorageKey);
-      setReadNotifIds(saved ? JSON.parse(saved) : []);
+      setReadNotifIds(saved ? JSON.parse(saved).map((id: any) => String(id)) : []);
     } catch {
       setReadNotifIds([]);
     }
-  }, [userNotifStorageKey]);
+
+    if (!user || isSuperAdmin) return;
+
+    let isMounted = true;
+    const syncReadNotifsFromServer = async () => {
+      try {
+        let hasSyncedOnce = false;
+        try {
+          hasSyncedOnce = localStorage.getItem(userNotifSyncFlagKey) === '1';
+        } catch {}
+
+        if (!hasSyncedOnce) {
+          let localIds: string[] = [];
+          try {
+            const saved = localStorage.getItem(userNotifStorageKey);
+            if (saved) {
+              const parsed = JSON.parse(saved);
+              if (Array.isArray(parsed)) {
+                localIds = parsed.map((id: any) => String(id).trim()).filter(Boolean);
+              }
+            }
+          } catch {}
+
+          if (localIds.length > 0) {
+            const syncRes = await markNotificationsReadApi(localIds);
+            if (!isMounted || !syncRes || !syncRes.success) return;
+            try {
+              localStorage.setItem(userNotifSyncFlagKey, '1');
+            } catch {}
+            const serverIds = Array.isArray(syncRes.readIds)
+              ? syncRes.readIds.map((id) => String(id))
+              : localIds;
+            const merged = Array.from(new Set([...serverIds, ...Array.from(pendingReadIdsRef.current)]));
+            applyReadNotifIds(merged, userNotifStorageKey);
+            return;
+          }
+        }
+
+        const res = await fetchReadNotificationIdsApi();
+        if (!isMounted || !res || !res.success || !Array.isArray(res.readIds)) return;
+        try {
+          localStorage.setItem(userNotifSyncFlagKey, '1');
+        } catch {}
+        const serverIds = res.readIds.map((id) => String(id));
+        const merged = Array.from(new Set([...serverIds, ...Array.from(pendingReadIdsRef.current)]));
+        applyReadNotifIds(merged, userNotifStorageKey);
+      } catch {
+        // Ignore transient failures or pre-migration backend; localStorage fallback remains intact
+      }
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      syncReadNotifsFromServer();
+    };
+
+    syncReadNotifsFromServer();
+    const interval = setInterval(syncReadNotifsFromServer, 10000);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('notifications_read_updated', syncReadNotifsFromServer);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('notifications_read_updated', syncReadNotifsFromServer);
+    };
+  }, [user, isSuperAdmin, userNotifStorageKey, userNotifSyncFlagKey, applyReadNotifIds]);
 
   // Listen to broadcast updates across modules
   useEffect(() => {
@@ -472,13 +563,22 @@ export const Header: React.FC<HeaderProps> = ({
       }
     };
 
+    const handleVisibilityOrFocus = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      loadChatUnread();
+    };
+
     loadChatUnread();
     const interval = setInterval(loadChatUnread, 10000);
     window.addEventListener('chat_unread_updated', loadChatUnread);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
     return () => {
       isMounted = false;
       clearInterval(interval);
       window.removeEventListener('chat_unread_updated', loadChatUnread);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
   }, [user, isSuperAdmin]);
 
@@ -492,13 +592,36 @@ export const Header: React.FC<HeaderProps> = ({
     setShowNotifMenu(prev => !prev);
   };
 
-  const markAllAsRead = async () => {
-    const allIds = userNotifications.map(a => String(a.id));
-    const updated = Array.from(new Set([...(readNotifIds || []), ...allIds]));
-    setReadNotifIds(updated);
+  const persistReadIdsToServer = useCallback(async (idsToMark: string[]) => {
+    const cleanIds = Array.from(new Set(idsToMark.map((id) => String(id).trim()).filter(Boolean)));
+    if (cleanIds.length === 0) return;
+    const targetStorageKey = userNotifStorageKey;
+    const targetSyncFlagKey = userNotifSyncFlagKey;
     try {
-      localStorage.setItem(userNotifStorageKey, JSON.stringify(updated));
-    } catch {}
+      const res = await markNotificationsReadApi(cleanIds);
+      cleanIds.forEach((id) => pendingReadIdsRef.current.delete(id));
+      if (res && res.success && Array.isArray(res.readIds)) {
+        try {
+          localStorage.setItem(targetSyncFlagKey, '1');
+        } catch {}
+        const merged = Array.from(
+          new Set([...res.readIds.map((id) => String(id)), ...Array.from(pendingReadIdsRef.current)])
+        );
+        applyReadNotifIds(merged, targetStorageKey);
+      }
+    } catch {
+      cleanIds.forEach((id) => pendingReadIdsRef.current.delete(id));
+    }
+  }, [userNotifStorageKey, userNotifSyncFlagKey, applyReadNotifIds]);
+
+  const markAllAsRead = async () => {
+    const allIds = userNotifications.map(a => String(a.id).trim()).filter(Boolean);
+    if (allIds.length > 0) {
+      allIds.forEach((id) => pendingReadIdsRef.current.add(id));
+      const updated = Array.from(new Set([...(readNotifIds || []), ...allIds]));
+      applyReadNotifIds(updated, userNotifStorageKey);
+      persistReadIdsToServer(allIds);
+    }
 
     if (chatUnreadCount > 0 || unreadChatSenders.length > 0) {
       const senderIds = Array.from(
@@ -517,11 +640,12 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   const markSingleAsRead = (id: string) => {
-    const updated = Array.from(new Set([...(readNotifIds || []), String(id)]));
-    setReadNotifIds(updated);
-    try {
-      localStorage.setItem(userNotifStorageKey, JSON.stringify(updated));
-    } catch {}
+    const strId = String(id).trim();
+    if (!strId) return;
+    pendingReadIdsRef.current.add(strId);
+    const updated = Array.from(new Set([...(readNotifIds || []), strId]));
+    applyReadNotifIds(updated, userNotifStorageKey);
+    persistReadIdsToServer([strId]);
   };
 
   const isBusAttendant = useMemo(() => {
@@ -961,7 +1085,7 @@ export const Header: React.FC<HeaderProps> = ({
                       })}
 
                       {userNotifications.map((ann) => {
-                      const isUnread = !(readNotifIds || []).includes(ann.id);
+                      const isUnread = !(readNotifIds || []).includes(String(ann.id));
                       return (
                         <div
                           key={ann.id}
