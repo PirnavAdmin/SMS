@@ -6,10 +6,14 @@ import {
 import {
   SportDisciplineDto,
   SportsCoachDto,
+  SportsEventDto,
   SportsLookupsResponse,
+  SportsRegistrationDto,
   SportsTeamDto,
   createSportsTeamApi,
   deleteSportsTeamApi,
+  fetchSportsEventsApi,
+  fetchSportsRegistrationsApi,
   fetchSportsTeamsApi,
   getLocalTodayIso,
   updateSportsTeamApi,
@@ -45,6 +49,17 @@ interface MemberDraft {
   jerseyNumber: string;
   memberRole: string;
   fitnessStatus: string;
+}
+
+interface RegisteredStudentOption {
+  studentId: number;
+  admissionNumber: string;
+  studentName: string;
+  className: string;
+  sectionName: string;
+  gender?: string;
+  skillLevel?: string;
+  sources: string[];
 }
 
 export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
@@ -92,10 +107,37 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
   });
   const [membersDraft, setMembersDraft] = useState<MemberDraft[]>([]);
   const [memberPickerId, setMemberPickerId] = useState('');
+  const [events, setEvents] = useState<SportsEventDto[]>([]);
+  const [selectedEventId, setSelectedEventId] = useState('');
+  const [registrations, setRegistrations] = useState<SportsRegistrationDto[]>([]);
+  const [loadingRegistrations, setLoadingRegistrations] = useState(false);
+  const [registrationsError, setRegistrationsError] = useState<string | null>(null);
+  const [registrationRefreshTick, setRegistrationRefreshTick] = useState(0);
 
   useEffect(() => {
     setAyFilter(academicYear || '');
   }, [academicYear]);
+
+  const loadEvents = useCallback(async () => {
+    try {
+      const res = await fetchSportsEventsApi({ branch, page: 1, pageSize: 200 });
+      setEvents(Array.isArray(res?.data) ? res.data : []);
+    } catch {
+      setEvents([]);
+    }
+  }, [branch]);
+
+  useEffect(() => {
+    loadEvents();
+    const handleEventsSync = () => loadEvents();
+    const handleRegsSync = () => setRegistrationRefreshTick((t) => t + 1);
+    window.addEventListener('sports_events_updated', handleEventsSync);
+    window.addEventListener('sports_registrations_updated', handleRegsSync);
+    return () => {
+      window.removeEventListener('sports_events_updated', handleEventsSync);
+      window.removeEventListener('sports_registrations_updated', handleRegsSync);
+    };
+  }, [loadEvents]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -122,20 +164,125 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
     loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    if (!isModalOpen || !form.academicYear || !form.sportId) {
+      setRegistrations([]);
+      setRegistrationsError(null);
+      setLoadingRegistrations(false);
+      return;
+    }
+
+    let active = true;
+    const loadRegisteredStudents = async () => {
+      setLoadingRegistrations(true);
+      setRegistrationsError(null);
+      try {
+        const pageSize = 200;
+        const baseParams = {
+          academicYear: form.academicYear,
+          sportId: Number(form.sportId),
+          eventId: selectedEventId ? Number(selectedEventId) : undefined,
+          branch,
+          pageSize,
+        };
+        const first = await fetchSportsRegistrationsApi({ ...baseParams, page: 1 });
+        const firstItems: SportsRegistrationDto[] = Array.isArray(first?.data) ? first.data : [];
+        const totalCount = Number(first?.total ?? firstItems.length);
+        const all = [...firstItems];
+        if (totalCount > firstItems.length && firstItems.length >= pageSize) {
+          const totalPages = Math.ceil(totalCount / pageSize);
+          for (let p = 2; p <= totalPages; p += 1) {
+            const next = await fetchSportsRegistrationsApi({ ...baseParams, page: p });
+            const nextItems: SportsRegistrationDto[] = Array.isArray(next?.data) ? next.data : [];
+            all.push(...nextItems);
+            if (nextItems.length < pageSize) break;
+          }
+        }
+        if (active) {
+          setRegistrations(all);
+        }
+      } catch (err: any) {
+        if (active) {
+          setRegistrations([]);
+          setRegistrationsError(err?.message || 'Failed to load registered students.');
+        }
+      } finally {
+        if (active) {
+          setLoadingRegistrations(false);
+        }
+      }
+    };
+
+    loadRegisteredStudents();
+    return () => {
+      active = false;
+    };
+  }, [isModalOpen, form.academicYear, form.sportId, selectedEventId, branch, registrationRefreshTick]);
+
   const selectedSport = useMemo(
     () => disciplines.find((d) => String(d.sportId) === form.sportId),
     [disciplines, form.sportId],
   );
 
+  const eventFilterOptions = useMemo(
+    () =>
+      events.filter((ev) => {
+        if (ev.eventStatus === 'Cancelled') return false;
+        if (form.academicYear && ev.academicYear && ev.academicYear !== form.academicYear) return false;
+        if (form.sportId && String(ev.sportId) !== form.sportId) return false;
+        return true;
+      }),
+    [events, form.academicYear, form.sportId],
+  );
+
+  const { approvedRegisteredStudents, pendingRegisteredCount } = useMemo(() => {
+    const byStudent = new Map<number, RegisteredStudentOption>();
+    for (const r of registrations) {
+      if (r.registrationStatus !== 'Approved') continue;
+      const source = r.eventName ? r.eventName : 'Sport Reg.';
+      const existing = byStudent.get(r.studentId);
+      if (existing) {
+        if (!existing.sources.includes(source)) {
+          existing.sources.push(source);
+        }
+      } else {
+        byStudent.set(r.studentId, {
+          studentId: r.studentId,
+          admissionNumber: r.admissionNumber,
+          studentName: r.studentName,
+          className: r.className,
+          sectionName: r.sectionName,
+          gender: r.gender,
+          skillLevel: r.skillLevel,
+          sources: [source],
+        });
+      }
+    }
+
+    const pendingIds = new Set<number>();
+    for (const r of registrations) {
+      if (r.registrationStatus === 'Pending' && !byStudent.has(r.studentId)) {
+        pendingIds.add(r.studentId);
+      }
+    }
+
+    return {
+      approvedRegisteredStudents: Array.from(byStudent.values()),
+      pendingRegisteredCount: pendingIds.size,
+    };
+  }, [registrations]);
+
   const studentOptions = useMemo(() => {
     const existingIds = new Set(membersDraft.map((m) => m.studentId));
-    return lookups.students
+    return approvedRegisteredStudents
       .filter((s) => !existingIds.has(s.studentId))
       .map((s) => ({
         value: String(s.studentId),
-        label: `${s.studentName} (${s.admissionNumber}) - ${s.className} ${s.sectionName}`,
+        label: `${s.studentName} (${s.admissionNumber}) - ${s.className} ${s.sectionName}`.trim(),
+        code: s.sources.join(', '),
+        sublabel: [s.skillLevel, s.gender].filter(Boolean).join(' • '),
       }));
-  }, [lookups.students, membersDraft]);
+  }, [approvedRegisteredStudents, membersDraft]);
 
   const sportOptions = useMemo(
     () => disciplines.map((d) => ({ value: String(d.sportId), label: `${d.sportName} (Max ${d.maxPlayers})` })),
@@ -184,6 +331,9 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
     });
     setMembersDraft([]);
     setMemberPickerId('');
+    setSelectedEventId('');
+    setRegistrations([]);
+    setRegistrationsError(null);
     setIsModalOpen(true);
   };
 
@@ -220,12 +370,36 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
       })),
     );
     setMemberPickerId('');
+    setSelectedEventId('');
+    setRegistrations([]);
+    setRegistrationsError(null);
     setIsModalOpen(true);
+  };
+
+  const handleEventFilterChange = (nextEventId: string) => {
+    setSelectedEventId(nextEventId);
+    setMemberPickerId('');
+    if (!nextEventId) return;
+
+    const ev = events.find((e) => String(e.eventId) === nextEventId);
+    if (!ev) return;
+
+    const nextSportId = String(ev.sportId);
+    const sportChanged = !!form.sportId && form.sportId !== nextSportId;
+    setForm((prev) => ({
+      ...prev,
+      academicYear: ev.academicYear || prev.academicYear,
+      sportId: nextSportId,
+      ...(sportChanged ? { captainStudentId: '', viceCaptainStudentId: '' } : {}),
+    }));
+    if (sportChanged) {
+      setMembersDraft([]);
+    }
   };
 
   const handleAddMember = () => {
     if (!memberPickerId) return;
-    const stu = lookups.students.find((s) => String(s.studentId) === memberPickerId);
+    const stu = approvedRegisteredStudents.find((s) => String(s.studentId) === memberPickerId);
     if (!stu) return;
 
     const maxAllowed = Number(form.maxTeamSize) || selectedSport?.maxPlayers || 15;
@@ -658,7 +832,17 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                   <label className={SPORTS_UI.label}>Academic Year <span className="text-rose-500">*</span></label>
                   <select
                     value={form.academicYear}
-                    onChange={(e) => setForm({ ...form, academicYear: e.target.value })}
+                    onChange={(e) => {
+                      const nextAy = e.target.value;
+                      setForm({ ...form, academicYear: nextAy });
+                      setMemberPickerId('');
+                      if (selectedEventId) {
+                        const ev = events.find((item) => String(item.eventId) === selectedEventId);
+                        if (ev && nextAy && ev.academicYear !== nextAy) {
+                          setSelectedEventId('');
+                        }
+                      }
+                    }}
                     className={SPORTS_UI.select}
                     required
                   >
@@ -673,7 +857,26 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                   <SearchableSelect
                     options={sportOptions}
                     value={form.sportId}
-                    onChange={(val) => setForm((prev) => ({ ...prev, sportId: val }))}
+                    onChange={(val) => {
+                      const sportChanged = val !== form.sportId;
+                      setForm((prev) => ({
+                        ...prev,
+                        sportId: val,
+                        ...(sportChanged && prev.sportId ? { captainStudentId: '', viceCaptainStudentId: '' } : {}),
+                      }));
+                      if (sportChanged) {
+                        setMemberPickerId('');
+                        if (form.sportId) {
+                          setMembersDraft([]);
+                        }
+                        if (selectedEventId) {
+                          const ev = events.find((item) => String(item.eventId) === selectedEventId);
+                          if (ev && val && String(ev.sportId) !== val) {
+                            setSelectedEventId('');
+                          }
+                        }
+                      }
+                    }}
                     placeholder="Select sport"
                   />
                 </div>
@@ -777,7 +980,24 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                     <h4 className={SPORTS_UI.groupLabel}>
                       Team Members ({membersDraft.length} / {form.maxTeamSize || 15})
                     </h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">Add students from Student Master and designate Captain & Vice-Captain.</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                      Add approved students registered for the selected sport or event and designate Captain & Vice-Captain.
+                    </p>
+                  </div>
+                  <div className="min-w-[220px]">
+                    <select
+                      value={selectedEventId}
+                      onChange={(e) => handleEventFilterChange(e.target.value)}
+                      className={SPORTS_UI.filterSelect}
+                      aria-label="Filter registered students by event"
+                    >
+                      <option value="">All Registered (Sport & Events)</option>
+                      {eventFilterOptions.map((ev) => (
+                        <option key={ev.eventId} value={ev.eventId}>
+                          {ev.eventName} ({ev.sportName} • {formatToDDMMYYYY(ev.eventDate)})
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
@@ -787,18 +1007,50 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                       options={studentOptions}
                       value={memberPickerId}
                       onChange={setMemberPickerId}
-                      placeholder="Search student by name or admission no..."
+                      disabled={!form.academicYear || !form.sportId || loadingRegistrations || studentOptions.length === 0}
+                      placeholder={
+                        !form.academicYear || !form.sportId
+                          ? 'Select Academic Year and Sport first...'
+                          : loadingRegistrations
+                            ? 'Loading registered students...'
+                            : studentOptions.length === 0
+                              ? 'No available approved registered students'
+                              : 'Search registered student by name or admission no...'
+                      }
                     />
                   </div>
                   <button
                     type="button"
                     onClick={handleAddMember}
-                    disabled={!memberPickerId}
+                    disabled={!memberPickerId || !form.academicYear || !form.sportId || loadingRegistrations}
                     className={SPORTS_UI.btnPrimary}
                   >
                     <UserPlus className="w-3.5 h-3.5" /> Add Player
                   </button>
                 </div>
+
+                {form.academicYear && form.sportId && (
+                  <div className="text-[11px] font-medium">
+                    {loadingRegistrations ? (
+                      <span className="text-slate-500 dark:text-slate-400">Checking approved registrations...</span>
+                    ) : registrationsError ? (
+                      <span className="text-rose-600 dark:text-rose-400 font-semibold">{registrationsError}</span>
+                    ) : approvedRegisteredStudents.length === 0 ? (
+                      <span className="text-amber-700 dark:text-amber-400 font-semibold">
+                        No approved students registered for this {selectedEventId ? 'event' : 'sport'} in {form.academicYear}.
+                        {pendingRegisteredCount > 0
+                          ? ` (${pendingRegisteredCount} registration(s) pending approval in Student Registration.)`
+                          : ' Register and approve students in Student Registration first.'}
+                      </span>
+                    ) : (
+                      <span className="text-slate-500 dark:text-slate-400">
+                        Showing <strong className="text-slate-700 dark:text-slate-200">{approvedRegisteredStudents.length}</strong> approved registered student(s)
+                        {selectedEventId ? ' for this event' : ' for this sport'}
+                        {pendingRegisteredCount > 0 ? ` • ${pendingRegisteredCount} pending approval` : ''}.
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>

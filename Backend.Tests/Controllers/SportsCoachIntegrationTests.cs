@@ -967,5 +967,52 @@ namespace Backend.Tests.Controllers
             Assert.Equal("Approved", studentRegsData[0].GetProperty("registrationStatus").GetString());
             Assert.Equal(eventId, studentRegsData[0].GetProperty("eventId").GetInt32());
         }
+
+        [Fact]
+        public async Task GetRegistrations_FiltersByEventIdAndSportId()
+        {
+            using var db = CreateDbContext();
+            var (_, _, _, _, cricket, football, cls1, _) = await SeedAsync(db);
+            var adminController = CreateAdminController(db);
+
+            db.Students.AddRange(
+                new Student { StudentId = 6001, AdmissionNumber = "ADM-6001", RollNumber = "01", StudentName = "Cricket Event Student", ClassId = cls1.ClassId, IsDeleted = false },
+                new Student { StudentId = 6002, AdmissionNumber = "ADM-6002", RollNumber = "02", StudentName = "Cricket Sport Student", ClassId = cls1.ClassId, IsDeleted = false },
+                new Student { StudentId = 6003, AdmissionNumber = "ADM-6003", RollNumber = "03", StudentName = "Football Student", ClassId = cls1.ClassId, IsDeleted = false }
+            );
+            var cricketEvent = new SportsEvent
+            {
+                EventCode = "EVT-6001",
+                EventName = "Cricket Trials",
+                AcademicYear = "2026-27",
+                EventType = "Competition",
+                SportId = cricket.SportId,
+                CompetitionLevel = "Intra-School",
+                ParticipantType = "Individual",
+                EventDate = DateTime.UtcNow.AddDays(5),
+                Venue = "Ground",
+                MaxParticipants = 20,
+                EventStatus = "Upcoming"
+            };
+            db.SportsEvents.Add(cricketEvent);
+            await db.SaveChangesAsync();
+
+            db.SportsRegistrations.AddRange(
+                new SportsRegistration { RegistrationCode = "SREG-6001", AcademicYear = "2026-27", StudentId = 6001, SportId = cricket.SportId, EventId = cricketEvent.EventId, RegistrationStatus = "Approved", CreatedBy = "Admin" },
+                new SportsRegistration { RegistrationCode = "SREG-6002", AcademicYear = "2026-27", StudentId = 6002, SportId = cricket.SportId, EventId = null, RegistrationStatus = "Approved", CreatedBy = "Admin" },
+                new SportsRegistration { RegistrationCode = "SREG-6003", AcademicYear = "2026-27", StudentId = 6003, SportId = football.SportId, EventId = null, RegistrationStatus = "Approved", CreatedBy = "Admin" }
+            );
+            await db.SaveChangesAsync();
+
+            var bySportOk = Assert.IsType<OkObjectResult>(await adminController.GetRegistrations(academicYear: "2026-27", sportId: cricket.SportId));
+            using var bySportDoc = JsonDocument.Parse(JsonSerializer.Serialize(bySportOk.Value, CamelJson));
+            Assert.Equal(2, bySportDoc.RootElement.GetProperty("data").GetArrayLength());
+
+            var byEventOk = Assert.IsType<OkObjectResult>(await adminController.GetRegistrations(academicYear: "2026-27", sportId: cricket.SportId, eventId: cricketEvent.EventId));
+            using var byEventDoc = JsonDocument.Parse(JsonSerializer.Serialize(byEventOk.Value, CamelJson));
+            var eventData = byEventDoc.RootElement.GetProperty("data");
+            Assert.Equal(1, eventData.GetArrayLength());
+            Assert.Equal(6001, eventData[0].GetProperty("studentId").GetInt32());
+        }
     }
 }

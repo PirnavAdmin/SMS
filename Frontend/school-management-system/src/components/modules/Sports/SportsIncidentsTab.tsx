@@ -58,7 +58,6 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
   const [events, setEvents] = useState<SportsEventDto[]>([]);
   const [timetables, setTimetables] = useState<SportsTimetableDto[]>([]);
 
-  const [ayFilter, setAyFilter] = useState(academicYear || '');
   const [sportFilter, setSportFilter] = useState('');
   const [severityFilter, setSeverityFilter] = useState('All');
   const [recoveryFilter, setRecoveryFilter] = useState('All');
@@ -94,16 +93,12 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
     followUpRemarks: '',
   });
 
-  useEffect(() => {
-    setAyFilter(academicYear || '');
-  }, [academicYear]);
-
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const [incRes, evRes, ttRes] = await Promise.all([
         fetchSportsIncidentsApi({
-          academicYear: ayFilter,
+          academicYear: academicYear || '',
           sportId: sportFilter ? Number(sportFilter) : undefined,
           severity: severityFilter,
           recoveryStatus: recoveryFilter,
@@ -112,8 +107,8 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
           page,
           pageSize,
         }),
-        fetchSportsEventsApi({ academicYear: ayFilter, branch, page: 1, pageSize: 100 }),
-        fetchSportsTimetableApi({ academicYear: ayFilter, branch }),
+        fetchSportsEventsApi({ academicYear: academicYear || '', branch, page: 1, pageSize: 100 }),
+        fetchSportsTimetableApi({ academicYear: academicYear || '', branch }),
       ]);
       setItems(Array.isArray(incRes?.data) ? incRes.data : []);
       setTotal(Number(incRes?.total || 0));
@@ -124,7 +119,7 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [ayFilter, sportFilter, severityFilter, recoveryFilter, search, branch, page, addToast]);
+  }, [academicYear, sportFilter, severityFilter, recoveryFilter, search, branch, page, addToast]);
 
   useEffect(() => {
     loadData();
@@ -143,7 +138,7 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
     setEditingItem(null);
     setFormError(null);
     setForm({
-      academicYear: '',
+      academicYear: academicYear || lookups.academicYears[0] || '',
       studentId: '',
       sportId: '',
       sessionContext: '',
@@ -199,8 +194,9 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
     if (saving) return;
     setFormError(null);
 
-    if (!form.academicYear || !form.studentId || !form.sportId) {
-      setFormError('Academic Year, Student, and Sport are required.');
+    const resolvedAcademicYear = form.academicYear || academicYear || lookups.academicYears[0] || '';
+    if (!form.studentId || !form.sportId) {
+      setFormError('Student and Sport are required.');
       return;
     }
     if (!form.incidentDate) {
@@ -221,7 +217,7 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
     try {
       const incidentDateTime = `${form.incidentDate}T${form.incidentTime || '09:00'}:00`;
       const payload = {
-        academicYear: form.academicYear,
+        academicYear: resolvedAcademicYear,
         studentId: Number(form.studentId),
         sportId: Number(form.sportId),
         eventId: form.sessionContext === 'event' && form.eventId ? Number(form.eventId) : null,
@@ -287,9 +283,9 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className={`${SPORTS_UI.panel} flex flex-wrap items-center justify-between gap-3`}>
-        <div className="flex flex-wrap items-center gap-2.5 flex-1">
-          <div className="relative min-w-[200px] flex-1 max-w-xs">
+      <div className={`${SPORTS_UI.panel} flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3`}>
+        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+          <div className="relative min-w-[180px] flex-1 max-w-xs">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -299,10 +295,6 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
               className={SPORTS_UI.searchInput}
             />
           </div>
-          <select value={ayFilter} onChange={(e) => { setAyFilter(e.target.value); setPage(1); }} className={SPORTS_UI.filterSelect}>
-            <option value="">All Academic Years</option>
-            {lookups.academicYears.map((y) => <option key={y} value={y}>{y}</option>)}
-          </select>
           <select value={sportFilter} onChange={(e) => { setSportFilter(e.target.value); setPage(1); }} className={SPORTS_UI.filterSelect}>
             <option value="">All Sports</option>
             {disciplines.map((d) => <option key={d.sportId} value={d.sportId}>{d.sportName}</option>)}
@@ -319,8 +311,9 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
 
         {canLog && (
           <button
+            type="button"
             onClick={openCreate}
-            className={SPORTS_UI.btnPrimary}
+            className={`${SPORTS_UI.btnPrimary} whitespace-nowrap`}
           >
             <Plus className="w-4 h-4" /> Log Injury / Incident
           </button>
@@ -450,14 +443,7 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
               {formError && <div className={SPORTS_UI.formError}>{formError}</div>}
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div>
-                  <label className={SPORTS_UI.label}>Academic Year <span className="text-rose-500">*</span></label>
-                  <select value={form.academicYear} onChange={(e) => setForm({ ...form, academicYear: e.target.value })} className={SPORTS_UI.select} required>
-                    <option value="">Select Academic Year</option>
-                    {lookups.academicYears.map((y) => <option key={y} value={y}>{y}</option>)}
-                  </select>
-                </div>
-                <div className="md:col-span-2">
+                <div className="md:col-span-3">
                   <label className={SPORTS_UI.label}>Student <span className="text-rose-500">*</span></label>
                   <SearchableSelect options={studentOptions} value={form.studentId} onChange={(val) => setForm({ ...form, studentId: val })} placeholder="Search student..." />
                 </div>

@@ -1828,6 +1828,7 @@ namespace SMS.Api.Controllers.Sports
         public async Task<IActionResult> GetRegistrations(
             [FromQuery] string? academicYear = null,
             [FromQuery] int? sportId = null,
+            [FromQuery] int? eventId = null,
             [FromQuery] string? className = null,
             [FromQuery] string? section = null,
             [FromQuery] string? status = null,
@@ -1850,6 +1851,7 @@ namespace SMS.Api.Controllers.Sports
             if (ay != null) query = query.Where(r => r.AcademicYear == ay);
             if (br != null) query = query.Where(r => r.BranchName == null || r.BranchName == br);
             if (sportId.HasValue) query = query.Where(r => r.SportId == sportId.Value);
+            if (eventId.HasValue) query = query.Where(r => r.EventId == eventId.Value);
             if (!string.IsNullOrWhiteSpace(status) && status != "All") query = query.Where(r => r.RegistrationStatus == status);
             if (!string.IsNullOrWhiteSpace(className) && className != "All")
             {

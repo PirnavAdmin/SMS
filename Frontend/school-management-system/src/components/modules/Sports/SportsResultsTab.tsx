@@ -45,7 +45,6 @@ interface SportsResultsTabProps {
 
 const POSITIONS = ['1st', '2nd', '3rd', 'Participation'] as const;
 const MEDALS = ['Gold', 'Silver', 'Bronze', 'None'] as const;
-const LEVELS = ['Intra-School', 'Inter-School', 'District', 'State', 'National'] as const;
 
 export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
   lookups,
@@ -72,10 +71,8 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
 
-  const [ayFilter, setAyFilter] = useState(academicYear || '');
   const [sportFilter, setSportFilter] = useState('');
   const [medalFilter, setMedalFilter] = useState('All');
-  const [levelFilter, setLevelFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const pageSize = 12;
@@ -113,17 +110,17 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
     try {
       const [resList, achList, evRes, tmRes] = await Promise.all([
         fetchSportsResultsApi({
-          academicYear: ayFilter,
+          academicYear: academicYear || '',
           sportId: sportFilter ? Number(sportFilter) : undefined,
           medal: medalFilter,
-          level: levelFilter,
+          level: 'All',
           search,
           branch,
           page,
           pageSize,
         }),
         fetchSportsAchievementsApi({
-          academicYear: ayFilter,
+          academicYear: academicYear || '',
           sportId: sportFilter ? Number(sportFilter) : undefined,
           medal: medalFilter,
           search,
@@ -131,8 +128,8 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
           page: 1,
           pageSize: 100,
         }),
-        fetchSportsEventsApi({ academicYear: ayFilter, branch, page: 1, pageSize: 200 }),
-        fetchSportsTeamsApi({ academicYear: ayFilter, branch, page: 1, pageSize: 200 }),
+        fetchSportsEventsApi({ academicYear: academicYear || '', branch, page: 1, pageSize: 200 }),
+        fetchSportsTeamsApi({ academicYear: academicYear || '', branch, page: 1, pageSize: 200 }),
       ]);
       setResults(Array.isArray(resList?.data) ? resList.data : []);
       setTotal(Number(resList?.total || 0));
@@ -144,14 +141,17 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [ayFilter, sportFilter, medalFilter, levelFilter, search, branch, page, addToast]);
-
-  useEffect(() => {
-    setAyFilter(academicYear || '');
-  }, [academicYear]);
+  }, [academicYear, sportFilter, medalFilter, search, branch, page, addToast]);
 
   useEffect(() => {
     loadData();
+    const onSportsSync = () => loadData();
+    window.addEventListener('sports_events_updated', onSportsSync);
+    window.addEventListener('sports_teams_updated', onSportsSync);
+    return () => {
+      window.removeEventListener('sports_events_updated', onSportsSync);
+      window.removeEventListener('sports_teams_updated', onSportsSync);
+    };
   }, [loadData]);
 
   const medalStats = useMemo(() => {
@@ -263,10 +263,9 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
         if (editingResult?.eventId === ev.eventId) return true;
         if (String(ev.eventId) === form.eventId) return true;
         if ((ev.eventStatus || '').trim() === 'Cancelled') return false;
-        if (form.academicYear && ev.academicYear && ev.academicYear !== form.academicYear) return false;
         return true;
       }),
-    [events, editingResult, form.eventId, form.academicYear],
+    [events, editingResult, form.eventId],
   );
 
   const selectableTeams = useMemo(
@@ -291,16 +290,23 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
     if (saving) return;
     setFormError(null);
 
-    if (!form.academicYear) {
-      setFormError('Please select Academic Year.');
-      return;
-    }
+    const resolvedAcademicYear =
+      selectedEvent?.academicYear || form.academicYear || academicYear || lookups.academicYears[0] || '';
+    const resolvedSportId = selectedEvent ? selectedEvent.sportId : Number(form.sportId);
+    const resolvedCompetitionLevel = selectedEvent
+      ? selectedEvent.competitionLevel
+      : form.competitionLevel || 'Intra-School';
+
     if (!form.eventId) {
       setFormError('Please select Sports Event.');
       return;
     }
-    if (!form.sportId) {
-      setFormError('Please select a sport.');
+    if (!resolvedAcademicYear) {
+      setFormError('Selected event does not have a valid academic year.');
+      return;
+    }
+    if (!resolvedSportId) {
+      setFormError('Selected event does not have a valid sport.');
       return;
     }
     if (!effectiveParticipantType) {
@@ -339,10 +345,10 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
     setSaving(true);
     try {
       const payload = {
-        academicYear: form.academicYear,
+        academicYear: resolvedAcademicYear,
         eventId: Number(form.eventId),
-        sportId: Number(form.sportId),
-        competitionLevel: form.competitionLevel || 'Intra-School',
+        sportId: resolvedSportId,
+        competitionLevel: resolvedCompetitionLevel,
         competitionCategory: form.competitionCategory.trim() || null,
         participantType: effectiveParticipantType,
         studentId: effectiveParticipantType === 'Individual' ? Number(form.studentId) : null,
@@ -507,16 +513,18 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
       </div>
 
       {/* Filters & View Switch */}
-      <div className={`${SPORTS_UI.panel} flex flex-wrap items-center justify-between gap-3`}>
-        <div className="flex flex-wrap items-center gap-2 flex-1">
-          <div className={SPORTS_UI.subTabBar}>
+      <div className={`${SPORTS_UI.panel} flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3`}>
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+          <div className={`${SPORTS_UI.subTabBar} shrink-0`}>
             <button
+              type="button"
               onClick={() => setSubTab('results')}
               className={SPORTS_UI.subTabBtn(subTab === 'results')}
             >
               Event Results
             </button>
             <button
+              type="button"
               onClick={() => setSubTab('achievements')}
               className={SPORTS_UI.subTabBtn(subTab === 'achievements')}
             >
@@ -524,7 +532,7 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
             </button>
           </div>
 
-          <div className="relative min-w-[180px] flex-1 max-w-xs">
+          <div className="relative min-w-[160px] flex-1 max-w-xs">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -534,16 +542,6 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
               className={SPORTS_UI.searchInput}
             />
           </div>
-          <select
-            value={ayFilter}
-            onChange={(e) => { setAyFilter(e.target.value); setPage(1); }}
-            className={SPORTS_UI.filterSelect}
-          >
-            <option value="">All Academic Years</option>
-            {lookups.academicYears.map((y) => (
-              <option key={y} value={y}>{y}</option>
-            ))}
-          </select>
           <select
             value={sportFilter}
             onChange={(e) => { setSportFilter(e.target.value); setPage(1); }}
@@ -568,8 +566,9 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
 
         {canManage && (
           <button
+            type="button"
             onClick={openCreate}
-            className={SPORTS_UI.btnPrimary}
+            className={`${SPORTS_UI.btnPrimary} whitespace-nowrap`}
           >
             <Plus className="w-4 h-4" /> Record Result
           </button>
@@ -796,37 +795,7 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
               )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className={SPORTS_UI.label}>Academic Year <span className="text-rose-500">*</span></label>
-                  <select
-                    value={form.academicYear}
-                    onChange={(e) => {
-                      const nextAy = e.target.value;
-                      setForm((prev) => {
-                        const currentEv = prev.eventId ? events.find((x) => String(x.eventId) === prev.eventId) : undefined;
-                        const keepEv = !currentEv || !nextAy || currentEv.academicYear === nextAy;
-                        return {
-                          ...prev,
-                          academicYear: nextAy,
-                          eventId: keepEv ? prev.eventId : '',
-                          sportId: keepEv ? prev.sportId : '',
-                          competitionLevel: keepEv ? prev.competitionLevel : '',
-                          participantType: keepEv ? prev.participantType : '',
-                          studentId: keepEv ? prev.studentId : '',
-                          teamId: keepEv ? prev.teamId : '',
-                        };
-                      });
-                    }}
-                    className={SPORTS_UI.select}
-                    required
-                  >
-                    <option value="">Select Academic Year</option>
-                    {lookups.academicYears.map((y) => (
-                      <option key={y} value={y}>{y}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
+                <div className="md:col-span-2">
                   <label className={SPORTS_UI.label}>Sports Event <span className="text-rose-500">*</span></label>
                   <select
                     value={form.eventId}
@@ -858,55 +827,23 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
                   </select>
                 </div>
 
-                <div>
-                  <label className={SPORTS_UI.label}>Sport <span className="text-rose-500">*</span></label>
-                  <select
-                    value={form.sportId}
-                    onChange={(e) => setForm({ ...form, sportId: e.target.value })}
-                    className={SPORTS_UI.select}
-                    required
-                  >
-                    <option value="">Select Sport</option>
-                    {disciplines.map((d) => (
-                      <option key={d.sportId} value={d.sportId}>{d.sportName}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className={SPORTS_UI.label}>Competition Level</label>
-                  <select
-                    value={form.competitionLevel}
-                    onChange={(e) => setForm({ ...form, competitionLevel: e.target.value })}
-                    className={SPORTS_UI.select}
-                  >
-                    <option value="">Select Competition Level</option>
-                    {LEVELS.map((l) => (
-                      <option key={l} value={l}>{l}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className={SPORTS_UI.label}>Participant Type <span className="text-rose-500">*</span></label>
-                  <select
-                    value={effectiveParticipantType}
-                    disabled
-                    className={`${SPORTS_UI.select} disabled:opacity-75 disabled:cursor-not-allowed`}
-                    required
-                  >
-                    <option value="">Select Sports Event First</option>
-                    <option value="Individual">Individual Student (Configured by Event)</option>
-                    <option value="Team">Team (Configured by Event)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className={SPORTS_UI.label}>
-                    {effectiveParticipantType === 'Team' ? (
-                      <>Team <span className="text-rose-500">*</span></>
-                    ) : (
-                      <>Student <span className="text-rose-500">*</span></>
+                <div className="md:col-span-2">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className={SPORTS_UI.label}>
+                      {effectiveParticipantType === 'Team' ? (
+                        <>Select Team <span className="text-rose-500">*</span></>
+                      ) : effectiveParticipantType === 'Individual' ? (
+                        <>Select Individual Student <span className="text-rose-500">*</span></>
+                      ) : (
+                        <>Participant (Student / Team) <span className="text-rose-500">*</span></>
+                      )}
+                    </label>
+                    {effectiveParticipantType && (
+                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                        {effectiveParticipantType === 'Team' ? 'Team Event (Credits all squad members)' : 'Individual Event'}
+                      </span>
                     )}
-                  </label>
+                  </div>
                   {effectiveParticipantType === 'Team' ? (
                     <select
                       value={form.teamId}
@@ -919,13 +856,21 @@ export const SportsResultsTab: React.FC<SportsResultsTabProps> = ({
                         <option key={t.teamId} value={t.teamId}>{t.teamName} ({t.sportName})</option>
                       ))}
                     </select>
-                  ) : (
+                  ) : effectiveParticipantType === 'Individual' ? (
                     <SearchableSelect
                       options={studentOptions}
                       value={form.studentId}
                       onChange={(val) => setForm({ ...form, studentId: val })}
-                      placeholder={effectiveParticipantType ? 'Select student...' : 'Select sports event first...'}
-                      disabled={!effectiveParticipantType}
+                      placeholder="Search and select student..."
+                    />
+                  ) : (
+                    <input
+                      type="text"
+                      value=""
+                      readOnly
+                      disabled
+                      placeholder="Select Sports Event first to choose Student or Team..."
+                      className={`${SPORTS_UI.input} opacity-70 cursor-not-allowed`}
                     />
                   )}
                 </div>
