@@ -310,11 +310,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         if (isMounted && (students || []).length === 0 && (staff || []).length === 0) {
           setLoading(true);
         }
+        const canViewAdmissions = ['superadmin', 'super admin', 'admin', 'principal', 'staff', 'receptionist'].includes(userRole);
         await Promise.all([
           loadSummaryData(selectedBranch, selectedAcademicYear),
           typeof fetchStudents === 'function' ? fetchStudents(true) : Promise.resolve(),
           typeof fetchStaff === 'function' ? fetchStaff(true) : Promise.resolve(),
-          typeof fetchAdmissions === 'function' ? fetchAdmissions(true) : Promise.resolve(),
+          canViewAdmissions && typeof fetchAdmissions === 'function' ? fetchAdmissions(true) : Promise.resolve(),
           typeof fetchAcademicClasses === 'function' ? fetchAcademicClasses(true) : Promise.resolve(),
           typeof fetchTodayStudentAttendanceSummary === 'function' ? fetchTodayStudentAttendanceSummary(true) : Promise.resolve()
         ]);
