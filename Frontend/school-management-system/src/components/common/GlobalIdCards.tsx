@@ -1303,6 +1303,7 @@ export const StaffIdCardRenderer: React.FC<StaffIdCardRendererProps> = ({
     school?.website ||
     school?.email ||
     (school?.phone ? `Ph: ${school.phone}` : schoolName);
+  const qrPayload = `EMP:${staff.employeeId}|${staff.fullName}|${staff.department}|${schoolName}`;
 
   const renderStaffBackBodyAndFooter = (accentHex: string, footerStyle: React.CSSProperties, footerHeightClass: string) => (
     <>
@@ -1523,8 +1524,6 @@ export const StaffIdCardRenderer: React.FC<StaffIdCardRendererProps> = ({
         </div>
       );
     }
-
-  const qrPayload = `EMP:${staff.employeeId}|${staff.fullName}|${staff.department}|${schoolName}`;
 
     return (
       <div

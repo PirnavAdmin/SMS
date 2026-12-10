@@ -4419,8 +4419,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const fetchAdmissions = useCallback(async () => {
     if (!isAuthenticated || !token) return;
-    const currentRole = String(user?.role || role || "").toLowerCase().trim();
-    if (currentRole === "parent" || currentRole === "student") return;
+    const currentRole = String(user?.role || role || "").toLowerCase().replace(/[\s_-]+/g, "");
+    const allowedAdmissionRoles = ["superadmin", "admin", "principal", "staff", "receptionist"];
+    if (!allowedAdmissionRoles.includes(currentRole)) return;
     if (activeRequests.current["admissions"]) {
       return activeRequests.current["admissions"];
     }
@@ -5973,8 +5974,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   const fetchFinanceData = useCallback(async (force = false) => {
     if (!isAuthenticated || !token) return;
     const userRole = (role || user?.role || "").toLowerCase().replace(/[\s_-]+/g, "");
-    const allowedFinanceRoles = ["admin", "superadmin", "accountant", "finance", "staff", "principal", "teacher", "management", "director", "chairperson"];
-    if (userRole === "parent" || userRole === "student") {
+    const allowedFinanceRoles = ["admin", "superadmin", "accountant", "finance", "staff", "principal", "hr", "receptionist"];
+    if (!allowedFinanceRoles.includes(userRole)) {
       return;
     }
     if (activeRequests.current["finance-data"]) {
