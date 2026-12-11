@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -22,12 +23,14 @@ using System.Threading.Tasks;
 public class ChatController : ControllerBase
 {
     private readonly AppDbContext _context;
+    private readonly IConfiguration _configuration;
     private static bool _tableEnsured = false;
     private static readonly object _tableLock = new();
 
-    public ChatController(AppDbContext context)
+    public ChatController(AppDbContext context, IConfiguration configuration)
     {
         _context = context;
+        _configuration = configuration;
         EnsureTableCreated();
     }
 
@@ -1222,8 +1225,17 @@ public class ChatController : ControllerBase
             }
         }
 
-        // 4. Populate latest messages and unread counts for each contact
+        // 4. Populate latest messages, active/recent call activity, and unread counts for each contact
+        PruneExpiredCallSessions();
         var myIdsList = myIds.ToList();
+        var myCallKeys = ExtractUniqueCallIdentityKeys(myIds, effectiveMyId);
+        var myCallSessions = _callSessions.Values
+            .Where(s =>
+                ExtractUniqueCallIdentityKeys(s.CallerIds, s.CallerId).Overlaps(myCallKeys) ||
+                s.CalleeIds.Overlaps(myIds) ||
+                string.Equals(s.CalleeId, effectiveMyId, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
         var messageHistory = await _context.DirectChatMessages
             .AsNoTracking()
             .Where(m => myIdsList.Contains(m.SenderId) || myIdsList.Contains(m.ReceiverId))
@@ -1242,8 +1254,35 @@ public class ChatController : ControllerBase
 
             if (lastMsg != null)
             {
+                var utcCreated = DateTime.SpecifyKind(lastMsg.CreatedAt, DateTimeKind.Utc);
                 contact.LastMessage = lastMsg.MessageText;
-                contact.LastMessageTime = lastMsg.CreatedAt.ToLocalTime().ToString("hh:mm tt");
+                contact.LastMessageTime = utcCreated.ToLocalTime().ToString("hh:mm tt");
+                contact.LastMessageAt = utcCreated;
+                contact.LastActivityAt = utcCreated;
+            }
+
+            var contactCallKeys = ExtractUniqueCallIdentityKeys(aliases, contact.Id);
+            var latestCall = myCallSessions
+                .Where(s =>
+                    (ExtractUniqueCallIdentityKeys(s.CallerIds, s.CallerId).Overlaps(contactCallKeys) &&
+                     (s.CalleeIds.Overlaps(myIds) || string.Equals(s.CalleeId, effectiveMyId, StringComparison.OrdinalIgnoreCase))) ||
+                    (ExtractUniqueCallIdentityKeys(s.CallerIds, s.CallerId).Overlaps(myCallKeys) &&
+                     (s.CalleeIds.Overlaps(aliases) || string.Equals(s.CalleeId, contact.Id, StringComparison.OrdinalIgnoreCase))))
+                .OrderByDescending(s => s.CreatedAt)
+                .FirstOrDefault();
+
+            if (latestCall != null)
+            {
+                var callUtc = DateTime.SpecifyKind(latestCall.CreatedAt, DateTimeKind.Utc);
+                if (!contact.LastActivityAt.HasValue || callUtc > contact.LastActivityAt.Value)
+                {
+                    contact.LastActivityAt = callUtc;
+                    if (string.IsNullOrWhiteSpace(contact.LastMessage))
+                    {
+                        contact.LastMessage = latestCall.CallType == "audio" ? "Direct voice call" : "Direct video call";
+                        contact.LastMessageTime = callUtc.ToLocalTime().ToString("hh:mm tt");
+                    }
+                }
             }
 
             contact.UnreadCount = messageHistory.Count(m =>
@@ -1253,6 +1292,14 @@ public class ChatController : ControllerBase
 
             contact.Aliases = aliases.ToList();
         }
+
+        // Sort contacts dynamically: unread -> most recent chat or call -> online -> alphabetical
+        contacts = contacts
+            .OrderByDescending(c => c.UnreadCount > 0)
+            .ThenByDescending(c => c.LastActivityAt ?? c.LastMessageAt ?? DateTime.MinValue)
+            .ThenByDescending(c => c.IsOnline)
+            .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
         string? currentClassName = studentUser?.ClassGrade?.ClassName;
         string? currentSection = studentUser?.ClassSection?.SectionName;
@@ -1456,6 +1503,41 @@ public class ChatController : ControllerBase
     // 4. DIRECT IN-APP CALLS (WEBRTC SIGNALING — NO JITSI REDIRECT)
     // Enforces class boundary rule for students
     // =========================================================
+    [HttpGet("call/ice-servers")]
+    public IActionResult GetIceServers()
+    {
+        var iceSection = _configuration.GetSection("WebRTC:IceServers");
+        var iceServers = new List<object>();
+
+        foreach (var child in iceSection.GetChildren())
+        {
+            var singleUrl = child["Urls"];
+            var urlArray = child.GetSection("Urls").GetChildren()
+                .Select(c => c.Value)
+                .Where(v => !string.IsNullOrWhiteSpace(v))
+                .ToList();
+
+            var urls = !string.IsNullOrWhiteSpace(singleUrl)
+                ? new List<string> { singleUrl.Trim() }
+                : urlArray;
+
+            if (urls.Count == 0) continue;
+
+            var username = child["Username"];
+            var credential = child["Credential"];
+            if (!string.IsNullOrWhiteSpace(username) || !string.IsNullOrWhiteSpace(credential))
+            {
+                iceServers.Add(new { urls, username, credential });
+            }
+            else
+            {
+                iceServers.Add(new { urls });
+            }
+        }
+
+        return Ok(new { success = true, iceServers });
+    }
+
     [HttpPost("call")]
     [HttpPost("call/start")]
     public async Task<IActionResult> InitiateCall([FromBody] InitiateCallDto dto)
@@ -1507,13 +1589,13 @@ public class ChatController : ControllerBase
         var normalizedType = isVoice ? "audio" : "video";
         var calleeIds = await ResolveContactIdsAsync(dto.ReceiverId);
 
-        // End any previous active ringing session involving this caller/callee pair
+        // End any previous active ringing session between this exact caller/callee pair
         var callerUniqueKeys = ExtractUniqueCallIdentityKeys(myIds, effectiveSenderId);
         foreach (var existing in _callSessions.Values)
         {
             if (existing.Status == "ringing" &&
-                (ExtractUniqueCallIdentityKeys(existing.CallerIds, existing.CallerId).Overlaps(callerUniqueKeys) ||
-                 existing.CalleeIds.Overlaps(calleeIds)))
+                ExtractUniqueCallIdentityKeys(existing.CallerIds, existing.CallerId).Overlaps(callerUniqueKeys) &&
+                existing.CalleeIds.Overlaps(calleeIds))
             {
                 lock (existing.SyncRoot)
                 {

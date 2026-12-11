@@ -23,6 +23,8 @@ public class ChatContactDto
     public bool IsOnline { get; set; }
     public string? LastMessage { get; set; }
     public string? LastMessageTime { get; set; }
+    public DateTime? LastMessageAt { get; set; }
+    public DateTime? LastActivityAt { get; set; }
     public int UnreadCount { get; set; }
     public List<string>? Aliases { get; set; }
 }
