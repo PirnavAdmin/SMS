@@ -178,6 +178,12 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
 
   return {
     plugins: [react()],
+    resolve: {
+      alias: {
+        'events-universal': path.resolve(import.meta.dirname, 'node_modules/bare-events/index.js'),
+        events: path.resolve(import.meta.dirname, 'node_modules/bare-events/index.js'),
+      },
+    },
     server: {
       host: true,
       allowedHosts: true,
