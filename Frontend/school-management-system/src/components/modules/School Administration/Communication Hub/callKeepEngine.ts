@@ -317,3 +317,56 @@ export function startStreamAudioLevelMonitor(
     onLevel(0);
   };
 }
+
+/**
+ * Create a mix-minus outbound audio stream for multi-party calls:
+ * mixes the host's local microphone with all *other* participants' remote audio
+ * so every participant hears everyone else without echoing their own voice back.
+ */
+export function createMixMinusAudioTrack(
+  localStream: MediaStream | null,
+  otherRemoteStreams: MediaStream[]
+): { track: MediaStreamTrack | null; cleanup: () => void } {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return { track: null, cleanup: () => {} };
+
+    const ctx = new AudioCtx();
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+
+    const dest = ctx.createMediaStreamDestination();
+    const sources: MediaStreamAudioSourceNode[] = [];
+
+    const attachAudioStream = (stream: MediaStream | null) => {
+      if (!stream || stream.getAudioTracks().length === 0) return;
+      const src = ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+      src.connect(dest);
+      sources.push(src);
+    };
+
+    attachAudioStream(localStream);
+    for (const remote of otherRemoteStreams) {
+      attachAudioStream(remote);
+    }
+
+    const mixedTrack = dest.stream.getAudioTracks()[0] || null;
+
+    return {
+      track: mixedTrack,
+      cleanup: () => {
+        sources.forEach(s => {
+          try {
+            s.disconnect();
+          } catch {}
+        });
+        ctx.close().catch(() => {});
+      }
+    };
+  } catch {
+    return { track: null, cleanup: () => {} };
+  }
+}

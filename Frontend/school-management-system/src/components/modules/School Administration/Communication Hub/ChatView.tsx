@@ -6,7 +6,7 @@ import {
   Sparkles, MessageSquare, AlertCircle, X, ExternalLink, ThumbsUp, 
   Heart, Star, Check, BookOpen, GraduationCap, ArrowRight, ShieldCheck,
   ChevronDown, ChevronLeft, RefreshCw, Loader2, Trash2, CheckSquare, Square,
-  Reply, Copy, Forward, Pin
+  Reply, Copy, Forward, Pin, UserPlus
 } from 'lucide-react';
 import { useAuth } from '../../../../context/AuthContext';
 import { useToast } from '../../../../context/ToastContext';
@@ -42,7 +42,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const { user, role, selectedBranch, selectedAcademicYear } = useAuth();
   const { addToast } = useToast();
   const { academicClasses, students, staff, refreshMeetings } = useData();
-  const { startDirectCall, isInCall } = useDirectCall();
+  const { startDirectCall, addParticipantToCall, isInCall } = useDirectCall();
 
   // Live Contacts & Messages state loaded from Backend
   const [contacts, setContacts] = useState<ChatContact[]>([]);
@@ -648,18 +648,26 @@ export const ChatView: React.FC<ChatViewProps> = ({
     }
   };
 
-  // Launch Direct In-App Voice Call (WhatsApp / Telegram style)
+  // Launch Direct In-App Voice Call (or add user to ongoing call like WhatsApp)
   const handleLaunchInstantVoiceCall = async () => {
     if (!activeContact) return;
+    if (isInCall) {
+      await addParticipantToCall(activeContact);
+      return;
+    }
     const chatMessage = await startDirectCall(activeContact, 'audio');
     if (chatMessage) {
       setMessages(prev => (prev.some(m => m.id === chatMessage.id) ? prev : [...prev, chatMessage]));
     }
   };
 
-  // Launch Direct In-App Video Call (WhatsApp / Telegram style)
+  // Launch Direct In-App Video Call (or add user to ongoing call like WhatsApp)
   const handleLaunchInstantVideoCall = async () => {
     if (!activeContact) return;
+    if (isInCall) {
+      await addParticipantToCall(activeContact);
+      return;
+    }
     const chatMessage = await startDirectCall(activeContact, 'video');
     if (chatMessage) {
       setMessages(prev => (prev.some(m => m.id === chatMessage.id) ? prev : [...prev, chatMessage]));
@@ -1324,6 +1332,34 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       <span className="w-5 h-5 rounded-full bg-sky-600 text-white text-[10px] font-black flex items-center justify-center shadow-xs">
                         {contact.unreadCount}
                       </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (isInCall) {
+                          void addParticipantToCall(contact);
+                        } else {
+                          void startDirectCall(contact, 'audio');
+                        }
+                      }}
+                      className="opacity-85 sm:opacity-0 sm:group-hover:opacity-100 p-1.5 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-all cursor-pointer"
+                      title={isInCall ? `Add ${contact.name} to active call` : `Voice call ${contact.name}`}
+                    >
+                      {isInCall ? <UserPlus className="w-3.5 h-3.5" /> : <Phone className="w-3.5 h-3.5" />}
+                    </button>
+                    {!isInCall && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void startDirectCall(contact, 'video');
+                        }}
+                        className="opacity-85 sm:opacity-0 sm:group-hover:opacity-100 p-1.5 rounded-lg text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/50 transition-all cursor-pointer"
+                        title={`Video call ${contact.name}`}
+                      >
+                        <Video className="w-3.5 h-3.5" />
+                      </button>
                     )}
                     <button
                       type="button"

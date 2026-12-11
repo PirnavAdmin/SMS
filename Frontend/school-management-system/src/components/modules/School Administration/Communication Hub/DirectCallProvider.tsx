@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Phone,
   PhoneOff,
@@ -12,7 +12,12 @@ import {
   Volume2,
   AlertTriangle,
   RefreshCw,
-  Headphones
+  Headphones,
+  UserPlus,
+  Search,
+  X,
+  Users,
+  Check
 } from 'lucide-react';
 import SimplePeer, { SimplePeerSignalData } from '@thaunknown/simple-peer';
 import { useAuth } from '../../../../context/AuthContext';
@@ -21,6 +26,7 @@ import {
   ChatContact,
   ChatMessage,
   IncomingCallInfo,
+  fetchChatContactsApi,
   initiateDirectCallApi,
   pollIncomingCallApi,
   getCallStatusApi,
@@ -29,6 +35,7 @@ import {
 import {
   acquireCallMedia,
   createCallPeer,
+  createMixMinusAudioTrack,
   feedSignalToPeer,
   playRemoteAudioStream,
   startStreamAudioLevelMonitor
@@ -46,6 +53,47 @@ interface ActiveCallMeta {
   offerSdp?: string;
 }
 
+interface CallParticipantUI {
+  legId: string;
+  callId?: string;
+  peerId: string;
+  peerName: string;
+  peerRole: string;
+  phase: 'calling' | 'connecting' | 'connected';
+  connectionLabel: string;
+  hasRemoteVideo: boolean;
+  hasRemoteAudio: boolean;
+  remoteAudioLevel: number;
+  isAudioPlaybackBlocked: boolean;
+}
+
+interface CallLegRuntime {
+  legId: string;
+  callId?: string;
+  peerId: string;
+  peerName: string;
+  peerRole: string;
+  isOutgoing: boolean;
+  offerSdp?: string;
+  phase: 'calling' | 'connecting' | 'connected';
+  connectionLabel: string;
+  peer: SimplePeer | null;
+  outboundStream: MediaStream | null;
+  currentOutboundAudioTrack: MediaStreamTrack | null;
+  remoteStream: MediaStream | null;
+  hasRemoteVideo: boolean;
+  hasRemoteAudio: boolean;
+  remoteAudioLevel: number;
+  isAudioPlaybackBlocked: boolean;
+  queuedLocalIce: RTCIceCandidateInit[];
+  pendingRemoteIce: string[];
+  remoteIceIndex: number;
+  appliedAnswer: boolean;
+  stopRemoteMeter?: () => void;
+  mixCleanup?: () => void;
+  mixedAudioTrack?: MediaStreamTrack | null;
+}
+
 interface AudioOutputDevice {
   deviceId: string;
   label: string;
@@ -56,11 +104,13 @@ interface DirectCallContextValue {
     contact: Pick<ChatContact, 'id' | 'name' | 'role'>,
     callType: 'audio' | 'video'
   ) => Promise<ChatMessage | null>;
+  addParticipantToCall: (contact: Pick<ChatContact, 'id' | 'name' | 'role'>) => Promise<void>;
   isInCall: boolean;
 }
 
 const DirectCallContext = createContext<DirectCallContextValue>({
   startDirectCall: async () => null,
+  addParticipantToCall: async () => {},
   isInCall: false
 });
 
@@ -74,6 +124,15 @@ const formatDuration = (seconds: number): string => {
   const ss = String(secs).padStart(2, '0');
   return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
 };
+
+const getInitials = (name: string): string =>
+  (name || 'U')
+    .split(' ')
+    .filter(Boolean)
+    .map(n => n[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
 
 /**
  * Unlock Web Audio playback inside a user gesture so incoming remote audio
@@ -106,53 +165,77 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const [callPhase, setCallPhase] = useState<CallPhase>('idle');
   const [activeCall, setActiveCall] = useState<ActiveCallMeta | null>(null);
+  const [participants, setParticipants] = useState<CallParticipantUI[]>([]);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoEnabled, setIsVideoEnabled] = useState(true);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [hasRemoteVideo, setHasRemoteVideo] = useState(false);
-  const [hasRemoteAudio, setHasRemoteAudio] = useState(false);
   const [hasLocalMic, setHasLocalMic] = useState(true);
-  const [isAudioPlaybackBlocked, setIsAudioPlaybackBlocked] = useState(false);
-  const [connectionLabel, setConnectionLabel] = useState<string>('Connecting...');
   const [localAudioLevel, setLocalAudioLevel] = useState(0);
-  const [remoteAudioLevel, setRemoteAudioLevel] = useState(0);
   const [audioOutputs, setAudioOutputs] = useState<AudioOutputDevice[]>([]);
   const [selectedSinkId, setSelectedSinkId] = useState<string>('');
   const [isRetryingMic, setIsRetryingMic] = useState(false);
 
-  const peerRef = useRef<SimplePeer | null>(null);
+  // WhatsApp-style "Add user to call" drawer state
+  const [showAddUserPicker, setShowAddUserPicker] = useState(false);
+  const [availableContacts, setAvailableContacts] = useState<ChatContact[]>([]);
+  const [availableClasses, setAvailableClasses] = useState<string[]>([]);
+  const [addRoleFilter, setAddRoleFilter] = useState<'all' | 'staff' | 'student' | 'parent' | 'admin'>('all');
+  const [addClassFilter, setAddClassFilter] = useState<string>('all');
+  const [loadingAddContacts, setLoadingAddContacts] = useState(false);
+  const [addContactSearch, setAddContactSearch] = useState('');
+
+  const legsRef = useRef<Map<string, CallLegRuntime>>(new Map());
   const localStreamRef = useRef<MediaStream | null>(null);
-  const remoteStreamRef = useRef<MediaStream | null>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null);
-  const remoteVideoRef = useRef<HTMLVideoElement>(null);
-  const remoteAudioRef = useRef<HTMLAudioElement>(null);
+  const remoteAudioRefs = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const remoteVideoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
+
   const silentCleanupRef = useRef<(() => void) | null>(null);
   const stopLocalMeterRef = useRef<(() => void) | null>(null);
-  const stopRemoteMeterRef = useRef<(() => void) | null>(null);
-
-  const queuedLocalIceRef = useRef<RTCIceCandidateInit[]>([]);
-  const pendingRemoteIceRef = useRef<string[]>([]);
-  const remoteIceIndexRef = useRef(0);
-  const appliedAnswerRef = useRef(false);
   const dismissedCallIdsRef = useRef<Set<string>>(new Set());
   const notificationRef = useRef<Notification | null>(null);
-
-  const callIdRef = useRef<string | undefined>(undefined);
   const phaseRef = useRef<CallPhase>('idle');
   const elapsedRef = useRef(0);
   const ringTimerRef = useRef<number | null>(null);
   const selectedSinkIdRef = useRef<string>('');
+  const isMutedRef = useRef(false);
 
   const isPhaseIdle = () => phaseRef.current === 'idle';
 
   phaseRef.current = callPhase;
   elapsedRef.current = elapsedSeconds;
   selectedSinkIdRef.current = selectedSinkId;
+  isMutedRef.current = isMuted;
 
   const normalizedRole = (role || '').toLowerCase().replace(/[\s_-]+/g, '');
   const normalizedUserRole = (user?.role || '').toLowerCase().replace(/[\s_-]+/g, '');
   const isSuperAdmin = normalizedRole === 'superadmin' || normalizedUserRole === 'superadmin';
+
+  const syncParticipantsState = useCallback(() => {
+    const list: CallParticipantUI[] = Array.from(legsRef.current.values()).map(leg => ({
+      legId: leg.legId,
+      callId: leg.callId,
+      peerId: leg.peerId,
+      peerName: leg.peerName,
+      peerRole: leg.peerRole,
+      phase: leg.phase,
+      connectionLabel: leg.connectionLabel,
+      hasRemoteVideo: leg.hasRemoteVideo,
+      hasRemoteAudio: leg.hasRemoteAudio,
+      remoteAudioLevel: leg.remoteAudioLevel,
+      isAudioPlaybackBlocked: leg.isAudioPlaybackBlocked
+    }));
+    setParticipants(list);
+
+    if (list.length > 0 && phaseRef.current !== 'ringing_incoming' && phaseRef.current !== 'idle') {
+      const anyConnected = list.some(p => p.phase === 'connected');
+      const anyConnecting = list.some(p => p.phase === 'connecting');
+      const nextPhase: CallPhase = anyConnected ? 'connected' : anyConnecting ? 'connecting' : 'calling';
+      phaseRef.current = nextPhase;
+      setCallPhase(nextPhase);
+    }
+  }, []);
 
   const stopRingtone = useCallback(() => {
     if (ringTimerRef.current !== null) {
@@ -217,37 +300,133 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, []);
 
-  const attachLocalAndRemoteMedia = useCallback(() => {
+  const attachLocalAndRemoteVideo = useCallback(() => {
     if (localVideoRef.current && localStreamRef.current) {
       localVideoRef.current.srcObject = localStreamRef.current;
     }
-    if (remoteVideoRef.current && remoteStreamRef.current) {
-      remoteVideoRef.current.srcObject = remoteStreamRef.current;
+    legsRef.current.forEach((leg, legId) => {
+      const videoEl = remoteVideoRefs.current.get(legId);
+      if (videoEl && leg.remoteStream) {
+        videoEl.srcObject = leg.remoteStream;
+      }
+    });
+  }, []);
+
+  /**
+   * Rebuild Web Audio mix-minus outbound tracks whenever a participant joins or leaves.
+   * - 1-on-1 call: sends raw microphone track directly.
+   * - 2+ participants: each peer receives (localMic + all other peers' audio),
+   *   preventing echo while allowing all call participants to hear each other.
+   */
+  const rebuildOutboundMixes = useCallback(() => {
+    const legs = Array.from(legsRef.current.values());
+    const rawLocalStream = localStreamRef.current;
+    const rawLocalAudioTrack = rawLocalStream?.getAudioTracks()[0] || null;
+
+    if (legs.length <= 1) {
+      for (const leg of legs) {
+        leg.mixCleanup?.();
+        leg.mixCleanup = undefined;
+        leg.mixedAudioTrack?.stop();
+        leg.mixedAudioTrack = null;
+
+        if (
+          rawLocalAudioTrack &&
+          leg.peer &&
+          !leg.peer.destroyed &&
+          leg.outboundStream &&
+          leg.currentOutboundAudioTrack &&
+          leg.currentOutboundAudioTrack !== rawLocalAudioTrack
+        ) {
+          try {
+            leg.peer.replaceTrack(leg.currentOutboundAudioTrack, rawLocalAudioTrack, leg.outboundStream);
+            leg.currentOutboundAudioTrack = rawLocalAudioTrack;
+          } catch {}
+        }
+      }
+      return;
+    }
+
+    for (const leg of legs) {
+      if (!leg.peer || leg.peer.destroyed || !leg.outboundStream || !leg.currentOutboundAudioTrack) {
+        continue;
+      }
+
+      const otherRemoteStreams = legs
+        .filter(other => other.legId !== leg.legId && other.remoteStream && other.remoteStream.getAudioTracks().length > 0)
+        .map(other => other.remoteStream as MediaStream);
+
+      leg.mixCleanup?.();
+      leg.mixCleanup = undefined;
+      leg.mixedAudioTrack?.stop();
+      leg.mixedAudioTrack = null;
+
+      if (otherRemoteStreams.length === 0) {
+        if (rawLocalAudioTrack && leg.currentOutboundAudioTrack !== rawLocalAudioTrack) {
+          try {
+            leg.peer.replaceTrack(leg.currentOutboundAudioTrack, rawLocalAudioTrack, leg.outboundStream);
+            leg.currentOutboundAudioTrack = rawLocalAudioTrack;
+          } catch {}
+        }
+        continue;
+      }
+
+      const mix = createMixMinusAudioTrack(rawLocalStream, otherRemoteStreams);
+      if (mix.track) {
+        try {
+          leg.peer.replaceTrack(leg.currentOutboundAudioTrack, mix.track, leg.outboundStream);
+          leg.currentOutboundAudioTrack = mix.track;
+          leg.mixedAudioTrack = mix.track;
+          leg.mixCleanup = mix.cleanup;
+        } catch {
+          mix.cleanup();
+        }
+      } else {
+        mix.cleanup();
+      }
     }
   }, []);
 
-  const activateRemoteAudioPlayback = useCallback(async (stream: MediaStream | null) => {
-    if (!stream) return;
-    const audioTracks = stream.getAudioTracks();
-    setHasRemoteAudio(audioTracks.length > 0);
-    if (audioTracks.length === 0) return;
+  const activateLegAudioPlayback = useCallback(
+    async (leg: CallLegRuntime) => {
+      if (!leg.remoteStream) return;
+      const audioTracks = leg.remoteStream.getAudioTracks();
+      leg.hasRemoteAudio = audioTracks.length > 0;
+      if (audioTracks.length === 0) {
+        syncParticipantsState();
+        return;
+      }
 
-    const { playing, blockedByAutoplay } = await playRemoteAudioStream(
-      remoteAudioRef.current,
-      stream,
-      selectedSinkIdRef.current || undefined
-    );
+      const audioEl = remoteAudioRefs.current.get(leg.legId) || null;
+      const { playing, blockedByAutoplay } = await playRemoteAudioStream(
+        audioEl,
+        leg.remoteStream,
+        selectedSinkIdRef.current || undefined
+      );
 
-    setIsAudioPlaybackBlocked(blockedByAutoplay);
-    if (playing) {
-      stopRemoteMeterRef.current?.();
-      stopRemoteMeterRef.current = startStreamAudioLevelMonitor(stream, setRemoteAudioLevel);
-    }
-  }, []);
+      leg.isAudioPlaybackBlocked = blockedByAutoplay;
+      if (playing) {
+        leg.stopRemoteMeter?.();
+        leg.stopRemoteMeter = startStreamAudioLevelMonitor(leg.remoteStream, level => {
+          leg.remoteAudioLevel = level;
+          setParticipants(prev =>
+            prev.map(p => (p.legId === leg.legId ? { ...p, remoteAudioLevel: level } : p))
+          );
+        });
+      }
+      syncParticipantsState();
+    },
+    [syncParticipantsState]
+  );
 
   useEffect(() => {
-    attachLocalAndRemoteMedia();
-  }, [callPhase, isMinimized, hasRemoteVideo, attachLocalAndRemoteMedia]);
+    attachLocalAndRemoteVideo();
+    legsRef.current.forEach(leg => {
+      if (leg.remoteStream && !leg.hasRemoteAudio) {
+        void activateLegAudioPlayback(leg);
+      }
+    });
+  }, [callPhase, isMinimized, participants.length, attachLocalAndRemoteVideo, activateLegAudioPlayback]);
 
   // Unlock browser AudioContext once on first user pointer/key interaction
   useEffect(() => {
@@ -262,17 +441,46 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
   }, []);
 
+  const teardownLegResources = useCallback((leg: CallLegRuntime) => {
+    leg.stopRemoteMeter?.();
+    leg.stopRemoteMeter = undefined;
+    leg.mixCleanup?.();
+    leg.mixCleanup = undefined;
+    leg.mixedAudioTrack?.stop();
+    leg.mixedAudioTrack = null;
+
+    if (leg.peer) {
+      const peer = leg.peer;
+      leg.peer = null;
+      try {
+        peer.removeAllListeners();
+        peer.destroy();
+      } catch {}
+    }
+
+    const audioEl = remoteAudioRefs.current.get(leg.legId);
+    if (audioEl) {
+      try {
+        audioEl.pause();
+        audioEl.srcObject = null;
+      } catch {}
+      remoteAudioRefs.current.delete(leg.legId);
+    }
+    remoteVideoRefs.current.delete(leg.legId);
+    leg.remoteStream = null;
+  }, []);
+
   const cleanupMediaAndPeer = useCallback(() => {
     stopRingtone();
     closeIncomingNotification();
 
     stopLocalMeterRef.current?.();
     stopLocalMeterRef.current = null;
-    stopRemoteMeterRef.current?.();
-    stopRemoteMeterRef.current = null;
-
     silentCleanupRef.current?.();
     silentCleanupRef.current = null;
+
+    legsRef.current.forEach(leg => teardownLegResources(leg));
+    legsRef.current.clear();
 
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach(t => {
@@ -283,48 +491,60 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       localStreamRef.current = null;
     }
 
-    if (peerRef.current) {
-      const peer = peerRef.current;
-      peerRef.current = null;
-      try {
-        peer.removeAllListeners();
-        peer.destroy();
-      } catch {}
-    }
-
-    if (remoteAudioRef.current) {
-      try {
-        remoteAudioRef.current.pause();
-        remoteAudioRef.current.srcObject = null;
-      } catch {}
-    }
-
-    remoteStreamRef.current = null;
-    queuedLocalIceRef.current = [];
-    pendingRemoteIceRef.current = [];
-    remoteIceIndexRef.current = 0;
-    appliedAnswerRef.current = false;
-    callIdRef.current = undefined;
-
     phaseRef.current = 'idle';
     setCallPhase('idle');
     setActiveCall(null);
+    setParticipants([]);
     setIsMinimized(false);
     setIsMuted(false);
     setIsVideoEnabled(true);
     setElapsedSeconds(0);
-    setHasRemoteVideo(false);
-    setHasRemoteAudio(false);
     setHasLocalMic(true);
-    setIsAudioPlaybackBlocked(false);
-    setConnectionLabel('Connecting...');
     setLocalAudioLevel(0);
-    setRemoteAudioLevel(0);
+    setShowAddUserPicker(false);
+    setAddContactSearch('');
+    setAddRoleFilter('all');
+    setAddClassFilter('all');
 
     window.dispatchEvent(new Event('chat_call_updated'));
-  }, [closeIncomingNotification, stopRingtone]);
+  }, [closeIncomingNotification, stopRingtone, teardownLegResources]);
 
-  // Outgoing / Incoming ringtone
+  const removeParticipantLeg = useCallback(
+    async (legId: string, notifyServer = true, toastMessage?: string) => {
+      const leg = legsRef.current.get(legId);
+      if (!leg) return;
+
+      const callId = leg.callId;
+      if (callId) {
+        dismissedCallIdsRef.current.add(callId);
+      }
+
+      teardownLegResources(leg);
+      legsRef.current.delete(legId);
+
+      if (toastMessage) {
+        addToast('info', 'Participant Update', toastMessage);
+      }
+
+      if (legsRef.current.size === 0) {
+        cleanupMediaAndPeer();
+      } else {
+        rebuildOutboundMixes();
+        syncParticipantsState();
+      }
+
+      if (notifyServer && callId) {
+        try {
+          await sendCallSignalApi(callId, { type: 'end', durationSeconds: elapsedRef.current });
+          window.dispatchEvent(new Event('chat_call_updated'));
+          window.dispatchEvent(new Event('chat_unread_updated'));
+        } catch {}
+      }
+    },
+    [addToast, cleanupMediaAndPeer, rebuildOutboundMixes, syncParticipantsState, teardownLegResources]
+  );
+
+  // Outgoing / Incoming ringtone (only while primary outgoing/incoming call is ringing)
   useEffect(() => {
     stopRingtone();
     if (callPhase === 'ringing_incoming') {
@@ -350,112 +570,276 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [callPhase]);
 
   const handleEndCall = useCallback(async () => {
-    const activeId = callIdRef.current;
-    const secs = elapsedRef.current;
-    if (activeId) {
-      dismissedCallIdsRef.current.add(activeId);
+    const activeCallIds: string[] = [];
+    legsRef.current.forEach(leg => {
+      if (leg.callId) {
+        activeCallIds.push(leg.callId);
+        dismissedCallIdsRef.current.add(leg.callId);
+      }
+    });
+    if (activeCall?.callId && !activeCallIds.includes(activeCall.callId)) {
+      activeCallIds.push(activeCall.callId);
+      dismissedCallIdsRef.current.add(activeCall.callId);
     }
-    cleanupMediaAndPeer();
-    if (activeId) {
-      try {
-        await sendCallSignalApi(activeId, { type: 'end', durationSeconds: secs });
-        window.dispatchEvent(new Event('chat_call_updated'));
-        window.dispatchEvent(new Event('chat_unread_updated'));
-      } catch {}
-    }
-  }, [cleanupMediaAndPeer]);
 
-  const bindPeerLifecycle = useCallback(
-    (peer: SimplePeer, callType: 'audio' | 'video') => {
+    const secs = elapsedRef.current;
+    cleanupMediaAndPeer();
+
+    if (activeCallIds.length > 0) {
+      await Promise.allSettled(
+        activeCallIds.map(id => sendCallSignalApi(id, { type: 'end', durationSeconds: secs }))
+      );
+      window.dispatchEvent(new Event('chat_call_updated'));
+      window.dispatchEvent(new Event('chat_unread_updated'));
+    }
+  }, [activeCall?.callId, cleanupMediaAndPeer]);
+
+  const bindLegPeerLifecycle = useCallback(
+    (leg: CallLegRuntime, peer: SimplePeer) => {
       const handleRemoteStream = (stream: MediaStream) => {
-        remoteStreamRef.current = stream;
+        if (legsRef.current.get(leg.legId)?.peer !== peer) return;
+        leg.remoteStream = stream;
         if (stream.getVideoTracks().length > 0) {
-          setHasRemoteVideo(true);
+          leg.hasRemoteVideo = true;
         }
-        attachLocalAndRemoteMedia();
-        void activateRemoteAudioPlayback(stream);
+        attachLocalAndRemoteVideo();
+        void activateLegAudioPlayback(leg);
+        if (legsRef.current.size > 1) {
+          rebuildOutboundMixes();
+        }
 
         stream.onaddtrack = () => {
           if (stream.getVideoTracks().length > 0) {
-            setHasRemoteVideo(true);
+            leg.hasRemoteVideo = true;
           }
-          attachLocalAndRemoteMedia();
-          void activateRemoteAudioPlayback(stream);
+          attachLocalAndRemoteVideo();
+          void activateLegAudioPlayback(leg);
+          if (legsRef.current.size > 1) {
+            rebuildOutboundMixes();
+          }
         };
       };
 
       peer.on('stream', handleRemoteStream);
 
       peer.on('track', (track: MediaStreamTrack, stream: MediaStream) => {
-        const targetStream = stream || remoteStreamRef.current || new MediaStream();
+        if (legsRef.current.get(leg.legId)?.peer !== peer) return;
+        const targetStream = stream || leg.remoteStream || new MediaStream();
         if (!targetStream.getTracks().some(t => t.id === track.id)) {
           targetStream.addTrack(track);
         }
         if (track.kind === 'video') {
-          setHasRemoteVideo(true);
+          leg.hasRemoteVideo = true;
         }
         track.onunmute = () => {
-          void activateRemoteAudioPlayback(targetStream);
+          void activateLegAudioPlayback(leg);
+          if (legsRef.current.size > 1) {
+            rebuildOutboundMixes();
+          }
         };
         handleRemoteStream(targetStream);
       });
 
       peer.on('iceStateChange', (iceState: RTCIceConnectionState) => {
-        if (peerRef.current !== peer) return;
+        if (legsRef.current.get(leg.legId)?.peer !== peer) return;
         if (iceState === 'checking') {
-          setConnectionLabel('Securing voice link...');
+          leg.connectionLabel = 'Securing voice link...';
+          syncParticipantsState();
         } else if (iceState === 'connected' || iceState === 'completed') {
-          setConnectionLabel('Connected');
-          setCallPhase('connected');
-          if (remoteStreamRef.current) {
-            void activateRemoteAudioPlayback(remoteStreamRef.current);
+          leg.phase = 'connected';
+          leg.connectionLabel = 'Connected';
+          syncParticipantsState();
+          if (leg.remoteStream) {
+            void activateLegAudioPlayback(leg);
+          }
+          if (legsRef.current.size > 1) {
+            rebuildOutboundMixes();
           }
         } else if (iceState === 'disconnected') {
-          setConnectionLabel('Reconnecting audio...');
+          leg.connectionLabel = 'Reconnecting audio...';
+          syncParticipantsState();
         }
       });
 
       peer.on('connect', () => {
-        if (peerRef.current !== peer) return;
-        setConnectionLabel('Connected');
-        setCallPhase('connected');
-        if (remoteStreamRef.current) {
-          void activateRemoteAudioPlayback(remoteStreamRef.current);
+        if (legsRef.current.get(leg.legId)?.peer !== peer) return;
+        leg.phase = 'connected';
+        leg.connectionLabel = 'Connected';
+        syncParticipantsState();
+        if (leg.remoteStream) {
+          void activateLegAudioPlayback(leg);
+        }
+        if (legsRef.current.size > 1) {
+          rebuildOutboundMixes();
         }
       });
 
       peer.on('error', (err: Error & { code?: string }) => {
-        if (peerRef.current !== peer) return;
+        if (legsRef.current.get(leg.legId)?.peer !== peer) return;
         const msg =
           err?.code === 'ERR_ICE_CONNECTION_FAILURE' || err?.code === 'ERR_CONNECTION_FAILURE'
-            ? 'Could not establish direct peer audio across networks. Check firewall/network or configure TURN.'
-            : err?.message || 'Call connection interrupted.';
+            ? `Could not connect audio with ${leg.peerName}. Check network/TURN settings.`
+            : err?.message || `Call with ${leg.peerName} was interrupted.`;
         addToast('error', 'Call Connection Issue', msg);
-        void handleEndCall();
+        void removeParticipantLeg(leg.legId, true);
       });
 
-      // Fallback monitor on underlying RTCPeerConnection for browsers that complete ICE before DataChannel
       if (peer._pc) {
         peer._pc.addEventListener('connectionstatechange', () => {
-          if (peerRef.current !== peer || !peer._pc) return;
+          if (legsRef.current.get(leg.legId)?.peer !== peer || !peer._pc) return;
           if (peer._pc.connectionState === 'connected') {
-            setConnectionLabel('Connected');
-            setCallPhase('connected');
-            if (remoteStreamRef.current) {
-              void activateRemoteAudioPlayback(remoteStreamRef.current);
+            leg.phase = 'connected';
+            leg.connectionLabel = 'Connected';
+            syncParticipantsState();
+            if (leg.remoteStream) {
+              void activateLegAudioPlayback(leg);
             }
           }
         });
       }
-
-      if (callType === 'video') {
-        setHasRemoteVideo(false);
-      }
     },
-    [activateRemoteAudioPlayback, addToast, attachLocalAndRemoteMedia, handleEndCall]
+    [activateLegAudioPlayback, addToast, attachLocalAndRemoteVideo, rebuildOutboundMixes, removeParticipantLeg, syncParticipantsState]
   );
 
-  // Start outgoing call (CallKeep + SimplePeer flow)
+  // Dial an outgoing leg (used both for initial 1-on-1 call and for WhatsApp-style Add User)
+  const dialOutgoingLeg = useCallback(
+    async (
+      contact: Pick<ChatContact, 'id' | 'name' | 'role'>,
+      callType: 'audio' | 'video',
+      localStream: MediaStream
+    ): Promise<ChatMessage | null> => {
+      const legId = `LEG-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const outboundStream = new MediaStream(localStream.getTracks());
+      const rawAudioTrack = outboundStream.getAudioTracks()[0] || null;
+
+      const peer = createCallPeer({
+        initiator: true,
+        callType,
+        localStream: outboundStream
+      });
+
+      const leg: CallLegRuntime = {
+        legId,
+        peerId: contact.id,
+        peerName: contact.name,
+        peerRole: contact.role,
+        isOutgoing: true,
+        phase: 'calling',
+        connectionLabel: 'Ringing...',
+        peer,
+        outboundStream,
+        currentOutboundAudioTrack: rawAudioTrack,
+        remoteStream: null,
+        hasRemoteVideo: false,
+        hasRemoteAudio: false,
+        remoteAudioLevel: 0,
+        isAudioPlaybackBlocked: false,
+        queuedLocalIce: [],
+        pendingRemoteIce: [],
+        remoteIceIndex: 0,
+        appliedAnswer: false
+      };
+
+      legsRef.current.set(legId, leg);
+      bindLegPeerLifecycle(leg, peer);
+      syncParticipantsState();
+
+      // Apply mix-minus immediately if other participants are already in the call
+      if (legsRef.current.size > 1) {
+        rebuildOutboundMixes();
+      }
+
+      let resolveInitialCall: ((val: { callId: string; chatMessage: ChatMessage | null } | null) => void) | null = null;
+      const initialCallResultPromise = new Promise<{ callId: string; chatMessage: ChatMessage | null } | null>(
+        resolve => {
+          resolveInitialCall = resolve;
+        }
+      );
+      let hasCreatedServerSession = false;
+
+      peer.on('signal', async (signalData: SimplePeerSignalData) => {
+        if (legsRef.current.get(legId)?.peer !== peer) return;
+
+        if ('type' in signalData && signalData.type === 'offer' && 'sdp' in signalData) {
+          if (!hasCreatedServerSession) {
+            hasCreatedServerSession = true;
+            try {
+              const res = await initiateDirectCallApi({
+                receiverId: contact.id,
+                receiverName: contact.name,
+                receiverRole: contact.role,
+                callType,
+                offerSdp: JSON.stringify(signalData)
+              });
+
+              if (!res?.success || !res.callId) {
+                throw new Error(res?.message || 'Unable to place direct call.');
+              }
+
+              if (isPhaseIdle() || peer.destroyed || !legsRef.current.has(legId)) {
+                await sendCallSignalApi(res.callId, { type: 'end', durationSeconds: 0 }).catch(() => {});
+                resolveInitialCall?.(null);
+                return;
+              }
+
+              leg.callId = res.callId;
+              setActiveCall(prev => (prev && !prev.callId ? { ...prev, callId: res.callId } : prev));
+              syncParticipantsState();
+              window.dispatchEvent(new Event('chat_call_updated'));
+
+              while (leg.queuedLocalIce.length > 0) {
+                const cand = leg.queuedLocalIce.shift();
+                if (cand && leg.callId) {
+                  await sendCallSignalApi(leg.callId, {
+                    type: 'ice',
+                    candidate: JSON.stringify(cand)
+                  }).catch(() => {});
+                }
+              }
+
+              resolveInitialCall?.({ callId: res.callId, chatMessage: res.chatMessage || null });
+            } catch (err: unknown) {
+              const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
+              addToast(
+                'error',
+                'Call Failed',
+                apiErr?.response?.data?.message || apiErr?.message || `Unable to call ${contact.name}.`
+              );
+              await removeParticipantLeg(legId, false);
+              resolveInitialCall?.(null);
+            }
+          } else if (leg.callId) {
+            await sendCallSignalApi(leg.callId, {
+              type: 'offer',
+              sdp: JSON.stringify(signalData)
+            }).catch(() => {});
+          }
+          return;
+        }
+
+        if ('candidate' in signalData && signalData.candidate) {
+          const candidateObj = signalData.candidate as RTCIceCandidateInit;
+          if (leg.callId) {
+            await sendCallSignalApi(leg.callId, {
+              type: 'ice',
+              candidate: JSON.stringify(candidateObj)
+            }).catch(() => {});
+          } else {
+            leg.queuedLocalIce.push(candidateObj);
+          }
+        }
+      });
+
+      const timeoutPromise = new Promise<null>(resolve => {
+        window.setTimeout(() => resolve(null), 8000);
+      });
+      const result = await Promise.race([initialCallResultPromise, timeoutPromise]);
+      return result?.chatMessage || null;
+    },
+    [addToast, bindLegPeerLifecycle, rebuildOutboundMixes, removeParticipantLeg, syncParticipantsState]
+  );
+
+  // Start outgoing call (WhatsApp / CallKeep flow)
   const startDirectCall = useCallback(
     async (
       contact: Pick<ChatContact, 'id' | 'name' | 'role'>,
@@ -477,9 +861,9 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         isOutgoing: true
       });
       setCallPhase('calling');
-      setConnectionLabel('Calling...');
       setIsMinimized(false);
       setIsMuted(false);
+      setShowAddUserPicker(false);
 
       try {
         const media = await acquireCallMedia(callType);
@@ -495,106 +879,15 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           stopLocalMeterRef.current = startStreamAudioLevelMonitor(media.stream, setLocalAudioLevel);
         }
 
-        // Caller cancelled while permissions prompt was open
         if (isPhaseIdle()) {
           cleanupMediaAndPeer();
           return null;
         }
 
         void refreshAudioOutputs();
-        attachLocalAndRemoteMedia();
+        attachLocalAndRemoteVideo();
 
-        const peer = createCallPeer({
-          initiator: true,
-          callType,
-          localStream: media.stream
-        });
-        peerRef.current = peer;
-        queuedLocalIceRef.current = [];
-        bindPeerLifecycle(peer, callType);
-
-        let resolveInitialCall: ((val: { callId: string; chatMessage: ChatMessage | null } | null) => void) | null = null;
-        const initialCallResultPromise = new Promise<{ callId: string; chatMessage: ChatMessage | null } | null>(
-          resolve => {
-            resolveInitialCall = resolve;
-          }
-        );
-        let hasCreatedServerSession = false;
-
-        peer.on('signal', async (signalData: SimplePeerSignalData) => {
-          if (peerRef.current !== peer) return;
-
-          if ('type' in signalData && signalData.type === 'offer' && 'sdp' in signalData) {
-            if (!hasCreatedServerSession) {
-              hasCreatedServerSession = true;
-              try {
-                const res = await initiateDirectCallApi({
-                  receiverId: contact.id,
-                  receiverName: contact.name,
-                  receiverRole: contact.role,
-                  callType,
-                  offerSdp: JSON.stringify(signalData)
-                });
-
-                if (!res?.success || !res.callId) {
-                  throw new Error(res?.message || 'Unable to place direct call.');
-                }
-
-                if (phaseRef.current === 'idle' || peer.destroyed) {
-                  await sendCallSignalApi(res.callId, { type: 'end', durationSeconds: 0 }).catch(() => {});
-                  resolveInitialCall?.(null);
-                  return;
-                }
-
-                callIdRef.current = res.callId;
-                setActiveCall(prev => (prev ? { ...prev, callId: res.callId } : prev));
-                window.dispatchEvent(new Event('chat_call_updated'));
-
-                // Flush all ICE candidates gathered while initiateDirectCallApi was in flight
-                while (queuedLocalIceRef.current.length > 0) {
-                  const cand = queuedLocalIceRef.current.shift();
-                  if (cand && callIdRef.current) {
-                    await sendCallSignalApi(callIdRef.current, {
-                      type: 'ice',
-                      candidate: JSON.stringify(cand)
-                    }).catch(() => {});
-                  }
-                }
-
-                resolveInitialCall?.({ callId: res.callId, chatMessage: res.chatMessage || null });
-              } catch (err: unknown) {
-                const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
-                addToast('error', 'Call Failed', apiErr?.response?.data?.message || apiErr?.message || 'Unable to start direct call.');
-                cleanupMediaAndPeer();
-                resolveInitialCall?.(null);
-              }
-            } else if (callIdRef.current) {
-              await sendCallSignalApi(callIdRef.current, {
-                type: 'offer',
-                sdp: JSON.stringify(signalData)
-              }).catch(() => {});
-            }
-            return;
-          }
-
-          if ('candidate' in signalData && signalData.candidate) {
-            const candidateObj = signalData.candidate as RTCIceCandidateInit;
-            if (callIdRef.current) {
-              await sendCallSignalApi(callIdRef.current, {
-                type: 'ice',
-                candidate: JSON.stringify(candidateObj)
-              }).catch(() => {});
-            } else {
-              queuedLocalIceRef.current.push(candidateObj);
-            }
-          }
-        });
-
-        const timeoutPromise = new Promise<null>(resolve => {
-          window.setTimeout(() => resolve(null), 8000);
-        });
-        const result = await Promise.race([initialCallResultPromise, timeoutPromise]);
-        return result?.chatMessage || null;
+        return await dialOutgoingLeg(contact, callType, media.stream);
       } catch (err: unknown) {
         const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
         addToast('error', 'Call Failed', apiErr?.response?.data?.message || apiErr?.message || 'Unable to start direct call.');
@@ -602,10 +895,72 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         return null;
       }
     },
-    [addToast, attachLocalAndRemoteMedia, bindPeerLifecycle, cleanupMediaAndPeer, refreshAudioOutputs]
+    [addToast, attachLocalAndRemoteVideo, cleanupMediaAndPeer, dialOutgoingLeg, refreshAudioOutputs]
   );
 
-  // Accept incoming call (supports accepting video call as audio-only too)
+  // Add another user directly into the ongoing call (WhatsApp-style "Add participant")
+  const addParticipantToCall = useCallback(
+    async (contact: Pick<ChatContact, 'id' | 'name' | 'role'>) => {
+      if (phaseRef.current === 'idle' || phaseRef.current === 'ringing_incoming' || !activeCall) {
+        addToast('warning', 'No Active Call', 'Start or accept a call before adding another user.');
+        return;
+      }
+
+      const existingLegs = Array.from(legsRef.current.values());
+      if (existingLegs.some(l => l.peerId.toLowerCase() === contact.id.toLowerCase())) {
+        addToast('info', 'Already in Call', `${contact.name} is already part of this call.`);
+        return;
+      }
+
+      if (existingLegs.some(l => l.phase === 'calling')) {
+        addToast('info', 'Please Wait', 'Wait for the current ring to connect before adding another participant.');
+        return;
+      }
+
+      if (!localStreamRef.current) {
+        addToast('error', 'Call Audio Unavailable', 'Local call stream is not ready.');
+        return;
+      }
+
+      setShowAddUserPicker(false);
+      setAddContactSearch('');
+      addToast('info', 'Adding Participant', `Calling ${contact.name} to join this call...`);
+      await dialOutgoingLeg(contact, activeCall.callType, localStreamRef.current);
+    },
+    [activeCall, addToast, dialOutgoingLeg]
+  );
+
+  // Open WhatsApp-style Add User contact picker inside the active call
+  const handleOpenAddUserPicker = async () => {
+    if (showAddUserPicker) {
+      setShowAddUserPicker(false);
+      return;
+    }
+
+    const existingLegs = Array.from(legsRef.current.values());
+    if (existingLegs.some(l => l.phase === 'calling')) {
+      addToast('info', 'Connecting...', 'Wait for the current participant to pick up before adding another user.');
+      return;
+    }
+
+    setShowAddUserPicker(true);
+    setLoadingAddContacts(true);
+    try {
+      const res = await fetchChatContactsApi();
+      if (res?.success && Array.isArray(res.data)) {
+        setAvailableContacts(res.data);
+      }
+      if (Array.isArray(res?.classes)) {
+        setAvailableClasses(res.classes);
+      }
+    } catch {
+      addToast('error', 'Contacts Unavailable', 'Could not load contacts to add to the call.');
+    } finally {
+      setLoadingAddContacts(false);
+    }
+  };
+
+  // Accept incoming call
   const handleAcceptIncomingCall = async (acceptAsAudioOnly = false) => {
     if (!activeCall?.callId || !activeCall.offerSdp) {
       addToast('error', 'Call Unavailable', 'Call session expired before answering.');
@@ -623,7 +978,6 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setActiveCall(prev => (prev ? { ...prev, callType: effectiveCallType } : prev));
     phaseRef.current = 'connecting';
     setCallPhase('connecting');
-    setConnectionLabel('Connecting audio...');
 
     try {
       const media = await acquireCallMedia(effectiveCallType);
@@ -645,18 +999,53 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
 
       void refreshAudioOutputs();
-      attachLocalAndRemoteMedia();
+      attachLocalAndRemoteVideo();
 
+      const outboundStream = new MediaStream(media.stream.getTracks());
+      const rawAudioTrack = outboundStream.getAudioTracks()[0] || null;
       const peer = createCallPeer({
         initiator: false,
         callType: effectiveCallType,
-        localStream: media.stream
+        localStream: outboundStream
       });
-      peerRef.current = peer;
-      bindPeerLifecycle(peer, effectiveCallType);
+
+      const existingIncomingLeg = Array.from(legsRef.current.values()).find(l => l.callId === activeId);
+      const leg: CallLegRuntime = existingIncomingLeg || {
+        legId: activeId,
+        callId: activeId,
+        peerId: activeCall.peerId,
+        peerName: activeCall.peerName,
+        peerRole: activeCall.peerRole,
+        isOutgoing: false,
+        offerSdp: activeCall.offerSdp,
+        phase: 'connecting',
+        connectionLabel: 'Connecting audio...',
+        peer: null,
+        outboundStream: null,
+        currentOutboundAudioTrack: null,
+        remoteStream: null,
+        hasRemoteVideo: false,
+        hasRemoteAudio: false,
+        remoteAudioLevel: 0,
+        isAudioPlaybackBlocked: false,
+        queuedLocalIce: [],
+        pendingRemoteIce: [],
+        remoteIceIndex: 0,
+        appliedAnswer: false
+      };
+
+      leg.phase = 'connecting';
+      leg.connectionLabel = 'Connecting audio...';
+      leg.peer = peer;
+      leg.outboundStream = outboundStream;
+      leg.currentOutboundAudioTrack = rawAudioTrack;
+      legsRef.current.set(leg.legId, leg);
+
+      bindLegPeerLifecycle(leg, peer);
+      syncParticipantsState();
 
       peer.on('signal', async (signalData: SimplePeerSignalData) => {
-        if (peerRef.current !== peer) return;
+        if (legsRef.current.get(leg.legId)?.peer !== peer) return;
         if ('type' in signalData && signalData.type === 'answer' && 'sdp' in signalData) {
           await sendCallSignalApi(activeId, {
             type: 'answer',
@@ -670,7 +1059,6 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
       });
 
-      // Notify server immediately that call is accepted so caller stops ringing
       await sendCallSignalApi(activeId, { type: 'accept' }).catch(() => {});
 
       const ok = feedSignalToPeer(peer, activeCall.offerSdp);
@@ -678,9 +1066,8 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         throw new Error('Invalid call offer SDP received.');
       }
 
-      // Flush any caller ICE candidates that arrived while the incoming modal was ringing
-      while (pendingRemoteIceRef.current.length > 0) {
-        const rawCand = pendingRemoteIceRef.current.shift();
+      while (leg.pendingRemoteIce.length > 0) {
+        const rawCand = leg.pendingRemoteIce.shift();
         if (rawCand) {
           feedSignalToPeer(peer, rawCand);
         }
@@ -694,7 +1081,7 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const handleDeclineIncomingCall = async () => {
-    const activeId = callIdRef.current || activeCall?.callId;
+    const activeId = activeCall?.callId;
     if (activeId) {
       dismissedCallIdsRef.current.add(activeId);
     }
@@ -708,7 +1095,7 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
-  // Retry acquiring real microphone mid-call and hot-swap via replaceTrack (zero renegotiation)
+  // Retry acquiring real microphone mid-call and hot-swap across all legs
   const handleRetryMicrophone = async () => {
     if (!navigator?.mediaDevices?.getUserMedia || isRetryingMic) return;
     setIsRetryingMic(true);
@@ -729,20 +1116,28 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       const stream = localStreamRef.current || new MediaStream();
       const oldAudioTrack = stream.getAudioTracks()[0];
-      const peer = peerRef.current;
-
-      if (peer && !peer.destroyed) {
-        if (oldAudioTrack) {
-          peer.replaceTrack(oldAudioTrack, newTrack, stream);
-          stream.removeTrack(oldAudioTrack);
-          oldAudioTrack.stop();
-        } else {
-          peer.addTrack(newTrack, stream);
-        }
+      if (oldAudioTrack) {
+        stream.removeTrack(oldAudioTrack);
       }
-
       stream.addTrack(newTrack);
       localStreamRef.current = stream;
+
+      if (legsRef.current.size <= 1) {
+        legsRef.current.forEach(leg => {
+          if (leg.peer && !leg.peer.destroyed && leg.outboundStream) {
+            if (leg.currentOutboundAudioTrack) {
+              leg.peer.replaceTrack(leg.currentOutboundAudioTrack, newTrack, leg.outboundStream);
+            } else {
+              leg.peer.addTrack(newTrack, leg.outboundStream);
+            }
+            leg.currentOutboundAudioTrack = newTrack;
+          }
+        });
+      } else {
+        rebuildOutboundMixes();
+      }
+
+      oldAudioTrack?.stop();
       silentCleanupRef.current?.();
       silentCleanupRef.current = null;
 
@@ -763,18 +1158,22 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
-  const handleEnableRemoteAudio = async () => {
+  const handleEnableAllRemoteAudio = async () => {
     unlockAudioPlayback();
-    if (remoteStreamRef.current) {
-      await activateRemoteAudioPlayback(remoteStreamRef.current);
+    for (const leg of legsRef.current.values()) {
+      if (leg.remoteStream) {
+        await activateLegAudioPlayback(leg);
+      }
     }
   };
 
   const handleSelectAudioOutput = async (sinkId: string) => {
     setSelectedSinkId(sinkId);
     selectedSinkIdRef.current = sinkId;
-    if (remoteStreamRef.current) {
-      await activateRemoteAudioPlayback(remoteStreamRef.current);
+    for (const leg of legsRef.current.values()) {
+      if (leg.remoteStream) {
+        await activateLegAudioPlayback(leg);
+      }
     }
   };
 
@@ -790,10 +1189,33 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (!mounted || phaseRef.current !== 'idle') return;
         const inc: IncomingCallInfo | null = res?.incomingCall || null;
         if (inc && inc.callId && !dismissedCallIdsRef.current.has(inc.callId)) {
-          callIdRef.current = inc.callId;
-          appliedAnswerRef.current = false;
-          remoteIceIndexRef.current = 0;
-          pendingRemoteIceRef.current = [];
+          const incomingLeg: CallLegRuntime = {
+            legId: inc.callId,
+            callId: inc.callId,
+            peerId: inc.callerId,
+            peerName: inc.callerName,
+            peerRole: inc.callerRole,
+            isOutgoing: false,
+            offerSdp: inc.offerSdp,
+            phase: 'calling',
+            connectionLabel: 'Incoming call...',
+            peer: null,
+            outboundStream: null,
+            currentOutboundAudioTrack: null,
+            remoteStream: null,
+            hasRemoteVideo: false,
+            hasRemoteAudio: false,
+            remoteAudioLevel: 0,
+            isAudioPlaybackBlocked: false,
+            queuedLocalIce: [],
+            pendingRemoteIce: [],
+            remoteIceIndex: 0,
+            appliedAnswer: false
+          };
+
+          legsRef.current.clear();
+          legsRef.current.set(inc.callId, incomingLeg);
+
           setActiveCall({
             callId: inc.callId,
             peerId: inc.callerId,
@@ -804,9 +1226,10 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             offerSdp: inc.offerSdp
           });
           setIsMinimized(false);
+          phaseRef.current = 'ringing_incoming';
           setCallPhase('ringing_incoming');
+          syncParticipantsState();
 
-          // Desktop CallKeep-style notification when tab is backgrounded
           if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
             try {
               const notif = new Notification(`Incoming ${inc.callType === 'video' ? 'Video' : 'Voice'} Call`, {
@@ -827,91 +1250,113 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
     };
 
-    pollIncoming();
+    void pollIncoming();
     const timer = window.setInterval(pollIncoming, 1200);
     return () => {
       mounted = false;
       window.clearInterval(timer);
     };
-  }, [isAuthenticated, user, isSuperAdmin]);
+  }, [isAuthenticated, user, isSuperAdmin, syncParticipantsState]);
 
-  // Active call signaling loop (does NOT restart on callPhase changes so ICE sync never stalls)
+  // Multi-leg active call signaling loop
   useEffect(() => {
     const activeId = activeCall?.callId;
     if (!activeId) return;
 
     let mounted = true;
     let inFlight = false;
-    const startedAt = Date.now();
+    const ringingStartedAt = new Map<string, number>();
 
-    const syncCallState = async () => {
-      if (!mounted || inFlight || phaseRef.current === 'idle') return;
-      if (phaseRef.current === 'calling' && Date.now() - startedAt > 45000) {
-        addToast('info', 'No Answer', `${activeCall.peerName} did not answer.`);
-        void handleEndCall();
-        return;
-      }
+    const syncAllLegs = async () => {
+      if (!mounted || inFlight || isPhaseIdle()) return;
+
+      const legsSnapshot = Array.from(legsRef.current.values()).filter(l => Boolean(l.callId));
+      if (legsSnapshot.length === 0) return;
 
       inFlight = true;
       try {
-        const res = await getCallStatusApi(activeId, remoteIceIndexRef.current);
-        if (!mounted || isPhaseIdle()) return;
+        await Promise.all(
+          legsSnapshot.map(async leg => {
+            if (!mounted || isPhaseIdle() || !leg.callId) return;
 
-        if (res.status === 'declined') {
-          dismissedCallIdsRef.current.add(activeId);
-          addToast('info', 'Call Declined', `${activeCall.peerName} declined the call.`);
-          cleanupMediaAndPeer();
-          window.dispatchEvent(new Event('chat_unread_updated'));
-          return;
-        }
-        if (res.status === 'ended') {
-          dismissedCallIdsRef.current.add(activeId);
-          addToast('info', 'Call Ended', `Call with ${activeCall.peerName} ended.`);
-          cleanupMediaAndPeer();
-          window.dispatchEvent(new Event('chat_unread_updated'));
-          return;
-        }
-
-        if (activeCall.isOutgoing && res.status === 'accepted' && phaseRef.current === 'calling') {
-          setCallPhase('connecting');
-          setConnectionLabel('Connecting audio...');
-        }
-
-        const peer = peerRef.current;
-
-        if (activeCall.isOutgoing && res.answerSdp && !appliedAnswerRef.current && peer && !peer.destroyed) {
-          appliedAnswerRef.current = true;
-          feedSignalToPeer(peer, res.answerSdp);
-          if (phaseRef.current === 'calling') {
-            setCallPhase('connecting');
-            setConnectionLabel('Connecting audio...');
-          }
-        }
-
-        if (Array.isArray(res.iceCandidates) && res.iceCandidates.length > 0) {
-          for (const rawCand of res.iceCandidates) {
-            if (peer && !peer.destroyed) {
-              feedSignalToPeer(peer, rawCand);
-            } else {
-              pendingRemoteIceRef.current.push(rawCand);
+            if (leg.phase === 'calling' && leg.isOutgoing) {
+              if (!ringingStartedAt.has(leg.legId)) {
+                ringingStartedAt.set(leg.legId, Date.now());
+              }
+              const started = ringingStartedAt.get(leg.legId) || Date.now();
+              if (Date.now() - started > 45000) {
+                if (legsRef.current.size <= 1) {
+                  addToast('info', 'No Answer', `${leg.peerName} did not answer.`);
+                  void handleEndCall();
+                } else {
+                  await removeParticipantLeg(leg.legId, true, `${leg.peerName} did not answer.`);
+                }
+                return;
+              }
             }
-          }
-          remoteIceIndexRef.current = res.totalIceCount;
-        }
-      } catch {
-        // Retry next tick
+
+            try {
+              const res = await getCallStatusApi(leg.callId, leg.remoteIceIndex);
+              if (!mounted || isPhaseIdle() || !legsRef.current.has(leg.legId)) return;
+
+              if (res.status === 'declined') {
+                await removeParticipantLeg(leg.legId, false, `${leg.peerName} declined the call.`);
+                return;
+              }
+              if (res.status === 'ended') {
+                const msg =
+                  legsRef.current.size <= 1
+                    ? `Call with ${leg.peerName} ended.`
+                    : `${leg.peerName} left the call.`;
+                await removeParticipantLeg(leg.legId, false, msg);
+                return;
+              }
+
+              if (leg.isOutgoing && res.status === 'accepted' && leg.phase === 'calling') {
+                leg.phase = 'connecting';
+                leg.connectionLabel = 'Connecting audio...';
+                syncParticipantsState();
+              }
+
+              const peer = leg.peer;
+
+              if (leg.isOutgoing && res.answerSdp && !leg.appliedAnswer && peer && !peer.destroyed) {
+                leg.appliedAnswer = true;
+                feedSignalToPeer(peer, res.answerSdp);
+                if (leg.phase === 'calling') {
+                  leg.phase = 'connecting';
+                  leg.connectionLabel = 'Connecting audio...';
+                  syncParticipantsState();
+                }
+              }
+
+              if (Array.isArray(res.iceCandidates) && res.iceCandidates.length > 0) {
+                for (const rawCand of res.iceCandidates) {
+                  if (peer && !peer.destroyed) {
+                    feedSignalToPeer(peer, rawCand);
+                  } else {
+                    leg.pendingRemoteIce.push(rawCand);
+                  }
+                }
+                leg.remoteIceIndex = res.totalIceCount;
+              }
+            } catch {
+              // Retry next tick
+            }
+          })
+        );
       } finally {
         inFlight = false;
       }
     };
 
-    void syncCallState();
-    const timer = window.setInterval(syncCallState, 400);
+    void syncAllLegs();
+    const timer = window.setInterval(syncAllLegs, 400);
     return () => {
       mounted = false;
       window.clearInterval(timer);
     };
-  }, [activeCall?.callId, activeCall?.isOutgoing, activeCall?.peerName, addToast, cleanupMediaAndPeer, handleEndCall]);
+  }, [activeCall?.callId, addToast, handleEndCall, removeParticipantLeg, syncParticipantsState]);
 
   // Controls
   const toggleMute = () => {
@@ -940,20 +1385,104 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
   }, [cleanupMediaAndPeer]);
 
-  const initials = (activeCall?.peerName || 'U')
-    .split(' ')
-    .filter(Boolean)
-    .map(n => n[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
+  const anyAudioPlaybackBlocked = useMemo(
+    () => participants.some(p => p.isAudioPlaybackBlocked),
+    [participants]
+  );
+
+  const anyInviteRinging = useMemo(
+    () => participants.some(p => p.phase === 'calling'),
+    [participants]
+  );
+
+  const roleCounts = useMemo(() => {
+    let staff = 0;
+    let student = 0;
+    let parent = 0;
+    let admin = 0;
+    for (const c of availableContacts) {
+      if (c.role === 'teacher') staff += 1;
+      else if (c.role === 'student') student += 1;
+      else if (c.role === 'parent') parent += 1;
+      else if (c.role === 'admin') admin += 1;
+    }
+    return {
+      all: availableContacts.length,
+      staff,
+      student,
+      parent,
+      admin
+    };
+  }, [availableContacts]);
+
+  const filteredAddContacts = useMemo(() => {
+    const q = addContactSearch.trim().toLowerCase();
+    return availableContacts
+      .filter(c => {
+        if (addRoleFilter === 'staff' && c.role !== 'teacher') return false;
+        if (addRoleFilter === 'student' && c.role !== 'student') return false;
+        if (addRoleFilter === 'parent' && c.role !== 'parent') return false;
+        if (addRoleFilter === 'admin' && c.role !== 'admin') return false;
+
+        if (addClassFilter !== 'all' && (c.role === 'student' || c.role === 'parent')) {
+          if ((c.className || '').toLowerCase() !== addClassFilter.toLowerCase()) {
+            return false;
+          }
+        }
+
+        if (!q) return true;
+        return (
+          c.name.toLowerCase().includes(q) ||
+          (c.role || '').toLowerCase().includes(q) ||
+          (c.staffCategory || '').toLowerCase().includes(q) ||
+          (c.className || '').toLowerCase().includes(q) ||
+          (c.department || '').toLowerCase().includes(q) ||
+          (c.employeeId || '').toLowerCase().includes(q) ||
+          (c.admissionNo || '').toLowerCase().includes(q) ||
+          (c.id || '').toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline)));
+  }, [availableContacts, addContactSearch, addRoleFilter, addClassFilter]);
+
+  const primaryParticipant = participants[0];
+  const isGroupCall = participants.length > 1;
+  const headerTitle = isGroupCall
+    ? `${activeCall?.callType === 'video' ? 'Group Video Call' : 'Group Voice Call'} • ${participants.length + 1}`
+    : activeCall?.callType === 'video'
+    ? 'Direct Video Call'
+    : 'Direct Voice Call';
+
+  const summaryName = isGroupCall
+    ? participants.map(p => p.peerName.split(' ')[0]).join(', ')
+    : primaryParticipant?.peerName || activeCall?.peerName || 'Contact';
 
   return (
-    <DirectCallContext.Provider value={{ startDirectCall, isInCall: callPhase !== 'idle' }}>
+    <DirectCallContext.Provider
+      value={{
+        startDirectCall,
+        addParticipantToCall,
+        isInCall: callPhase !== 'idle'
+      }}
+    >
       {children}
 
-      {/* Always-mounted non-display-none audio output element so browser never suspends voice playback */}
-      <audio ref={remoteAudioRef} autoPlay playsInline className="sr-only" />
+      {/* Per-participant hidden audio playback elements */}
+      {participants.map(p => (
+        <audio
+          key={`audio-${p.legId}`}
+          ref={el => {
+            if (el) {
+              remoteAudioRefs.current.set(p.legId, el);
+            } else {
+              remoteAudioRefs.current.delete(p.legId);
+            }
+          }}
+          autoPlay
+          playsInline
+          className="sr-only"
+        />
+      ))}
 
       {/* ===================================================================== */}
       {/* INCOMING CALL NOTIFICATION MODAL (CALLKEEP / WHATSAPP STYLE)          */}
@@ -970,7 +1499,7 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                     : 'bg-gradient-to-tr from-emerald-500 to-teal-600'
                 }`}
               >
-                {initials}
+                {getInitials(activeCall.peerName)}
               </div>
             </div>
 
@@ -1017,7 +1546,7 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       )}
 
       {/* ===================================================================== */}
-      {/* ACTIVE / OUTGOING CALL STAGE (MINIMIZABLE CALLKEEP OVERLAY)           */}
+      {/* ACTIVE / OUTGOING CALL STAGE (MINIMIZABLE WHATSAPP / CALLKEEP OVERLAY)*/}
       {/* ===================================================================== */}
       {(callPhase === 'calling' || callPhase === 'connecting' || callPhase === 'connected') && activeCall && (
         isMinimized ? (
@@ -1031,9 +1560,11 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               }`}
             />
             <div className="min-w-0">
-              <div className="text-xs font-extrabold truncate max-w-[140px]">{activeCall.peerName}</div>
+              <div className="text-xs font-extrabold truncate max-w-[160px]">{summaryName}</div>
               <div className="text-[10px] font-mono text-emerald-400">
-                {callPhase === 'connected' ? formatDuration(elapsedSeconds) : connectionLabel}
+                {callPhase === 'connected'
+                  ? formatDuration(elapsedSeconds)
+                  : primaryParticipant?.connectionLabel || 'Calling...'}
               </div>
             </div>
             <button
@@ -1076,224 +1607,509 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         ) : (
           <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
             <div
-              className={`relative w-full ${
-                activeCall.callType === 'video' ? 'max-w-3xl h-[80dvh] max-h-[640px]' : 'max-w-sm py-6 px-5'
-              } rounded-3xl bg-gradient-to-b from-slate-900 via-slate-950 to-black text-white border border-white/15 shadow-2xl overflow-hidden flex flex-col justify-between`}
+              className={`relative w-full transition-all duration-200 ${
+                activeCall.callType === 'video'
+                  ? showAddUserPicker
+                    ? 'max-w-5xl h-[82dvh] max-h-[640px]'
+                    : 'max-w-3xl h-[82dvh] max-h-[640px]'
+                  : showAddUserPicker
+                  ? 'max-w-3xl max-h-[88dvh] md:h-[520px]'
+                  : 'max-w-md max-h-[88dvh]'
+              } rounded-3xl bg-gradient-to-b from-slate-900 via-slate-950 to-black text-white border border-white/15 shadow-2xl overflow-hidden flex flex-col md:flex-row`}
             >
-              {/* Top Bar */}
-              <div className="relative z-20 flex items-center justify-between px-4 pt-3 pb-2">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`w-2 h-2 rounded-full ${
-                      callPhase === 'connected' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
-                    }`}
-                  />
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                    {activeCall.callType === 'video' ? 'Direct Video Call' : 'Direct Voice Call'}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsMinimized(true)}
-                  className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-                  title="Minimize"
-                >
-                  <Minimize2 className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Actionable Audio / Mic Diagnostics Banners */}
-              {(isAudioPlaybackBlocked || !hasLocalMic) && (
-                <div className="relative z-20 mx-4 mb-2 space-y-2">
-                  {isAudioPlaybackBlocked && (
+              {/* Left / Main Call Column */}
+              <div className="flex-1 min-w-0 min-h-0 flex flex-col justify-between">
+                {/* Top Bar with WhatsApp-style Add User & Minimize */}
+                <div className="relative z-20 flex items-center justify-between px-4 pt-3.5 pb-2 shrink-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        callPhase === 'connected' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+                      }`}
+                    />
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300 truncate">
+                      {headerTitle}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={handleEnableRemoteAudio}
-                      className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-lg cursor-pointer animate-pulse"
+                      onClick={() => void handleOpenAddUserPicker()}
+                      className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                        showAddUserPicker
+                          ? 'bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/30'
+                          : 'bg-white/10 hover:bg-white/20 text-white'
+                      }`}
+                      title="Add students, staff, parents, or admins to this call"
                     >
-                      <Volume2 className="w-4 h-4 shrink-0" />
-                      <span>Tap to Enable Caller/Receiver Voice Audio</span>
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>Add People</span>
                     </button>
-                  )}
-                  {!hasLocalMic && (
-                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-200 text-[11px]">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
-                        <span className="truncate">Mic unavailable — other person cannot hear you</span>
-                      </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsMinimized(true)}
+                      className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+                      title="Minimize"
+                    >
+                      <Minimize2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Actionable Audio / Mic Diagnostics Banners */}
+                {(anyAudioPlaybackBlocked || !hasLocalMic) && (
+                  <div className="relative z-20 mx-4 mb-2 space-y-2 shrink-0">
+                    {anyAudioPlaybackBlocked && (
                       <button
                         type="button"
-                        onClick={handleRetryMicrophone}
-                        disabled={isRetryingMic}
-                        className="px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[10px] shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        onClick={() => void handleEnableAllRemoteAudio()}
+                        className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-lg cursor-pointer animate-pulse"
                       >
-                        <RefreshCw className={`w-3 h-3 ${isRetryingMic ? 'animate-spin' : ''}`} />
-                        <span>Retry Mic</span>
+                        <Volume2 className="w-4 h-4 shrink-0" />
+                        <span>Tap to Enable Caller/Receiver Voice Audio</span>
                       </button>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Center Stage: Video Feed or Voice Avatar */}
-              {activeCall.callType === 'video' ? (
-                <div className="relative flex-1 min-h-0 flex items-center justify-center bg-black/40">
-                  <video
-                    ref={remoteVideoRef}
-                    autoPlay
-                    muted
-                    playsInline
-                    className={`w-full h-full object-cover ${hasRemoteVideo ? 'block' : 'hidden'}`}
-                  />
-                  {!hasRemoteVideo && (
-                    <div className="flex flex-col items-center justify-center text-center p-6 space-y-3">
-                      <div className="relative">
-                        {callPhase === 'calling' && (
-                          <span className="absolute -inset-3 rounded-full bg-sky-500/25 animate-ping" />
-                        )}
-                        <div className="relative w-24 h-24 rounded-full bg-gradient-to-tr from-sky-500 to-indigo-600 flex items-center justify-center text-2xl font-black shadow-2xl">
-                          {initials}
+                    )}
+                    {!hasLocalMic && (
+                      <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-200 text-[11px]">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                          <span className="truncate">Mic unavailable — other person cannot hear you</span>
                         </div>
-                      </div>
-                      <h3 className="text-lg font-extrabold">{activeCall.peerName}</h3>
-                      <p className="text-xs font-semibold text-sky-300">
-                        {callPhase === 'connected' ? formatDuration(elapsedSeconds) : connectionLabel}
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Local Camera PiP */}
-                  <div className="absolute top-3 right-3 w-24 sm:w-36 aspect-[3/4] sm:aspect-video rounded-2xl overflow-hidden border border-white/25 bg-slate-900 shadow-xl z-20">
-                    <video
-                      ref={localVideoRef}
-                      autoPlay
-                      muted
-                      playsInline
-                      className={`w-full h-full object-cover scale-x-[-1] ${isVideoEnabled ? 'block' : 'hidden'}`}
-                    />
-                    {!isVideoEnabled && (
-                      <div className="w-full h-full flex items-center justify-center text-slate-400">
-                        <VideoOff className="w-5 h-5" />
+                        <button
+                          type="button"
+                          onClick={() => void handleRetryMicrophone()}
+                          disabled={isRetryingMic}
+                          className="px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[10px] shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        >
+                          <RefreshCw className={`w-3 h-3 ${isRetryingMic ? 'animate-spin' : ''}`} />
+                          <span>Retry Mic</span>
+                        </button>
                       </div>
                     )}
                   </div>
-
-                  {/* Overlay name & timer when remote video active */}
-                  {hasRemoteVideo && (
-                    <div className="absolute top-3 left-4 z-20 px-3 py-1.5 rounded-xl bg-black/50 backdrop-blur-md border border-white/10">
-                      <div className="text-xs font-extrabold">{activeCall.peerName}</div>
-                      <div className="text-[10px] font-mono text-emerald-400">
-                        {callPhase === 'connected' ? formatDuration(elapsedSeconds) : connectionLabel}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center text-center py-6 px-4 space-y-4">
-                  <div className="relative">
-                    {(callPhase === 'calling' || callPhase === 'connected') && (
-                      <span
-                        className={`absolute -inset-4 rounded-full ${
-                          callPhase === 'connected' ? 'bg-emerald-500/15 animate-pulse' : 'bg-sky-500/25 animate-ping'
-                        }`}
-                      />
-                    )}
-                    <div className="relative w-24 h-24 rounded-full bg-gradient-to-tr from-emerald-500 to-teal-600 flex items-center justify-center text-2xl font-black shadow-2xl ring-4 ring-white/10">
-                      {initials}
-                    </div>
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-extrabold tracking-tight">{activeCall.peerName}</h3>
-                    <p className="text-xs text-slate-400 capitalize mt-0.5">{activeCall.peerRole}</p>
-                    <p className="text-sm font-mono font-bold text-emerald-400 mt-2">
-                      {callPhase === 'connected' ? formatDuration(elapsedSeconds) : connectionLabel}
-                    </p>
-                  </div>
-
-                  {/* Live Voice Activity Indicators */}
-                  {callPhase === 'connected' && (
-                    <div className="flex items-center justify-center gap-4 text-[10px] text-slate-300 bg-white/5 px-3.5 py-2 rounded-2xl border border-white/10">
-                      <div className="flex items-center gap-1.5">
-                        <Mic className={`w-3 h-3 ${isMuted || !hasLocalMic ? 'text-rose-400' : 'text-emerald-400'}`} />
-                        <span>You</span>
-                        <div className="w-10 h-1.5 rounded-full bg-white/10 overflow-hidden">
-                          <div
-                            className="h-full bg-emerald-400 transition-all duration-75"
-                            style={{ width: `${Math.round((isMuted || !hasLocalMic ? 0 : localAudioLevel) * 100)}%` }}
-                          />
-                        </div>
-                      </div>
-                      <div className="w-px h-3 bg-white/15" />
-                      <div className="flex items-center gap-1.5">
-                        <Volume2 className={`w-3 h-3 ${hasRemoteAudio ? 'text-sky-400' : 'text-slate-500'}`} />
-                        <span>Receiver</span>
-                        <div className="w-10 h-1.5 rounded-full bg-white/10 overflow-hidden">
-                          <div
-                            className="h-full bg-sky-400 transition-all duration-75"
-                            style={{ width: `${Math.round(remoteAudioLevel * 100)}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Audio Output Selector (when browser supports multiple speakers/headsets) */}
-              {audioOutputs.length > 1 && (
-                <div className="relative z-20 flex items-center justify-center gap-2 px-4 pb-2">
-                  <Headphones className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <select
-                    value={selectedSinkId}
-                    onChange={e => void handleSelectAudioOutput(e.target.value)}
-                    className="bg-white/10 text-white text-[11px] rounded-xl px-2.5 py-1 border border-white/15 max-w-[220px] truncate focus:outline-none"
-                    aria-label="Audio output device"
-                  >
-                    {audioOutputs.map(d => (
-                      <option key={d.deviceId} value={d.deviceId} className="bg-slate-900 text-white">
-                        {d.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {/* Bottom Call Control Bar */}
-              <div className="relative z-20 flex items-center justify-center gap-4 px-5 py-4 bg-black/40 backdrop-blur-md border-t border-white/10">
-                <button
-                  type="button"
-                  onClick={toggleMute}
-                  disabled={!hasLocalMic}
-                  className={`w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 disabled:opacity-40 ${
-                    isMuted ? 'bg-white text-slate-900' : 'bg-white/15 hover:bg-white/25 text-white'
-                  }`}
-                  title={isMuted ? 'Unmute Microphone' : 'Mute Microphone'}
-                >
-                  {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-                </button>
-
-                {activeCall.callType === 'video' && (
-                  <button
-                    type="button"
-                    onClick={toggleVideo}
-                    className={`w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
-                      !isVideoEnabled ? 'bg-white text-slate-900' : 'bg-white/15 hover:bg-white/25 text-white'
-                    }`}
-                    title={isVideoEnabled ? 'Turn Off Camera' : 'Turn On Camera'}
-                  >
-                    {isVideoEnabled ? <Video className="w-5 h-5" /> : <VideoOff className="w-5 h-5" />}
-                  </button>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => void handleEndCall()}
-                  className="w-14 h-12 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center shadow-lg shadow-rose-600/40 transition-all cursor-pointer active:scale-95"
-                  title="End Call"
-                >
-                  <PhoneOff className="w-5 h-5" />
-                </button>
+                {/* Center Stage: Video Grid/Feed OR Voice Stage */}
+                {activeCall.callType === 'video' ? (
+                  <div className="relative flex-1 min-h-0 flex items-center justify-center bg-black/40 p-2">
+                    <div
+                      className={`w-full h-full grid gap-2 ${
+                        participants.length > 1 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
+                      }`}
+                    >
+                      {participants.map(p => (
+                        <div
+                          key={p.legId}
+                          className="relative w-full h-full rounded-2xl overflow-hidden bg-slate-900/80 border border-white/10 flex items-center justify-center"
+                        >
+                          <video
+                            ref={el => {
+                              if (el) {
+                                remoteVideoRefs.current.set(p.legId, el);
+                                const stream = legsRef.current.get(p.legId)?.remoteStream;
+                                if (stream) el.srcObject = stream;
+                              } else {
+                                remoteVideoRefs.current.delete(p.legId);
+                              }
+                            }}
+                            autoPlay
+                            muted
+                            playsInline
+                            className={`w-full h-full object-cover ${p.hasRemoteVideo ? 'block' : 'hidden'}`}
+                          />
+                          {!p.hasRemoteVideo && (
+                            <div className="flex flex-col items-center justify-center text-center p-4 space-y-2.5">
+                              <div className="relative">
+                                {p.phase === 'calling' && (
+                                  <span className="absolute -inset-3 rounded-full bg-sky-500/25 animate-ping" />
+                                )}
+                                <div className="relative w-20 h-20 rounded-full bg-gradient-to-tr from-sky-500 to-indigo-600 flex items-center justify-center text-xl font-black shadow-2xl">
+                                  {getInitials(p.peerName)}
+                                </div>
+                              </div>
+                              <h3 className="text-base font-extrabold">{p.peerName}</h3>
+                              <p className="text-xs font-semibold text-sky-300">
+                                {p.phase === 'connected' ? formatDuration(elapsedSeconds) : p.connectionLabel}
+                              </p>
+                            </div>
+                          )}
+
+                          <div className="absolute top-2.5 left-2.5 z-20 px-2.5 py-1 rounded-xl bg-black/55 backdrop-blur-md border border-white/10 flex items-center gap-2">
+                            <div>
+                              <div className="text-[11px] font-extrabold leading-tight">{p.peerName}</div>
+                              <div className="text-[10px] font-mono text-emerald-400">
+                                {p.phase === 'connected' ? formatDuration(elapsedSeconds) : p.connectionLabel}
+                              </div>
+                            </div>
+                            {isGroupCall && (
+                              <button
+                                type="button"
+                                onClick={() => void removeParticipantLeg(p.legId, true)}
+                                className="p-1 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-white cursor-pointer"
+                                title={`Remove ${p.peerName}`}
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Local Camera PiP */}
+                    <div className="absolute bottom-3 right-3 w-24 sm:w-36 aspect-[3/4] sm:aspect-video rounded-2xl overflow-hidden border border-white/25 bg-slate-900 shadow-xl z-20">
+                      <video
+                        ref={localVideoRef}
+                        autoPlay
+                        muted
+                        playsInline
+                        className={`w-full h-full object-cover scale-x-[-1] ${isVideoEnabled ? 'block' : 'hidden'}`}
+                      />
+                      {!isVideoEnabled && (
+                        <div className="w-full h-full flex items-center justify-center text-slate-400">
+                          <VideoOff className="w-5 h-5" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : isGroupCall ? (
+                  <div className="flex-1 min-h-0 flex flex-col justify-between py-3 px-4 space-y-2.5">
+                    <div className="text-center shrink-0">
+                      <div className="text-sm font-mono font-bold text-emerald-400">
+                        {callPhase === 'connected' ? formatDuration(elapsedSeconds) : 'Connecting group call...'}
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        You + {participants.length} participant{participants.length > 1 ? 's' : ''}
+                      </p>
+                    </div>
+
+                    <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1">
+                      {participants.map(p => (
+                        <div
+                          key={p.legId}
+                          className="flex items-center justify-between gap-2.5 p-2.5 rounded-2xl bg-white/5 border border-white/10"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="relative shrink-0">
+                              {p.phase === 'calling' && (
+                                <span className="absolute -inset-1 rounded-full bg-sky-500/30 animate-ping" />
+                              )}
+                              <div className="relative w-10 h-10 rounded-full bg-gradient-to-tr from-emerald-500 to-teal-600 flex items-center justify-center text-xs font-black">
+                                {getInitials(p.peerName)}
+                              </div>
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-extrabold truncate">{p.peerName}</div>
+                              <div className="text-[10px] text-slate-400 capitalize flex items-center gap-1.5">
+                                <span>{p.peerRole}</span>
+                                <span>•</span>
+                                <span className={p.phase === 'connected' ? 'text-emerald-400 font-semibold' : 'text-amber-300'}>
+                                  {p.phase === 'connected' ? 'Connected' : p.connectionLabel}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <div className="w-10 h-1.5 rounded-full bg-white/10 overflow-hidden" title="Participant voice level">
+                              <div
+                                className="h-full bg-sky-400 transition-all duration-75"
+                                style={{ width: `${Math.round(p.remoteAudioLevel * 100)}%` }}
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void removeParticipantLeg(p.legId, true)}
+                              className="p-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white transition-colors cursor-pointer"
+                              title={`Disconnect ${p.peerName}`}
+                            >
+                              <PhoneOff className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center justify-center gap-2 text-[10px] text-slate-300 bg-white/5 px-3 py-1.5 rounded-xl border border-white/10 shrink-0">
+                      <Mic className={`w-3 h-3 ${isMuted || !hasLocalMic ? 'text-rose-400' : 'text-emerald-400'}`} />
+                      <span>Your Mic</span>
+                      <div className="w-16 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full bg-emerald-400 transition-all duration-75"
+                          style={{ width: `${Math.round((isMuted || !hasLocalMic ? 0 : localAudioLevel) * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center py-5 px-4 space-y-3.5">
+                    <div className="relative">
+                      {(callPhase === 'calling' || callPhase === 'connected') && (
+                        <span
+                          className={`absolute -inset-4 rounded-full ${
+                            callPhase === 'connected' ? 'bg-emerald-500/15 animate-pulse' : 'bg-sky-500/25 animate-ping'
+                          }`}
+                        />
+                      )}
+                      <div className="relative w-24 h-24 rounded-full bg-gradient-to-tr from-emerald-500 to-teal-600 flex items-center justify-center text-2xl font-black shadow-2xl ring-4 ring-white/10">
+                        {getInitials(primaryParticipant?.peerName || activeCall.peerName)}
+                      </div>
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-extrabold tracking-tight">
+                        {primaryParticipant?.peerName || activeCall.peerName}
+                      </h3>
+                      <p className="text-xs text-slate-400 capitalize mt-0.5">
+                        {primaryParticipant?.peerRole || activeCall.peerRole}
+                      </p>
+                      <p className="text-sm font-mono font-bold text-emerald-400 mt-1.5">
+                        {callPhase === 'connected'
+                          ? formatDuration(elapsedSeconds)
+                          : primaryParticipant?.connectionLabel || 'Calling...'}
+                      </p>
+                    </div>
+
+                    {/* Live Voice Activity Indicators */}
+                    {callPhase === 'connected' && (
+                      <div className="flex items-center justify-center gap-4 text-[10px] text-slate-300 bg-white/5 px-3.5 py-2 rounded-2xl border border-white/10">
+                        <div className="flex items-center gap-1.5">
+                          <Mic className={`w-3 h-3 ${isMuted || !hasLocalMic ? 'text-rose-400' : 'text-emerald-400'}`} />
+                          <span>You</span>
+                          <div className="w-10 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                            <div
+                              className="h-full bg-emerald-400 transition-all duration-75"
+                              style={{ width: `${Math.round((isMuted || !hasLocalMic ? 0 : localAudioLevel) * 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                        <div className="w-px h-3 bg-white/15" />
+                        <div className="flex items-center gap-1.5">
+                          <Volume2
+                            className={`w-3 h-3 ${primaryParticipant?.hasRemoteAudio ? 'text-sky-400' : 'text-slate-500'}`}
+                          />
+                          <span>Receiver</span>
+                          <div className="w-10 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                            <div
+                              className="h-full bg-sky-400 transition-all duration-75"
+                              style={{ width: `${Math.round((primaryParticipant?.remoteAudioLevel || 0) * 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Audio Output Selector (when browser supports multiple speakers/headsets) */}
+                {audioOutputs.length > 1 && (
+                  <div className="relative z-20 flex items-center justify-center gap-2 px-4 pb-2 shrink-0">
+                    <Headphones className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <select
+                      value={selectedSinkId}
+                      onChange={e => void handleSelectAudioOutput(e.target.value)}
+                      className="bg-white/10 text-white text-[11px] rounded-xl px-2.5 py-1 border border-white/15 max-w-[240px] truncate focus:outline-none"
+                      aria-label="Audio output device"
+                    >
+                      {audioOutputs.map(d => (
+                        <option key={d.deviceId} value={d.deviceId} className="bg-slate-900 text-white">
+                          {d.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* Bottom Call Control Bar */}
+                <div className="relative z-20 flex items-center justify-center gap-3.5 px-5 py-3.5 bg-black/40 backdrop-blur-md border-t border-white/10 shrink-0">
+                  <button
+                    type="button"
+                    onClick={toggleMute}
+                    disabled={!hasLocalMic}
+                    className={`w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 disabled:opacity-40 ${
+                      isMuted ? 'bg-white text-slate-900' : 'bg-white/15 hover:bg-white/25 text-white'
+                    }`}
+                    title={isMuted ? 'Unmute Microphone' : 'Mute Microphone'}
+                  >
+                    {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenAddUserPicker()}
+                    className={`w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+                      showAddUserPicker
+                        ? 'bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/30'
+                        : 'bg-white/15 hover:bg-white/25 text-white'
+                    }`}
+                    title="Add User to Call"
+                  >
+                    <UserPlus className="w-5 h-5" />
+                  </button>
+
+                  {activeCall.callType === 'video' && (
+                    <button
+                      type="button"
+                      onClick={toggleVideo}
+                      className={`w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+                        !isVideoEnabled ? 'bg-white text-slate-900' : 'bg-white/15 hover:bg-white/25 text-white'
+                      }`}
+                      title={isVideoEnabled ? 'Turn Off Camera' : 'Turn On Camera'}
+                    >
+                      {isVideoEnabled ? <Video className="w-5 h-5" /> : <VideoOff className="w-5 h-5" />}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => void handleEndCall()}
+                    className="w-14 h-12 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center shadow-lg shadow-rose-600/40 transition-all cursor-pointer active:scale-95"
+                    title="End Call"
+                  >
+                    <PhoneOff className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
+
+              {/* Right Side Column: Wide WhatsApp-style "Add Everyone (Staff / Students / Parents / Admins)" Panel */}
+              {showAddUserPicker && (
+                <div className="w-full md:w-[360px] shrink-0 border-t md:border-t-0 md:border-l border-white/15 bg-slate-900/90 flex flex-col min-h-0 max-h-[42dvh] md:max-h-full p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-400">
+                      <Users className="w-4 h-4" />
+                      <span>Add Everyone to Call</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddUserPicker(false)}
+                      className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 cursor-pointer"
+                      title="Close picker"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Role Filter Pills: Everyone, Staff, Students, Parents, Admins */}
+                  <div className="flex items-center gap-1 flex-wrap shrink-0">
+                    {(
+                      [
+                        { id: 'all', label: `All (${roleCounts.all})` },
+                        { id: 'staff', label: `Staff (${roleCounts.staff})` },
+                        { id: 'student', label: `Students (${roleCounts.student})` },
+                        { id: 'parent', label: `Parents (${roleCounts.parent})` },
+                        { id: 'admin', label: `Admins (${roleCounts.admin})` }
+                      ] as const
+                    ).map(tab => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setAddRoleFilter(tab.id)}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                          addRoleFilter === tab.id
+                            ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                            : 'bg-white/10 hover:bg-white/15 text-slate-300'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Search + Class Filter */}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="relative flex-1 min-w-0">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={addContactSearch}
+                        onChange={e => setAddContactSearch(e.target.value)}
+                        placeholder="Search name, ID, class..."
+                        className="w-full pl-8 pr-2.5 py-1.5 rounded-xl bg-white/10 border border-white/10 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-400"
+                      />
+                    </div>
+                    {availableClasses.length > 0 && (addRoleFilter === 'all' || addRoleFilter === 'student' || addRoleFilter === 'parent') && (
+                      <select
+                        value={addClassFilter}
+                        onChange={e => setAddClassFilter(e.target.value)}
+                        className="bg-white/10 text-white text-[11px] rounded-xl px-2 py-1.5 border border-white/10 max-w-[110px] truncate focus:outline-none"
+                        aria-label="Filter by class"
+                      >
+                        <option value="all" className="bg-slate-900 text-white">All Classes</option>
+                        {availableClasses.map(cls => (
+                          <option key={cls} value={cls} className="bg-slate-900 text-white">
+                            {cls}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+
+                  {/* Scrollable Contacts List (All Roles) */}
+                  <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1">
+                    {loadingAddContacts ? (
+                      <div className="py-8 text-center text-xs text-slate-400">Loading everyone...</div>
+                    ) : filteredAddContacts.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-slate-400">No matching users found.</div>
+                    ) : (
+                      filteredAddContacts.slice(0, 200).map(contact => {
+                        const alreadyInCall = participants.some(
+                          p => p.peerId.toLowerCase() === contact.id.toLowerCase()
+                        );
+                        const roleLabel =
+                          contact.role === 'teacher'
+                            ? contact.staffCategory || 'Staff'
+                            : contact.role === 'student'
+                            ? 'Student'
+                            : contact.role === 'parent'
+                            ? 'Parent'
+                            : 'Admin';
+
+                        return (
+                          <div
+                            key={contact.id}
+                            className="flex items-center justify-between gap-2 p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 transition-colors"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="relative shrink-0">
+                                <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-sky-500 to-indigo-600 flex items-center justify-center text-[11px] font-black text-white">
+                                  {getInitials(contact.name)}
+                                </div>
+                                {contact.isOnline && (
+                                  <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-slate-900" />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-white truncate">{contact.name}</div>
+                                <div className="text-[10px] text-slate-400 truncate">
+                                  {roleLabel}
+                                  {contact.className ? ` • ${contact.className}${contact.section ? `-${contact.section}` : ''}` : ''}
+                                  {contact.department ? ` • ${contact.department}` : ''}
+                                </div>
+                              </div>
+                            </div>
+
+                            {alreadyInCall ? (
+                              <span className="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-[10px] font-bold flex items-center gap-1 shrink-0">
+                                <Check className="w-3 h-3" />
+                                <span>In Call</span>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={anyInviteRinging}
+                                onClick={() => void addParticipantToCall(contact)}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-[11px] font-extrabold flex items-center gap-1 cursor-pointer shrink-0 transition-all active:scale-95"
+                              >
+                                <Phone className="w-3 h-3" />
+                                <span>{anyInviteRinging ? 'Wait' : 'Call'}</span>
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )
