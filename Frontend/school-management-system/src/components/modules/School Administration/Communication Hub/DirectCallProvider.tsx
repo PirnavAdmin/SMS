@@ -30,13 +30,15 @@ import {
   initiateDirectCallApi,
   pollIncomingCallApi,
   getCallStatusApi,
-  sendCallSignalApi
+  sendCallSignalApi,
+  sortContactsByRecency
 } from '../../../../api/chatApi';
 import {
   acquireCallMedia,
   createCallPeer,
   createMixMinusAudioTrack,
   feedSignalToPeer,
+  loadRtcConfiguration,
   playRemoteAudioStream,
   startStreamAudioLevelMonitor
 } from './callKeepEngine';
@@ -61,6 +63,7 @@ interface CallParticipantUI {
   peerRole: string;
   phase: 'calling' | 'connecting' | 'connected';
   connectionLabel: string;
+  remoteStream: MediaStream | null;
   hasRemoteVideo: boolean;
   hasRemoteAudio: boolean;
   remoteAudioLevel: number;
@@ -135,6 +138,51 @@ const getInitials = (name: string): string =>
     .toUpperCase();
 
 /**
+ * Memoized <video> element that binds `srcObject` only when the MediaStream reference changes,
+ * preventing continuous blinking during 90ms audio-meter and 1s call-timer re-renders.
+ */
+const CallVideoView = React.memo<{
+  stream: MediaStream | null;
+  muted?: boolean;
+  className?: string;
+}>(({ stream, muted = true, className }) => {
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (el.srcObject !== stream) {
+      el.srcObject = stream;
+      if (stream) {
+        el.play().catch(() => {});
+      }
+    }
+  }, [stream]);
+
+  return <video ref={videoRef} autoPlay muted={muted} playsInline className={className} />;
+});
+
+/**
+ * Memoized hidden <audio> element that registers itself stably per legId without
+ * churning refs on re-render.
+ */
+const CallAudioView = React.memo<{
+  legId: string;
+  registerAudioEl: (legId: string, el: HTMLAudioElement | null) => void;
+}>(({ legId, registerAudioEl }) => {
+  const audioRef = useRef<HTMLAudioElement>(null);
+
+  useEffect(() => {
+    registerAudioEl(legId, audioRef.current);
+    return () => {
+      registerAudioEl(legId, null);
+    };
+  }, [legId, registerAudioEl]);
+
+  return <audio ref={audioRef} autoPlay playsInline className="sr-only" />;
+});
+
+/**
  * Unlock Web Audio playback inside a user gesture so incoming remote audio
  * and ringtones are never blocked by browser autoplay restrictions.
  */
@@ -187,9 +235,16 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const legsRef = useRef<Map<string, CallLegRuntime>>(new Map());
   const localStreamRef = useRef<MediaStream | null>(null);
-  const localVideoRef = useRef<HTMLVideoElement>(null);
+  const [localMediaStream, setLocalMediaStream] = useState<MediaStream | null>(null);
   const remoteAudioRefs = useRef<Map<string, HTMLAudioElement>>(new Map());
-  const remoteVideoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
+
+  const registerAudioEl = useCallback((legId: string, el: HTMLAudioElement | null) => {
+    if (el) {
+      remoteAudioRefs.current.set(legId, el);
+    } else {
+      remoteAudioRefs.current.delete(legId);
+    }
+  }, []);
 
   const silentCleanupRef = useRef<(() => void) | null>(null);
   const stopLocalMeterRef = useRef<(() => void) | null>(null);
@@ -221,6 +276,7 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       peerRole: leg.peerRole,
       phase: leg.phase,
       connectionLabel: leg.connectionLabel,
+      remoteStream: leg.remoteStream,
       hasRemoteVideo: leg.hasRemoteVideo,
       hasRemoteAudio: leg.hasRemoteAudio,
       remoteAudioLevel: leg.remoteAudioLevel,
@@ -301,16 +357,9 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   const attachLocalAndRemoteVideo = useCallback(() => {
-    if (localVideoRef.current && localStreamRef.current) {
-      localVideoRef.current.srcObject = localStreamRef.current;
-    }
-    legsRef.current.forEach((leg, legId) => {
-      const videoEl = remoteVideoRefs.current.get(legId);
-      if (videoEl && leg.remoteStream) {
-        videoEl.srcObject = leg.remoteStream;
-      }
-    });
-  }, []);
+    setLocalMediaStream(localStreamRef.current);
+    syncParticipantsState();
+  }, [syncParticipantsState]);
 
   /**
    * Rebuild Web Audio mix-minus outbound tracks whenever a participant joins or leaves.
@@ -466,7 +515,6 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       } catch {}
       remoteAudioRefs.current.delete(leg.legId);
     }
-    remoteVideoRefs.current.delete(leg.legId);
     leg.remoteStream = null;
   }, []);
 
@@ -490,6 +538,7 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       });
       localStreamRef.current = null;
     }
+    setLocalMediaStream(null);
 
     phaseRef.current = 'idle';
     setCallPhase('idle');
@@ -709,13 +758,15 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       localStream: MediaStream
     ): Promise<ChatMessage | null> => {
       const legId = `LEG-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const rtcConfig = await loadRtcConfiguration();
       const outboundStream = new MediaStream(localStream.getTracks());
       const rawAudioTrack = outboundStream.getAudioTracks()[0] || null;
 
       const peer = createCallPeer({
         initiator: true,
         callType,
-        localStream: outboundStream
+        localStream: outboundStream,
+        rtcConfig
       });
 
       const leg: CallLegRuntime = {
@@ -1001,12 +1052,14 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       void refreshAudioOutputs();
       attachLocalAndRemoteVideo();
 
+      const rtcConfig = await loadRtcConfiguration();
       const outboundStream = new MediaStream(media.stream.getTracks());
       const rawAudioTrack = outboundStream.getAudioTracks()[0] || null;
       const peer = createCallPeer({
         initiator: false,
         callType: effectiveCallType,
-        localStream: outboundStream
+        localStream: outboundStream,
+        rtcConfig
       });
 
       const existingIncomingLeg = Array.from(legsRef.current.values()).find(l => l.callId === activeId);
@@ -1417,32 +1470,31 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const filteredAddContacts = useMemo(() => {
     const q = addContactSearch.trim().toLowerCase();
-    return availableContacts
-      .filter(c => {
-        if (addRoleFilter === 'staff' && c.role !== 'teacher') return false;
-        if (addRoleFilter === 'student' && c.role !== 'student') return false;
-        if (addRoleFilter === 'parent' && c.role !== 'parent') return false;
-        if (addRoleFilter === 'admin' && c.role !== 'admin') return false;
+    const filtered = availableContacts.filter(c => {
+      if (addRoleFilter === 'staff' && c.role !== 'teacher') return false;
+      if (addRoleFilter === 'student' && c.role !== 'student') return false;
+      if (addRoleFilter === 'parent' && c.role !== 'parent') return false;
+      if (addRoleFilter === 'admin' && c.role !== 'admin') return false;
 
-        if (addClassFilter !== 'all' && (c.role === 'student' || c.role === 'parent')) {
-          if ((c.className || '').toLowerCase() !== addClassFilter.toLowerCase()) {
-            return false;
-          }
+      if (addClassFilter !== 'all' && (c.role === 'student' || c.role === 'parent')) {
+        if ((c.className || '').toLowerCase() !== addClassFilter.toLowerCase()) {
+          return false;
         }
+      }
 
-        if (!q) return true;
-        return (
-          c.name.toLowerCase().includes(q) ||
-          (c.role || '').toLowerCase().includes(q) ||
-          (c.staffCategory || '').toLowerCase().includes(q) ||
-          (c.className || '').toLowerCase().includes(q) ||
-          (c.department || '').toLowerCase().includes(q) ||
-          (c.employeeId || '').toLowerCase().includes(q) ||
-          (c.admissionNo || '').toLowerCase().includes(q) ||
-          (c.id || '').toLowerCase().includes(q)
-        );
-      })
-      .sort((a, b) => Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline)));
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        (c.role || '').toLowerCase().includes(q) ||
+        (c.staffCategory || '').toLowerCase().includes(q) ||
+        (c.className || '').toLowerCase().includes(q) ||
+        (c.department || '').toLowerCase().includes(q) ||
+        (c.employeeId || '').toLowerCase().includes(q) ||
+        (c.admissionNo || '').toLowerCase().includes(q) ||
+        (c.id || '').toLowerCase().includes(q)
+      );
+    });
+    return sortContactsByRecency(filtered);
   }, [availableContacts, addContactSearch, addRoleFilter, addClassFilter]);
 
   const primaryParticipant = participants[0];
@@ -1469,19 +1521,7 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       {/* Per-participant hidden audio playback elements */}
       {participants.map(p => (
-        <audio
-          key={`audio-${p.legId}`}
-          ref={el => {
-            if (el) {
-              remoteAudioRefs.current.set(p.legId, el);
-            } else {
-              remoteAudioRefs.current.delete(p.legId);
-            }
-          }}
-          autoPlay
-          playsInline
-          className="sr-only"
-        />
+        <CallAudioView key={`audio-${p.legId}`} legId={p.legId} registerAudioEl={registerAudioEl} />
       ))}
 
       {/* ===================================================================== */}
@@ -1702,19 +1742,9 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                           key={p.legId}
                           className="relative w-full h-full rounded-2xl overflow-hidden bg-slate-900/80 border border-white/10 flex items-center justify-center"
                         >
-                          <video
-                            ref={el => {
-                              if (el) {
-                                remoteVideoRefs.current.set(p.legId, el);
-                                const stream = legsRef.current.get(p.legId)?.remoteStream;
-                                if (stream) el.srcObject = stream;
-                              } else {
-                                remoteVideoRefs.current.delete(p.legId);
-                              }
-                            }}
-                            autoPlay
+                          <CallVideoView
+                            stream={p.remoteStream}
                             muted
-                            playsInline
                             className={`w-full h-full object-cover ${p.hasRemoteVideo ? 'block' : 'hidden'}`}
                           />
                           {!p.hasRemoteVideo && (
@@ -1758,11 +1788,9 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
                     {/* Local Camera PiP */}
                     <div className="absolute bottom-3 right-3 w-24 sm:w-36 aspect-[3/4] sm:aspect-video rounded-2xl overflow-hidden border border-white/25 bg-slate-900 shadow-xl z-20">
-                      <video
-                        ref={localVideoRef}
-                        autoPlay
+                      <CallVideoView
+                        stream={localMediaStream}
                         muted
-                        playsInline
                         className={`w-full h-full object-cover scale-x-[-1] ${isVideoEnabled ? 'block' : 'hidden'}`}
                       />
                       {!isVideoEnabled && (

@@ -25,6 +25,9 @@ import {
   togglePinChatMessageApi,
   toggleStarChatMessageApi,
   toggleReactChatMessageApi,
+  peekPendingChatTarget,
+  clearPendingChatTarget,
+  sortContactsByRecency,
   ChatContact,
   ChatMessage 
 } from '../../../../api/chatApi';
@@ -157,7 +160,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       const activeClass = classFilterParam !== undefined ? classFilterParam : selectedClassFilter;
       const res = await fetchChatContactsApi(activeClass);
       if (res && res.success && Array.isArray(res.data)) {
-        const incomingContacts = res.data;
+        const incomingContacts = sortContactsByRecency(res.data);
         setContacts(prev => {
           if (
             prev.length === incomingContacts.length &&
@@ -200,15 +203,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
         }
 
         const getPendingTarget = () => {
-          let storedId = '';
-          let storedName = '';
-          try {
-            storedId = sessionStorage.getItem('pending_chat_contact_id') || '';
-            storedName = sessionStorage.getItem('pending_chat_contact_name') || '';
-          } catch {}
+          const pending = peekPendingChatTarget();
           return {
-            targetId: (preserveSelectedId || preselectedContactId || storedId || selectedContactId || '').trim(),
-            targetName: storedName.trim().toLowerCase(),
+            targetId: (preserveSelectedId || preselectedContactId || pending?.id || selectedContactId || '').trim(),
+            targetName: (pending?.name || '').trim().toLowerCase(),
           };
         };
 
@@ -232,10 +230,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             setSelectedContactId(matchedContact.id);
           }
           setMobileShowThread(true);
-          try {
-            sessionStorage.removeItem('pending_chat_contact_id');
-            sessionStorage.removeItem('pending_chat_contact_name');
-          } catch {}
+          clearPendingChatTarget();
         } else if (incomingContacts.length > 0 && !selectedContactId) {
           setSelectedContactId(incomingContacts[0].id);
         }
@@ -248,12 +243,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   useEffect(() => {
-    let initialTargetId = preselectedContactId || '';
-    try {
-      if (!initialTargetId) {
-        initialTargetId = sessionStorage.getItem('pending_chat_contact_id') || '';
-      }
-    } catch {}
+    const initialTargetId = preselectedContactId || peekPendingChatTarget()?.id || '';
     loadContacts(initialTargetId);
     if (initialTargetId) {
       setSelectedContactId(initialTargetId);
@@ -264,10 +254,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   useEffect(() => {
     const handleOpenChatContact = (e: Event) => {
       const targetId = (e as CustomEvent<string>)?.detail || '';
-      let pendingName = '';
-      try {
-        pendingName = (sessionStorage.getItem('pending_chat_contact_name') || '').trim().toLowerCase();
-      } catch {}
+      const pendingName = (peekPendingChatTarget()?.name || '').trim().toLowerCase();
       const lowerTarget = targetId.trim().toLowerCase();
       if (targetId || pendingName) {
         const match = contacts.find(
@@ -283,10 +270,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         setSelectedContactId(match ? match.id : targetId);
         setMobileShowThread(true);
         if (match) {
-          try {
-            sessionStorage.removeItem('pending_chat_contact_id');
-            sessionStorage.removeItem('pending_chat_contact_name');
-          } catch {}
+          clearPendingChatTarget();
         }
       }
     };
@@ -297,10 +281,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   // 2. Resolve Active Contact & Live Presence Status
   const activeContact = useMemo(() => {
     const lowerSelected = (selectedContactId || '').trim().toLowerCase();
-    let pendingName = '';
-    try {
-      pendingName = (sessionStorage.getItem('pending_chat_contact_name') || '').trim().toLowerCase();
-    } catch {}
+    const pendingName = (peekPendingChatTarget()?.name || '').trim().toLowerCase();
     const matched =
       (lowerSelected
         ? contacts.find(
@@ -348,6 +329,25 @@ export const ChatView: React.FC<ChatViewProps> = ({
         const latestIncomingId = incoming.length > 0 ? incoming[incoming.length - 1].id : null;
         const hasNewMessage = latestIncomingId !== null && latestIncomingId !== lastLoadedMsgIdRef.current;
         lastLoadedMsgIdRef.current = latestIncomingId;
+
+        if (incoming.length > 0 && hasNewMessage) {
+          const latestMsg = incoming[incoming.length - 1];
+          setContacts(prev =>
+            sortContactsByRecency(
+              prev.map(c =>
+                c.id === contactId
+                  ? {
+                      ...c,
+                      lastMessage: latestMsg.text,
+                      lastMessageTime: latestMsg.timestamp,
+                      lastMessageAt: latestMsg.createdAt,
+                      lastActivityAt: latestMsg.createdAt
+                    }
+                  : c
+              )
+            )
+          );
+        }
 
         setMessages(prev => {
           if (
@@ -421,12 +421,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
     const handleMarkedAllRead = () => {
       setContacts(prev => prev.map(c => (c.unreadCount > 0 ? { ...c, unreadCount: 0 } : c)));
     };
+    const handleGlobalCallUpdate = () => {
+      loadContacts(selectedContactId, undefined, true);
+    };
     window.addEventListener('chat_marked_all_read', handleMarkedAllRead);
+    window.addEventListener('chat_call_updated', handleGlobalCallUpdate);
     const presenceInterval = setInterval(() => {
       loadContacts(selectedContactId, undefined, true);
     }, 15000);
     return () => {
       window.removeEventListener('chat_marked_all_read', handleMarkedAllRead);
+      window.removeEventListener('chat_call_updated', handleGlobalCallUpdate);
       clearInterval(presenceInterval);
     };
   }, [selectedContactId, selectedClassFilter]);
@@ -528,9 +533,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
     return contact.id || '';
   };
 
-  // Filtered Contacts List with Category & Class Filters
+  // Filtered Contacts List with Category, Class Filters & Recent Chat/Call Top Sorting
   const filteredContacts = useMemo(() => {
-    return contacts.filter(c => {
+    const filtered = contacts.filter(c => {
       // Teaching Staff filter
       if (contactFilter === 'teaching') {
         if (c.role !== 'teacher') return false;
@@ -580,6 +585,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       }
       return true;
     });
+    return sortContactsByRecency(filtered);
   }, [contacts, contactFilter, contactSearch, selectedClassFilter]);
 
   // Send Direct Message via Backend API (with smooth optimistic UI)
@@ -628,12 +634,22 @@ export const ChatView: React.FC<ChatViewProps> = ({
       if (res && res.success && res.data) {
         setMessages(prev => prev.map(m => (m.id === tempId ? res.data : m)));
 
-        // Update last message preview in contacts list
-        setContacts(prev => prev.map(c =>
-          c.id === activeContact.id
-            ? { ...c, lastMessage: textToSend, lastMessageTime: res.data.timestamp }
-            : c
-        ));
+        // Update last message preview & timestamp in contacts list (backend-persisted order)
+        setContacts(prev =>
+          sortContactsByRecency(
+            prev.map(c =>
+              c.id === activeContact.id
+                ? {
+                    ...c,
+                    lastMessage: textToSend,
+                    lastMessageTime: res.data.timestamp,
+                    lastMessageAt: res.data.createdAt,
+                    lastActivityAt: res.data.createdAt
+                  }
+                : c
+            )
+          )
+        );
       } else {
         setMessages(prev => prev.filter(m => m.id !== tempId));
       }

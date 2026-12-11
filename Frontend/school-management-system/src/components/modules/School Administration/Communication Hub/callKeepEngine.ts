@@ -1,19 +1,28 @@
 import 'webrtc-adapter';
 import SimplePeer, { SimplePeerSignalData } from '@thaunknown/simple-peer';
+import { fetchCallIceServersApi } from '../../../../api/chatApi';
 
 export type CallType = 'audio' | 'video';
 
+let cachedIceServers: RTCIceServer[] | null = null;
+
 /**
- * Build WebRTC ICE server configuration with reliable public STUN servers
- * and optional environment-configured TURN relay for strict NAT/firewalls.
+ * Load WebRTC ICE servers dynamically from backend configuration (/api/chat/call/ice-servers)
+ * and optional VITE_TURN_* environment configuration (zero hardcoded STUN/TURN URLs in frontend).
  */
-export function buildRtcConfiguration(): RTCConfiguration {
-  const iceServers: RTCIceServer[] = [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' },
-    { urls: 'stun:global.stun.twilio.com:3478' }
-  ];
+export async function loadRtcConfiguration(forceRefresh = false): Promise<RTCConfiguration> {
+  if (!cachedIceServers || forceRefresh) {
+    try {
+      const res = await fetchCallIceServersApi();
+      if (res?.success && Array.isArray(res.iceServers)) {
+        cachedIceServers = res.iceServers;
+      }
+    } catch {
+      cachedIceServers = cachedIceServers || [];
+    }
+  }
+
+  const iceServers: RTCIceServer[] = [...(cachedIceServers || [])];
 
   const turnUrlsRaw = (import.meta.env?.VITE_TURN_URLS as string | undefined)?.trim();
   if (turnUrlsRaw) {
@@ -161,15 +170,16 @@ export function createCallPeer(options: {
   initiator: boolean;
   callType: CallType;
   localStream: MediaStream;
+  rtcConfig?: RTCConfiguration;
 }): SimplePeer {
-  const { initiator, callType, localStream } = options;
+  const { initiator, callType, localStream, rtcConfig } = options;
   const hasAnyTracks = localStream.getTracks().length > 0;
 
   return new SimplePeer({
     initiator,
     trickle: true,
     allowHalfTrickle: true,
-    config: buildRtcConfiguration(),
+    config: rtcConfig || { iceServers: [], iceCandidatePoolSize: 4 },
     stream: hasAnyTracks ? localStream : undefined,
     offerOptions: {
       offerToReceiveAudio: true,
@@ -232,11 +242,21 @@ export async function playRemoteAudioStream(
     track.enabled = true;
   });
 
-  // Always bind a fresh audio-only MediaStream so adding tracks or toggling video never stalls audio
-  const audioOnlyStream = new MediaStream(audioTracks);
-  audioEl.srcObject = audioOnlyStream;
+  // Only rebind srcObject if the audio track set actually changed (prevents audio/media glitches)
+  const existingStream = audioEl.srcObject instanceof MediaStream ? audioEl.srcObject : null;
+  const existingIds = existingStream ? existingStream.getAudioTracks().map(t => t.id).join(',') : '';
+  const nextIds = audioTracks.map(t => t.id).join(',');
+
+  if (!existingStream || existingIds !== nextIds) {
+    const audioOnlyStream = new MediaStream(audioTracks);
+    audioEl.srcObject = audioOnlyStream;
+  }
   audioEl.muted = false;
   audioEl.volume = 1.0;
+
+  if (!audioEl.paused && existingIds === nextIds) {
+    return { playing: true, blockedByAutoplay: false };
+  }
 
   if (sinkId && typeof (audioEl as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }).setSinkId === 'function') {
     try {

@@ -21,6 +21,8 @@ export interface ChatContact {
   isOnline: boolean;
   lastMessage?: string;
   lastMessageTime?: string;
+  lastMessageAt?: string;
+  lastActivityAt?: string;
   unreadCount: number;
   aliases?: string[];
 }
@@ -165,6 +167,13 @@ export const sendChatMessageApi = async (payload: SendMessagePayload): Promise<{
 /**
  * Initiate an instant direct in-app video/audio call (WebRTC signaling).
  */
+export const fetchCallIceServersApi = async (): Promise<{
+  success: boolean;
+  iceServers: RTCIceServer[];
+}> => {
+  return apiClient('/api/chat/call/ice-servers', { method: 'GET' });
+};
+
 export const initiateDirectCallApi = async (payload: InitiateCallPayload): Promise<{
   success: boolean;
   callId: string;
@@ -289,5 +298,42 @@ export const toggleReactChatMessageApi = async (messageId: number, emoji: string
   return apiClient(`/api/chat/messages/${messageId}/react`, {
     method: 'POST',
     body: JSON.stringify({ emoji })
+  });
+};
+
+// In-memory pending chat target for cross-component navigation (no localStorage/sessionStorage)
+let pendingChatTarget: { id: string; name: string } | null = null;
+
+export const setPendingChatTarget = (id: string, name = ''): void => {
+  const cleanId = String(id || '').trim();
+  const cleanName = String(name || '').trim();
+  pendingChatTarget = cleanId || cleanName ? { id: cleanId, name: cleanName } : null;
+};
+
+export const peekPendingChatTarget = (): { id: string; name: string } | null => pendingChatTarget;
+
+export const clearPendingChatTarget = (): void => {
+  pendingChatTarget = null;
+};
+
+export const sortContactsByRecency = (contacts: ChatContact[]): ChatContact[] => {
+  return [...contacts].sort((a, b) => {
+    const unreadA = a.unreadCount > 0 ? 1 : 0;
+    const unreadB = b.unreadCount > 0 ? 1 : 0;
+    if (unreadA !== unreadB) return unreadB - unreadA;
+
+    const rawTsA = a.lastActivityAt || a.lastMessageAt;
+    const rawTsB = b.lastActivityAt || b.lastMessageAt;
+    const tsA = rawTsA ? Date.parse(rawTsA) : 0;
+    const tsB = rawTsB ? Date.parse(rawTsB) : 0;
+    const validA = Number.isFinite(tsA) ? tsA : 0;
+    const validB = Number.isFinite(tsB) ? tsB : 0;
+    if (validA !== validB) return validB - validA;
+
+    const onlineA = a.isOnline ? 1 : 0;
+    const onlineB = b.isOnline ? 1 : 0;
+    if (onlineA !== onlineB) return onlineB - onlineA;
+
+    return 0;
   });
 };

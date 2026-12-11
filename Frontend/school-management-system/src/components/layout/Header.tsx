@@ -12,7 +12,7 @@ import { UserRole } from '../../types';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { resolveMediaUrl, DEFAULT_USER_AVATAR, getInitialsAvatar } from '../../utils/mediaUtils';
 import { fetchBranchesApi, createBranchApi, updateBranchApi, deleteBranchApi } from '../../api/settings';
-import { fetchChatUnreadCountApi, markAllChatMessagesReadApi, UnreadChatMessageSummary } from '../../api/chatApi';
+import { fetchChatUnreadCountApi, markAllChatMessagesReadApi, setPendingChatTarget, UnreadChatMessageSummary } from '../../api/chatApi';
 import { fetchReadNotificationIdsApi, markNotificationsReadApi } from '../../api/communication';
 import { isAnnouncementAudienceMatch } from '../../utils/rbac';
 
@@ -1031,10 +1031,7 @@ export const Header: React.FC<HeaderProps> = ({
                         <div
                           key={`chat-${chat.senderId}-${chat.messageId}`}
                           onClick={() => {
-                            try {
-                              sessionStorage.setItem('pending_chat_contact_id', String(chat.senderId || ''));
-                              sessionStorage.setItem('pending_chat_contact_name', chat.senderName || '');
-                            } catch {}
+                            setPendingChatTarget(String(chat.senderId || ''), chat.senderName || '');
                             window.dispatchEvent(new CustomEvent('open_chat_contact', { detail: chat.senderId }));
                             setShowNotifMenu(false);
                             if (onNavigate) {
@@ -1140,10 +1137,7 @@ export const Header: React.FC<HeaderProps> = ({
                       onClick={() => {
                         if (unreadChatSenders.length > 0 && userNotifications.length === 0) {
                           const firstUnread = unreadChatSenders[0];
-                          try {
-                            sessionStorage.setItem('pending_chat_contact_id', String(firstUnread.senderId || ''));
-                            sessionStorage.setItem('pending_chat_contact_name', firstUnread.senderName || '');
-                          } catch {}
+                          setPendingChatTarget(String(firstUnread.senderId || ''), firstUnread.senderName || '');
                           window.dispatchEvent(new CustomEvent('open_chat_contact', { detail: firstUnread.senderId }));
                         }
                         setShowNotifMenu(false);
