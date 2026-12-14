@@ -759,6 +759,9 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     ): Promise<ChatMessage | null> => {
       const legId = `LEG-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const rtcConfig = await loadRtcConfiguration();
+      if (!rtcConfig.iceServers || rtcConfig.iceServers.length === 0) {
+        addToast('warning', 'ICE Config Missing', 'No STUN/TURN servers configured; cross-network calls may not connect.');
+      }
       const outboundStream = new MediaStream(localStream.getTracks());
       const rawAudioTrack = outboundStream.getAudioTracks()[0] || null;
 
@@ -814,6 +817,7 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if ('type' in signalData && signalData.type === 'offer' && 'sdp' in signalData) {
           if (!hasCreatedServerSession) {
             hasCreatedServerSession = true;
+
             try {
               const res = await initiateDirectCallApi({
                 receiverId: contact.id,
@@ -838,14 +842,17 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               syncParticipantsState();
               window.dispatchEvent(new Event('chat_call_updated'));
 
-              while (leg.queuedLocalIce.length > 0) {
-                const cand = leg.queuedLocalIce.shift();
-                if (cand && leg.callId) {
-                  await sendCallSignalApi(leg.callId, {
-                    type: 'ice',
-                    candidate: JSON.stringify(cand)
-                  }).catch(() => {});
-                }
+              if (leg.queuedLocalIce.length > 0 && leg.callId) {
+                const targetCallId = leg.callId;
+                const batch = leg.queuedLocalIce.splice(0, leg.queuedLocalIce.length);
+                await Promise.allSettled(
+                  batch.map(cand =>
+                    sendCallSignalApi(targetCallId, {
+                      type: 'ice',
+                      candidate: JSON.stringify(cand)
+                    })
+                  )
+                );
               }
 
               resolveInitialCall?.({ callId: res.callId, chatMessage: res.chatMessage || null });
@@ -1319,6 +1326,7 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     let mounted = true;
     let inFlight = false;
     const ringingStartedAt = new Map<string, number>();
+    const connectingStartedAt = new Map<string, number>();
 
     const syncAllLegs = async () => {
       if (!mounted || inFlight || isPhaseIdle()) return;
@@ -1345,6 +1353,17 @@ export const DirectCallProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                   await removeParticipantLeg(leg.legId, true, `${leg.peerName} did not answer.`);
                 }
                 return;
+              }
+            }
+
+            if (leg.phase === 'connecting') {
+              if (!connectingStartedAt.has(leg.legId)) {
+                connectingStartedAt.set(leg.legId, Date.now());
+              }
+              const connStarted = connectingStartedAt.get(leg.legId) || Date.now();
+              if (Date.now() - connStarted > 12000 && leg.connectionLabel !== 'Still connecting — check firewall/TURN...') {
+                leg.connectionLabel = 'Still connecting — check firewall/TURN...';
+                syncParticipantsState();
               }
             }
 

@@ -4,25 +4,21 @@ import { fetchCallIceServersApi } from '../../../../api/chatApi';
 
 export type CallType = 'audio' | 'video';
 
-let cachedIceServers: RTCIceServer[] | null = null;
+let cachedBackendIceServers: RTCIceServer[] | null = null;
 
-/**
- * Load WebRTC ICE servers dynamically from backend configuration (/api/chat/call/ice-servers)
- * and optional VITE_TURN_* environment configuration (zero hardcoded STUN/TURN URLs in frontend).
- */
-export async function loadRtcConfiguration(forceRefresh = false): Promise<RTCConfiguration> {
-  if (!cachedIceServers || forceRefresh) {
-    try {
-      const res = await fetchCallIceServersApi();
-      if (res?.success && Array.isArray(res.iceServers)) {
-        cachedIceServers = res.iceServers;
-      }
-    } catch {
-      cachedIceServers = cachedIceServers || [];
+function parseEnvIceServers(): RTCIceServer[] {
+  const envServers: RTCIceServer[] = [];
+
+  const stunUrlsRaw = (import.meta.env?.VITE_STUN_URLS as string | undefined)?.trim();
+  if (stunUrlsRaw) {
+    const stunUrls = stunUrlsRaw
+      .split(',')
+      .map(u => u.trim())
+      .filter(Boolean);
+    if (stunUrls.length > 0) {
+      envServers.push({ urls: stunUrls });
     }
   }
-
-  const iceServers: RTCIceServer[] = [...(cachedIceServers || [])];
 
   const turnUrlsRaw = (import.meta.env?.VITE_TURN_URLS as string | undefined)?.trim();
   if (turnUrlsRaw) {
@@ -36,7 +32,41 @@ export async function loadRtcConfiguration(forceRefresh = false): Promise<RTCCon
       const credential = (import.meta.env?.VITE_TURN_CREDENTIAL as string | undefined)?.trim();
       if (username) turnServer.username = username;
       if (credential) turnServer.credential = credential;
-      iceServers.push(turnServer);
+      envServers.push(turnServer);
+    }
+  }
+
+  return envServers;
+}
+
+/**
+ * Load WebRTC ICE servers dynamically from backend configuration (/api/chat/call/ice-servers)
+ * and VITE_STUN_URLS / VITE_TURN_* environment variables.
+ * Never permanently caches an empty failure so calls recover immediately once backend/env is ready.
+ */
+export async function loadRtcConfiguration(forceRefresh = false): Promise<RTCConfiguration> {
+  if (!cachedBackendIceServers || cachedBackendIceServers.length === 0 || forceRefresh) {
+    try {
+      const res = await fetchCallIceServersApi();
+      if (res?.success && Array.isArray(res.iceServers) && res.iceServers.length > 0) {
+        cachedBackendIceServers = res.iceServers;
+      }
+    } catch {
+      // Backend may not expose /api/chat/call/ice-servers yet; fall back to env-configured ICE servers
+    }
+  }
+
+  const backendServers = cachedBackendIceServers || [];
+  const envServers = parseEnvIceServers();
+
+  // Combine backend-configured servers with env-configured STUN/TURN servers (deduped by serialized urls)
+  const seen = new Set<string>();
+  const iceServers: RTCIceServer[] = [];
+  for (const srv of [...backendServers, ...envServers]) {
+    const key = JSON.stringify(srv);
+    if (!seen.has(key)) {
+      seen.add(key);
+      iceServers.push(srv);
     }
   }
 
