@@ -39,10 +39,66 @@ const isPortReachable = (host: string, port: number, timeoutMs = 300): Promise<b
     socket.once('error', () => finish(false));
   });
 
+const checkDnsLookup = (hostname: string, timeoutMs = 800): Promise<boolean> =>
+  new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    timer.unref?.();
+    dns.promises
+      .lookup(hostname)
+      .then(() => {
+        clearTimeout(timer);
+        finish(true);
+      })
+      .catch(() => {
+        clearTimeout(timer);
+        finish(false);
+      });
+  });
+
+const normalizeTargetUrl = (raw?: string): string => (raw || '').trim().replace(/\/+$/, '');
+
 export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
-  const env = loadEnv(mode, process.cwd(), '');
-  const configuredTarget = (env.VITE_BACKEND_TARGET || env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+  const appEnv = loadEnv(mode, import.meta.dirname, '');
+  const parentEnv = loadEnv(mode, path.resolve(import.meta.dirname, '..'), '');
+  const env = { ...parentEnv, ...appEnv };
+  const candidateRemoteTargets = Array.from(
+    new Set(
+      [
+        normalizeTargetUrl(appEnv.VITE_BACKEND_TARGET || appEnv.VITE_API_URL),
+        normalizeTargetUrl(parentEnv.VITE_BACKEND_TARGET || parentEnv.VITE_API_URL),
+      ].filter(Boolean),
+    ),
+  );
+  const configuredApiCandidates = Array.from(
+    new Set([normalizeTargetUrl(appEnv.VITE_API_URL), normalizeTargetUrl(parentEnv.VITE_API_URL)].filter(Boolean)),
+  );
   const forceRemote = env.VITE_FORCE_REMOTE_PROXY === 'true';
+
+  const pickRemoteTarget = async (targets: string[]): Promise<string> => {
+    for (const candidate of targets) {
+      try {
+        const hostname = new URL(candidate).hostname;
+        if (hostname && (await checkDnsLookup(hostname))) {
+          return candidate;
+        }
+      } catch {
+        // Ignore malformed URL candidates
+      }
+    }
+    return targets[0] || '';
+  };
+
+  const configuredTarget = await pickRemoteTarget(candidateRemoteTargets);
+  const effectiveApiUrl =
+    command === 'serve'
+      ? await pickRemoteTarget(configuredApiCandidates)
+      : normalizeTargetUrl(env.VITE_API_URL);
 
   const pickLocalTarget = async (): Promise<string> => {
     if (await isPortReachable('127.0.0.1', 5151)) {
@@ -61,7 +117,7 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
   const resolveProxyTarget = async (forceRefresh = false): Promise<string> => {
     if (command === 'serve' && !forceRemote) {
       const now = Date.now();
-      if (forceRefresh || !cachedTarget || now - lastCheckedAt > 1500) {
+      if (forceRefresh || !cachedTarget || now - lastCheckedAt > 1000) {
         const reachable = await pickLocalTarget();
         // When no local ASP.NET backend is running on :5151 (e.g. remote teammates using a shared tunnel),
         // fall back to VITE_BACKEND_TARGET / VITE_API_URL instead of forcing 127.0.0.1:5151.
@@ -87,7 +143,7 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
         void resolveProxyTarget().then((nextTarget) => {
           applyProxyTarget(options, nextTarget);
         });
-      }, 2000);
+      }, 1000);
       timer.unref();
     }
   };
@@ -176,8 +232,14 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
     },
   };
 
+  const fallbackDefine =
+    command === 'serve' && effectiveApiUrl && effectiveApiUrl !== normalizeTargetUrl(appEnv.VITE_API_URL)
+      ? { 'import.meta.env.VITE_API_URL': JSON.stringify(effectiveApiUrl) }
+      : undefined;
+
   return {
     plugins: [react()],
+    ...(fallbackDefine ? { define: fallbackDefine } : {}),
     resolve: {
       alias: {
         'events-universal': path.resolve(import.meta.dirname, 'node_modules/bare-events/index.js'),
