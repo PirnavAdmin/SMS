@@ -58,6 +58,7 @@ import {
   AcademicYearMaster,
   CertificateTemplateConfig,
   Role,
+  SchoolProfile,
   User,
 } from "../../../types";
 import { PrintableCertificateContainer } from "../Certificates/PrintableCertificateContainer";
