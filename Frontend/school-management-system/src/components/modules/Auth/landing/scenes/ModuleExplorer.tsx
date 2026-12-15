@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, memo } from 'react';
+import { createPortal } from 'react-dom';
 import { gsap } from 'gsap';
 import { MODULES, type ModuleInfo, MODULE_CATEGORIES } from '../data/modules';
 import { GlassCard } from '../components/GlassCard';
@@ -159,32 +160,49 @@ const ModuleDetailPanel: React.FC<{ mod: ModuleInfo; onClose: () => void }> = ({
   const Icon = mod.icon;
 
   useEffect(() => {
-    if (!panelRef.current) return;
-    gsap.fromTo(
-      panelRef.current,
-      { opacity: 0, scale: 0.95, y: 20 },
-      { opacity: 1, scale: 1, y: 0, duration: 0.35, ease: 'power3.out' },
-    );
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+
+    if (panelRef.current) {
+      gsap.fromTo(
+        panelRef.current,
+        { opacity: 0, scale: 0.95, y: 20 },
+        { opacity: 1, scale: 1, y: 0, duration: 0.35, ease: 'power3.out' },
+      );
+    }
 
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleEscape);
-    return () => window.removeEventListener('keydown', handleEscape);
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      window.removeEventListener('keydown', handleEscape);
+    };
   }, [onClose]);
 
   const connectedModules = mod.connections
     .map((cid) => MODULES.find((m) => m.id === cid))
     .filter(Boolean) as ModuleInfo[];
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center p-4 backdrop-blur-sm bg-[#0f172a]/40"
+      data-lenis-prevent
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-[#0f172a]/50 p-4 backdrop-blur-sm overscroll-contain"
       onClick={onClose}
     >
       <div
         ref={panelRef}
-        className="relative max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#dceaf2] bg-white p-5 shadow-[0_20px_50px_rgba(15,23,42,0.16)] sm:p-8"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="module-detail-title"
+        data-lenis-prevent
+        className="relative max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#dceaf2] bg-white p-5 shadow-[0_24px_60px_rgba(15,23,42,0.18)] sm:p-8"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -207,7 +225,7 @@ const ModuleDetailPanel: React.FC<{ mod: ModuleInfo; onClose: () => void }> = ({
             <Icon className="h-6 w-6 text-white sm:h-7 sm:w-7" />
           </div>
           <div>
-            <h3 className="text-xl font-bold text-[#172334] sm:text-2xl">{mod.name}</h3>
+            <h3 id="module-detail-title" className="text-xl font-bold text-[#172334] sm:text-2xl">{mod.name}</h3>
             <p className="mt-1 text-xs text-[#64748b] sm:text-sm">{mod.description}</p>
           </div>
         </div>
@@ -256,6 +274,7 @@ const ModuleDetailPanel: React.FC<{ mod: ModuleInfo; onClose: () => void }> = ({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
