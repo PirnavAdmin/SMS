@@ -203,7 +203,9 @@ export const StudentHealthPortalView: React.FC = () => {
 
 export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string) => void }> = ({ onNavigateModule }) => {
   const { addToast } = useToast();
-  const { wards, selectedStudentId, setSelectedStudentId } = useParentWards();
+  const wards = useParentWards();
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const selectedStudentId = wards[selectedIndex]?.studentId;
   const [detail, setDetail] = useState<StudentHealthDetailResponse | null>(null);
   const [schedules, setSchedules] = useState<HealthCheckupSchedule[]>([]);
   const [notifications, setNotifications] = useState<HealthNotification[]>([]);
@@ -250,8 +252,8 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
         <div className="flex items-center gap-2">
           <ParentStudentSelector
             wards={wards}
-            selectedStudentId={selectedStudentId}
-            onSelectStudent={setSelectedStudentId}
+            selectedIndex={selectedIndex}
+            onSelect={setSelectedIndex}
           />
           <button
             type="button"
