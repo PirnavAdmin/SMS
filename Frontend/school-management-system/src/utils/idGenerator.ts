@@ -126,6 +126,32 @@ export function saveIdSequenceSettings(settings: IdSequenceSettings): void {
   } catch (e) {}
 }
 
+function assembleIdParts(
+  prefix: string,
+  yearStr: string,
+  paddedSeq: string,
+  sep: string,
+  pos: TagPosition | string = 'start'
+): string {
+  const parts: string[] = [];
+
+  if (pos === 'start') {
+    if (prefix) parts.push(prefix);
+    if (yearStr) parts.push(yearStr);
+    parts.push(paddedSeq);
+  } else if (pos === 'middle') {
+    if (yearStr) parts.push(yearStr);
+    if (prefix) parts.push(prefix);
+    parts.push(paddedSeq);
+  } else if (pos === 'end') {
+    if (yearStr) parts.push(yearStr);
+    parts.push(paddedSeq);
+    if (prefix) parts.push(prefix);
+  }
+
+  return parts.filter(Boolean).join(sep);
+}
+
 /**
  * Generic helper to construct an ID string based on settings and existing items
  */
@@ -174,23 +200,7 @@ export function buildFormattedId(
   const nextSeq = maxSeq + 1;
   const paddedSeq = String(nextSeq).padStart(pad, '0');
 
-  const parts: string[] = [];
-
-  if (pos === 'start') {
-    if (cleanPrefix) parts.push(cleanPrefix);
-    if (yearStr) parts.push(yearStr);
-    parts.push(paddedSeq);
-  } else if (pos === 'middle') {
-    if (yearStr) parts.push(yearStr);
-    if (cleanPrefix) parts.push(cleanPrefix);
-    parts.push(paddedSeq);
-  } else if (pos === 'end') {
-    if (yearStr) parts.push(yearStr);
-    parts.push(paddedSeq);
-    if (cleanPrefix) parts.push(cleanPrefix);
-  }
-
-  return parts.filter(Boolean).join(sep);
+  return assembleIdParts(cleanPrefix, yearStr, paddedSeq, sep, pos);
 }
 
 /**
@@ -214,23 +224,7 @@ export function buildPreviewId(
   const yearStr = includeYear ? `${new Date().getFullYear()}` : '';
   const paddedSeq = String(Number(startNo) || 1).padStart(pad, '0');
 
-  const parts: string[] = [];
-
-  if (pos === 'start') {
-    if (cleanPrefix) parts.push(cleanPrefix);
-    if (yearStr) parts.push(yearStr);
-    parts.push(paddedSeq);
-  } else if (pos === 'middle') {
-    if (yearStr) parts.push(yearStr);
-    if (cleanPrefix) parts.push(cleanPrefix);
-    parts.push(paddedSeq);
-  } else if (pos === 'end') {
-    if (yearStr) parts.push(yearStr);
-    parts.push(paddedSeq);
-    if (cleanPrefix) parts.push(cleanPrefix);
-  }
-
-  return parts.filter(Boolean).join(sep);
+  return assembleIdParts(cleanPrefix, yearStr, paddedSeq, sep, pos);
 }
 
 /**
@@ -363,5 +357,77 @@ export function formatConfiguredStudentAdmissionNo(admissionNo?: string, student
     return parts.join(sep);
   }
   
+  return '—';
+}
+
+/**
+ * Resolve or format a Student ID using configured Automated ID Settings.
+ * Prefers an already-formatted Student ID on the record (ignoring raw DB IDs,
+ * roll numbers like R-1, and admission/registration numbers), and otherwise formats
+ * the student's numeric ID according to the Automated ID Student ID sequence.
+ */
+export function formatConfiguredStudentId(student: {
+  id?: string | number;
+  studentId?: string | number;
+  studentCode?: string;
+  rollNo?: string;
+  rollNumber?: string;
+  admissionNo?: string;
+  admissionNumber?: string;
+  registrationNo?: string;
+  registrationNumber?: string;
+}): string {
+  if (!student) return '—';
+
+  const config = getIdSequenceSettings();
+  const prefix = (config.studentIdPrefix || 'STU').trim().toUpperCase();
+  const rawSep = config.studentIdSeparator;
+  const sep = (rawSep === 'none' || rawSep === '__none__')
+    ? ''
+    : (rawSep !== undefined && rawSep !== '' ? rawSep : '-');
+  const pos = config.studentIdPosition || 'start';
+  const padding = Number(config.studentIdPadding) || 4;
+  const yearStr = config.studentIdIncludeYear !== false ? `${new Date().getFullYear()}` : '';
+
+  const nonStudentIdValues = new Set(
+    [
+      student.admissionNo,
+      student.admissionNumber,
+      student.registrationNo,
+      student.registrationNumber,
+    ]
+      .map(v => String(v || '').trim().toUpperCase())
+      .filter(Boolean)
+  );
+
+  const candidates = [
+    student.studentCode,
+    student.studentId,
+    student.rollNo,
+    student.rollNumber,
+  ];
+
+  for (const cand of candidates) {
+    const val = String(cand ?? '').trim();
+    if (!val) continue;
+    const upper = val.toUpperCase();
+    if (/^\d+$/.test(val)) continue;
+    if (/^R-\d+$/i.test(val)) continue;
+    if (/^(ADM|REG|APP)-/i.test(val)) continue;
+    if (nonStudentIdValues.has(upper)) continue;
+    if ((prefix && upper.includes(prefix)) || upper.startsWith('STU-')) {
+      return val;
+    }
+  }
+
+  const rawId = student.id ?? student.studentId;
+  if (rawId != null && String(rawId).trim()) {
+    const rawIdStr = String(rawId).trim();
+    const digitsOnly = rawIdStr.replace(/\D/g, '');
+    const num = digitsOnly ? parseInt(digitsOnly, 10) : NaN;
+    const paddedSeq = !isNaN(num) ? String(num).padStart(padding, '0') : rawIdStr;
+    return assembleIdParts(prefix, yearStr, paddedSeq, sep, pos);
+  }
+
   return '—';
 }
