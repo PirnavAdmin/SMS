@@ -9,7 +9,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:5000
       AppUrl: "https://${DOMAIN:-pupilscholar.com}"
-      ConnectionStrings__DefaultConnection: "Server=${DB_HOST:-15.206.4.182};Port=${DB_PORT:-3306};Database=${DB_NAME:-smsdb};User=${DB_USER:-smsdbuser};Password=${DB_PASSWORD:-Pirnav@2026};"
+      ConnectionStrings__DefaultConnection: "Server=${DB_HOST:-16.113.61.16};Port=${DB_PORT:-3306};Database=${DB_NAME:-smsdb};User=${DB_USER:-smsdbuser};Password=${DB_PASSWORD:-Pirnav@2026};"
       AiPlatform__Enabled: "true"
       AiPlatform__BaseUrl: "http://ai-platform:8100"
       AiPlatform__HmacSecret: "${AI_CONTEXT_HMAC_SECRET:-pirnav-dev-ai-bridge-hmac-secret-key-2026-32chars!}"
