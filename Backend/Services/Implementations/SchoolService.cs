@@ -757,12 +757,12 @@ public class SchoolService : ISchoolService
 		var list = await _schoolRepository.GetAllApplicationsAsync(search, branch, classId, status, academicYear);
 		var result = list.Select(a => MapToAdmissionResponseDto(a)).ToList();
 
-		var appsMissingAdmNo = result.Where(r => string.IsNullOrWhiteSpace(r.AdmissionNo) || r.AdmissionNo.StartsWith("REG-", StringComparison.OrdinalIgnoreCase)).ToList();
+		var appsMissingAdmNo = result.Where(r => string.IsNullOrWhiteSpace(r.AdmissionNo)).ToList();
 		if (appsMissingAdmNo.Any())
 		{
 			var activeStudents = await _context.Students
 				.AsNoTracking()
-				.Where(s => !s.IsDeleted && !string.IsNullOrEmpty(s.AdmissionNumber) && s.AdmissionNumber.StartsWith("ADM-"))
+				.Where(s => !s.IsDeleted && !string.IsNullOrEmpty(s.AdmissionNumber))
 				.Select(s => new { s.AdmissionNumber, s.StudentName, s.FatherMobile, s.Email })
 				.ToListAsync();
 
@@ -774,10 +774,6 @@ public class SchoolService : ISchoolService
 				if (matchedSt != null)
 				{
 					r.AdmissionNo = matchedSt.AdmissionNumber;
-				}
-				else if (string.IsNullOrWhiteSpace(r.AdmissionNo) || r.AdmissionNo.StartsWith("REG-", StringComparison.OrdinalIgnoreCase))
-				{
-					r.AdmissionNo = $"ADM-{DateTime.UtcNow.Year}-{r.Id:D4}";
 				}
 			}
 		}
@@ -883,7 +879,7 @@ public class SchoolService : ISchoolService
 
 		foreach (var s in students)
 		{
-			var regNo = !string.IsNullOrWhiteSpace(s.AdmissionNumber) ? s.AdmissionNumber.Trim() : $"STU-{s.StudentId:D4}";
+			var regNo = !string.IsNullOrWhiteSpace(s.RollNumber) ? s.RollNumber.Trim() : (!string.IsNullOrWhiteSpace(s.AdmissionNumber) ? s.AdmissionNumber.Trim() : string.Empty);
 			var regKey = regNo.ToLowerInvariant();
 
 			var sName = (s.StudentName ?? "").Trim().ToLowerInvariant();
@@ -913,7 +909,7 @@ public class SchoolService : ISchoolService
 			{
 				Id = 100000 + s.StudentId,
 				RegistrationNo = regNo,
-				AdmissionNo = s.AdmissionNumber != null && s.AdmissionNumber.StartsWith("ADM-", StringComparison.OrdinalIgnoreCase) ? s.AdmissionNumber : null,
+				AdmissionNo = !string.IsNullOrWhiteSpace(s.AdmissionNumber) ? s.AdmissionNumber : null,
 				FirstName = fName,
 				LastName = lName,
 				DateOfBirth = s.DateOfBirth?.ToString("yyyy-MM-ddTHH:mm:ssZ"),
@@ -1163,7 +1159,7 @@ public class SchoolService : ISchoolService
 
 		if (s != null)
 		{
-			var regNo = !string.IsNullOrWhiteSpace(s.AdmissionNumber) ? s.AdmissionNumber.Trim() : $"STU-{s.StudentId:D4}";
+			var regNo = !string.IsNullOrWhiteSpace(s.RollNumber) ? s.RollNumber.Trim() : (!string.IsNullOrWhiteSpace(s.AdmissionNumber) ? s.AdmissionNumber.Trim() : string.Empty);
 			var regKey = regNo.ToLowerInvariant();
 			var adm = await _context.Admissions.AsNoTracking().FirstOrDefaultAsync(a => a.ApplicationNo != null && a.ApplicationNo.ToLower() == regKey);
 
@@ -1175,7 +1171,7 @@ public class SchoolService : ISchoolService
 			{
 				Id = id,
 				RegistrationNo = regNo,
-				AdmissionNo = s.AdmissionNumber != null && s.AdmissionNumber.StartsWith("ADM-", StringComparison.OrdinalIgnoreCase) ? s.AdmissionNumber : null,
+				AdmissionNo = !string.IsNullOrWhiteSpace(s.AdmissionNumber) ? s.AdmissionNumber : null,
 				FirstName = fName,
 				LastName = lName,
 				DateOfBirth = s.DateOfBirth?.ToString("yyyy-MM-ddTHH:mm:ssZ"),
@@ -1354,42 +1350,8 @@ public class SchoolService : ISchoolService
 
 	private async Task<string> GenerateSequentialAdmissionNoAsync()
 	{
-		try
-		{
-			var genAdmission = await _settingsService.GenerateNextIdAsync("admission");
-			if (!string.IsNullOrWhiteSpace(genAdmission?.NextId))
-			{
-				return genAdmission.NextId;
-			}
-		}
-		catch { }
-
-		int maxAdmSeq = 0;
-		var existingAdmNos = await _context.AdmissionApplications
-			.AsNoTracking()
-			.Where(a => a.AdmissionNo != null && a.AdmissionNo.StartsWith("ADM-"))
-			.Select(a => a.AdmissionNo!)
-			.ToListAsync();
-
-		var existingStudentAdmNos = await _context.Students
-			.AsNoTracking()
-			.IgnoreQueryFilters()
-			.Where(s => s.AdmissionNumber != null && s.AdmissionNumber.StartsWith("ADM-"))
-			.Select(s => s.AdmissionNumber!)
-			.ToListAsync();
-
-		foreach (var adm in existingAdmNos.Concat(existingStudentAdmNos))
-		{
-			var matches = System.Text.RegularExpressions.Regex.Matches(adm, @"\d+");
-			foreach (System.Text.RegularExpressions.Match m in matches)
-			{
-				if (int.TryParse(m.Value, out int v) && (v < 2020 || v > 2035) && v > maxAdmSeq)
-				{
-					maxAdmSeq = v;
-				}
-			}
-		}
-		return $"ADM-{DateTime.UtcNow.Year}-{(maxAdmSeq + 1):D4}";
+		var genAdmission = await _settingsService.GenerateNextIdAsync("admission");
+		return genAdmission?.NextId ?? string.Empty;
 	}
 
 	private async Task<(bool Required, decimal Amount)> GetAdmissionFeeRequirementAsync(AdmissionApplication app)
@@ -1671,7 +1633,7 @@ public class SchoolService : ISchoolService
 					st.Status = "Enrolled";
 					st.IsDeleted = false;
 					await _context.SaveChangesAsync();
-					return st.AdmissionNumber ?? $"ADM-{st.StudentId}";
+					return st.AdmissionNumber ?? string.Empty;
 				}
 			}
 			throw new NotFoundException($"Admission application with ID {id} not found.");
@@ -1679,7 +1641,13 @@ public class SchoolService : ISchoolService
 
 		if (string.Equals(app.Status, "Enrolled", StringComparison.OrdinalIgnoreCase))
 		{
-			throw new BadRequestException($"Application with ID {id} is already enrolled.");
+			if (string.IsNullOrWhiteSpace(app.AdmissionNo))
+			{
+				app.AdmissionNo = await GenerateSequentialAdmissionNoAsync();
+				await _schoolRepository.SaveChangesAsync();
+			}
+			await SyncToAdmissionsTableAsync(app);
+			return app.AdmissionNo;
 		}
 
 		var (isEligible, reqAmt, paidAmt, outstandingAmt, reason) = await VerifyPreEnrollmentEligibilityAsync(app);
@@ -1688,7 +1656,7 @@ public class SchoolService : ISchoolService
 			throw new BadRequestException(reason);
 		}
 
-		if (string.IsNullOrWhiteSpace(app.AdmissionNo) || app.AdmissionNo.StartsWith("REG-", StringComparison.OrdinalIgnoreCase))
+		if (string.IsNullOrWhiteSpace(app.AdmissionNo))
 		{
 			app.AdmissionNo = await GenerateSequentialAdmissionNoAsync();
 		}
@@ -1905,7 +1873,7 @@ public class SchoolService : ISchoolService
 
 			app.Status = status;
 			if (string.Equals(status, "Enrolled", StringComparison.OrdinalIgnoreCase) && 
-			    (string.IsNullOrWhiteSpace(app.AdmissionNo) || app.AdmissionNo.StartsWith("REG-", StringComparison.OrdinalIgnoreCase)))
+			    string.IsNullOrWhiteSpace(app.AdmissionNo))
 			{
 				app.AdmissionNo = await GenerateSequentialAdmissionNoAsync();
 			}
@@ -2006,50 +1974,8 @@ public class SchoolService : ISchoolService
 		}
 
 		// Before enrollment, student has only Admission Number from Settings; Student ID is assigned only upon enrollment.
-		string? nextRegNo = null; /*
-		if (!string.IsNullOrWhiteSpace(dto.RegistrationNo) && dto.RegistrationNo.StartsWith("REG-", StringComparison.OrdinalIgnoreCase))
-		{
-			bool isTaken = await _context.AdmissionApplications.AnyAsync(a => !a.IsDeleted && a.RegistrationNo == dto.RegistrationNo.Trim());
-			if (!isTaken)
-			{
-				nextRegNo = dto.RegistrationNo.Trim();
-			}
-		}
-
-		if (string.IsNullOrWhiteSpace(nextRegNo))
-		{
-			try
-			{
-				var genReg = await _settingsService.GenerateNextIdAsync("registration");
-				nextRegNo = genReg?.NextId ?? "";
-			}
-			catch
-			{
-				nextRegNo = "";
-			}
-
-			if (string.IsNullOrWhiteSpace(nextRegNo))
-			{
-				int maxRegSeq = 1000;
-				var existingRegNos = await _context.AdmissionApplications
-					.AsNoTracking()
-					.Where(a => a.RegistrationNo != null && a.RegistrationNo.StartsWith("REG-"))
-					.Select(a => a.RegistrationNo!)
-					.ToListAsync();
-
-				foreach (var reg in existingRegNos)
-				{
-					var match = System.Text.RegularExpressions.Regex.Match(reg, @"\d+");
-					if (match.Success && int.TryParse(match.Value, out int num) && num > maxRegSeq)
-					{
-						maxRegSeq = num;
-					}
-				}
-				nextRegNo = $"REG-{maxRegSeq + 1}";
-			}
-		}
-
-		*/ var allBranches = await _context.Branches.AsNoTracking().ToListAsync();
+		string? nextRegNo = null;
+		var allBranches = await _context.Branches.AsNoTracking().ToListAsync();
 		var defaultBranch = allBranches.FirstOrDefault();
 		string effectiveBranchName = dto.BranchName ?? "";
 		if (string.IsNullOrWhiteSpace(effectiveBranchName) || 
@@ -2117,7 +2043,7 @@ public class SchoolService : ISchoolService
 
 		if (parsedDob.HasValue) app.DateOfBirth = parsedDob.Value;
 
-		if (string.IsNullOrWhiteSpace(app.AdmissionNo) || app.AdmissionNo.StartsWith("REG-", StringComparison.OrdinalIgnoreCase))
+		if (string.IsNullOrWhiteSpace(app.AdmissionNo))
 		{
 			app.AdmissionNo = await GenerateSequentialAdmissionNoAsync();
 		}
@@ -2416,11 +2342,11 @@ public class SchoolService : ISchoolService
 								var fullAddress = string.Join(", ", addressParts);
 
 								studentAdmissionNo = "";
-								if (!string.IsNullOrWhiteSpace(app.AdmissionNo) && !app.AdmissionNo.StartsWith("REG-", StringComparison.OrdinalIgnoreCase))
+								if (!string.IsNullOrWhiteSpace(app.AdmissionNo))
 								{
 									studentAdmissionNo = app.AdmissionNo;
 								}
-								else if (matchedStudent != null && !string.IsNullOrWhiteSpace(matchedStudent.AdmissionNumber) && !matchedStudent.AdmissionNumber.StartsWith("REG-", StringComparison.OrdinalIgnoreCase))
+								else if (matchedStudent != null && !string.IsNullOrWhiteSpace(matchedStudent.AdmissionNumber))
 								{
 									studentAdmissionNo = matchedStudent.AdmissionNumber;
 								}
@@ -2431,7 +2357,7 @@ public class SchoolService : ISchoolService
 
 								if (!string.IsNullOrWhiteSpace(studentAdmissionNo))
 								{
-									if (string.IsNullOrWhiteSpace(app.AdmissionNo) || app.AdmissionNo.StartsWith("REG-", StringComparison.OrdinalIgnoreCase))
+									if (string.IsNullOrWhiteSpace(app.AdmissionNo))
 									{
 										app.AdmissionNo = studentAdmissionNo;
 										_context.Entry(app).State = Microsoft.EntityFrameworkCore.EntityState.Modified;
@@ -2444,29 +2370,22 @@ public class SchoolService : ISchoolService
 
 								// Resolve or dynamically generate student registration number from Settings -> Automated ID Settings ("student" key)
 								string studentRollNo = "";
-								if (!string.IsNullOrWhiteSpace(app.RegistrationNo) && !app.RegistrationNo.StartsWith("REG-", StringComparison.OrdinalIgnoreCase))
+								if (!string.IsNullOrWhiteSpace(app.RegistrationNo))
 								{
 									studentRollNo = app.RegistrationNo;
 								}
-								else if (matchedStudent != null && !string.IsNullOrWhiteSpace(matchedStudent.RollNumber) && !matchedStudent.RollNumber.StartsWith("REG-", StringComparison.OrdinalIgnoreCase))
+								else if (matchedStudent != null && !string.IsNullOrWhiteSpace(matchedStudent.RollNumber))
 								{
 									studentRollNo = matchedStudent.RollNumber;
 								}
-								else if (!string.IsNullOrWhiteSpace(existing?.RollNo) && !existing!.RollNo.StartsWith("REG-", StringComparison.OrdinalIgnoreCase))
+								else if (!string.IsNullOrWhiteSpace(existing?.RollNo))
 								{
 									studentRollNo = existing.RollNo;
 								}
 								else
 								{
-									try
-									{
-										var genStudent = await _settingsService.GenerateNextIdAsync("student");
-										studentRollNo = genStudent?.NextId ?? $"STU-{DateTime.UtcNow.Year}-1001";
-									}
-									catch
-									{
-										studentRollNo = $"STU-{DateTime.UtcNow.Year}-1001";
-									}
+									var genStudent = await _settingsService.GenerateNextIdAsync("student");
+									studentRollNo = genStudent?.NextId ?? string.Empty;
 								}
 
 								if (existing != null)
@@ -2479,7 +2398,7 @@ public class SchoolService : ISchoolService
 								Student? targetStudent = matchedStudent;
 								if (matchedStudent != null)
 								{
-									if (string.IsNullOrWhiteSpace(matchedStudent.AdmissionNumber) || matchedStudent.AdmissionNumber.StartsWith("REG-", StringComparison.OrdinalIgnoreCase))
+									if (string.IsNullOrWhiteSpace(matchedStudent.AdmissionNumber))
 									{
 										matchedStudent.AdmissionNumber = studentAdmissionNo;
 									}
@@ -2811,7 +2730,7 @@ public class SchoolService : ISchoolService
 	{
 		Id = a.Id,
 		RegistrationNo = a.RegistrationNo ?? "",
-		StudentId = (!string.IsNullOrWhiteSpace(a.RegistrationNo) && !a.RegistrationNo.StartsWith("REG-", StringComparison.OrdinalIgnoreCase)) ? a.RegistrationNo : null,
+		StudentId = !string.IsNullOrWhiteSpace(a.RegistrationNo) ? a.RegistrationNo : null,
 		AdmissionNo = a.AdmissionNo,
 		ProfilePhotoUrl = a.ProfilePhotoUrl,
 		FirstName = a.FirstName ?? "",
@@ -2969,7 +2888,7 @@ public class SchoolService : ISchoolService
 				!string.IsNullOrWhiteSpace(app.BusRoute) ||
 				!string.IsNullOrWhiteSpace(app.PickupPoint);
 
-			string admissionNo = !string.IsNullOrWhiteSpace(app.RegistrationNo) ? app.RegistrationNo : $"REG-{app.Id}";
+			string admissionNo = !string.IsNullOrWhiteSpace(app.AdmissionNo) ? app.AdmissionNo : (app.RegistrationNo ?? string.Empty);
 
 			if (isTransportReq)
 			{
@@ -3570,29 +3489,15 @@ public class SchoolService : ISchoolService
 		var admissionNumber = dto.AdmissionNumber?.Trim() ?? string.Empty;
 		if (string.IsNullOrWhiteSpace(admissionNumber))
 		{
-			try
-			{
-				var genAdmission = await _settingsService.GenerateNextIdAsync("admission");
-				admissionNumber = genAdmission?.NextId ?? $"ADM-{DateTime.UtcNow.Year}-{DateTime.UtcNow.Ticks % 10000:D4}";
-			}
-			catch
-			{
-				admissionNumber = $"ADM-{DateTime.UtcNow.Year}-{DateTime.UtcNow.Ticks % 10000:D4}";
-			}
+			var genAdmission = await _settingsService.GenerateNextIdAsync("admission");
+			admissionNumber = genAdmission?.NextId ?? string.Empty;
 		}
 
 		var rollNumber = dto.RollNumber?.Trim() ?? string.Empty;
 		if (string.IsNullOrWhiteSpace(rollNumber))
 		{
-			try
-			{
-				var genStudent = await _settingsService.GenerateNextIdAsync("student");
-				rollNumber = genStudent?.NextId ?? $"STU-{DateTime.UtcNow.Year}-{DateTime.UtcNow.Ticks % 10000:D4}";
-			}
-			catch
-			{
-				rollNumber = $"STU-{DateTime.UtcNow.Year}-{DateTime.UtcNow.Ticks % 10000:D4}";
-			}
+			var genStudent = await _settingsService.GenerateNextIdAsync("student");
+			rollNumber = genStudent?.NextId ?? string.Empty;
 		}
 
 		if (await _schoolRepository.AdmissionNumberExistsAsync(admissionNumber))

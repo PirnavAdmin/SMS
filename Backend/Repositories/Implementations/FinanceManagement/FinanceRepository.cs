@@ -341,33 +341,6 @@ public class FinanceRepository : IFinanceRepository
                         matchedApp.SecurityDepositAmount = (matchedApp.SecurityDepositAmount ?? 0m) + payment.Amount;
                         matchedApp.SecurityDepositReceiptNo = payment.ReceiptNo;
                     }
-
-                    if (string.Equals(matchedApp.Status, "Pending", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bool isResident = string.Equals(matchedApp.StudentType, "Residential", StringComparison.OrdinalIgnoreCase);
-                        bool depOk = !isResident || matchedApp.HostelSecurityDepositPaid;
-                        bool admOk = matchedApp.AdmissionFeePaid || isAdmFee;
-
-                        if (depOk && admOk)
-                        {
-                            matchedApp.Status = "Enrolled";
-                            if (string.IsNullOrWhiteSpace(matchedApp.AdmissionNo) || matchedApp.AdmissionNo.StartsWith("REG-", StringComparison.OrdinalIgnoreCase))
-                            {
-                                var maxAdm = await _context.AdmissionApplications
-                                    .Where(a => a.AdmissionNo != null && a.AdmissionNo.StartsWith("2026EN"))
-                                    .OrderByDescending(a => a.AdmissionNo)
-                                    .Select(a => a.AdmissionNo)
-                                    .FirstOrDefaultAsync();
-
-                                int nextNum = 1;
-                                if (maxAdm != null && maxAdm.Length >= 10 && int.TryParse(maxAdm.Substring(6), out int parsedNum))
-                                {
-                                    nextNum = parsedNum + 1;
-                                }
-                                matchedApp.AdmissionNo = $"2026EN{nextNum:D4}";
-                            }
-                        }
-                    }
                 }
             }
 
