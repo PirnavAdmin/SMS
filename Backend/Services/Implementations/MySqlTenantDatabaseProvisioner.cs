@@ -542,6 +542,7 @@ WHERE TABLE_SCHEMA = @dbName;", conn);
                 {
                     var clonedAdmin = new Admin
                     {
+                        TenantId = tenant.Id,
                         FullName = masterAdmin.FullName,
                         Email = masterAdmin.Email,
                         MobileNumber = masterAdmin.MobileNumber,
@@ -554,28 +555,6 @@ WHERE TABLE_SCHEMA = @dbName;", conn);
                     };
                     if (adminRole != null) clonedAdmin.Roles.Add(adminRole);
                     tenantDb.Admins.Add(clonedAdmin);
-                }
-
-                var masterUser = await _masterDb.Users
-                    .IgnoreQueryFilters()
-                    .FirstOrDefaultAsync(u => u.SchoolId == masterSchool.SchoolId && u.Role == "Admin", ct);
-
-                if (masterUser != null && !await tenantDb.Users.IgnoreQueryFilters().AnyAsync(u => u.Email == masterUser.Email, ct))
-                {
-                    var clonedUser = new User
-                    {
-                        FullName = masterUser.FullName,
-                        Email = masterUser.Email,
-                        MobileNumber = masterUser.MobileNumber,
-                        PasswordHash = masterUser.PasswordHash,
-                        Role = masterUser.Role,
-                        SchoolId = tenantSchool.SchoolId,
-                        IsEmailVerified = true,
-                        IsMobileVerified = true,
-                        CreatedAt = masterUser.CreatedAt
-                    };
-                    if (adminRole != null) clonedUser.Roles.Add(adminRole);
-                    tenantDb.Users.Add(clonedUser);
                 }
 
                 // 4. Mirror default SchoolSettings if missing

@@ -257,10 +257,10 @@ public class SuperAdminRepository : ISuperAdminRepository
 
     public async Task<int> GetSuperAdminCountAsync()
     {
-        return await _context.Users
+        return await _context.Admins
             .IgnoreQueryFilters()
-            .Include(u => u.Roles)
-            .CountAsync(u => u.Role == "SuperAdmin" || u.Role == "Super Admin" || u.Roles.Any(r => r.RoleName == "SuperAdmin" || r.RoleName == "Super Admin"));
+            .Include(a => a.Roles)
+            .CountAsync(a => a.Role == "SuperAdmin" || a.Role == "Super Admin" || a.Roles.Any(r => r.RoleName == "SuperAdmin" || r.RoleName == "Super Admin"));
     }
 
     public async Task<bool> UserExistsAsync(string email, string mobileNumber)

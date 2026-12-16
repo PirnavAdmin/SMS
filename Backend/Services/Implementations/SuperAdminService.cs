@@ -31,6 +31,8 @@ public class SuperAdminService : ISuperAdminService
     private readonly IEmailNotificationService? _emailService;
     private readonly AppDbContext? _dbContext;
     private readonly IRbacTenantBackfillService? _rbacBackfill;
+    private readonly ITenantProvisioningQueue? _provisioningQueue;
+    private readonly ITenantConnectionResolver? _connectionResolver;
 
     public SuperAdminService(
         ISuperAdminRepository saRepository,
@@ -39,7 +41,9 @@ public class SuperAdminService : ISuperAdminService
         TenantStoreDbContext? tenantStore = null,
         IEmailNotificationService? emailService = null,
         AppDbContext? dbContext = null,
-        IRbacTenantBackfillService? rbacBackfill = null)
+        IRbacTenantBackfillService? rbacBackfill = null,
+        ITenantProvisioningQueue? provisioningQueue = null,
+        ITenantConnectionResolver? connectionResolver = null)
     {
         _saRepository = saRepository;
         _userRepository = userRepository;
@@ -48,6 +52,8 @@ public class SuperAdminService : ISuperAdminService
         _emailService = emailService;
         _dbContext = dbContext;
         _rbacBackfill = rbacBackfill;
+        _provisioningQueue = provisioningQueue;
+        _connectionResolver = connectionResolver;
     }
 
     // --- Authentication & Super Admin Account Management ---
@@ -62,21 +68,22 @@ public class SuperAdminService : ISuperAdminService
         var cleanEmail = dto.Email.Trim().ToLower();
         var cleanMobile = dto.MobileNumber.Trim();
 
-        if (await _saRepository.UserExistsAsync(cleanEmail, cleanMobile))
-            throw new AppException($"User with email '{dto.Email}' or mobile number '{dto.MobileNumber}' already exists.", HttpStatusCode.Conflict);
+        if (await _saRepository.AdminEmailExistsAsync(cleanEmail) || await _saRepository.UserExistsAsync(cleanEmail, cleanMobile))
+            throw new AppException($"Account with email '{dto.Email}' or mobile number '{dto.MobileNumber}' already exists.", HttpStatusCode.Conflict);
 
         var superAdminRole = await _saRepository.GetRoleByNameAsync("SuperAdmin")
             ?? await _saRepository.GetRoleByNameAsync("Super Admin");
 
         var superAdminRoleSpace = await _saRepository.GetRoleByNameAsync("Super Admin");
 
-        var user = new User
+        var admin = new Admin
         {
             FullName = dto.FullName.Trim(),
             Email = cleanEmail,
             MobileNumber = cleanMobile,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
             Role = "SuperAdmin",
+            TenantId = "tenant-default",
             IsEmailVerified = true,
             IsMobileVerified = true,
             CreatedAt = DateTime.UtcNow
@@ -84,50 +91,57 @@ public class SuperAdminService : ISuperAdminService
 
         if (superAdminRole != null)
         {
-            user.Roles.Add(superAdminRole);
+            admin.Roles.Add(superAdminRole);
         }
         if (superAdminRoleSpace != null && superAdminRoleSpace.RoleId != superAdminRole?.RoleId)
         {
-            user.Roles.Add(superAdminRoleSpace);
+            admin.Roles.Add(superAdminRoleSpace);
         }
 
-        await _saRepository.AddUserAsync(user);
+        await _saRepository.AddAdminAsync(admin);
         await _saRepository.SaveChangesAsync();
 
-        var requester = requestedByUserId.HasValue ? await _userRepository.GetByIdAsync(requestedByUserId.Value) : null;
+        var requester = requestedByUserId.HasValue ? await _saRepository.GetAdminByIdAsync(requestedByUserId.Value) : null;
         await LogActivityAsync(
-            requestedByUserId ?? user.UserId,
-            requester?.FullName ?? user.FullName,
+            requestedByUserId ?? admin.AdminId,
+            requester?.FullName ?? admin.FullName,
             "SuperAdmin",
             "Create SuperAdmin",
-            $"Created new Super Admin: {user.FullName} ({user.Email})");
+            $"Created new Super Admin: {admin.FullName} ({admin.Email})");
 
         return new SuperAdminResponseDto
         {
-            UserId = user.UserId,
-            FullName = user.FullName,
-            Email = user.Email ?? string.Empty,
-            MobileNumber = user.MobileNumber,
-            Role = user.Role,
-            CreatedAt = user.CreatedAt
+            UserId = admin.AdminId,
+            FullName = admin.FullName,
+            Email = admin.Email ?? string.Empty,
+            MobileNumber = admin.MobileNumber,
+            Role = admin.Role,
+            CreatedAt = admin.CreatedAt
         };
     }
 
     public async Task<AuthResponseDto> SuperAdminLoginAsync(LoginRequestDto dto)
     {
         var identifier = dto.EmailOrPhone.Trim();
-        var user = await _userRepository.GetByIdentifierAsync(identifier);
+        var lower = identifier.ToLowerInvariant();
+        var admin = _dbContext != null
+            ? await _dbContext.Admins
+                .IgnoreQueryFilters()
+                .Include(a => a.Roles)
+                .FirstOrDefaultAsync(a =>
+                    (a.Email != null && a.Email.ToLower() == lower) ||
+                    a.MobileNumber == identifier)
+            : null;
 
-        if (user == null)
+        if (admin == null)
             throw new AppException("Invalid email/mobile number or password.", HttpStatusCode.Unauthorized);
 
-        var passwordMatches = BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash);
+        var passwordMatches = BCrypt.Net.BCrypt.Verify(dto.Password, admin.PasswordHash);
         if (!passwordMatches)
             throw new AppException("Invalid email/mobile number or password.", HttpStatusCode.Unauthorized);
 
-        // Verify the user is a Super Admin
-        var roles = user.Roles != null ? user.Roles.Select(r => r.RoleName).ToList() : new List<string>();
-        if (!string.IsNullOrEmpty(user.Role)) roles.Add(user.Role);
+        var roles = admin.Roles != null ? admin.Roles.Select(r => r.RoleName).ToList() : new List<string>();
+        if (!string.IsNullOrEmpty(admin.Role)) roles.Add(admin.Role);
         roles = roles.Distinct().ToList();
 
         bool isSuperAdmin = roles.Any(r => r.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
@@ -139,12 +153,11 @@ public class SuperAdminService : ISuperAdminService
         if (!roles.Contains("SuperAdmin")) roles.Add("SuperAdmin");
         if (!roles.Contains("Super Admin")) roles.Add("Super Admin");
 
-        var token = GenerateJwtToken(user, roles);
+        var token = GenerateJwtTokenForAdmin(admin, roles);
 
-        // Log login action
-        await LogActivityAsync(user.UserId, user.FullName, "SuperAdmin", "Login", "Super Admin logged in successfully.");
+        await LogActivityAsync(admin.AdminId, admin.FullName, "SuperAdmin", "Login", "Super Admin logged in successfully.");
 
-        return new AuthResponseDto(user.UserId, user.FullName, token, roles, user.Email, user.MobileNumber, user.Avatar, string.Empty);
+        return new AuthResponseDto(admin.AdminId, admin.FullName, token, roles, admin.Email, admin.MobileNumber, admin.Avatar, string.Empty);
     }
 
     public async Task<AuthResponseDto> RefreshTokenAsync(string token)
@@ -170,13 +183,16 @@ public class SuperAdminService : ISuperAdminService
 
             var jwtToken = (JwtSecurityToken)validatedToken;
             var userIdStr = jwtToken.Claims.First(x => x.Type == ClaimTypes.NameIdentifier || x.Type == "sub").Value;
-            var user = await _userRepository.GetByIdAsync(int.Parse(userIdStr));
+            var adminId = int.Parse(userIdStr);
+            var admin = _dbContext != null
+                ? await _dbContext.Admins.IgnoreQueryFilters().Include(a => a.Roles).FirstOrDefaultAsync(a => a.AdminId == adminId)
+                : await _saRepository.GetAdminByIdAsync(adminId);
 
-            if (user == null)
-                throw new AppException("User not found.", HttpStatusCode.NotFound);
+            if (admin == null)
+                throw new AppException("Super Admin not found.", HttpStatusCode.NotFound);
 
-            var roles = user.Roles.Select(r => r.RoleName).ToList();
-            if (!string.IsNullOrEmpty(user.Role)) roles.Add(user.Role);
+            var roles = admin.Roles.Select(r => r.RoleName).ToList();
+            if (!string.IsNullOrEmpty(admin.Role)) roles.Add(admin.Role);
             roles = roles.Distinct().ToList();
 
             bool isSuperAdmin = roles.Any(r => r.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
@@ -187,8 +203,8 @@ public class SuperAdminService : ISuperAdminService
             if (!roles.Contains("SuperAdmin")) roles.Add("SuperAdmin");
             if (!roles.Contains("Super Admin")) roles.Add("Super Admin");
 
-            var newToken = GenerateJwtToken(user, roles);
-            return new AuthResponseDto(user.UserId, user.FullName, newToken, roles, user.Email, user.MobileNumber, user.Avatar, string.Empty);
+            var newToken = GenerateJwtTokenForAdmin(admin, roles);
+            return new AuthResponseDto(admin.AdminId, admin.FullName, newToken, roles, admin.Email, admin.MobileNumber, admin.Avatar, string.Empty);
         }
         catch (AppException)
         {
@@ -300,28 +316,38 @@ public class SuperAdminService : ISuperAdminService
         await _saRepository.AddSchoolAsync(school);
         await _saRepository.SaveChangesAsync();
 
+        string? createdTenantId = null;
         if (_tenantStore != null)
         {
             try
             {
                 var cleanSlug = dto.SchoolCode.Trim().ToLower();
+                var dbName = _connectionResolver?.BuildSafeDatabaseName("SMS", cleanSlug, school.SchoolName);
+                createdTenantId = Guid.NewGuid().ToString("N");
                 var tenant = new AppTenantInfo
                 {
-                    Id = Guid.NewGuid().ToString("N"),
+                    Id = createdTenantId,
                     Identifier = cleanSlug,
                     Name = school.SchoolName,
                     CompanyName = school.SchoolName,
                     PrimaryColor = "#0284c7",
-                    IsActive = true,
+                    DatabaseName = dbName,
+                    ApplicationType = "SMS",
+                    ProvisioningStatus = _provisioningQueue != null ? "Pending" : "Completed",
+                    IsActive = _provisioningQueue == null,
                     CreatedAt = DateTime.UtcNow
                 };
                 await _tenantStore.AppTenants.AddAsync(tenant);
                 await _tenantStore.SaveChangesAsync();
             }
-            catch { }
+            catch { createdTenantId = null; }
         }
 
         var adminUser = await _userRepository.GetByIdAsync(requestedByUserId);
+        if (!string.IsNullOrWhiteSpace(createdTenantId) && _provisioningQueue != null)
+        {
+            await _provisioningQueue.EnqueueAsync(createdTenantId, requestedByUserId, adminUser?.FullName ?? "SuperAdmin");
+        }
         await LogActivityAsync(requestedByUserId, adminUser?.FullName ?? "SuperAdmin", "SuperAdmin", "Create School", $"Created school: {school.SchoolName} ({school.SchoolCode})");
 
         return MapToSchoolResponseDto(school, new List<Admin>());
@@ -371,6 +397,7 @@ public class SuperAdminService : ISuperAdminService
             try
             {
                 tenantId = Guid.NewGuid().ToString("N");
+                var dbName = _connectionResolver?.BuildSafeDatabaseName("SMS", cleanCode, school.SchoolName);
                 var tenant = new AppTenantInfo
                 {
                     Id = tenantId,
@@ -378,7 +405,10 @@ public class SuperAdminService : ISuperAdminService
                     Name = school.SchoolName,
                     CompanyName = school.SchoolName,
                     PrimaryColor = "#0284c7",
-                    IsActive = school.Status == "Active",
+                    DatabaseName = dbName,
+                    ApplicationType = "SMS",
+                    ProvisioningStatus = _provisioningQueue != null ? "Pending" : "Completed",
+                    IsActive = _provisioningQueue == null && school.Status == "Active",
                     CreatedAt = DateTime.UtcNow
                 };
                 await _tenantStore.AppTenants.AddAsync(tenant);
@@ -412,25 +442,14 @@ public class SuperAdminService : ISuperAdminService
 
         await _saRepository.AddAdminAsync(admin);
 
-        var user = new User
-        {
-            FullName = admin.FullName,
-            Email = admin.Email,
-            MobileNumber = admin.MobileNumber,
-            PasswordHash = admin.PasswordHash,
-            Role = "Admin",
-            SchoolId = school.SchoolId,
-            TenantId = tenantId,
-            IsEmailVerified = true,
-            IsMobileVerified = true,
-            CreatedAt = DateTime.UtcNow
-        };
-        user.Roles.Add(adminRole);
-        await _saRepository.AddUserAsync(user);
-
         await _saRepository.SaveChangesAsync();
 
-        if (!string.IsNullOrWhiteSpace(tenantId) && _dbContext != null && _rbacBackfill != null)
+        var adminUser = await _userRepository.GetByIdAsync(requestedByUserId);
+        if (!string.IsNullOrWhiteSpace(tenantId) && _provisioningQueue != null)
+        {
+            await _provisioningQueue.EnqueueAsync(tenantId, requestedByUserId, adminUser?.FullName ?? "SuperAdmin");
+        }
+        else if (!string.IsNullOrWhiteSpace(tenantId) && _dbContext != null && _rbacBackfill != null)
         {
             try
             {
@@ -440,7 +459,6 @@ public class SuperAdminService : ISuperAdminService
         }
 
         // 3. Log Audit Activity
-        var adminUser = await _userRepository.GetByIdAsync(requestedByUserId);
         await LogActivityAsync(
             requestedByUserId,
             adminUser?.FullName ?? "SuperAdmin",
@@ -763,42 +781,9 @@ public class SuperAdminService : ISuperAdminService
             await _saRepository.AddAdminAsync(admin);
         }
 
-        // Synchronize corresponding User record for authentication & user listings
-        var existingUser = await _userRepository.GetByIdentifierAsync(admin.Email ?? cleanPhone);
-        if (existingUser != null)
-        {
-            existingUser.FullName = admin.FullName;
-            existingUser.Email = admin.Email;
-            existingUser.MobileNumber = admin.MobileNumber;
-            existingUser.PasswordHash = admin.PasswordHash;
-            existingUser.Role = "Admin";
-            existingUser.SchoolId = school.SchoolId;
-            existingUser.TenantId = tenantId;
-            if (existingUser.Roles.All(r => r.RoleName != "Admin"))
-            {
-                existingUser.Roles.Add(adminRole);
-            }
-        }
-        else
-        {
-            var user = new User
-            {
-                FullName = admin.FullName,
-                Email = admin.Email,
-                MobileNumber = admin.MobileNumber,
-                PasswordHash = admin.PasswordHash,
-                Role = "Admin",
-                SchoolId = school.SchoolId,
-                TenantId = tenantId,
-                IsEmailVerified = true,
-                IsMobileVerified = true,
-                CreatedAt = DateTime.UtcNow
-            };
-            user.Roles.Add(adminRole);
-            await _saRepository.AddUserAsync(user);
-        }
-
         await _saRepository.SaveChangesAsync();
+
+        await SyncAdminToTenantDatabaseAsync(admin, school, tenantId);
 
         var saUser = await _userRepository.GetByIdAsync(requestedByUserId);
         await LogActivityAsync(requestedByUserId, saUser?.FullName ?? "SuperAdmin", "SuperAdmin", "Create Admin", $"Created admin user: {admin.FullName} for school: {school.SchoolName}");
@@ -826,6 +811,12 @@ public class SuperAdminService : ISuperAdminService
         }
 
         await _saRepository.SaveChangesAsync();
+
+        if (admin.SchoolId.HasValue)
+        {
+            var school = await _saRepository.GetSchoolByIdAsync(admin.SchoolId.Value);
+            if (school != null) await SyncAdminToTenantDatabaseAsync(admin, school, admin.TenantId);
+        }
 
         var saUser = await _userRepository.GetByIdAsync(requestedByUserId);
         await LogActivityAsync(requestedByUserId, saUser?.FullName ?? "SuperAdmin", "SuperAdmin", "Update Admin", $"Updated admin: {admin.FullName}");
@@ -862,6 +853,80 @@ public class SuperAdminService : ISuperAdminService
 
         var saUser = await _userRepository.GetByIdAsync(requestedByUserId);
         await LogActivityAsync(requestedByUserId, saUser?.FullName ?? "SuperAdmin", "SuperAdmin", "Reset Admin Password", $"Reset password for admin user: {admin.FullName}");
+    }
+
+    private async Task SyncAdminToTenantDatabaseAsync(Admin masterAdmin, School school, string? tenantId)
+    {
+        if (string.IsNullOrWhiteSpace(tenantId)) return;
+        try
+        {
+            var tenant = _tenantStore != null
+                ? await _tenantStore.AppTenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId)
+                : null;
+
+            if (tenant != null &&
+                !string.IsNullOrWhiteSpace(tenant.DatabaseName) &&
+                string.Equals(tenant.ProvisioningStatus, "Completed", StringComparison.OrdinalIgnoreCase) &&
+                _connectionResolver != null)
+            {
+                var connStr = _connectionResolver.BuildTenantDatabaseConnectionString(tenant.DatabaseName, tenant.ConnectionConfigRef);
+                var opts = new DbContextOptionsBuilder<AppDbContext>()
+                    .UseMySql(connStr, new MySqlServerVersion(new Version(8, 0, 30)))
+                    .Options;
+                await using var tenantDb = new AppDbContext(tenant, opts);
+                var tenantSchool = await tenantDb.Schools.IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(s => s.SchoolCode == school.SchoolCode);
+                var tenantAdminRole = await tenantDb.Roles.FirstOrDefaultAsync(r => r.RoleName == "Admin");
+
+                var targetAdmin = await tenantDb.Admins.IgnoreQueryFilters()
+                    .Include(a => a.Roles)
+                    .FirstOrDefaultAsync(a =>
+                        (masterAdmin.Email != null && a.Email != null && a.Email.ToLower() == masterAdmin.Email.ToLower()) ||
+                        (!string.IsNullOrEmpty(masterAdmin.MobileNumber) && a.MobileNumber == masterAdmin.MobileNumber));
+
+                if (targetAdmin == null)
+                {
+                    targetAdmin = new Admin
+                    {
+                        TenantId = tenant.Id,
+                        FullName = masterAdmin.FullName,
+                        Email = masterAdmin.Email,
+                        MobileNumber = masterAdmin.MobileNumber,
+                        PasswordHash = masterAdmin.PasswordHash,
+                        Role = "Admin",
+                        SchoolId = tenantSchool?.SchoolId,
+                        IsEmailVerified = true,
+                        IsMobileVerified = true,
+                        CreatedAt = masterAdmin.CreatedAt
+                    };
+                    if (tenantAdminRole != null) targetAdmin.Roles.Add(tenantAdminRole);
+                    tenantDb.Admins.Add(targetAdmin);
+                }
+                else
+                {
+                    targetAdmin.FullName = masterAdmin.FullName;
+                    targetAdmin.Email = masterAdmin.Email;
+                    targetAdmin.MobileNumber = masterAdmin.MobileNumber;
+                    targetAdmin.PasswordHash = masterAdmin.PasswordHash;
+                    targetAdmin.Role = "Admin";
+                    targetAdmin.TenantId = tenant.Id;
+                    if (tenantAdminRole != null && targetAdmin.Roles.All(r => r.RoleName != "Admin"))
+                    {
+                        targetAdmin.Roles.Add(tenantAdminRole);
+                    }
+                }
+                await tenantDb.SaveChangesAsync();
+                if (_rbacBackfill != null)
+                {
+                    await _rbacBackfill.BackfillTenantAsync(tenantDb, tenant.Id!);
+                }
+            }
+            else if (_dbContext != null && _rbacBackfill != null)
+            {
+                await _rbacBackfill.BackfillTenantAsync(_dbContext, tenantId);
+            }
+        }
+        catch { }
     }
 
     public async Task<List<AdminResponseDto>> GetAdminsAsync(string? search)
@@ -1015,20 +1080,25 @@ public class SuperAdminService : ISuperAdminService
         };
     }
 
-    private string GenerateJwtToken(User user, List<string> roles)
+    private string GenerateJwtTokenForAdmin(Admin admin, List<string> roles)
     {
         var claims = new List<Claim>
         {
-            new Claim(ClaimTypes.NameIdentifier, user.UserId.ToString()),
-            new Claim(ClaimTypes.Name, user.FullName ?? string.Empty),
-            new Claim(ClaimTypes.MobilePhone, user.MobileNumber ?? string.Empty)
+            new Claim(ClaimTypes.NameIdentifier, admin.AdminId.ToString()),
+            new Claim(ClaimTypes.Name, admin.FullName ?? string.Empty),
+            new Claim(ClaimTypes.MobilePhone, admin.MobileNumber ?? string.Empty),
+            new Claim("account_source", "Admin")
         };
 
-        if (!string.IsNullOrEmpty(user.Email))
-            claims.Add(new Claim(ClaimTypes.Email, user.Email));
+        if (!string.IsNullOrEmpty(admin.Email))
+            claims.Add(new Claim(ClaimTypes.Email, admin.Email));
 
-        if (user.SchoolId.HasValue)
-            claims.Add(new Claim("schoolId", user.SchoolId.Value.ToString()));
+        if (admin.SchoolId.HasValue)
+            claims.Add(new Claim("schoolId", admin.SchoolId.Value.ToString()));
+
+        var effectiveTenantId = string.IsNullOrWhiteSpace(admin.TenantId) ? "tenant-default" : admin.TenantId;
+        claims.Add(new Claim("TenantId", effectiveTenantId));
+        claims.Add(new Claim("tenant", effectiveTenantId));
 
         foreach (var role in roles)
             claims.Add(new Claim(ClaimTypes.Role, role));

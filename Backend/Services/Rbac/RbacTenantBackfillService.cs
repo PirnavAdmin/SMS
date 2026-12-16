@@ -61,10 +61,20 @@ public class RbacTenantBackfillService : IRbacTenantBackfillService
             }
         }
 
-        // 1. Backfill Admins (always Institution Admin + AllBranches)
-        var admins = await db.Admins.IgnoreQueryFilters().AsNoTracking().ToListAsync(ct);
+        // 1. Backfill Admins (always Institution Admin + AllBranches; skip SuperAdmin accounts)
+        var admins = await db.Admins.IgnoreQueryFilters().Include(a => a.Roles).AsNoTracking().ToListAsync(ct);
         foreach (var admin in admins)
         {
+            bool isSuperAdmin =
+                string.Equals(admin.Role, "SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(admin.Role, "Super Admin", StringComparison.OrdinalIgnoreCase) ||
+                (admin.Roles != null && admin.Roles.Any(r =>
+                    string.Equals(r.RoleName, "SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(r.RoleName, "Super Admin", StringComparison.OrdinalIgnoreCase)));
+            if (isSuperAdmin)
+            {
+                continue;
+            }
             if (!existingAccounts.TryGetValue(("Admin", admin.AdminId), out var acc))
             {
                 var p = new RbacPrincipal

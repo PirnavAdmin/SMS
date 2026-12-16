@@ -83,7 +83,36 @@ namespace SMS.Api.Services.Implementations
 
             var passwordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password);
 
-            // Universal user entity registration for ALL roles
+            // Admins and SuperAdmins are stored exclusively in the admins table; all other users are stored in the users table
+            if (role.RoleName.Equals("Admin", StringComparison.OrdinalIgnoreCase) ||
+                role.RoleName.Equals("CompanyAdmin", StringComparison.OrdinalIgnoreCase) ||
+                role.RoleName.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
+                role.RoleName.Equals("Super Admin", StringComparison.OrdinalIgnoreCase))
+            {
+                bool isSaRole = role.RoleName.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
+                                role.RoleName.Equals("Super Admin", StringComparison.OrdinalIgnoreCase);
+                var admin = new Admin
+                {
+                    FullName = dto.FullName,
+                    Email = dto.Email,
+                    MobileNumber = dto.MobileNumber,
+                    PasswordHash = passwordHash,
+                    Role = isSaRole ? "SuperAdmin" : "Admin",
+                    IsEmailVerified = true,
+                    IsMobileVerified = true,
+                    CreatedAt = DateTime.UtcNow
+                };
+                admin.Roles.Add(role);
+                await _adminRepository.AddAsync(admin);
+                await _adminRepository.SaveChangesAsync();
+
+                var adminRoles = isSaRole
+                    ? new List<string> { "SuperAdmin", "Super Admin" }
+                    : new List<string> { "Admin" };
+                var adminToken = GenerateJwtTokenForAdmin(admin, adminRoles);
+                return new AuthResponseDto(admin.AdminId, admin.FullName, adminToken, adminRoles, admin.Email, admin.MobileNumber, admin.Avatar, string.Empty);
+            }
+
             var user = new User
             {
                 FullName = dto.FullName,
@@ -100,34 +129,11 @@ namespace SMS.Api.Services.Implementations
             await _userRepository.AddAsync(user);
             await _userRepository.SaveChangesAsync();
 
-            // If an administrator role is registered, also maintain the legacy Admins record
-            int authId = user.UserId;
-            if (role.RoleName.Equals("Admin", StringComparison.OrdinalIgnoreCase) ||
-                role.RoleName.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
-                role.RoleName.Equals("Super Admin", StringComparison.OrdinalIgnoreCase))
-            {
-                var admin = new Admin
-                {
-                    FullName = dto.FullName,
-                    Email = dto.Email,
-                    MobileNumber = dto.MobileNumber,
-                    PasswordHash = passwordHash,
-                    Role = role.RoleName,
-                    IsEmailVerified = true,
-                    IsMobileVerified = true,
-                    CreatedAt = DateTime.UtcNow
-                };
-                admin.Roles.Add(role);
-                await _adminRepository.AddAsync(admin);
-                await _adminRepository.SaveChangesAsync();
-                authId = admin.AdminId;
-            }
-
             var rolesList = GetUserRolesList(user);
             if (rolesList.Count == 0) rolesList = new List<string> { role.RoleName };
             var token = GenerateJwtToken(user, rolesList);
 
-            return new AuthResponseDto(authId, user.FullName, token, rolesList, user.Email, user.MobileNumber, user.Avatar, string.Empty);
+            return new AuthResponseDto(user.UserId, user.FullName, token, rolesList, user.Email, user.MobileNumber, user.Avatar, string.Empty);
         }
 
         public async Task<AuthResponseDto> LoginAsync(LoginRequestDto dto)
@@ -786,35 +792,35 @@ namespace SMS.Api.Services.Implementations
 
             async Task<AuthResponseDto?> TrySuperAdminAsync()
             {
-                var user = await _dbContext.Users
+                var saAdmin = await _dbContext.Admins
                     .IgnoreQueryFilters()
-                    .Include(u => u.Roles)
-                    .FirstOrDefaultAsync(u =>
-                        (u.Email != null && u.Email.ToLower() == lower) ||
-                        u.MobileNumber == identifier ||
-                        (digitsOnly.Length >= 10 && u.MobileNumber != null && u.MobileNumber.EndsWith(digitsOnly))
+                    .Include(a => a.Roles)
+                    .FirstOrDefaultAsync(a =>
+                        (a.Email != null && a.Email.ToLower() == lower) ||
+                        a.MobileNumber == identifier ||
+                        (digitsOnly.Length >= 10 && a.MobileNumber != null && a.MobileNumber.EndsWith(digitsOnly))
                     );
 
-                if (user != null)
+                if (saAdmin != null)
                 {
-                    bool isSuperAdmin = user.Role == "SuperAdmin" || user.Role == "Super Admin" ||
-                                        (user.Roles != null && user.Roles.Any(r => r.RoleName == "SuperAdmin" || r.RoleName == "Super Admin"));
+                    bool isSuperAdmin = saAdmin.Role == "SuperAdmin" || saAdmin.Role == "Super Admin" ||
+                                        (saAdmin.Roles != null && saAdmin.Roles.Any(r => r.RoleName == "SuperAdmin" || r.RoleName == "Super Admin"));
 
-                    if (isSuperAdmin && VerifyPassword(user.PasswordHash, dto.Password))
+                    if (isSuperAdmin && VerifyPassword(saAdmin.PasswordHash, dto.Password))
                     {
-                        var saRoles = user.Roles != null ? user.Roles.Select(r => r.RoleName).ToList() : new List<string>();
+                        var saRoles = saAdmin.Roles != null ? saAdmin.Roles.Select(r => r.RoleName).ToList() : new List<string>();
                         if (!saRoles.Contains("SuperAdmin")) saRoles.Add("SuperAdmin");
                         if (!saRoles.Contains("Super Admin")) saRoles.Add("Super Admin");
 
-                        var token = GenerateJwtToken(user, saRoles);
+                        var token = GenerateJwtTokenForAdmin(saAdmin, saRoles);
                         return new AuthResponseDto(
-                            user.UserId,
-                            user.FullName,
+                            saAdmin.AdminId,
+                            saAdmin.FullName,
                             token,
                             saRoles,
-                            user.Email,
-                            user.MobileNumber,
-                            user.Avatar,
+                            saAdmin.Email,
+                            saAdmin.MobileNumber,
+                            saAdmin.Avatar,
                             string.Empty
                         );
                     }
@@ -1327,7 +1333,11 @@ namespace SMS.Api.Services.Implementations
                     .Select(a => a.PrincipalId)
                     .FirstOrDefault();
 
-                if (!string.IsNullOrEmpty(existing)) return existing;
+                if (!string.IsNullOrEmpty(existing))
+                {
+                    EnsureAdminPrincipalBaselineSync(tenantId, existing, accountSource, userType);
+                    return existing;
+                }
 
                 var principalId = Guid.NewGuid().ToString("D");
                 _dbContext.RbacPrincipals.Add(new SMS.Api.Models.Rbac.RbacPrincipal
@@ -1354,12 +1364,84 @@ namespace SMS.Api.Services.Implementations
                     CreatedAt = DateTime.UtcNow
                 });
                 _dbContext.SaveChanges();
+                EnsureAdminPrincipalBaselineSync(tenantId, principalId, accountSource, userType);
                 return principalId;
             }
             catch
             {
                 return null;
             }
+        }
+
+        private void EnsureAdminPrincipalBaselineSync(string tenantId, string principalId, string accountSource, string? userType)
+        {
+            if (!string.Equals(accountSource, "Admin", StringComparison.OrdinalIgnoreCase)) return;
+            if (string.Equals(userType, "SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(userType, "Super Admin", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            try
+            {
+                bool hasAnyRole = _dbContext.RbacUserRoles
+                    .IgnoreQueryFilters()
+                    .Any(ur => ur.TenantId == tenantId && ur.PrincipalId == principalId && ur.IsActive);
+                bool hasAnyOverride = _dbContext.RbacUserPermissionOverrides
+                    .IgnoreQueryFilters()
+                    .Any(o => o.TenantId == tenantId && o.PrincipalId == principalId && o.IsActive);
+
+                if (hasAnyRole || hasAnyOverride) return;
+
+                var instAdminRole = _dbContext.RbacRoles
+                    .IgnoreQueryFilters()
+                    .FirstOrDefault(r => r.TenantId == tenantId && r.RoleCode == "institution_admin" && r.IsActive && !r.IsDeleted);
+
+                if (instAdminRole == null)
+                {
+                    new SMS.Api.Services.Rbac.RbacCatalogSyncService()
+                        .SyncCatalogAndSeedTemplatesAsync(_dbContext, tenantId)
+                        .GetAwaiter()
+                        .GetResult();
+                    instAdminRole = _dbContext.RbacRoles
+                        .IgnoreQueryFilters()
+                        .FirstOrDefault(r => r.TenantId == tenantId && r.RoleCode == "institution_admin" && r.IsActive && !r.IsDeleted);
+                }
+
+                if (instAdminRole != null)
+                {
+                    _dbContext.RbacUserRoles.Add(new SMS.Api.Models.Rbac.RbacUserRole
+                    {
+                        TenantId = tenantId,
+                        PrincipalId = principalId,
+                        RoleId = instAdminRole.RoleId,
+                        IsActive = true,
+                        AssignedAt = DateTime.UtcNow
+                    });
+                }
+
+                foreach (var scopeType in new[] { "AllBranches", "AllClasses", "AllSubjects" })
+                {
+                    bool scopeExists = _dbContext.RbacUserDataScopes
+                        .IgnoreQueryFilters()
+                        .Any(s => s.TenantId == tenantId && s.PrincipalId == principalId && s.ScopeType == scopeType && s.IsActive);
+                    if (!scopeExists)
+                    {
+                        _dbContext.RbacUserDataScopes.Add(new SMS.Api.Models.Rbac.RbacUserDataScope
+                        {
+                            TenantId = tenantId,
+                            PrincipalId = principalId,
+                            ScopeType = scopeType,
+                            ScopeEffect = "Allow",
+                            IsActive = true,
+                            CreatedAt = DateTime.UtcNow
+                        });
+                    }
+                }
+
+                _dbContext.SaveChanges();
+            }
+            catch { }
         }
 
         public async Task<bool> ChangePasswordAsync(ChangePasswordRequestDto dto, string? userEmailFromToken = null, string? userIdFromToken = null, string? userNameFromToken = null, string? userRoleFromToken = null)

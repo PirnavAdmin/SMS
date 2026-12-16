@@ -3373,7 +3373,7 @@ EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEF
                 x => x.RoleName == "Admin");
 
         // =================================================
-        // SEED ADMIN USER
+        // SEED SUPER ADMIN IN ADMINS TABLE
         // =================================================
 
         const string adminEmail = "admin@pirnavschools.com";
@@ -3386,28 +3386,29 @@ EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEF
         }
         catch { }
 
-        var existingAdmin = await context.Admins.IgnoreQueryFilters().FirstOrDefaultAsync(
-            a => (a.Email != null && a.Email.ToLower() == adminEmail) ||
-                 a.MobileNumber == adminMobile);
+        var existingLegacyUser = await context.Users
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(x => (x.Email != null && x.Email.ToLower() == adminEmail) || x.MobileNumber == adminMobile);
+
+        var existingAdmin = await context.Admins
+            .IgnoreQueryFilters()
+            .Include(a => a.Roles)
+            .FirstOrDefaultAsync(
+                a => (a.Email != null && a.Email.ToLower() == adminEmail) ||
+                     a.MobileNumber == adminMobile);
 
         string adminPasswordHash = existingAdmin != null && !string.IsNullOrWhiteSpace(existingAdmin.PasswordHash)
             ? existingAdmin.PasswordHash
-            : BCrypt.Net.BCrypt.HashPassword(SMS.Api.Helpers.PasswordHelper.GenerateDynamicPassword());
+            : (existingLegacyUser != null && !string.IsNullOrWhiteSpace(existingLegacyUser.PasswordHash)
+                ? existingLegacyUser.PasswordHash
+                : BCrypt.Net.BCrypt.HashPassword(SMS.Api.Helpers.PasswordHelper.GenerateDynamicPassword()));
 
-        var adminUser =
-            await context.Users
-                .IgnoreQueryFilters()
-                .Include(x => x.Roles)
-                .FirstOrDefaultAsync(
-                    x => (x.Email != null && x.Email.ToLower() == adminEmail) ||
-                         x.MobileNumber == adminMobile);
-
-        if (adminUser == null)
+        if (existingAdmin == null)
         {
-            adminUser = new User
+            existingAdmin = new Admin
             {
                 TenantId = "tenant-default",
-                FullName = existingAdmin?.FullName ?? "Dr. Eleanor Vance",
+                FullName = existingLegacyUser?.FullName ?? "Dr. Eleanor Vance",
                 Email = adminEmail,
                 MobileNumber = adminMobile,
                 PasswordHash = adminPasswordHash,
@@ -3419,43 +3420,48 @@ EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEF
 
             if (superAdminRole != null)
             {
-                adminUser.Roles.Add(superAdminRole);
+                existingAdmin.Roles.Add(superAdminRole);
             }
 
-            await context.Users.AddAsync(adminUser);
+            await context.Admins.AddAsync(existingAdmin);
         }
         else
         {
-            adminUser.FullName = existingAdmin?.FullName ?? adminUser.FullName;
-            adminUser.Email = adminEmail;
-            adminUser.MobileNumber = adminMobile;
-            if (string.IsNullOrWhiteSpace(adminUser.PasswordHash))
+            existingAdmin.FullName = string.IsNullOrWhiteSpace(existingAdmin.FullName) ? "Dr. Eleanor Vance" : existingAdmin.FullName;
+            existingAdmin.Email = adminEmail;
+            existingAdmin.MobileNumber = adminMobile;
+            if (string.IsNullOrWhiteSpace(existingAdmin.PasswordHash))
             {
-                adminUser.PasswordHash = adminPasswordHash;
+                existingAdmin.PasswordHash = adminPasswordHash;
             }
-            adminUser.Role = "SuperAdmin";
-            adminUser.IsEmailVerified = true;
-            adminUser.IsMobileVerified = true;
-            if (string.IsNullOrWhiteSpace(adminUser.TenantId))
+            existingAdmin.Role = "SuperAdmin";
+            existingAdmin.IsEmailVerified = true;
+            existingAdmin.IsMobileVerified = true;
+            if (string.IsNullOrWhiteSpace(existingAdmin.TenantId))
             {
-                adminUser.TenantId = "tenant-default";
+                existingAdmin.TenantId = "tenant-default";
             }
 
-            var nonSuperAdminRoles = adminUser.Roles
+            var nonSuperAdminRoles = existingAdmin.Roles
                 .Where(x => !string.Equals(x.RoleName, "SuperAdmin", StringComparison.OrdinalIgnoreCase) &&
                             !string.Equals(x.RoleName, "Super Admin", StringComparison.OrdinalIgnoreCase))
                 .ToList();
             foreach (var r in nonSuperAdminRoles)
             {
-                adminUser.Roles.Remove(r);
+                existingAdmin.Roles.Remove(r);
             }
 
-            if (superAdminRole != null && adminUser.Roles.All(x =>
+            if (superAdminRole != null && existingAdmin.Roles.All(x =>
                 !string.Equals(x.RoleName, "SuperAdmin", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(x.RoleName, "Super Admin", StringComparison.OrdinalIgnoreCase)))
             {
-                adminUser.Roles.Add(superAdminRole);
+                existingAdmin.Roles.Add(superAdminRole);
             }
+        }
+
+        if (existingLegacyUser != null)
+        {
+            context.Users.Remove(existingLegacyUser);
         }
 
         await context.SaveChangesAsync();

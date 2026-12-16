@@ -154,35 +154,14 @@ namespace SMS.Api.Controllers
                 var cleanEmail = dto.AdminEmail.Trim().ToLowerInvariant();
                 var cleanMobile = dto.AdminMobile?.Trim() ?? string.Empty;
 
-                var companyAdminUser = new User
+                var companyAdminRole = await _appDbContext.Roles.FirstOrDefaultAsync(r => r.RoleName == "CompanyAdmin" || r.RoleName == "Admin");
+                var adminFullName = string.IsNullOrWhiteSpace(dto.AdminFullName) ? $"{tenant.CompanyName} Admin" : dto.AdminFullName.Trim();
+                var adminEntity = new Admin
                 {
-                    TenantId = tenant.Id,
-                    SchoolId = school.SchoolId,
-                    FullName = string.IsNullOrWhiteSpace(dto.AdminFullName) ? $"{tenant.CompanyName} Admin" : dto.AdminFullName.Trim(),
+                    FullName = adminFullName,
                     Email = cleanEmail,
                     MobileNumber = cleanMobile,
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.AdminPassword),
-                    Role = "CompanyAdmin",
-                    IsEmailVerified = true,
-                    IsMobileVerified = true,
-                    CreatedAt = DateTime.UtcNow
-                };
-
-                var companyAdminRole = await _appDbContext.Roles.FirstOrDefaultAsync(r => r.RoleName == "CompanyAdmin" || r.RoleName == "Admin");
-                if (companyAdminRole != null)
-                {
-                    companyAdminUser.Roles.Add(companyAdminRole);
-                }
-
-                await _appDbContext.Users.AddAsync(companyAdminUser);
-
-                // Also populate Admin entity for full compatibility
-                var adminEntity = new Admin
-                {
-                    FullName = companyAdminUser.FullName,
-                    Email = cleanEmail,
-                    MobileNumber = cleanMobile,
-                    PasswordHash = companyAdminUser.PasswordHash,
                     Role = "Admin",
                     SchoolId = school.SchoolId,
                     TenantId = tenant.Id,
