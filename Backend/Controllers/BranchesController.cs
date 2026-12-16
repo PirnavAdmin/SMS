@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -13,14 +14,16 @@ namespace SMS.Api.Controllers
 {
     [ApiController]
     [Authorize]
-[Route("api/branches")]
+    [Route("api/branches")]
     public class BranchesController : ControllerBase
     {
         private readonly AppDbContext _context;
+        private readonly IRbacScopeGuard _scopeGuard;
 
-        public BranchesController(AppDbContext context)
+        public BranchesController(AppDbContext context, IRbacScopeGuard scopeGuard)
         {
             _context = context;
+            _scopeGuard = scopeGuard;
         }
 
         [HttpGet("/api/user/default-context")]
@@ -29,8 +32,27 @@ namespace SMS.Api.Controllers
         {
             try
             {
-                var defaultBranch = await _context.Branches.AsNoTracking()
-                    .Where(b => b.Status == "Active")
+                var branchQuery = _context.Branches.AsNoTracking()
+                    .Where(b => b.Status == "Active");
+
+                if (User.Identity?.IsAuthenticated == true)
+                {
+                    var ctx = await _scopeGuard.ResolveContextAsync(User, "settings", HttpContext.RequestAborted);
+                    if (!ctx.IsSuperAdmin)
+                    {
+                        if (ctx.Scope.AllowedBranchIds.Count == 0 && !ctx.Scope.AllBranches)
+                        {
+                            branchQuery = branchQuery.Where(_ => false);
+                        }
+                        else if (!ctx.Scope.AllBranches || ctx.Scope.RestrictedBranchIds.Count > 0)
+                        {
+                            var allowed = ctx.Scope.AllowedBranchIds;
+                            branchQuery = branchQuery.Where(b => allowed.Contains(b.BranchId));
+                        }
+                    }
+                }
+
+                var defaultBranch = await branchQuery
                     .OrderBy(b => b.BranchId)
                     .FirstOrDefaultAsync();
 
@@ -63,10 +85,17 @@ namespace SMS.Api.Controllers
 
         // GET: api/Branches
         [HttpGet]
+        [BranchIndependent]
+        [RequirePermission("settings.organization.branches.view")]
         public async Task<IActionResult> GetBranches()
         {
             try
             {
+                var ctx = await _scopeGuard.ResolveContextAsync(User, "settings", HttpContext.RequestAborted);
+                if (!ctx.IsSuperAdmin && !ctx.Scope.AllBranches && ctx.Scope.AllowedBranchIds.Count == 0)
+                {
+                    return Forbid();
+                }
                 // Synchronize SchoolSettings.CampusesJson into Branches table if missing
                 var settings = await _context.SchoolSettings.FirstOrDefaultAsync();
                 if (settings != null && !string.IsNullOrWhiteSpace(settings.CampusesJson))
@@ -157,10 +186,19 @@ namespace SMS.Api.Controllers
                         });
                         if (jsonCampuses != null && jsonCampuses.Count > 0)
                         {
+                            if (!ctx.IsSuperAdmin && (!ctx.Scope.AllBranches || ctx.Scope.RestrictedBranchIds.Count > 0))
+                            {
+                                jsonCampuses = jsonCampuses.Where(c => ctx.Scope.AllowedBranchIds.Contains(c.BranchId)).ToList();
+                            }
                             return Ok(new { success = true, data = jsonCampuses });
                         }
                     }
                     catch { }
+                }
+
+                if (!ctx.IsSuperAdmin && (!ctx.Scope.AllBranches || ctx.Scope.RestrictedBranchIds.Count > 0))
+                {
+                    list = list.Where(b => ctx.Scope.AllowedBranchIds.Contains(b.BranchId)).ToList();
                 }
 
                 return Ok(new { success = true, data = list });
@@ -173,8 +211,14 @@ namespace SMS.Api.Controllers
 
         // POST: api/Branches
         [HttpPost]
+        [BranchIndependent]
+        [RequirePermission("settings.organization.branches.create")]
         public async Task<IActionResult> CreateBranch([FromBody] BranchDto dto)
         {
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "settings", HttpContext.RequestAborted);
+            if (!ctx.IsSuperAdmin && (!ctx.Scope.AllBranches || ctx.Scope.RestrictedBranchIds.Count > 0))
+                return Forbid();
+
             if (dto == null || string.IsNullOrWhiteSpace(dto.Name))
                 return BadRequest("Campus name is required.");
 
@@ -210,6 +254,8 @@ namespace SMS.Api.Controllers
 
         // PUT: api/Branches/{id}
         [HttpPut("{id}")]
+        [BranchIndependent]
+        [RequirePermission("settings.organization.branches.edit")]
         public async Task<IActionResult> UpdateBranch(string id, [FromBody] BranchDto dto)
         {
             if (dto == null) return BadRequest("Invalid branch payload.");
@@ -221,6 +267,14 @@ namespace SMS.Api.Controllers
 
             var b = await _context.Branches.FirstOrDefaultAsync(x => x.BranchId == numId || x.BranchName.ToLower() == id.ToLower());
             if (b == null) return NotFound("Campus branch not found.");
+
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "settings", HttpContext.RequestAborted);
+            if (!await _scopeGuard.IsBranchAuthorizedAsync(ctx, b.BranchId))
+                return Forbid();
+
+            var headerBranchRaw = HttpContext?.Request?.Headers["X-Branch-Id"].FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(headerBranchRaw) && int.TryParse(headerBranchRaw, out var headerBranchId) && headerBranchId > 0 && headerBranchId != b.BranchId)
+                return Forbid();
 
             if (!string.IsNullOrWhiteSpace(dto.Name)) b.BranchName = dto.Name.Trim();
             if (!string.IsNullOrWhiteSpace(dto.Code)) b.BranchCode = dto.Code.Trim().ToUpper();
@@ -250,6 +304,8 @@ namespace SMS.Api.Controllers
 
         // DELETE: api/Branches/{id}
         [HttpDelete("{id}")]
+        [BranchIndependent]
+        [RequirePermission("settings.organization.branches.delete")]
         public async Task<IActionResult> DeleteBranch(string id)
         {
             int numId = 0;
@@ -258,6 +314,10 @@ namespace SMS.Api.Controllers
 
             var b = await _context.Branches.FirstOrDefaultAsync(x => x.BranchId == numId || x.BranchName.ToLower() == id.ToLower());
             if (b == null) return NotFound("Campus branch not found.");
+
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "settings", HttpContext.RequestAborted);
+            if (!await _scopeGuard.IsBranchAuthorizedAsync(ctx, b.BranchId))
+                return Forbid();
 
             try
             {

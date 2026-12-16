@@ -26,7 +26,7 @@ import {
   autoAllocateApi 
 } from '../../../api/academic';
 import { formatTitleCase } from '../../../utils/validation';
-import { formatConfiguredStudentId } from '../../../utils/idGenerator';
+import { formatConfiguredStudentAdmissionNo } from '../../../utils/idGenerator';
 
 const CLASS_NAMES = [
   'Nursery', 'LKG', 'UKG', 
@@ -353,14 +353,9 @@ export const ClassManagementWorkspace: React.FC<ClassManagementWorkspaceProps> =
   const activeClass = academicClasses.find(c => c?.id === selectedClassId);
   const [activeWorkspaceSection, setActiveWorkspaceSection] = useState<string>('A');
 
-  const [, setIdSettingsVersion] = useState(0);
-
   useEffect(() => {
     fetchAcademicClasses?.();
     fetchSubjects?.();
-    const handleIdSettingsUpdated = () => setIdSettingsVersion(v => v + 1);
-    window.addEventListener('id_sequence_settings_updated', handleIdSettingsUpdated);
-    return () => window.removeEventListener('id_sequence_settings_updated', handleIdSettingsUpdated);
   }, []);
 
   useEffect(() => {
@@ -3039,11 +3034,10 @@ export const ClassManagementWorkspace: React.FC<ClassManagementWorkspaceProps> =
                   const displayedStudents = activeClassStudents.filter(s => {
                     const nameStr = `${s.firstName || ''} ${s.lastName || ''}`.toLowerCase();
                     const idStr = (s.id || '').toLowerCase();
-                    const autoIdStr = formatConfiguredStudentId(s).toLowerCase();
                     const admStr = (s.admissionNo || '').toLowerCase();
                     const regStr = ((s as any).registrationNumber || '').toLowerCase();
                     const q = studentSearchQuery.toLowerCase().trim();
-                    return !q || nameStr.includes(q) || idStr.includes(q) || autoIdStr.includes(q) || admStr.includes(q) || regStr.includes(q);
+                    return !q || nameStr.includes(q) || idStr.includes(q) || admStr.includes(q) || regStr.includes(q);
                   });
 
                   const totalStudents = displayedStudents.length;
@@ -3274,6 +3268,7 @@ export const ClassManagementWorkspace: React.FC<ClassManagementWorkspaceProps> =
                                   const cleanStudSec = (stud.section || '').replace(/^Section\s*/i, '').trim();
                                   const isUnassigned = !cleanStudSec || cleanStudSec.toLowerCase() === 'unassigned' || cleanStudSec.toLowerCase() === 'none';
                                   const isAssigned = !isUnassigned && availableClassSections.some(sec => sec.toLowerCase() === cleanStudSec.toLowerCase());
+                                  const admissionDisplay = formatConfiguredStudentAdmissionNo(stud.admissionNo || (stud as any).admissionNumber, stud.id || (stud as any).studentId);
 
                                   return (
                                     <tr 
@@ -3293,7 +3288,10 @@ export const ClassManagementWorkspace: React.FC<ClassManagementWorkspaceProps> =
                                         />
                                       </td>
                                       <td className="py-3 px-4 font-mono text-slate-500 dark:text-slate-400 font-bold whitespace-nowrap align-middle">
-                                        <span className="font-mono font-bold text-sky-600 dark:text-sky-400">{formatConfiguredStudentId(stud)}</span>
+                                        <span className="font-mono font-bold text-sky-600 dark:text-sky-400">{stud.id}</span>
+                                        {stud.admissionNo && (
+                                          <span className="text-[10px] text-slate-400 block font-normal">Adm: {stud.admissionNo}</span>
+                                        )}
                                       </td>
                                       <td className="py-3 px-4 text-slate-900 dark:text-white font-extrabold whitespace-nowrap align-middle">
                                         {stud.firstName} {stud.lastName}

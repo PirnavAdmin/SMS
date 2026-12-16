@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Dtos.AcademicManagement;
@@ -34,7 +35,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         // --- GET ALL TEACHER ASSIGNMENTS (for frontend persistence on reload) ---
 
         [HttpGet("teacher-assignments")]
-        [Authorize]
+        [RequirePermission("academics.classes.class_management.view")]
         public async Task<IActionResult> GetAllTeacherAssignments()
         {
             var assignments = await _context.TeacherAssignments
@@ -75,7 +76,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpGet]
-        [Authorize]
+        [RequirePermission("academics.classes.class_management.view")]
         public async Task<IActionResult> GetClasses()
         {
             var campus = Request.Headers["X-Branch-Id"].ToString()?.Trim() ?? string.Empty;
@@ -180,7 +181,7 @@ namespace SMS.Api.Controllers.AcademicManagement
 
 
         [HttpGet("{id:int}")]
-        [Authorize]
+        [RequirePermission("academics.classes.class_management.view")]
         public async Task<IActionResult> GetClassById(int id)
         {
             var classObj = await _context.Classes
@@ -254,7 +255,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpPost]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.classes.class_management.create")]
         public async Task<IActionResult> CreateClassGrade([FromBody] CreateClassGradeDto dto)
         {
             var campus = !string.IsNullOrWhiteSpace(dto.CampusLocation)
@@ -427,7 +428,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpPut("{id:int}")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.classes.class_management.edit")]
         public async Task<IActionResult> UpdateClassGrade(int id, [FromBody] CreateClassGradeDto dto)
         {
             var classObj = await _context.Classes.FindAsync(id);
@@ -491,7 +492,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpDelete("{id:int}")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.classes.class_management.delete")]
         public async Task<IActionResult> DeleteClassGrade(int id)
         {
             try
@@ -578,7 +579,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         // --- SECTIONS SUB-ROUTES ---
 
         [HttpPost("{id:int}/sections")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.classes.class_management.edit")]
         public async Task<IActionResult> AddSection(int id, [FromBody] SectionCreateDto dto)
         {
             var classObj = await _context.Classes.FindAsync(id);
@@ -613,7 +614,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpPut("{id:int}/sections/{section_letter}")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.classes.class_management.edit")]
         public async Task<IActionResult> UpdateSection(int id, string section_letter, [FromBody] SectionUpdateDto dto)
         {
             var section = await _context.ClassSections
@@ -634,7 +635,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpDelete("{id:int}/sections/{section_letter}")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.classes.class_management.delete")]
         public async Task<IActionResult> DeleteSection(int id, string section_letter)
         {
             try
@@ -705,7 +706,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         // --- SUBJECTS SUB-ROUTES ---
 
         [HttpPost("{id:int}/subjects")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.classes.class_management.edit")]
         public async Task<IActionResult> MapSubject(int id, [FromBody] SubjectMapDto dto)
         {
             var classObj = await _context.Classes.FindAsync(id);
@@ -765,7 +766,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpDelete("{id:int}/subjects/{subject_id:int}")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.classes.class_management.edit")]
         public async Task<IActionResult> RemoveSubject(int id, int subject_id)
         {
             var mapping = await _context.ClassSubjectMappings
@@ -792,7 +793,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         // --- TEACHERS SUB-ROUTES ---
 
         [HttpPost("{id:int}/sections/{section_letter}/assign-teacher")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.classes.class_management.assign")]
         public async Task<IActionResult> AssignTeacher(int id, string section_letter, [FromBody] AssignTeacherDto dto)
         {
             var classObj = await _context.Classes.FindAsync(id);
@@ -1096,7 +1097,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpDelete("{id:int}/sections/{section_letter}/subjects/{subject_id:int}/unassign-teacher")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.classes.class_management.assign")]
         public async Task<IActionResult> UnassignTeacher(int id, string section_letter, int subject_id)
         {
             var cleanSec = section_letter.Replace("Section", "", StringComparison.OrdinalIgnoreCase).Trim();
@@ -1135,7 +1136,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         // --- STUDENTS SUB-ROUTES ---
 
         [HttpGet("{id:int}/students")]
-        [Authorize]
+        [RequirePermission("academics.classes.class_management.view")]
         public async Task<IActionResult> GetClassStudents(int id, [FromQuery] string? section)
         {
             var classObj = await _context.Classes.FindAsync(id);
@@ -1237,7 +1238,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpPut("/api/students/{student_id}/allocate")]
-        [Authorize]
+        [RequirePermission("academics.classes.class_management.assign")]
         public async Task<IActionResult> AllocateStudent(string student_id, [FromBody] StudentAllocateDto dto)
         {
             // Parse student ID (format can be "STD-123", raw "123", or admission number "ADM-...")
@@ -1488,7 +1489,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpPost("{id:int}/auto-allocate")]
-        [Authorize]
+        [RequirePermission("academics.classes.class_management.assign")]
         public async Task<IActionResult> AutoAllocate(int id)
         {
             var classObj = await _context.Classes.FindAsync(id);

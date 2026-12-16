@@ -2,12 +2,13 @@ namespace SMS.Api.Controllers;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Services.Interfaces.StaffManagement;
 using System.Threading.Tasks;
 
 [ApiController]
 [Route("api/teachers")]
-[Authorize(Roles = "Admin,Teacher,Student,Parent")]
+[Authorize]
 [Tags("Faculty & Staff Management")]
 public class TeachersController : ControllerBase
 {
@@ -19,9 +20,10 @@ public class TeachersController : ControllerBase
     }
 
     /// <summary>
-    /// Get all teaching staff / teachers for display in options (Accessible by Student, Parent, Teacher, Admin).
+    /// Get all teaching staff / teachers for display in options.
     /// </summary>
     [HttpGet]
+    [RequirePermission("staff.directory.staff_list.view")]
     public async Task<IActionResult> GetAllTeachers([FromQuery] string? search, [FromQuery] string? subject)
     {
         var teachers = await _staffService.GetAllTeachersAsync(search, subject);
@@ -32,6 +34,7 @@ public class TeachersController : ControllerBase
     /// Get teacher details by ID.
     /// </summary>
     [HttpGet("{id:int}")]
+    [RequirePermission("staff.directory.staff_list.view")]
     public async Task<IActionResult> GetTeacherById(int id)
     {
         var teacher = await _staffService.GetTeacherByIdAsync(id);

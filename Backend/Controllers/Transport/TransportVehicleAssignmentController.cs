@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Transport.VehicleAssignment;
 using SMS.Api.Services.Interfaces;
 
@@ -19,6 +20,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet]
+        [RequirePermission("transport.operations.assignments.view")]
         public async Task<IActionResult> GetAll(
             [FromQuery] TransportVehicleAssignmentFilterDto filter)
         {
@@ -40,6 +42,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("{id}")]
+        [RequirePermission("transport.operations.assignments.view")]
         public async Task<IActionResult> GetById(string id)
         {
             try
@@ -59,6 +62,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost]
+        [RequirePermission("transport.operations.assignments.create")]
         public async Task<IActionResult> Create(
             [FromBody] CreateTransportVehicleAssignmentDto dto)
         {
@@ -90,6 +94,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPut("{id}")]
+        [RequirePermission("transport.operations.assignments.edit")]
         public async Task<IActionResult> Update(
             string id,
             [FromBody] UpdateTransportVehicleAssignmentDto dto)
@@ -135,6 +140,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("{id}")]
+        [RequirePermission("transport.operations.assignments.delete")]
         public async Task<IActionResult> Delete(string id)
         {
             try
@@ -154,6 +160,7 @@ namespace SMS.Api.Controllers
 
         [HttpPost("{id}/reassign")]
         [HttpPut("{id}/reassign")]
+        [RequirePermission("transport.operations.assignments.edit")]
         public async Task<IActionResult> Reassign(
             string id,
             [FromBody] UpdateTransportVehicleAssignmentDto dto)

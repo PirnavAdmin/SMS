@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Transport.Attendant;
 using SMS.Api.Services.Interfaces;
 
@@ -19,6 +20,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet]
+        [RequirePermission("transport.masters.vehicles_staff.view")]
         public async Task<IActionResult> GetAll([FromQuery] TransportAttendantFilterDto filter)
         {
             try
@@ -39,6 +41,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("{id}")]
+        [RequirePermission("transport.masters.vehicles_staff.view")]
         public async Task<IActionResult> GetById(string id)
         {
             var result = await _service.GetByIdOrNameAsync(id);
@@ -48,6 +51,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost]
+        [RequirePermission("transport.masters.vehicles_staff.create")]
         public async Task<IActionResult> Create([FromBody] CreateTransportAttendantDto dto)
         {
             var id = await _service.CreateAsync(dto, null);
@@ -62,6 +66,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPut("{id}")]
+        [RequirePermission("transport.masters.vehicles_staff.edit")]
         public async Task<IActionResult> Update(string id, [FromBody] UpdateTransportAttendantDto dto)
         {
             var existing = await _service.GetByIdOrNameAsync(id);
@@ -94,6 +99,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("{id}")]
+        [RequirePermission("transport.masters.vehicles_staff.delete")]
         public async Task<IActionResult> Delete(string id)
         {
             var existing = await _service.GetByIdOrNameAsync(id);

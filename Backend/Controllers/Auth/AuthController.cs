@@ -2,6 +2,7 @@ namespace SMS.Api.Controllers.Auth;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Auth;
 using SMS.Api.Services.Interfaces;
 using System.Security.Claims;
@@ -18,7 +19,8 @@ public class AuthController : ControllerBase
         _authService = authService;
     }
 
-    [Authorize(Roles = "Admin,SuperAdmin,Super Admin")]
+    [Authorize]
+    [RequirePermission("users.rbac.user_assignments.assign")]
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] RegisterRequestDto dto)
     {

@@ -2,6 +2,7 @@ namespace SMS.Api.Controllers.Examination;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Examination;
 using SMS.Api.Services.Interfaces.Examination;
 using System.Threading.Tasks;
@@ -13,17 +14,19 @@ using System.Threading.Tasks;
 public class ExamNewController : ControllerBase
 {
     private readonly IExamNewService _service;
+    private readonly IRbacScopeGuard _scopeGuard;
 
-    public ExamNewController(IExamNewService service)
+    public ExamNewController(IExamNewService service, IRbacScopeGuard scopeGuard)
     {
         _service = service;
+        _scopeGuard = scopeGuard;
     }
 
     /// <summary>
     /// Get dropdown options for Exam Configuration (Assessment Types, Academic Terms, Classes, Existing Exams)
     /// </summary>
     [HttpGet("options")]
-    [Authorize]
+    [RequirePermission("examination.setup.exam_config.view")]
     public async Task<IActionResult> GetExamOptions()
     {
         try
@@ -41,9 +44,12 @@ public class ExamNewController : ControllerBase
     /// Get exam details by Exam ID (Screen 1: Exam Details Tab)
     /// </summary>
     [HttpGet("exams/{id:int}")]
-    [Authorize]
+    [RequirePermission("examination.setup.exam_config.view")]
     public async Task<IActionResult> GetExamDetails(int id)
     {
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "examination", HttpContext.RequestAborted);
+        if (!await _scopeGuard.IsBranchAuthorizedAsync(ctx, null, HttpContext.RequestAborted))
+            return Forbid();
         try
         {
             var result = await _service.GetExamDetailsByIdAsync(id);
@@ -60,9 +66,15 @@ public class ExamNewController : ControllerBase
     /// Step 1: Create or Save Exam Details (Clicking "Save & Continue" redirects to Step 2: Subjects & Marks)
     /// </summary>
     [HttpPost("save-details")]
-    [Authorize]
+    [RequirePermission("examination.setup.exam_config.create")]
     public async Task<IActionResult> SaveExamDetails([FromBody] SaveExamDetailsRequestDto request)
     {
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "examination", HttpContext.RequestAborted);
+        if (!await _scopeGuard.IsBranchAuthorizedAsync(ctx, null, HttpContext.RequestAborted))
+            return Forbid();
+        if (request != null && !string.IsNullOrWhiteSpace(request.AcademicYear) &&
+            !await _scopeGuard.IsAcademicYearValidAsync(request.AcademicYear, false, HttpContext.RequestAborted))
+            return BadRequest(new { success = false, message = "Invalid or deleted Academic Year." });
         try
         {
             if (request == null || string.IsNullOrWhiteSpace(request.ExamName))
@@ -94,9 +106,15 @@ public class ExamNewController : ControllerBase
     /// Update existing Exam Details by Exam ID (PUT /api/examination-new/exams/{id})
     /// </summary>
     [HttpPut("exams/{id:int}")]
-    [Authorize]
+    [RequirePermission("examination.setup.exam_config.edit")]
     public async Task<IActionResult> UpdateExamDetails(int id, [FromBody] SaveExamDetailsRequestDto request)
     {
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "examination", HttpContext.RequestAborted);
+        if (!await _scopeGuard.IsBranchAuthorizedAsync(ctx, null, HttpContext.RequestAborted))
+            return Forbid();
+        if (request != null && !string.IsNullOrWhiteSpace(request.AcademicYear) &&
+            !await _scopeGuard.IsAcademicYearValidAsync(request.AcademicYear, false, HttpContext.RequestAborted))
+            return BadRequest(new { success = false, message = "Invalid or deleted Academic Year." });
         try
         {
             if (request == null || string.IsNullOrWhiteSpace(request.ExamName))
@@ -128,7 +146,7 @@ public class ExamNewController : ControllerBase
     /// Step 2: Get Subjects and Marks configuration for an Exam (Screen 2: Subjects & Marks Tab)
     /// </summary>
     [HttpGet("subjects/{examId:int}")]
-    [Authorize]
+    [RequirePermission("examination.setup.exam_config.view")]
     public async Task<IActionResult> GetSubjectsForExam(int examId, [FromQuery] string? className = "")
     {
         try
@@ -147,9 +165,12 @@ public class ExamNewController : ControllerBase
     /// Step 2: Save Subjects & Marks and Proceed to Schedule (Clicking "Save & Proceed to Schedule")
     /// </summary>
     [HttpPost("save-subjects")]
-    [Authorize]
+    [RequirePermission("examination.setup.exam_config.create")]
     public async Task<IActionResult> SaveSubjectsAndProceed([FromBody] SaveSubjectsAndMarksRequestDto request)
     {
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "examination", HttpContext.RequestAborted);
+        if (!await _scopeGuard.IsBranchAuthorizedAsync(ctx, null, HttpContext.RequestAborted))
+            return Forbid();
         try
         {
             if (request == null || request.ExamId <= 0)
@@ -173,9 +194,12 @@ public class ExamNewController : ControllerBase
     /// Update Subjects & Marks configuration for an Exam (PUT /api/examination-new/subjects/{examId})
     /// </summary>
     [HttpPut("subjects/{examId:int}")]
-    [Authorize]
+    [RequirePermission("examination.setup.exam_config.edit")]
     public async Task<IActionResult> UpdateSubjects(int examId, [FromBody] SaveSubjectsAndMarksRequestDto request)
     {
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "examination", HttpContext.RequestAborted);
+        if (!await _scopeGuard.IsBranchAuthorizedAsync(ctx, null, HttpContext.RequestAborted))
+            return Forbid();
         try
         {
             if (request == null)
@@ -199,9 +223,12 @@ public class ExamNewController : ControllerBase
     /// Delete Exam Configuration (Clicking the red trash icon button 🗑️)
     /// </summary>
     [HttpDelete("exams/{id:int}")]
-    [Authorize]
+    [RequirePermission("examination.setup.exam_config.delete")]
     public async Task<IActionResult> DeleteExam(int id)
     {
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "examination", HttpContext.RequestAborted);
+        if (!await _scopeGuard.IsBranchAuthorizedAsync(ctx, null, HttpContext.RequestAborted))
+            return Forbid();
         try
         {
             var success = await _service.DeleteExamAsync(id);

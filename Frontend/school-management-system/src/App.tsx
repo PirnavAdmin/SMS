@@ -4,8 +4,8 @@ import React, {
   useRef,
   useCallback,
   Suspense,
-  lazy,
 } from "react";
+import { lazyNamed } from "./utils/lazyRetry";
 import { installGlobalInputValidation } from "./utils/validation";
 import { hasModuleAccess } from "./utils/rbac";
 import { TenantProvider } from "./context/TenantContext";
@@ -26,18 +26,6 @@ import { LandingExperience } from "./components/modules/Auth/LandingExperience";
 import { LoginView } from "./components/modules/Auth/LoginView";
 import { fetchCompanyProfileApi } from "./api/superadmin";
 import { applyPlatformBranding } from "./utils/brandingUtils";
-
-const lazyNamed = <T extends Record<string, any>, K extends keyof T>(
-  loader: () => Promise<T>,
-  exportName: K,
-) =>
-  lazy(() =>
-    loader().then((mod) => ({
-      default: mod[exportName] as T[K] extends React.ComponentType<any>
-        ? T[K]
-        : React.ComponentType<any>,
-    })),
-  );
 
 const Sidebar = lazyNamed(
   () => import("./components/layout/Sidebar"),
@@ -354,7 +342,6 @@ const SuperAdminProfileView = lazyNamed(
   () => import("./components/modules/SuperAdmin/SuperAdminProfileView"),
   "SuperAdminProfileView",
 );
-// import { AiAssistantView } from "./components/modules/AiAssistant/AiAssistantView"; /* Temporarily commented out */
 
 const formatEmailToName = (email?: string): string => {
   if (!email || !email.includes("@")) return "";
@@ -370,7 +357,7 @@ const preloadLoginAssets = () => {
 };
 
 const MainLayout: React.FC = () => {
-  const { isAuthenticated, user, setUser, role, setRole } = useAuth();
+  const { isAuthenticated, user, setUser, role, setRole, dynamicPermissions, permissionsLoaded, permissionsFallback, isSuperAdmin } = useAuth();
   const { staff, driverMasters, students, admissions } = useData();
   const { setIsSuperAdminScreen, setIsLandingPage } = useTheme();
   const [pendingSportsEventRegId, setPendingSportsEventRegId] = useState<number | null>(() => {
@@ -676,59 +663,9 @@ const MainLayout: React.FC = () => {
     prevAuthenticated.current = isAuthenticated;
   }, [isAuthenticated]);
 
-  const isSuperAdmin =
-    userRole.includes("super admin") ||
-    userRole.includes("superadmin") ||
-    (role || "").toLowerCase().includes("super");
+  // isSuperAdmin is derived strictly from backend-hydrated RBAC payload (never localStorage user.role)
 
-  const isCanteenStaff =
-    !isSuperAdmin &&
-    !userRole.includes("admin") &&
-    !userRole.includes("principal") &&
-    /canteen|cafeteria|kitchen|mess supervisor|mess manager|chef/.test(
-      `${userRole} ${role || ""} ${user?.designation || ""} ${user?.department || ""}`.toLowerCase(),
-    );
-
-  useEffect(() => {
-    if (isCanteenStaff && isAuthenticated) {
-      const allowedCanteenRoutes = [
-        "dashboard",
-        "canteen",
-        "canteen-dashboard",
-        "canteen-orders",
-        "canteen-kitchen",
-        "canteen-verify",
-        "canteen-menu",
-        "canteen-categories",
-        "canteen-inventory",
-        "canteen-expiry",
-        "canteen-stock-requests",
-        "canteen-outlets",
-        "canteen-reports",
-        "canteen-feedback",
-        "canteen-settings",
-        "staff",
-        "teacher-profile",
-        "teacher-my-profile",
-        "staff-attendance",
-        "staff-leave",
-        "staff-my-payslips",
-        "teacher-payslips",
-        "communication",
-        "chat",
-        "meetings",
-        "events",
-        "profile-completion",
-        "edit-profile",
-      ];
-      if (
-        !activeModule.startsWith("canteen-") &&
-        !allowedCanteenRoutes.includes(activeModule)
-      ) {
-        setActiveModule("dashboard");
-      }
-    }
-  }, [isCanteenStaff, isAuthenticated, activeModule, setActiveModule]);
+  // Canteen Staff module access is now governed by dynamic RBAC permissions rather than a hardcoded redirect.
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -954,6 +891,29 @@ const MainLayout: React.FC = () => {
   // Straight to Dashboard on login (Profile completion accessible anytime via Edit Profile option)
 
   const renderModuleContent = () => {
+    if (!permissionsLoaded) {
+      return <LoadingSpinner />;
+    }
+
+    const isSuperAdminRoute =
+      activeModule.startsWith("superadmin-") ||
+      ["companies", "subscriptions", "packages", "domain", "purchase-transaction", "tenant-metrics", "tenant-tickets"].includes(activeModule);
+
+    if (isSuperAdminRoute && !isSuperAdmin) {
+      return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
+    }
+
+    const alwaysAllowedModules = ["dashboard", "profile", "my-profile", "profile-completion", "edit-profile"];
+    if (
+      permissionsLoaded &&
+      !isSuperAdmin &&
+      !alwaysAllowedModules.includes(activeModule) &&
+      !activeModule.startsWith("parent-") &&
+      !hasModuleAccess(role || userRole, activeModule, dynamicPermissions, permissionsLoaded, permissionsFallback)
+    ) {
+      return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
+    }
+
     if (activeModule.startsWith("parent-fee-")) {
       return (
         <ParentFinanceView
@@ -1083,8 +1043,6 @@ const MainLayout: React.FC = () => {
     }
 
     switch (activeModule) {
-      // case "ai-assistant":
-      //   return <AiAssistantView />; /* Temporarily commented out */
       case "dashboard":
         if (
           userRole === "super admin" ||

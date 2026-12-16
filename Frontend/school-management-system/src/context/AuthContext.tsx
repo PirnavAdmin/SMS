@@ -7,6 +7,7 @@ import { fetchBranchesApi, fetchAcademicYearsApi } from '../api/settings';
 import { setActiveBranchHeader, setActiveAcademicYearHeader, cancelPendingRequests } from '../api/client';
 import { readFiltersFromUrl, clearFilterParamsFromUrl } from '../hooks/useGlobalFilters';
 import { setActiveTenantIdentifier, clearActiveTenantIdentifier } from '../utils/subdomain';
+import { fetchMyPermissionsApi, EffectiveDataScope, MyPermissionsResponse } from '../api/rbac';
 
 interface AuthContextType {
   user: User | null;
@@ -25,6 +26,15 @@ interface AuthContextType {
   verifyOtp: (emailOrPhone: string, otpCode: string) => Promise<boolean>;
   resetPasswordWithOtp: (emailOrPhone: string, otpCode: string, newPassword: string) => Promise<boolean>;
   setUser: (user: User | null) => void;
+  dynamicPermissions: string[];
+  dataScope: EffectiveDataScope | null;
+  permissionsLoaded: boolean;
+  permissionsFallback: boolean;
+  isSuperAdmin: boolean;
+  selectedBranchId: number | null;
+  hasPermission: (permissionCode: string) => boolean;
+  hasAnyPermission: (permissionCodes: string[]) => boolean;
+  refreshPermissions: () => Promise<boolean>;
 }
 
 const STATIC_UNSPLASH_AVATAR = 'images.unsplash.com/photo-1573496359142-b8d87734a5a2';
@@ -85,6 +95,7 @@ export const normalizeUserRole = (roleStr: string): UserRole => {
   if (clean === "sports hod" || clean === "head of physical education") return "Sports HOD";
   if (clean === "sports coach" || clean === "assistant sports coach" || clean === "athletics coach") return "Sports Coach";
   if (clean.includes("canteen") || clean.includes("cafeteria") || clean.includes("mess supervisor") || clean.includes("mess manager") || clean.includes("kitchen") || clean === "chef" || clean === "cook") return "Canteen Staff";
+  if (clean === "doctor" || clean === "nurse" || clean === "medical staff") return "Doctor";
   if (clean === "staff" || clean === "non teaching" || clean === "non-teaching") return "Staff";
   return "Staff";
 };
@@ -105,7 +116,16 @@ const defaultAuthContextValue: AuthContextType = {
   sendOtp: async () => false,
   verifyOtp: async () => false,
   resetPasswordWithOtp: async () => false,
-  setUser: () => {}
+  setUser: () => {},
+  dynamicPermissions: [],
+  dataScope: null,
+  permissionsLoaded: false,
+  permissionsFallback: false,
+  isSuperAdmin: false,
+  selectedBranchId: null,
+  hasPermission: () => false,
+  hasAnyPermission: () => false,
+  refreshPermissions: async () => false,
 };
 
 const AuthContext = createContext<AuthContextType>(defaultAuthContextValue);
@@ -270,11 +290,112 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return t || null;
   });
 
+  const [rbacPayload, setRbacPayload] = useState<MyPermissionsResponse | null>(null);
+  const [permissionsLoaded, setPermissionsLoaded] = useState<boolean>(false);
+  const [permissionsFallback, setPermissionsFallback] = useState<boolean>(false);
+  const [branchMap, setBranchMap] = useState<Record<string, number>>({});
+  const isHandlingExpiryRef = React.useRef(false);
+
+  const refreshPermissions = React.useCallback(async (): Promise<boolean> => {
+    const activeToken = localStorage.getItem('auth_token');
+    if (!activeToken || activeToken === 'null' || activeToken === 'undefined') {
+      setRbacPayload(null);
+      setPermissionsFallback(false);
+      setPermissionsLoaded(false);
+      return false;
+    }
+    try {
+      const res = await fetchMyPermissionsApi();
+      setRbacPayload(res);
+      setPermissionsFallback(false);
+      setPermissionsLoaded(true);
+      return true;
+    } catch (err) {
+      console.warn('RBAC /api/rbac/my-permissions failed; using role fallback:', err);
+      setRbacPayload(null);
+      setPermissionsFallback(true);
+      setPermissionsLoaded(true);
+      return false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (token && user) {
+      refreshPermissions();
+      fetchBranchesApi()
+        .then((res: any) => {
+          const list = (res?.success && Array.isArray(res.data)) ? res.data : (Array.isArray(res) ? res : []);
+          const nextMap: Record<string, number> = {};
+          for (const b of list) {
+            const id = Number(b?.branchId ?? b?.id);
+            if (!isNaN(id) && id > 0) {
+              if (b?.branchName) nextMap[String(b.branchName).trim().toLowerCase()] = id;
+              if (b?.name) nextMap[String(b.name).trim().toLowerCase()] = id;
+              if (b?.branchCode) nextMap[String(b.branchCode).trim().toLowerCase()] = id;
+            }
+          }
+          setBranchMap(nextMap);
+        })
+        .catch(() => {});
+    } else {
+      setRbacPayload(null);
+      setPermissionsLoaded(false);
+      setBranchMap({});
+    }
+  }, [token, user?.id, refreshPermissions]);
+
   // State strictly initialized and derived from URL query parameters only when authenticated
   const initialHasValidSession = isTokenValid();
   const initialUrlFilters = initialHasValidSession ? readFiltersFromUrl() : { branchId: '', branchName: '', academicYearId: '', academicYearName: '' };
   const [selectedBranch, setSelectedBranchState] = useState<string>(() => initialUrlFilters.branchName || initialUrlFilters.branchId || '');
   const [selectedAcademicYear, setSelectedAcademicYearState] = useState<string>(() => initialUrlFilters.academicYearName || initialUrlFilters.academicYearId || '');
+
+  const selectedBranchId = React.useMemo<number | null>(() => {
+    const raw = (selectedBranch || '').trim();
+    if (!raw || raw.toLowerCase() === 'all' || raw.toLowerCase() === 'all branches') return null;
+    if (/^\d+$/.test(raw)) {
+      const num = Number(raw);
+      return num > 0 ? num : null;
+    }
+    const mapped = branchMap[raw.toLowerCase()];
+    return typeof mapped === 'number' && mapped > 0 ? mapped : null;
+  }, [selectedBranch, branchMap]);
+
+  const dynamicPermissions = React.useMemo(() => {
+    if (!rbacPayload || !permissionsLoaded) return [];
+    const rawBranch = (selectedBranch || '').trim();
+    const isBranchSpecified = Boolean(rawBranch) && rawBranch.toLowerCase() !== 'all' && rawBranch.toLowerCase() !== 'all branches';
+
+    if (isBranchSpecified) {
+      if (selectedBranchId === null) {
+        return [];
+      }
+      if (rbacPayload.branchPermissions?.[selectedBranchId]) {
+        return rbacPayload.branchPermissions[selectedBranchId];
+      }
+      if (rbacPayload.dataScope?.allBranches || rbacPayload.dataScope?.allowedBranchIds?.includes(selectedBranchId)) {
+        return rbacPayload.globalPermissions || [];
+      }
+      return [];
+    }
+
+    return rbacPayload.globalPermissions || [];
+  }, [rbacPayload, permissionsLoaded, selectedBranch, selectedBranchId]);
+
+  const hasPermission = React.useCallback(
+    (permissionCode: string): boolean => {
+      if (!permissionCode) return false;
+      if (rbacPayload?.isSuperAdmin && permissionCode.startsWith('superadmin.')) return true;
+      if (!permissionsLoaded) return false;
+      return dynamicPermissions.includes(permissionCode);
+    },
+    [dynamicPermissions, permissionsLoaded, rbacPayload?.isSuperAdmin]
+  );
+
+  const hasAnyPermission = React.useCallback(
+    (permissionCodes: string[]): boolean => permissionCodes.some((c) => hasPermission(c)),
+    [hasPermission]
+  );
 
   // Synchronize state when browser URL changes (e.g. popstate or pushState)
   useEffect(() => {
@@ -510,6 +631,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {}
     setUser(null);
     setToken(null);
+    setRbacPayload(null);
+    setPermissionsLoaded(false);
+    setBranchMap({});
     clearActiveTenantIdentifier();
     localStorage.removeItem('auth_user');
     localStorage.removeItem('user');
@@ -526,15 +650,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     const handleUnauthorized = () => {
-      logout();
+      if (isHandlingExpiryRef.current) return;
+      isHandlingExpiryRef.current = true;
+      try {
+        logout();
+      } finally {
+        setTimeout(() => { isHandlingExpiryRef.current = false; }, 1000);
+      }
     };
 
     window.addEventListener('auth_unauthorized', handleUnauthorized);
     window.addEventListener('session_expired', handleUnauthorized);
+    window.addEventListener('auth_session_expired', handleUnauthorized);
 
     return () => {
       window.removeEventListener('auth_unauthorized', handleUnauthorized);
       window.removeEventListener('session_expired', handleUnauthorized);
+      window.removeEventListener('auth_session_expired', handleUnauthorized);
     };
   }, []);
 
@@ -703,6 +835,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.setItem('auth_token', realToken);
       localStorage.setItem('auth_token_timestamp', Date.now().toString());
       localStorage.setItem('roles', JSON.stringify(roles));
+      await refreshPermissions();
       const isTimeout = localStorage.getItem('session_timeout_occurred') === 'true';
       const resumeMod = isTimeout ? localStorage.getItem('session_resume_module') : null;
       if (resumeMod && resumeMod !== 'dashboard') {
@@ -736,25 +869,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       emailOrPhone: candidateIdentifier,
     });
 
-    try {
-      if (localStorage.getItem('remember_me') === 'true') {
-        const savedId = (localStorage.getItem('remember_me_identifier') || '').trim().toLowerCase();
-        const currentEmail = (user?.email || '').trim().toLowerCase();
-        const currentPhone = (user?.phone || '').trim().toLowerCase();
-        const currentUsername = ((user as any)?.username || '').trim().toLowerCase();
-        const currentName = (user?.name || '').trim().toLowerCase();
-
-        // If remember_me is active and matches current user (or no identifier stored yet), sync new password
-        if (!savedId || savedId === currentEmail || savedId === currentPhone || savedId === currentUsername || savedId === currentName) {
-          localStorage.setItem('remember_me_password', newPass);
-          if (user?.email) {
-            localStorage.setItem('remember_me_identifier', user.email);
-          }
-        }
-      } else {
-        localStorage.removeItem('remember_me_password');
-      }
-    } catch {}
+    // Never persist plaintext passwords in localStorage
+    try { localStorage.removeItem('remember_me_password'); } catch {}
 
     return true;
   };
@@ -772,18 +888,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const resetPasswordWithOtp = async (emailOrPhone: string, otpCode: string, newPassword: string): Promise<boolean> => {
     await resetPasswordWithOtpApi(emailOrPhone, otpCode, newPassword);
 
-    try {
-      if (localStorage.getItem('remember_me') === 'true') {
-        const savedId = (localStorage.getItem('remember_me_identifier') || '').trim().toLowerCase();
-        const targetId = (emailOrPhone || '').trim().toLowerCase();
-        if (!savedId || savedId === targetId) {
-          localStorage.setItem('remember_me_identifier', emailOrPhone.trim());
-          localStorage.setItem('remember_me_password', newPassword);
-        }
-      } else {
-        localStorage.removeItem('remember_me_password');
-      }
-    } catch {}
+    try { localStorage.removeItem('remember_me_password'); } catch {}
 
     return true;
   };
@@ -812,7 +917,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, role, token, isAuthenticated: !!user && !!token && token !== 'offline-bypass-dev-token', selectedBranch, setSelectedBranch: handleSetBranch, selectedAcademicYear, setSelectedAcademicYear: handleSetAcademicYear, login, logout, setRole, changePassword, sendOtp, verifyOtp, resetPasswordWithOtp, setUser: handleSetUser }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ user, role, token, isAuthenticated: !!user && !!token && token !== 'offline-bypass-dev-token', selectedBranch, setSelectedBranch: handleSetBranch, selectedAcademicYear, setSelectedAcademicYear: handleSetAcademicYear, login, logout, setRole, changePassword, sendOtp, verifyOtp, resetPasswordWithOtp, setUser: handleSetUser, dynamicPermissions, dataScope: rbacPayload?.dataScope ?? null, permissionsLoaded, permissionsFallback, isSuperAdmin: Boolean(rbacPayload?.isSuperAdmin), selectedBranchId, hasPermission, hasAnyPermission, refreshPermissions }}>{children}</AuthContext.Provider>
   );
 };
 

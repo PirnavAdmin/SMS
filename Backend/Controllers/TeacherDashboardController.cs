@@ -2,12 +2,13 @@ namespace SMS.Api.Controllers;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Services.Interfaces;
 using System.Security.Claims;
 
 [ApiController]
 [Route("api/teacher/dashboard")]
-[Authorize(Roles = "Teacher")]
+[Authorize]
 public class TeacherDashboardController : ControllerBase
 {
     private readonly ITeacherDashboardService _service;
@@ -19,6 +20,7 @@ public class TeacherDashboardController : ControllerBase
     }
 
     [HttpGet]
+    [RequirePermission("dashboard.overview.main_dashboard.view")]
     public async Task<IActionResult> GetDashboard()
     {
         var email =

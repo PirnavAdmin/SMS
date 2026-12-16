@@ -3,6 +3,7 @@ namespace SMS.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -57,6 +58,7 @@ CREATE TABLE IF NOT EXISTS `library_timetable_slots` (
     }
 
     [HttpGet]
+    [RequirePermission("library.operations.timetable_attendance.view")]
     public async Task<IActionResult> GetLibraryTimetable(
         [FromQuery] string? day = null,
         [FromQuery] string? view = "daily")
@@ -135,6 +137,7 @@ CREATE TABLE IF NOT EXISTS `library_timetable_slots` (
     }
 
     [HttpGet("options")]
+    [RequirePermission("library.operations.timetable_attendance.view")]
     public async Task<IActionResult> GetTimetableOptions()
     {
         var classes = await _context.Classes.AsNoTracking().Select(c => c.ClassName).Distinct().ToListAsync();
@@ -144,6 +147,7 @@ CREATE TABLE IF NOT EXISTS `library_timetable_slots` (
     }
 
     [HttpGet("matrix")]
+    [RequirePermission("library.operations.timetable_attendance.view")]
     public async Task<IActionResult> GetWeeklyMasterMatrix()
     {
         await EnsureSeededTimetableAsync();
@@ -184,6 +188,7 @@ CREATE TABLE IF NOT EXISTS `library_timetable_slots` (
     }
 
     [HttpGet("class-schedule")]
+    [RequirePermission("library.operations.timetable_attendance.view")]
     public async Task<IActionResult> GetClassSectionSchedule([FromQuery] string? className, [FromQuery] string? section)
     {
         await EnsureSeededTimetableAsync();
@@ -219,6 +224,7 @@ CREATE TABLE IF NOT EXISTS `library_timetable_slots` (
     }
 
     [HttpPost("sync")]
+    [RequirePermission("library.operations.timetable_attendance.create")]
     public async Task<IActionResult> SyncAdminTimetable()
     {
         var existing = await _context.LibraryTimetableSlots.ToListAsync();
@@ -232,6 +238,7 @@ CREATE TABLE IF NOT EXISTS `library_timetable_slots` (
     }
 
     [HttpPost]
+    [RequirePermission("library.operations.timetable_attendance.create")]
     public async Task<IActionResult> CreateTimetableSlot([FromBody] CreateLibraryTimetableSlotDto dto)
     {
         var slot = new LibraryTimetableSlot
@@ -255,6 +262,7 @@ CREATE TABLE IF NOT EXISTS `library_timetable_slots` (
     }
 
     [HttpPut("{id:int}")]
+    [RequirePermission("library.operations.timetable_attendance.edit")]
     public async Task<IActionResult> UpdateTimetableSlot(int id, [FromBody] CreateLibraryTimetableSlotDto dto)
     {
         var slot = await _context.LibraryTimetableSlots.FindAsync(id);
@@ -276,6 +284,7 @@ CREATE TABLE IF NOT EXISTS `library_timetable_slots` (
     }
 
     [HttpDelete("{id:int}")]
+    [RequirePermission("library.operations.timetable_attendance.delete")]
     public async Task<IActionResult> DeleteTimetableSlot(int id)
     {
         var slot = await _context.LibraryTimetableSlots.FindAsync(id);

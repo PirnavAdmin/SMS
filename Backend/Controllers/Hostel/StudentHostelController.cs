@@ -2,9 +2,8 @@ namespace SMS.Api.Controllers;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Services.Interfaces;
-using SMS.Api.Services.Interfaces.Parent;
-using System.Security.Claims;
 using System.Threading.Tasks;
 
 [ApiController]
@@ -14,19 +13,19 @@ using System.Threading.Tasks;
 public class StudentHostelController : ControllerBase
 {
     private readonly IStudentHostelService _hostelService;
-    private readonly IParentService _parentService;
+    private readonly IRbacScopeGuard _scopeGuard;
 
-    public StudentHostelController(IStudentHostelService hostelService, IParentService parentService)
+    public StudentHostelController(IStudentHostelService hostelService, IRbacScopeGuard scopeGuard)
     {
         _hostelService = hostelService;
-        _parentService = parentService;
+        _scopeGuard = scopeGuard;
     }
 
     /// <summary>
     /// Get dropdown options for Academic Years in Hostel view
     /// </summary>
     [HttpGet("options")]
-    [Authorize(Roles = "Admin,Teacher,Student,Parent")]
+    [RequirePermission("hostel.operations.allocations.view")]
     public async Task<IActionResult> GetHostelDropdownOptions()
     {
         var result = await _hostelService.GetHostelDropdownOptionsAsync();
@@ -37,30 +36,14 @@ public class StudentHostelController : ControllerBase
     /// Get Student Hostel Accommodation details (Non-Residential banner or Room & Bed Allocation)
     /// </summary>
     [HttpGet("details")]
-    [Authorize(Roles = "Admin,Teacher,Student,Parent")]
+    [RequirePermission("hostel.operations.allocations.view")]
     public async Task<IActionResult> GetStudentHostelDetails(
         [FromQuery] int? studentId = null,
         [FromQuery] string? academicYear = null)
     {
-        int? targetStudentId = studentId;
-        if (User.IsInRole("Student") || User.IsInRole("Parent"))
-        {
-            var idClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
-            if (!int.TryParse(idClaim, out int userId) || userId <= 0) return Forbid();
-
-            if (User.IsInRole("Student"))
-            {
-                var ownId = await _parentService.GetStudentIdForUserAsync(userId);
-                if (!ownId.HasValue) return Forbid();
-                if (studentId.HasValue && studentId.Value > 0 && studentId.Value != ownId.Value) return Forbid();
-                targetStudentId = ownId.Value;
-            }
-            else
-            {
-                if (!studentId.HasValue || studentId.Value <= 0) return Forbid();
-                if (!await _parentService.IsStudentAssociatedWithParentAsync(userId, studentId.Value)) return Forbid();
-            }
-        }
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "hostel", HttpContext.RequestAborted);
+        var (allowed, targetStudentId) = await _scopeGuard.ResolveAndAuthorizeStudentAsync(ctx, studentId, HttpContext.RequestAborted);
+        if (!allowed) return Forbid();
 
         var result = await _hostelService.GetStudentHostelDetailsAsync(targetStudentId, academicYear);
         return Ok(new { success = true, data = result });

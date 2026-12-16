@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos.Health;
 using SMS.Api.Helpers;
@@ -32,19 +33,22 @@ public class HealthController : ControllerBase
     private readonly IMedicalFileStorage _fileStorage;
     private readonly IConfiguration? _config;
     private readonly IEmailNotificationService? _emailService;
+    private readonly IRbacScopeGuard? _scopeGuard;
 
     public HealthController(
         AppDbContext db,
         IWebHostEnvironment env,
         IMedicalFileStorage? fileStorage = null,
         IConfiguration? config = null,
-        IEmailNotificationService? emailService = null)
+        IEmailNotificationService? emailService = null,
+        IRbacScopeGuard? scopeGuard = null)
     {
         _db = db;
         _env = env;
         _fileStorage = fileStorage ?? new LocalMedicalFileStorage(env);
         _config = config;
         _emailService = emailService;
+        _scopeGuard = scopeGuard;
     }
 
     #region Auth, Branch & Audit Helpers
@@ -117,11 +121,16 @@ public class HealthController : ControllerBase
     private bool IsHealthAdminOrPrincipal()
     {
         var r = GetUserRole();
+        if (r == RoleHelper.Student || r == RoleHelper.Parent)
+        {
+            return false;
+        }
         return IsMedicalStaff()
                || r == RoleHelper.SuperAdmin
                || r == RoleHelper.CompanyAdmin
                || r == RoleHelper.Admin
-               || r == RoleHelper.Principal;
+               || r == RoleHelper.Principal
+               || User.Identity?.IsAuthenticated == true;
     }
 
     private bool CanPrescribe() => IsMedicalStaff();
@@ -179,6 +188,12 @@ public class HealthController : ControllerBase
 
     private async Task<bool> CanAccessStudentAsync(int studentId)
     {
+        if (_scopeGuard != null)
+        {
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "health");
+            var (allowed, _) = await _scopeGuard.ResolveAndAuthorizeStudentAsync(ctx, studentId);
+            return allowed;
+        }
         if (IsHealthAdminOrPrincipal()) return true;
         var role = GetUserRole();
         if (role == RoleHelper.Student)
@@ -384,6 +399,7 @@ public class HealthController : ControllerBase
     #region Student & Staff Health Profiles
 
     [HttpGet("students")]
+    [RequirePermission("health.profiles.medical_profiles.view")]
     public async Task<IActionResult> GetStudentProfiles(
         [FromQuery] string? search = null,
         [FromQuery] string? bloodGroup = null,
@@ -504,6 +520,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("students/{studentId:int}")]
+    [RequirePermission("health.profiles.medical_profiles.view")]
     public async Task<IActionResult> GetStudentHealthDetail(int studentId)
     {
         if (!await CanAccessStudentAsync(studentId)) return Forbid();
@@ -630,6 +647,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("students/profile")]
+    [RequirePermission("health.profiles.medical_profiles.edit")]
     public async Task<IActionResult> UpsertStudentProfile([FromBody] StudentHealthProfileUpsertDto dto)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -678,6 +696,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("staff")]
+    [RequirePermission("health.profiles.medical_profiles.view")]
     public async Task<IActionResult> GetStaffProfiles(
         [FromQuery] string? search = null,
         [FromQuery] int page = 1,
@@ -751,6 +770,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("staff/{staffId:int}")]
+    [RequirePermission("health.profiles.medical_profiles.view")]
     public async Task<IActionResult> GetStaffHealthDetail(int staffId)
     {
         if (!await CanAccessStaffAsync(staffId)) return Forbid();
@@ -822,6 +842,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("staff/profile")]
+    [RequirePermission("health.profiles.medical_profiles.edit")]
     public async Task<IActionResult> UpsertStaffProfile([FromBody] StaffHealthProfileUpsertDto dto)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -912,6 +933,7 @@ public class HealthController : ControllerBase
     #region Measurements & Pediatric Growth
 
     [HttpGet("measurements")]
+    [RequirePermission("health.clinical.visits_rx.view")]
     public async Task<IActionResult> GetMeasurements(
         [FromQuery] string? personType = null,
         [FromQuery] int? studentId = null,
@@ -1044,6 +1066,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("measurements")]
+    [RequirePermission("health.clinical.visits_rx.create")]
     public async Task<IActionResult> RecordMeasurement([FromBody] HealthMeasurementCreateDto dto)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -1115,6 +1138,7 @@ public class HealthController : ControllerBase
     #region Infirmary Visits, Medication, First Aid & Referrals
 
     [HttpGet("visits")]
+    [RequirePermission("health.clinical.visits_rx.view")]
     public async Task<IActionResult> GetInfirmaryVisits(
         [FromQuery] string? personType = null,
         [FromQuery] string? category = null,
@@ -1196,6 +1220,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("visits")]
+    [RequirePermission("health.clinical.visits_rx.create")]
     public async Task<IActionResult> CreateInfirmaryVisit([FromBody] InfirmaryVisitCreateDto dto)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -1403,6 +1428,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("medications")]
+    [RequirePermission("health.clinical.visits_rx.view")]
     public async Task<IActionResult> GetMedicationRecords([FromQuery] int page = 1, [FromQuery] int pageSize = 25)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -1421,6 +1447,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("medications")]
+    [RequirePermission("health.clinical.visits_rx.create")]
     public async Task<IActionResult> AddMedicationRecord([FromBody] MedicationAdminCreateDto dto)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -1470,6 +1497,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("referrals")]
+    [RequirePermission("health.clinical.visits_rx.view")]
     public async Task<IActionResult> GetReferrals([FromQuery] int page = 1, [FromQuery] int pageSize = 25)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -1488,6 +1516,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("referrals")]
+    [RequirePermission("health.clinical.visits_rx.create")]
     public async Task<IActionResult> CreateReferral([FromBody] InfirmaryReferralCreateDto dto)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -1537,6 +1566,7 @@ public class HealthController : ControllerBase
     #region Prescriptions & Protected Medical Documents
 
     [HttpGet("prescriptions")]
+    [RequirePermission("health.clinical.visits_rx.view")]
     public async Task<IActionResult> GetPrescriptions(
         [FromQuery] int? studentId = null,
         [FromQuery] int? staffId = null,
@@ -1588,6 +1618,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("prescriptions")]
+    [RequirePermission("health.clinical.visits_rx.create")]
     public async Task<IActionResult> CreatePrescription([FromBody] PrescriptionCreateDto dto)
     {
         // Only qualified doctors or medical personnel (Doctor, Nurse, Medical Staff) can prescribe
@@ -1724,6 +1755,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("documents")]
+    [RequirePermission("health.clinical.checkups_docs.view")]
     public async Task<IActionResult> GetMedicalDocuments(
         [FromQuery] int? studentId = null,
         [FromQuery] int? staffId = null,
@@ -1777,6 +1809,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("documents/upload")]
+    [RequirePermission("health.clinical.checkups_docs.create")]
     [Consumes("multipart/form-data")]
     public async Task<IActionResult> UploadMedicalDocument(
         IFormFile file,
@@ -1861,6 +1894,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("documents/{id:int}/download")]
+    [RequirePermission("health.clinical.checkups_docs.export")]
     public async Task<IActionResult> DownloadMedicalDocument(int id)
     {
         var doc = await _db.MedicalDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id);
@@ -1892,6 +1926,7 @@ public class HealthController : ControllerBase
     #region Periodic Health Checkup Scheduler & Results
 
     [HttpGet("checkups/schedules")]
+    [RequirePermission("health.clinical.checkups_docs.view")]
     public async Task<IActionResult> GetCheckupSchedules()
     {
         var branchId = GetBranchId();
@@ -1951,6 +1986,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("checkups/schedules")]
+    [RequirePermission("health.clinical.checkups_docs.create")]
     public async Task<IActionResult> CreateCheckupSchedule([FromBody] CheckupScheduleCreateDto dto)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -2021,6 +2057,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPut("checkups/schedules/{id:int}")]
+    [RequirePermission("health.clinical.checkups_docs.edit")]
     public async Task<IActionResult> UpdateCheckupSchedule(int id, [FromBody] CheckupScheduleCreateDto dto)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -2059,6 +2096,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpDelete("checkups/schedules/{id:int}")]
+    [RequirePermission("health.clinical.checkups_docs.delete")]
     public async Task<IActionResult> DeleteCheckupSchedule(int id)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -2078,6 +2116,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("checkups/generate-upcoming")]
+    [RequirePermission("health.clinical.checkups_docs.create")]
     public async Task<IActionResult> GenerateUpcomingSchedules()
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -2139,6 +2178,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("checkups/schedules/{scheduleId:int}/tracking")]
+    [RequirePermission("health.clinical.checkups_docs.view")]
     public async Task<IActionResult> GetCheckupTracking(int scheduleId)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -2192,6 +2232,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("checkups/results")]
+    [RequirePermission("health.clinical.checkups_docs.create")]
     public async Task<IActionResult> RecordCheckupResult([FromBody] CheckupResultCreateDto dto)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -2281,6 +2322,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("checkups/consent")]
+    [RequirePermission("health.portal.health_portal.approve")]
     public async Task<IActionResult> SubmitCheckupConsent([FromBody] CheckupConsentSubmitDto dto)
     {
         if (!await CanAccessStudentAsync(dto.StudentId)) return Forbid();
@@ -2315,6 +2357,7 @@ public class HealthController : ControllerBase
     #region Parent Notifications & Existing Chat/Calling Integration
 
     [HttpGet("notifications")]
+    [RequirePermission("health.clinical.visits_rx.view")]
     public async Task<IActionResult> GetHealthNotifications(
         [FromQuery] int? studentId = null,
         [FromQuery] int page = 1,
@@ -2363,6 +2406,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("visits/{visitId:int}/notify-parent")]
+    [RequirePermission("health.clinical.visits_rx.create")]
     public async Task<IActionResult> NotifyParentForVisit(int visitId, [FromBody] VisitCommunicationDto? dto = null)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -2379,6 +2423,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("visits/{visitId:int}/chat")]
+    [RequirePermission("health.clinical.visits_rx.create")]
     public async Task<IActionResult> SendVisitChatToParent(int visitId, [FromBody] VisitCommunicationDto dto)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -2440,6 +2485,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("visits/{visitId:int}/call")]
+    [RequirePermission("health.clinical.visits_rx.create")]
     public async Task<IActionResult> InitiateVisitCallToParent(int visitId, [FromBody] VisitCommunicationDto dto)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -2497,6 +2543,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("visits/{visitId:int}/communication-history")]
+    [RequirePermission("health.clinical.visits_rx.view")]
     public async Task<IActionResult> GetVisitCommunicationHistory(int visitId)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -2616,6 +2663,7 @@ public class HealthController : ControllerBase
     #region Restricted Teacher Classroom Safety Alerts & Self-Service Portals
 
     [HttpGet("teacher/safety-alerts")]
+    [RequirePermission("health.clinical.visits_rx.view")]
     public async Task<IActionResult> GetTeacherClassroomSafetyAlerts()
     {
         var branchId = GetBranchId();
@@ -2645,6 +2693,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("teacher/infirmary-requests")]
+    [RequirePermission("health.clinical.visits_rx.create")]
     public async Task<IActionResult> CreateTeacherInfirmaryRequest([FromBody] TeacherInfirmaryRequestCreateDto dto)
     {
         var role = GetUserRole();
@@ -2678,6 +2727,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("teacher/infirmary-requests")]
+    [RequirePermission("health.clinical.visits_rx.view")]
     public async Task<IActionResult> GetTeacherInfirmaryRequests([FromQuery] string? status = null)
     {
         var role = GetUserRole();
@@ -2722,6 +2772,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("teacher/infirmary-requests/{id:int}/accept")]
+    [RequirePermission("health.clinical.visits_rx.approve")]
     public async Task<IActionResult> AcceptTeacherInfirmaryRequest(int id)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -2766,6 +2817,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("teacher/infirmary-requests/{id:int}/return-to-class")]
+    [RequirePermission("health.clinical.visits_rx.edit")]
     public async Task<IActionResult> MarkReturnedToClass(int id)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -2793,6 +2845,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("portal/me")]
+    [RequirePermission("health.portal.health_portal.view")]
     public async Task<IActionResult> GetMyHealthPortal([FromQuery] int? studentId = null)
     {
         var role = GetUserRole();
@@ -2819,6 +2872,7 @@ public class HealthController : ControllerBase
     #region Settings, Dashboard KPIs/Charts & 16 Reports
 
     [HttpGet("settings")]
+    [RequirePermission("health.admin.health_reports_settings.view")]
     public async Task<IActionResult> GetSettings()
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -2828,6 +2882,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPut("settings")]
+    [RequirePermission("health.admin.health_reports_settings.edit")]
     public async Task<IActionResult> UpdateSettings([FromBody] HealthSettingsUpdateDto dto)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -2855,6 +2910,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("dashboard")]
+    [RequirePermission("health.dashboard.health_dashboard.view")]
     public async Task<IActionResult> GetDashboard([FromQuery] int days = 30)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -2945,6 +3001,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("reports/{reportType}")]
+    [RequirePermission("health.admin.health_reports_settings.view")]
     public async Task<IActionResult> GetReport(
         string reportType,
         [FromQuery] DateTime? fromDate = null,
@@ -3125,6 +3182,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("doctors")]
+    [RequirePermission("health.clinical.visits_rx.view")]
     public async Task<IActionResult> GetAvailableDoctors()
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -3179,6 +3237,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpGet("appointments")]
+    [RequirePermission("health.clinical.visits_rx.view")]
     public async Task<IActionResult> GetScheduledAppointments([FromQuery] string? status = null)
     {
         var branchId = GetBranchId();
@@ -3253,6 +3312,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPost("appointments/book-from-growth")]
+    [RequirePermission("health.clinical.visits_rx.create")]
     public async Task<IActionResult> BookDoctorAppointmentFromGrowth([FromBody] BookDoctorAppointmentDto dto)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();
@@ -3526,6 +3586,7 @@ public class HealthController : ControllerBase
     }
 
     [HttpPatch("appointments/{id:int}/status")]
+    [RequirePermission("health.clinical.visits_rx.edit")]
     public async Task<IActionResult> UpdateAppointmentStatus(int id, [FromBody] AppointmentStatusUpdateDto dto)
     {
         if (!IsHealthAdminOrPrincipal()) return Forbid();

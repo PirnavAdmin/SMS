@@ -2,6 +2,7 @@ namespace SMS.Api.Controllers.AcademicManagement
 {
     using Microsoft.AspNetCore.Authorization;
     using Microsoft.AspNetCore.Mvc;
+    using SMS.Api.Authorization;
     using SMS.Api.Dtos.AcademicManagement;
     using SMS.Api.Services.Interfaces;
     using SMS.Api.Exceptions;
@@ -22,7 +23,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpGet]
-        [Authorize]
+        [RequirePermission("academics.subjects.subject_master.view")]
         public async Task<IActionResult> GetDesignations([FromQuery] string? search)
         {
             try
@@ -37,7 +38,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpGet("{id:int}")]
-        [Authorize]
+        [RequirePermission("academics.subjects.subject_master.view")]
         public async Task<IActionResult> GetDesignationById(int id)
         {
             try
@@ -56,7 +57,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpPost]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.subjects.subject_master.create")]
         public async Task<IActionResult> CreateDesignation([FromBody] CreateDesignationMasterDto dto)
         {
             try
@@ -71,7 +72,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpPut("{id:int}")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.subjects.subject_master.edit")]
         public async Task<IActionResult> UpdateDesignation(int id, [FromBody] CreateDesignationMasterDto dto)
         {
             try
@@ -90,7 +91,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpDelete("{id:int}")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.subjects.subject_master.delete")]
         public async Task<IActionResult> DeleteDesignation(int id)
         {
             try

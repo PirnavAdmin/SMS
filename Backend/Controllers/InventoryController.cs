@@ -3,6 +3,7 @@ namespace SMS.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -29,6 +30,7 @@ public class InventoryController : ControllerBase
     // =========================================================
 
     [HttpGet("categories")]
+    [RequirePermission("inventory.registry.inventory_items.view")]
     public IActionResult GetInventoryCategories()
     {
         var categories = new List<string>
@@ -76,6 +78,7 @@ public class InventoryController : ControllerBase
     // =========================================================
 
     [HttpGet]
+    [RequirePermission("inventory.registry.inventory_items.view")]
     public async Task<IActionResult> GetAllInventoryItems(
         [FromQuery] string? search,
         [FromQuery] string? category,
@@ -148,6 +151,7 @@ public class InventoryController : ControllerBase
     // =========================================================
 
     [HttpGet("{id}")]
+    [RequirePermission("inventory.registry.inventory_items.view")]
     public async Task<IActionResult> GetInventoryItemById(int id)
     {
         var item = await _context.InventoryItems.FindAsync(id);
@@ -177,6 +181,7 @@ public class InventoryController : ControllerBase
     // =========================================================
 
     [HttpPost]
+    [RequirePermission("inventory.registry.inventory_items.create")]
     public async Task<IActionResult> CreateInventoryItem([FromBody] CreateInventoryItemDto dto)
     {
         var validationError = ValidateInventoryInput(dto);
@@ -216,6 +221,7 @@ public class InventoryController : ControllerBase
     // =========================================================
 
     [HttpPut("{id}")]
+    [RequirePermission("inventory.registry.inventory_items.edit")]
     public async Task<IActionResult> UpdateInventoryItem(int id, [FromBody] CreateInventoryItemDto dto)
     {
         var item = await _context.InventoryItems.FindAsync(id);
@@ -247,6 +253,7 @@ public class InventoryController : ControllerBase
     // =========================================================
 
     [HttpDelete("{id}")]
+    [RequirePermission("inventory.registry.inventory_items.delete")]
     public async Task<IActionResult> DeleteInventoryItem(int id)
     {
         var item = await _context.InventoryItems.FindAsync(id);

@@ -3,6 +3,7 @@ namespace SMS.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -29,6 +30,7 @@ public class EventsController : ControllerBase
     // =========================================================
 
     [HttpGet("options")]
+    [RequirePermission("events.calendar.events_holidays.view")]
     public async Task<IActionResult> GetEventsOptions()
     {
         var legendCategories = new List<EventCategoryLegendDto>
@@ -69,6 +71,7 @@ public class EventsController : ControllerBase
     // =========================================================
 
     [HttpGet("calendar")]
+    [RequirePermission("events.calendar.events_holidays.view")]
     public async Task<IActionResult> GetCalendarEvents(
         [FromQuery] int? month = 8,
         [FromQuery] int? year = 2026)
@@ -153,6 +156,7 @@ public class EventsController : ControllerBase
     // =========================================================
 
     [HttpGet("upcoming")]
+    [RequirePermission("events.calendar.events_holidays.view")]
     public async Task<IActionResult> GetUpcomingEvents(
         [FromQuery] string? search,
         [FromQuery] string? date,
@@ -231,6 +235,7 @@ public class EventsController : ControllerBase
     // =========================================================
 
     [HttpGet("school-events")]
+    [RequirePermission("events.calendar.events_holidays.view")]
     public async Task<IActionResult> GetSchoolEventsList(
         [FromQuery] string? search,
         [FromQuery] string? category,
@@ -294,6 +299,7 @@ public class EventsController : ControllerBase
     }
 
     [HttpGet("school-events/{id:int}")]
+    [RequirePermission("events.calendar.events_holidays.view")]
     public async Task<IActionResult> GetSchoolEventById(int id)
     {
         var e = await _context.SchoolEvents.FindAsync(id);
@@ -303,6 +309,7 @@ public class EventsController : ControllerBase
     }
 
     [HttpPost("school-events")]
+    [RequirePermission("events.calendar.events_holidays.create")]
     public async Task<IActionResult> CreateSchoolEvent([FromBody] CreateSchoolEventDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.Title))
@@ -341,6 +348,7 @@ public class EventsController : ControllerBase
     }
 
     [HttpPut("school-events/{id}")]
+    [RequirePermission("events.calendar.events_holidays.edit")]
     public async Task<IActionResult> UpdateSchoolEvent(string id, [FromBody] CreateSchoolEventDto dto)
     {
         int numericId = 0;
@@ -368,6 +376,7 @@ public class EventsController : ControllerBase
     }
 
     [HttpDelete("school-events/{id}")]
+    [RequirePermission("events.calendar.events_holidays.delete")]
     public async Task<IActionResult> DeleteSchoolEvent(string id)
     {
         int numericId = 0;
@@ -392,6 +401,7 @@ public class EventsController : ControllerBase
 
     [HttpGet("holidays")]
     [HttpGet("/api/holidays")]
+    [RequirePermission("events.calendar.events_holidays.view")]
     public async Task<IActionResult> GetSchoolHolidays(
         [FromQuery] string? search,
         [FromQuery] string? type,
@@ -467,6 +477,7 @@ public class EventsController : ControllerBase
 
     [HttpGet("holidays/{id:int}")]
     [HttpGet("/api/holidays/{id:int}")]
+    [RequirePermission("events.calendar.events_holidays.view")]
     public async Task<IActionResult> GetHolidayById(int id)
     {
         var h = await _context.HolidayCalendars.FindAsync(id);
@@ -477,6 +488,7 @@ public class EventsController : ControllerBase
 
     [HttpPost("holidays")]
     [HttpPost("/api/holidays")]
+    [RequirePermission("events.calendar.events_holidays.create")]
     public async Task<IActionResult> CreateHoliday([FromBody] CreateHolidayDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.HolidayName))
@@ -512,6 +524,7 @@ public class EventsController : ControllerBase
 
     [HttpPut("holidays/{id}")]
     [HttpPut("/api/holidays/{id}")]
+    [RequirePermission("events.calendar.events_holidays.edit")]
     public async Task<IActionResult> UpdateHoliday(string id, [FromBody] CreateHolidayDto dto)
     {
         int numericId = 0;
@@ -536,6 +549,7 @@ public class EventsController : ControllerBase
 
     [HttpDelete("holidays/{id}")]
     [HttpDelete("/api/holidays/{id}")]
+    [RequirePermission("events.calendar.events_holidays.delete")]
     public async Task<IActionResult> DeleteHoliday(string id)
     {
         int numericId = 0;

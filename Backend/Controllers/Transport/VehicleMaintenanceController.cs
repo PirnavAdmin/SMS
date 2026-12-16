@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Transport.VehicleMaintenance;
 using SMS.Api.Services.Interfaces;
 
@@ -22,7 +23,7 @@ namespace SMS.Api.Controllers.Transport
         }
 
         [HttpGet]
-        [Authorize]
+        [RequirePermission("transport.operations.trips_gps.view")]
         public async Task<IActionResult> GetAll(
             [FromQuery] VehicleMaintenanceFilterDto filter)
         {
@@ -37,7 +38,7 @@ namespace SMS.Api.Controllers.Transport
         }
 
         [HttpGet("{id}")]
-        [Authorize]
+        [RequirePermission("transport.operations.trips_gps.view")]
         public async Task<IActionResult> GetById(string id)
         {
             if (long.TryParse(id, out long maintenanceId))
@@ -53,7 +54,7 @@ namespace SMS.Api.Controllers.Transport
         }
 
         [HttpPost]
-        [Authorize]
+        [RequirePermission("transport.operations.trips_gps.create")]
         public async Task<IActionResult> Create([FromBody] CreateVehicleMaintenanceDto dto)
         {
             var userId = GetUserId();
@@ -68,7 +69,7 @@ namespace SMS.Api.Controllers.Transport
         }
 
         [HttpPut("{id}")]
-        [Authorize]
+        [RequirePermission("transport.operations.trips_gps.edit")]
         public async Task<IActionResult> Update(
             string id,
             [FromBody] UpdateVehicleMaintenanceDto dto)
@@ -106,7 +107,7 @@ namespace SMS.Api.Controllers.Transport
         }
 
         [HttpDelete("{id}")]
-        [Authorize]
+        [RequirePermission("transport.operations.trips_gps.delete")]
         public async Task<IActionResult> Delete(string id)
         {
             var userId = GetUserId();
@@ -119,7 +120,7 @@ namespace SMS.Api.Controllers.Transport
         }
 
         [HttpGet("lookup")]
-        [Authorize]
+        [RequirePermission("transport.operations.trips_gps.view")]
         public async Task<IActionResult> Lookup()
         {
             var data = await _service.GetLookupAsync();

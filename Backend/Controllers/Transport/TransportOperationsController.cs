@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos.Transport.Operations;
 
@@ -16,20 +17,32 @@ namespace SMS.Api.Controllers.Transport
     {
         private readonly AppDbContext _context;
         private readonly ITransportDashboardService _dashboardService;
+        private readonly IRbacScopeGuard _scopeGuard;
 
         public TransportOperationsController(
             AppDbContext context,
-            ITransportDashboardService dashboardService)
+            ITransportDashboardService dashboardService,
+            IRbacScopeGuard scopeGuard)
         {
             _context = context;
             _dashboardService = dashboardService;
+            _scopeGuard = scopeGuard;
         }
 
         [HttpGet("operations/{assignmentId}")]
         [HttpGet("operations/{assignmentId}/details")]
-        [Authorize]
+        [RequirePermission("transport.operations.trips_gps.view")]
         public async Task<IActionResult> GetOperationDetails(long assignmentId)
         {
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "transport", HttpContext.RequestAborted);
+            var assignment = await _context.TransportVehicleAssignments.AsNoTracking()
+                .FirstOrDefaultAsync(a => a.AssignmentId == assignmentId && !a.IsDeleted, HttpContext.RequestAborted);
+            if (assignment != null &&
+                (!await _scopeGuard.IsTransportVehicleAuthorizedAsync(ctx, assignment.VehicleId, HttpContext.RequestAborted) ||
+                 !await _scopeGuard.IsTransportRouteAuthorizedAsync(ctx, assignment.RouteId, HttpContext.RequestAborted)))
+            {
+                return Forbid();
+            }
             try
             {
                 var result = await _dashboardService.GetOperationDetailsAsync(assignmentId);
@@ -56,7 +69,7 @@ namespace SMS.Api.Controllers.Transport
         }
 
         [HttpGet("vehicle-trips")]
-        [Authorize]
+        [RequirePermission("transport.operations.trips_gps.view")]
         public async Task<IActionResult> GetVehicleTrips(
             [FromQuery] string? search,
             [FromQuery] string? routeId,
@@ -64,6 +77,11 @@ namespace SMS.Api.Controllers.Transport
             [FromQuery] string? vehicleId,
             [FromQuery] string? status)
         {
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "transport", HttpContext.RequestAborted);
+            var (allowed, allowedRoutes, allowedVehicles) = await _scopeGuard.GetTransportResourceScopeAsync(ctx, HttpContext.RequestAborted);
+            if (!allowed) return Forbid();
+            if (long.TryParse(routeId, out var reqRouteId) && allowedRoutes.Count > 0 && !allowedRoutes.Contains(reqRouteId)) return Forbid();
+            if (long.TryParse(vehicleId, out var reqVehicleId) && allowedVehicles.Count > 0 && !allowedVehicles.Contains(reqVehicleId)) return Forbid();
             try
             {
                 long? parsedRouteId = long.TryParse(routeId, out var rId) ? rId : null;
@@ -162,13 +180,21 @@ namespace SMS.Api.Controllers.Transport
         }
 
         [HttpGet("gps-tracking")]
-        [Authorize]
+        [RequirePermission("transport.operations.trips_gps.view")]
         public async Task<IActionResult> GetGpsTracking([FromQuery] string? search)
         {
             try
             {
+                var ctx = await _scopeGuard.ResolveContextAsync(User, "transport", HttpContext.RequestAborted);
+                var (allowed, _, allowedVehicles) = await _scopeGuard.GetTransportResourceScopeAsync(ctx, HttpContext.RequestAborted);
+                if (!allowed) return Forbid();
+
                 var vehiclesQuery = _context.TransportVehicles
                     .Where(x => !x.IsDeleted);
+                if (allowedVehicles.Count > 0)
+                {
+                    vehiclesQuery = vehiclesQuery.Where(x => allowedVehicles.Contains(x.VehicleId));
+                }
 
                 var vehicles = await vehiclesQuery.ToListAsync();
 

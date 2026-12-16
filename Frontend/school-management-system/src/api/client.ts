@@ -82,17 +82,7 @@ export const apiClient = async <T = any>(endpoint: string, options: RequestInit 
   const academicYear = activeAcademicYearHeader;
 
   let userRole = '';
-  try {
-    const storedUser = localStorage.getItem('auth_user');
-    if (storedUser) {
-      const parsedUser = JSON.parse(storedUser);
-      if (parsedUser && parsedUser.role) {
-        userRole = parsedUser.role;
-      }
-    }
-  } catch (e) {
-    // Ignore parsing errors
-  }
+  // Authorization relies on signed JWT claims; do not forward client-mutable X-User-Role.
 
   const isPublicAuthEndpoint =
     endpoint.includes('/auth/login') ||

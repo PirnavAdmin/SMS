@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -23,14 +23,12 @@ using System.Threading.Tasks;
 public class ChatController : ControllerBase
 {
     private readonly AppDbContext _context;
-    private readonly IConfiguration _configuration;
     private static bool _tableEnsured = false;
     private static readonly object _tableLock = new();
 
-    public ChatController(AppDbContext context, IConfiguration configuration)
+    public ChatController(AppDbContext context)
     {
         _context = context;
-        _configuration = configuration;
         EnsureTableCreated();
     }
 
@@ -110,7 +108,6 @@ public class ChatController : ControllerBase
             ?? User.FindFirst("id")?.Value
             ?? User.FindFirst("sub")?.Value
             ?? User.FindFirst("UserId")?.Value
-            ?? Request.Headers["X-User-Id"].FirstOrDefault()
             ?? string.Empty;
 
         var userName = User.FindFirst(ClaimTypes.Name)?.Value
@@ -118,9 +115,7 @@ public class ChatController : ControllerBase
             ?? User.FindFirst("unique_name")?.Value
             ?? "User";
 
-        var userRole = Request.Headers["X-User-Role"].FirstOrDefault()
-            ?? Request.Headers["User-Role"].FirstOrDefault()
-            ?? User.FindFirst(ClaimTypes.Role)?.Value
+        var userRole = User.FindFirst(ClaimTypes.Role)?.Value
             ?? User.FindFirst("role")?.Value
             ?? string.Empty;
 
@@ -765,6 +760,7 @@ public class ChatController : ControllerBase
     // Teachers/Staff/Admins can message all students, parents, and colleagues, and filter by class & staff category.
     // =========================================================
     [HttpGet("contacts")]
+    [RequirePermission("communication.hub.direct_chat.view")]
     public async Task<IActionResult> GetContacts([FromQuery] string? classFilter = null, [FromQuery] string? staffCategory = null)
     {
         var (userId, userName, userRole, userEmail, staffUser, studentUser, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
@@ -1225,17 +1221,8 @@ public class ChatController : ControllerBase
             }
         }
 
-        // 4. Populate latest messages, active/recent call activity, and unread counts for each contact
-        PruneExpiredCallSessions();
+        // 4. Populate latest messages and unread counts for each contact
         var myIdsList = myIds.ToList();
-        var myCallKeys = ExtractUniqueCallIdentityKeys(myIds, effectiveMyId);
-        var myCallSessions = _callSessions.Values
-            .Where(s =>
-                ExtractUniqueCallIdentityKeys(s.CallerIds, s.CallerId).Overlaps(myCallKeys) ||
-                s.CalleeIds.Overlaps(myIds) ||
-                string.Equals(s.CalleeId, effectiveMyId, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-
         var messageHistory = await _context.DirectChatMessages
             .AsNoTracking()
             .Where(m => myIdsList.Contains(m.SenderId) || myIdsList.Contains(m.ReceiverId))
@@ -1254,35 +1241,8 @@ public class ChatController : ControllerBase
 
             if (lastMsg != null)
             {
-                var utcCreated = DateTime.SpecifyKind(lastMsg.CreatedAt, DateTimeKind.Utc);
                 contact.LastMessage = lastMsg.MessageText;
-                contact.LastMessageTime = utcCreated.ToLocalTime().ToString("hh:mm tt");
-                contact.LastMessageAt = utcCreated;
-                contact.LastActivityAt = utcCreated;
-            }
-
-            var contactCallKeys = ExtractUniqueCallIdentityKeys(aliases, contact.Id);
-            var latestCall = myCallSessions
-                .Where(s =>
-                    (ExtractUniqueCallIdentityKeys(s.CallerIds, s.CallerId).Overlaps(contactCallKeys) &&
-                     (s.CalleeIds.Overlaps(myIds) || string.Equals(s.CalleeId, effectiveMyId, StringComparison.OrdinalIgnoreCase))) ||
-                    (ExtractUniqueCallIdentityKeys(s.CallerIds, s.CallerId).Overlaps(myCallKeys) &&
-                     (s.CalleeIds.Overlaps(aliases) || string.Equals(s.CalleeId, contact.Id, StringComparison.OrdinalIgnoreCase))))
-                .OrderByDescending(s => s.CreatedAt)
-                .FirstOrDefault();
-
-            if (latestCall != null)
-            {
-                var callUtc = DateTime.SpecifyKind(latestCall.CreatedAt, DateTimeKind.Utc);
-                if (!contact.LastActivityAt.HasValue || callUtc > contact.LastActivityAt.Value)
-                {
-                    contact.LastActivityAt = callUtc;
-                    if (string.IsNullOrWhiteSpace(contact.LastMessage))
-                    {
-                        contact.LastMessage = latestCall.CallType == "audio" ? "Direct voice call" : "Direct video call";
-                        contact.LastMessageTime = callUtc.ToLocalTime().ToString("hh:mm tt");
-                    }
-                }
+                contact.LastMessageTime = lastMsg.CreatedAt.ToLocalTime().ToString("hh:mm tt");
             }
 
             contact.UnreadCount = messageHistory.Count(m =>
@@ -1292,14 +1252,6 @@ public class ChatController : ControllerBase
 
             contact.Aliases = aliases.ToList();
         }
-
-        // Sort contacts dynamically: unread -> most recent chat or call -> online -> alphabetical
-        contacts = contacts
-            .OrderByDescending(c => c.UnreadCount > 0)
-            .ThenByDescending(c => c.LastActivityAt ?? c.LastMessageAt ?? DateTime.MinValue)
-            .ThenByDescending(c => c.IsOnline)
-            .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
 
         string? currentClassName = studentUser?.ClassGrade?.ClassName;
         string? currentSection = studentUser?.ClassSection?.SectionName;
@@ -1324,6 +1276,7 @@ public class ChatController : ControllerBase
     // 2. GET MESSAGES BETWEEN CURRENT USER & CONTACT
     // =========================================================
     [HttpGet("messages")]
+    [RequirePermission("communication.hub.direct_chat.view")]
     public async Task<IActionResult> GetMessages([FromQuery] string contactId)
     {
         if (string.IsNullOrWhiteSpace(contactId))
@@ -1418,6 +1371,7 @@ public class ChatController : ControllerBase
     // Enforces class boundary rule for students
     // =========================================================
     [HttpPost("messages")]
+    [RequirePermission("communication.hub.direct_chat.create")]
     public async Task<IActionResult> SendMessage([FromBody] SendMessageDto dto)
     {
         if (dto == null || string.IsNullOrWhiteSpace(dto.ReceiverId))
@@ -1503,43 +1457,9 @@ public class ChatController : ControllerBase
     // 4. DIRECT IN-APP CALLS (WEBRTC SIGNALING — NO JITSI REDIRECT)
     // Enforces class boundary rule for students
     // =========================================================
-    [HttpGet("call/ice-servers")]
-    public IActionResult GetIceServers()
-    {
-        var iceSection = _configuration.GetSection("WebRTC:IceServers");
-        var iceServers = new List<object>();
-
-        foreach (var child in iceSection.GetChildren())
-        {
-            var singleUrl = child["Urls"];
-            var urlArray = child.GetSection("Urls").GetChildren()
-                .Select(c => c.Value)
-                .Where(v => !string.IsNullOrWhiteSpace(v))
-                .ToList();
-
-            var urls = !string.IsNullOrWhiteSpace(singleUrl)
-                ? new List<string> { singleUrl.Trim() }
-                : urlArray;
-
-            if (urls.Count == 0) continue;
-
-            var username = child["Username"];
-            var credential = child["Credential"];
-            if (!string.IsNullOrWhiteSpace(username) || !string.IsNullOrWhiteSpace(credential))
-            {
-                iceServers.Add(new { urls, username, credential });
-            }
-            else
-            {
-                iceServers.Add(new { urls });
-            }
-        }
-
-        return Ok(new { success = true, iceServers });
-    }
-
     [HttpPost("call")]
     [HttpPost("call/start")]
+    [RequirePermission("communication.hub.direct_chat.create")]
     public async Task<IActionResult> InitiateCall([FromBody] InitiateCallDto dto)
     {
         if (dto == null || string.IsNullOrWhiteSpace(dto.ReceiverId))
@@ -1589,13 +1509,13 @@ public class ChatController : ControllerBase
         var normalizedType = isVoice ? "audio" : "video";
         var calleeIds = await ResolveContactIdsAsync(dto.ReceiverId);
 
-        // End any previous active ringing session between this exact caller/callee pair
+        // End any previous active ringing session involving this caller/callee pair
         var callerUniqueKeys = ExtractUniqueCallIdentityKeys(myIds, effectiveSenderId);
         foreach (var existing in _callSessions.Values)
         {
             if (existing.Status == "ringing" &&
-                ExtractUniqueCallIdentityKeys(existing.CallerIds, existing.CallerId).Overlaps(callerUniqueKeys) &&
-                existing.CalleeIds.Overlaps(calleeIds))
+                (ExtractUniqueCallIdentityKeys(existing.CallerIds, existing.CallerId).Overlaps(callerUniqueKeys) ||
+                 existing.CalleeIds.Overlaps(calleeIds)))
             {
                 lock (existing.SyncRoot)
                 {
@@ -1643,6 +1563,7 @@ public class ChatController : ControllerBase
     }
 
     [HttpGet("call/incoming")]
+    [RequirePermission("communication.hub.direct_chat.view")]
     public async Task<IActionResult> GetIncomingCall()
     {
         PruneExpiredCallSessions();
@@ -1689,6 +1610,7 @@ public class ChatController : ControllerBase
     }
 
     [HttpGet("call/{callId}")]
+    [RequirePermission("communication.hub.direct_chat.view")]
     public async Task<IActionResult> GetCallStatus(string callId, [FromQuery] int afterIceIndex = 0)
     {
         PruneExpiredCallSessions();
@@ -1727,6 +1649,7 @@ public class ChatController : ControllerBase
     }
 
     [HttpPost("call/{callId}/signal")]
+    [RequirePermission("communication.hub.direct_chat.create")]
     public async Task<IActionResult> SendCallSignal(string callId, [FromBody] CallSignalDto dto)
     {
         if (dto == null || string.IsNullOrWhiteSpace(dto.Type))
@@ -1869,6 +1792,7 @@ public class ChatController : ControllerBase
     // 5. UNREAD MESSAGES COUNT
     // =========================================================
     [HttpGet("unread-count")]
+    [RequirePermission("communication.hub.direct_chat.view")]
     public async Task<IActionResult> GetUnreadCount()
     {
         var (userId, _, _, userEmail, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
@@ -1917,6 +1841,7 @@ public class ChatController : ControllerBase
     }
 
     [HttpPost("mark-all-read")]
+    [RequirePermission("communication.hub.direct_chat.create")]
     public async Task<IActionResult> MarkAllMessagesRead()
     {
         var (userId, _, _, userEmail, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
@@ -1947,6 +1872,7 @@ public class ChatController : ControllerBase
     // 6. HEARTBEAT / PRESENCE PING
     // =========================================================
     [HttpPost("heartbeat")]
+    [RequirePermission("communication.hub.direct_chat.view")]
     public async Task<IActionResult> Heartbeat()
     {
         var (userId, _, _, userEmail, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
@@ -1958,6 +1884,7 @@ public class ChatController : ControllerBase
     // 7. DELETE CONVERSATION (CLEAR MESSAGES BETWEEN CALLER & CONTACT)
     // =========================================================
     [HttpDelete("conversation")]
+    [RequirePermission("communication.hub.direct_chat.delete")]
     public async Task<IActionResult> DeleteConversation([FromQuery] string contactId)
     {
         if (string.IsNullOrWhiteSpace(contactId))
@@ -1997,6 +1924,7 @@ public class ChatController : ControllerBase
     // 8. DELETE SPECIFIC MESSAGES
     // =========================================================
     [HttpDelete("messages")]
+    [RequirePermission("communication.hub.direct_chat.delete")]
     public async Task<IActionResult> DeleteMessages([FromBody] DeleteMessagesDto dto)
     {
         if (dto == null || dto.MessageIds == null || !dto.MessageIds.Any())
@@ -2030,6 +1958,7 @@ public class ChatController : ControllerBase
     // 9. PIN / STAR / REACT ON A MESSAGE (DB-PERSISTED)
     // =========================================================
     [HttpPost("messages/{messageId:int}/pin")]
+    [RequirePermission("communication.hub.direct_chat.create")]
     public async Task<IActionResult> TogglePinMessage(int messageId)
     {
         var (userId, _, _, userEmail, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
@@ -2046,6 +1975,7 @@ public class ChatController : ControllerBase
     }
 
     [HttpPost("messages/{messageId:int}/star")]
+    [RequirePermission("communication.hub.direct_chat.create")]
     public async Task<IActionResult> ToggleStarMessage(int messageId)
     {
         var (userId, _, _, userEmail, _, _, myIds, effectiveMyId) = await ResolveCurrentEntityAsync();
@@ -2062,6 +1992,7 @@ public class ChatController : ControllerBase
     }
 
     [HttpPost("messages/{messageId:int}/react")]
+    [RequirePermission("communication.hub.direct_chat.create")]
     public async Task<IActionResult> ToggleReactMessage(int messageId, [FromBody] MessageReactionDto dto)
     {
         if (dto == null || string.IsNullOrWhiteSpace(dto.Emoji))

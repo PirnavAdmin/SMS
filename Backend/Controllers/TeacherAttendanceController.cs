@@ -3,12 +3,13 @@ namespace SMS.Api.Controllers;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos;
 using SMS.Api.Services.Interfaces;
 
 [ApiController]
 [Route("api/teacher/attendance")]
-[Authorize(Roles = "SuperAdmin,Super Admin,Admin,Principal,Teacher,Hostel Warden,Driver,Librarian,Staff,Accountant,Receptionist,HR")]
+[Authorize]
 public class TeacherAttendanceController : ControllerBase
 {
     private readonly ITeacherAttendanceService _service;
@@ -21,6 +22,7 @@ public class TeacherAttendanceController : ControllerBase
 
     // GET: api/teacher/attendance/today
     [HttpGet("today")]
+    [RequirePermission("attendance.staff.staff_attendance.view")]
     public async Task<IActionResult> GetTodayAttendance()
     {
         try
@@ -53,6 +55,7 @@ public class TeacherAttendanceController : ControllerBase
 
     // GET: api/teacher/attendance/history
     [HttpGet("history")]
+    [RequirePermission("attendance.staff.staff_attendance.view")]
     public async Task<IActionResult> GetHistory(
         [FromQuery] TeacherAttendanceFilterDto filter)
     {
@@ -86,6 +89,7 @@ public class TeacherAttendanceController : ControllerBase
 
     // POST: api/teacher/attendance/check-in
     [HttpPost("check-in")]
+    [RequirePermission("attendance.staff.staff_attendance.create")]
     public async Task<IActionResult> CheckIn(
         [FromBody] TeacherCheckInDto dto)
     {
@@ -119,6 +123,7 @@ public class TeacherAttendanceController : ControllerBase
 
     // POST: api/teacher/attendance/check-out
     [HttpPost("check-out")]
+    [RequirePermission("attendance.staff.staff_attendance.edit")]
     public async Task<IActionResult> CheckOut(
         [FromBody] TeacherCheckOutDto dto)
     {
@@ -152,6 +157,7 @@ public class TeacherAttendanceController : ControllerBase
 
     // POST: api/teacher/attendance/corrections
     [HttpPost("corrections")]
+    [RequirePermission("attendance.staff.staff_attendance.create")]
     public async Task<IActionResult> CreateCorrection(
         [FromBody] CreateAttendanceCorrectionDto dto)
     {
@@ -193,6 +199,7 @@ public class TeacherAttendanceController : ControllerBase
 
     // GET: api/teacher/attendance/corrections
     [HttpGet("corrections")]
+    [RequirePermission("attendance.staff.staff_attendance.view")]
     public async Task<IActionResult> GetCorrections()
     {
         try

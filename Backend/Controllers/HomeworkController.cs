@@ -3,6 +3,7 @@ namespace SMS.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -32,7 +33,7 @@ public class HomeworkController : ControllerBase
     /// Get dropdown options for Classes, Subjects, Statuses, and Academic Years filters
     /// </summary>
     [HttpGet("options")]
-    [Authorize(Roles = "Admin,Teacher,Student,Parent")]
+    [RequirePermission("homework.assignments.homework_list.view")]
     public async Task<IActionResult> GetHomeworkDropdownOptions()
     {
         var dbClasses = (await _context.Classes
@@ -92,7 +93,7 @@ public class HomeworkController : ControllerBase
     /// Get all homework assignments with search, class, subject, status, date filtering & pagination
     /// </summary>
     [HttpGet]
-    [Authorize(Roles = "Admin,Teacher,Student,Parent")]
+    [RequirePermission("homework.assignments.homework_list.view")]
     public async Task<IActionResult> GetAllHomework(
         [FromQuery] string? search,
         [FromQuery] string? className,
@@ -185,7 +186,7 @@ public class HomeworkController : ControllerBase
     // =========================================================
 
     [HttpGet("{id}")]
-    [Authorize(Roles = "Admin,Teacher,Student,Parent")]
+    [RequirePermission("homework.assignments.homework_list.view")]
     public async Task<IActionResult> GetHomeworkById(int id)
     {
         try
@@ -222,7 +223,7 @@ public class HomeworkController : ControllerBase
     // =========================================================
 
     [HttpPost]
-    [Authorize(Roles = "Admin,Teacher")]
+    [RequirePermission("homework.assignments.homework_list.create")]
     public async Task<IActionResult> CreateHomework([FromBody] HomeworkCreateDto dto)
     {
         DateTime due = DateTime.UtcNow.AddDays(7);
@@ -269,7 +270,7 @@ public class HomeworkController : ControllerBase
     // =========================================================
 
     [HttpPut("{id}")]
-    [Authorize(Roles = "Admin,Teacher")]
+    [RequirePermission("homework.assignments.homework_list.edit")]
     public async Task<IActionResult> UpdateHomework(int id, [FromBody] HomeworkCreateDto dto)
     {
         try
@@ -325,7 +326,7 @@ public class HomeworkController : ControllerBase
     // =========================================================
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "Admin,Teacher")]
+    [RequirePermission("homework.assignments.homework_list.delete")]
     public async Task<IActionResult> DeleteHomework(int id)
     {
         try
@@ -351,7 +352,7 @@ public class HomeworkController : ControllerBase
     // =========================================================
 
     [HttpGet("student")]
-    [Authorize(Roles = "Admin,Teacher,Student,Parent")]
+    [RequirePermission("homework.assignments.homework_list.view")]
     public IActionResult GetStudentHomework(
         [FromQuery] int? studentId = 1,
         [FromQuery] string? academicYear = "2026-27",

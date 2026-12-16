@@ -235,16 +235,7 @@ axiosClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
     config.headers.set('Authorization', `Bearer ${token}`);
   }
 
-  // 3. Attach optional context headers (Role, Branch, Academic Year)
-  try {
-    const storedUser = localStorage.getItem('auth_user');
-    if (storedUser) {
-      const parsed = JSON.parse(storedUser);
-      if (parsed?.role) {
-        config.headers.set('X-User-Role', parsed.role);
-      }
-    }
-  } catch {}
+  // 3. Attach optional context headers (Branch, Academic Year). X-User-Role is never sent from client storage.
 
   const branch = typeof window !== 'undefined'
     ? (new URLSearchParams(window.location.search).get('branch') || new URLSearchParams(window.location.search).get('branchId') || '')

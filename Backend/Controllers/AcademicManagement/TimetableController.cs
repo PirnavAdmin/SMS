@@ -6,6 +6,7 @@ namespace SMS.Api.Controllers.AcademicManagement
     using Microsoft.AspNetCore.Authorization;
     using Microsoft.AspNetCore.Mvc;
     using Microsoft.EntityFrameworkCore;
+    using SMS.Api.Authorization;
     using SMS.Api.Data;
     using SMS.Api.Dtos;
     using SMS.Api.Exceptions;
@@ -39,7 +40,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// Get dropdown options for Academic Years and Days of the Week
         /// </summary>
         [HttpGet("options")]
-        [Authorize]
+        [RequirePermission("academics.timetable.class_timetable.view")]
         public async Task<IActionResult> GetTimetableDropdownOptions()
         {
             var academicYears = await _context.AcademicYears
@@ -93,7 +94,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// Get Student Class Schedule Timetable (supports Academic Year & Day Filter: Monday, Tuesday, etc.)
         /// </summary>
         [HttpGet("student")]
-        [Authorize]
+        [RequirePermission("academics.timetable.class_timetable.view")]
         public async Task<IActionResult> GetStudentTimetable(
             [FromQuery] int classId = 0,
             [FromQuery] int sectionId = 0,
@@ -143,7 +144,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpGet("class-grid")]
-        [Authorize]
+        [RequirePermission("academics.timetable.class_timetable.view")]
         public async Task<IActionResult> GetClassTimetableGrid(
             [FromQuery] int classId = 0, 
             [FromQuery] int sectionId = 0, 
@@ -190,7 +191,7 @@ namespace SMS.Api.Controllers.AcademicManagement
 
         [HttpGet("periods")]
         [HttpGet("/api/academics/periods")]
-        [Authorize]
+        [RequirePermission("academics.timetable.period_settings.view")]
         public async Task<IActionResult> GetPeriodSettings()
         {
             try
@@ -206,7 +207,7 @@ namespace SMS.Api.Controllers.AcademicManagement
 
         [HttpGet("all")]
         [HttpGet("/api/academics/timetable/all")]
-        [Authorize]
+        [RequirePermission("academics.timetable.class_timetable.view")]
         public async Task<IActionResult> GetAllTimetableSlots([FromQuery] string? academicYear = null)
         {
             try
@@ -274,7 +275,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpGet("/api/academics/timetable")]
-        [Authorize]
+        [RequirePermission("academics.timetable.class_timetable.view")]
         public async Task<IActionResult> GetAcademicsTimetable(
             [FromQuery] string classId,
             [FromQuery] string section,
@@ -365,7 +366,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpGet("teacher/{teacherId:int}")]
-        [Authorize]
+        [RequirePermission("academics.timetable.class_timetable.view")]
         public async Task<IActionResult> GetTeacherTimetable(int teacherId, [FromQuery] string? academicYear = null)
         {
             try
@@ -388,7 +389,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpGet("subjects-for-class")]
-        [Authorize]
+        [RequirePermission("academics.timetable.class_timetable.view")]
         public async Task<IActionResult> GetSubjectsForClass([FromQuery] int classId, [FromQuery] int sectionId)
         {
             try
@@ -407,7 +408,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// </summary>
         [HttpGet("class-details")]
         [HttpGet("/api/academics/class-details")]
-        [Authorize]
+        [RequirePermission("academics.timetable.class_timetable.view")]
         public async Task<IActionResult> GetClassDetails([FromQuery] string className, [FromQuery] string? section = "A")
         {
             try
@@ -476,7 +477,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// Save (Create or Update) a period master setting slot
         /// </summary>
         [HttpPost("period")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.timetable.period_settings.edit")]
         public async Task<IActionResult> SavePeriodSetting([FromBody] SavePeriodSettingDto dto)
         {
             try
@@ -498,7 +499,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// Delete a period master setting slot
         /// </summary>
         [HttpDelete("period/{id:int}")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.timetable.period_settings.delete")]
         public async Task<IActionResult> DeletePeriodSetting(int id)
         {
             try
@@ -521,7 +522,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// </summary>
         [HttpPost("periods/sync")]
         [HttpPost("/api/academics/periods/sync")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.timetable.period_settings.edit")]
         public async Task<IActionResult> SyncPeriodSettings([FromBody] List<SavePeriodSettingDto> dtos)
         {
             try
@@ -540,7 +541,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// </summary>
         [HttpPost("slot")]
         [HttpPost("/api/academics/timetable/slot")]
-        [Authorize(Roles = "SuperAdmin,Admin,Teacher,Principal")]
+        [RequirePermission("academics.timetable.class_timetable.edit")]
         public async Task<IActionResult> SaveTimetableSlot([FromBody] SaveTimetableSlotDto dto)
         {
             try
@@ -567,7 +568,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// </summary>
         [HttpDelete("slot/{id:int}")]
         [HttpDelete("/api/academics/timetable/slot/{id:int}")]
-        [Authorize(Roles = "SuperAdmin,Admin,Teacher,Principal")]
+        [RequirePermission("academics.timetable.class_timetable.delete")]
         public async Task<IActionResult> DeleteTimetableSlot(int id)
         {
             try
@@ -586,7 +587,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// </summary>
         [HttpDelete("class")]
         [HttpDelete("/api/academics/timetable/class")]
-        [Authorize]
+        [RequirePermission("academics.timetable.class_timetable.delete")]
         public async Task<IActionResult> ClearClassTimetable( 
             [FromQuery] string className,
             [FromQuery] string section,
@@ -631,7 +632,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// Publish or draft a class section weekly timetable grid status
         /// </summary>
         [HttpPost("publish")]
-        [Authorize]
+        [RequirePermission("academics.timetable.class_timetable.publish")]
         public async Task<IActionResult> PublishTimetable([FromBody] PublishTimetableDto dto)
         {
             try
@@ -653,7 +654,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// Copy all timetable slot mappings from source class-section to target class-section
         /// </summary>
         [HttpPost("copy")]
-        [Authorize]
+        [RequirePermission("academics.timetable.class_timetable.create")]
         public async Task<IActionResult> CopyTimetable([FromBody] CopyTimetableDto dto)
         {
             try
@@ -675,7 +676,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// Auto-generate timetable slots based on school timings, breaks, and working days
         /// </summary>
         [HttpPost("/api/academics/timetable/generate")]
-        [Authorize]
+        [RequirePermission("academics.timetable.class_timetable.create")]
         public async Task<IActionResult> GenerateTimetable([FromBody] GenerateTimetableRequestDto dto, System.Threading.CancellationToken cancellationToken = default)
         {
             try
@@ -693,7 +694,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// Validate the weekly timetable grid for a class section to check clashes
         /// </summary>
         [HttpPost("/api/academics/timetable/validate")]
-        [Authorize]
+        [RequirePermission("academics.timetable.class_timetable.view")]
         public async Task<IActionResult> ValidateTimetable([FromQuery] int classId, [FromQuery] int sectionId, [FromQuery] string? academicYear = null)
         {
             try
@@ -716,7 +717,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// </summary>
         [HttpGet("substitutions")]
         [HttpGet("/api/academics/timetable/substitutions")]
-        [Authorize]
+        [RequirePermission("academics.timetable.substitutions.view")]
         public async Task<IActionResult> GetTeacherSubstitutions(
             [FromQuery] string? date = null,
             [FromQuery] string? teacherName = null, 
@@ -756,7 +757,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// </summary>
         [HttpGet("substitutions/absent-teachers")]
         [HttpGet("/api/academics/timetable/substitutions/absent-teachers")]
-        [Authorize]
+        [RequirePermission("academics.timetable.substitutions.view")]
         public async Task<IActionResult> GetAbsentTeachersSchedule(
             [FromQuery] string? date = null,
             [FromQuery] string? academicYear = null,
@@ -790,7 +791,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// </summary>
         [HttpGet("substitutions/leisure-teachers")]
         [HttpGet("/api/academics/timetable/substitutions/leisure-teachers")]
-        [Authorize]
+        [RequirePermission("academics.timetable.substitutions.view")]
         public async Task<IActionResult> GetAvailableLeisureTeachers(
             [FromQuery] string date,
             [FromQuery] string? dayOfWeek,
@@ -830,7 +831,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// </summary>
         [HttpPost("substitutions/assign")]
         [HttpPost("/api/academics/timetable/substitutions/assign")]
-        [Authorize(Roles = "SuperAdmin,Admin,Teacher,Principal")]
+        [RequirePermission("academics.timetable.substitutions.assign")]
         public async Task<IActionResult> AssignSubstitution([FromBody] AssignTeacherSubstitutionDto dto)
         {
             try
@@ -854,7 +855,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// </summary>
         [HttpPost("substitutions/auto-replace")]
         [HttpPost("/api/academics/timetable/substitutions/auto-replace")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.timetable.substitutions.assign")]
         public async Task<IActionResult> AutoReplaceSubstitutions([FromBody] AutoReplaceSubstitutionsRequestDto dto)
         {
             try
@@ -878,7 +879,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         /// </summary>
         [HttpDelete("substitutions/{id:int}")]
         [HttpDelete("/api/academics/timetable/substitutions/{id:int}")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.timetable.substitutions.delete")]
         public async Task<IActionResult> CancelSubstitution(int id)
         {
             try

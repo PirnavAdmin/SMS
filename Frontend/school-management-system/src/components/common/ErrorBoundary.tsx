@@ -1,5 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from "react";
 import { AlertTriangle, RefreshCw, RotateCcw } from "lucide-react";
+import { isChunkLoadError, tryReloadOnceForChunkError } from "../../utils/lazyRetry";
 
 interface Props {
   children: ReactNode;
@@ -19,13 +20,7 @@ interface FriendlyError {
 function getMeaningfulError(error: Error | null): FriendlyError {
   const raw = (error?.message || "").toLowerCase();
 
-  if (
-    raw.includes("dynamically imported module") ||
-    raw.includes("loading chunk") ||
-    raw.includes("loading css chunk") ||
-    raw.includes("chunkloaderror") ||
-    raw.includes("importing a module script failed")
-  ) {
+  if (isChunkLoadError(error)) {
     return {
       title: "Unable to Load This Section",
       description:
@@ -80,6 +75,9 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error("Uncaught error in React component tree:", error, errorInfo);
+    if (isChunkLoadError(error)) {
+      tryReloadOnceForChunkError();
+    }
   }
 
   private handleReload = () => {

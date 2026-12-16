@@ -125,13 +125,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const authCtx = useAuth() || {};
   const role = authCtx.role || 'admin';
   const user = authCtx.user;
+  const dynamicPermissions = authCtx.dynamicPermissions || [];
+  const permissionsLoaded = Boolean(authCtx.permissionsLoaded);
+  const permissionsFallback = Boolean(authCtx.permissionsFallback);
   const selectedBranch = authCtx.selectedBranch;
   const selectedAcademicYear = authCtx.selectedAcademicYear;
   const safeRole = (role || user?.role || '').toLowerCase();
   const isSuperAdmin = safeRole.includes("super admin") || safeRole.includes("superadmin");
   const isAdmin = safeRole.includes("admin") || safeRole.includes("principal");
   const staffIdentityText = `${safeRole} ${user?.role || ''} ${user?.designation || ''} ${user?.department || ''}`.toLowerCase();
-  const isCanteenUser = !isSuperAdmin && !isAdmin && (
+  const isCanteenUser = !permissionsLoaded && !isSuperAdmin && !isAdmin && (
     staffIdentityText.includes("canteen") ||
     staffIdentityText.includes("cafeteria") ||
     staffIdentityText.includes("kitchen") ||
@@ -1299,7 +1302,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           items: [
             { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
             { id: "virtual-id", label: "Virtual ID Card", icon: CreditCard },
-            // { id: "ai-assistant", label: "AI ERP Assistant", icon: Sparkles }, /* Temporarily commented out */
             {
               id: "staff",
               label:
@@ -1387,13 +1389,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
             { id: "events", label: "Events & Holidays", icon: Calendar },
             { id: "sports", label: "Sports Management", icon: Trophy },
             { id: "reports", label: "School Reports", icon: BarChart3 },
+            { id: "users", label: "Roles & Access", icon: Users },
             { id: "settings", label: "Settings", icon: Settings },
           ],
         },
       ])
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => hasModuleAccess(effectiveRbacRole, item.id)),
+      items: group.items.filter((item) => hasModuleAccess(effectiveRbacRole, item.id, dynamicPermissions, permissionsLoaded, permissionsFallback)),
     }))
     .filter((group: any) => group.items.length > 0 || group.isFinanceSection);
 

@@ -3,6 +3,7 @@ namespace SMS.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -19,17 +20,33 @@ using System.Threading.Tasks;
 public class PayrollProcessingController : ControllerBase
 {
     private readonly AppDbContext _context;
+    private readonly IRbacScopeGuard _scopeGuard;
 
-    public PayrollProcessingController(AppDbContext context)
+    public PayrollProcessingController(AppDbContext context, IRbacScopeGuard scopeGuard)
     {
         _context = context;
+        _scopeGuard = scopeGuard;
+    }
+
+    private async Task<bool> IsBranchAuthorizedAsync(string? branch = null)
+    {
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "staff", HttpContext.RequestAborted);
+        return await _scopeGuard.IsBranchAuthorizedAsync(ctx, branch, HttpContext.RequestAborted);
     }
 
     // Configurations
     [HttpGet("configurations")]
+    [RequirePermission("staff.payroll.payroll_engine.view")]
     public async Task<IActionResult> GetConfigurations()
     {
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "staff", HttpContext.RequestAborted);
+        if (!await _scopeGuard.IsBranchAuthorizedAsync(ctx, null, HttpContext.RequestAborted)) return Forbid();
         var configs = await _context.PayrollConfigs.AsNoTracking().ToListAsync();
+        if (!ctx.IsSuperAdmin && (!ctx.Scope.AllBranches || ctx.Scope.RestrictedBranchIds.Count > 0))
+        {
+            var allowedNames = await _scopeGuard.GetAllowedBranchNamesAsync(ctx, HttpContext.RequestAborted);
+            configs = configs.Where(c => string.IsNullOrWhiteSpace(c.Branch) || c.Branch.Equals("All", StringComparison.OrdinalIgnoreCase) || allowedNames.Contains(c.Branch)).ToList();
+        }
         var dtos = configs.Select(c => new PayrollConfigDto
         {
             PayrollConfigId = c.PayrollConfigId,
@@ -51,8 +68,11 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("configurations")]
+    [RequirePermission("staff.payroll.payroll_engine.create")]
     public async Task<IActionResult> CreateConfiguration([FromBody] PayrollConfigDto dto)
     {
+        if (dto == null) return BadRequest(new { success = false, message = "Payroll configuration is required." });
+        if (!await IsBranchAuthorizedAsync(dto.Branch)) return Forbid();
         var entity = new PayrollConfig
         {
             PayrollName = dto.PayrollName,
@@ -78,8 +98,11 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPut("configurations/{id:int}")]
+    [RequirePermission("staff.payroll.payroll_engine.edit")]
     public async Task<IActionResult> UpdateConfiguration(int id, [FromBody] PayrollConfigDto dto)
     {
+        if (dto == null) return BadRequest(new { success = false, message = "Payroll configuration is required." });
+        if (!await IsBranchAuthorizedAsync(dto.Branch)) return Forbid();
         var entity = await _context.PayrollConfigs.FindAsync(id);
         if (entity == null) return NotFound(new { success = false, message = "Configuration not found." });
 
@@ -101,8 +124,10 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpDelete("configurations/{id:int}")]
+    [RequirePermission("staff.payroll.payroll_engine.delete")]
     public async Task<IActionResult> DeleteConfiguration(int id)
     {
+        if (!await IsBranchAuthorizedAsync()) return Forbid();
         var entity = await _context.PayrollConfigs.FindAsync(id);
         if (entity == null) return NotFound(new { success = false, message = "Configuration not found." });
 
@@ -112,8 +137,10 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPut("configurations/{id:int}/activate")]
+    [RequirePermission("staff.payroll.payroll_engine.edit")]
     public async Task<IActionResult> ActivateConfiguration(int id)
     {
+        if (!await IsBranchAuthorizedAsync()) return Forbid();
         var entity = await _context.PayrollConfigs.FindAsync(id);
         if (entity == null) return NotFound(new { success = false, message = "Configuration not found." });
 
@@ -131,8 +158,10 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPut("configurations/{id:int}/deactivate")]
+    [RequirePermission("staff.payroll.payroll_engine.edit")]
     public async Task<IActionResult> DeactivateConfiguration(int id)
     {
+        if (!await IsBranchAuthorizedAsync()) return Forbid();
         var entity = await _context.PayrollConfigs.FindAsync(id);
         if (entity == null) return NotFound(new { success = false, message = "Configuration not found." });
 
@@ -143,6 +172,7 @@ public class PayrollProcessingController : ControllerBase
 
     // Salary Components
     [HttpGet("components")]
+    [RequirePermission("staff.payroll.payroll_engine.view")]
     public async Task<IActionResult> GetSalaryComponents()
     {
         var components = await _context.SalaryComponents.AsNoTracking().ToListAsync();
@@ -162,6 +192,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("components")]
+    [RequirePermission("staff.payroll.payroll_engine.create")]
     public async Task<IActionResult> CreateSalaryComponent([FromBody] SalaryComponentDto dto)
     {
         var entity = new SalaryComponent
@@ -184,6 +215,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPut("components/{id:int}")]
+    [RequirePermission("staff.payroll.payroll_engine.edit")]
     public async Task<IActionResult> UpdateSalaryComponent(int id, [FromBody] SalaryComponentDto dto)
     {
         var entity = await _context.SalaryComponents.FindAsync(id);
@@ -204,6 +236,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpDelete("components/{id:int}")]
+    [RequirePermission("staff.payroll.payroll_engine.delete")]
     public async Task<IActionResult> DeleteSalaryComponent(int id)
     {
         var entity = await _context.SalaryComponents.FindAsync(id);
@@ -219,7 +252,32 @@ public class PayrollProcessingController : ControllerBase
     [HttpGet("payslips")]
     public async Task<IActionResult> GetPayslips([FromQuery] string? month, [FromQuery] int? year)
     {
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "staff", HttpContext.RequestAborted);
+        var hasEngineView = await _scopeGuard.HasPermissionAsync(ctx, "staff.payroll.payroll_engine.view", null, HttpContext.RequestAborted);
+        var hasMyPayslipsView = await _scopeGuard.HasPermissionAsync(ctx, "staff.payroll.my_payslips.view", null, HttpContext.RequestAborted);
+        if (!hasEngineView && !hasMyPayslipsView) return Forbid();
+
         var query = _context.Payslips.AsNoTracking().AsQueryable();
+
+        if (!hasEngineView)
+        {
+            if (!ctx.Scope.LinkedStaffId.HasValue) return Forbid();
+            var staffIdStr = ctx.Scope.LinkedStaffId.Value.ToString();
+            var staffEmpId = await _context.Staff.AsNoTracking()
+                .Where(s => s.StaffId == ctx.Scope.LinkedStaffId.Value)
+                .Select(s => s.EmployeeId)
+                .FirstOrDefaultAsync(HttpContext.RequestAborted);
+            query = query.Where(p => p.EmployeeId == staffIdStr || (!string.IsNullOrEmpty(staffEmpId) && p.EmpId == staffEmpId));
+        }
+        else if (!ctx.IsSuperAdmin)
+        {
+            if (!ctx.Scope.AllBranches && ctx.Scope.AllowedBranchIds.Count == 0) return Forbid();
+            if (!ctx.Scope.AllBranches || ctx.Scope.RestrictedBranchIds.Count > 0)
+            {
+                var allowedNames = await _scopeGuard.GetAllowedBranchNamesAsync(ctx, HttpContext.RequestAborted);
+                query = query.Where(p => string.IsNullOrEmpty(p.Branch) || allowedNames.Contains(p.Branch));
+            }
+        }
 
         if (!string.IsNullOrWhiteSpace(month))
         {
@@ -285,8 +343,10 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("process/step8-publish")]
+    [RequirePermission("staff.payroll.payroll_engine.publish")]
     public async Task<IActionResult> PublishPayslipsAndDisburse([FromQuery] string? month = null, [FromQuery] int? year = null)
     {
+        if (!await IsBranchAuthorizedAsync()) return Forbid();
         string targetMonth = !string.IsNullOrWhiteSpace(month) ? month.Trim() : DateTime.UtcNow.ToString("MMMM");
         int targetYear = year ?? DateTime.UtcNow.Year;
 
@@ -308,10 +368,12 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("payslips/{id:int}/pay")]
+    [RequirePermission("staff.payroll.payroll_engine.pay")]
     public async Task<IActionResult> PayPayslip(int id, [FromBody] PayslipPaymentDto? dto)
     {
         var payslip = await _context.Payslips.FindAsync(id);
         if (payslip == null) return NotFound(new { success = false, message = "Payslip not found." });
+        if (!string.IsNullOrWhiteSpace(payslip.Branch) && !await IsBranchAuthorizedAsync(payslip.Branch)) return Forbid();
 
         payslip.Status = "Paid";
         payslip.PaymentDate = dto?.PaymentDate ?? DateTime.UtcNow.ToString("yyyy-MM-dd");
@@ -387,8 +449,10 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpGet("finance-summary")]
+    [RequirePermission("staff.payroll.payroll_engine.view")]
     public async Task<IActionResult> GetPayrollFinanceSummary([FromQuery] string? month, [FromQuery] int? year, [FromQuery] string? branch)
     {
+        if (!await IsBranchAuthorizedAsync(branch)) return Forbid();
         string targetMonth = !string.IsNullOrWhiteSpace(month) ? month.Trim() : DateTime.UtcNow.ToString("MMMM");
         int targetYear = year ?? DateTime.UtcNow.Year;
 
@@ -452,8 +516,10 @@ public class PayrollProcessingController : ControllerBase
 
     // Reports - Completely Dynamic from Database Records
     [HttpGet("reports/{reportType}")]
+    [RequirePermission("staff.payroll.payroll_engine.view")]
     public async Task<IActionResult> GetPayrollReport(string reportType, [FromQuery] string? month = null, [FromQuery] int? year = null)
     {
+        if (!await IsBranchAuthorizedAsync()) return Forbid();
         string targetMonth = !string.IsNullOrWhiteSpace(month) ? month.Trim() : DateTime.UtcNow.ToString("MMMM");
         int targetYear = year ?? DateTime.UtcNow.Year;
 
@@ -524,6 +590,7 @@ public class PayrollProcessingController : ControllerBase
     // =========================================================
 
     [HttpGet("salary-structures")]
+    [RequirePermission("staff.payroll.payroll_engine.view")]
     public async Task<IActionResult> GetSalaryStructures()
     {
         var list = await _context.SalaryStructures
@@ -535,6 +602,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("salary-structures")]
+    [RequirePermission("staff.payroll.payroll_engine.create")]
     public async Task<IActionResult> CreateSalaryStructure([FromBody] SalaryStructureCreateDto dto)
     {
         var s = new SalaryStructure
@@ -583,6 +651,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPut("salary-structures/{id:int}")]
+    [RequirePermission("staff.payroll.payroll_engine.edit")]
     public async Task<IActionResult> UpdateSalaryStructure(int id, [FromBody] SalaryStructureCreateDto dto)
     {
         var s = await _context.SalaryStructures
@@ -655,6 +724,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpDelete("salary-structures/{id:int}")]
+    [RequirePermission("staff.payroll.payroll_engine.delete")]
     public async Task<IActionResult> DeleteSalaryStructure(int id)
     {
         var s = await _context.SalaryStructures.FindAsync(id);
@@ -685,6 +755,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("salary-structures/{id:int}/clone")]
+    [RequirePermission("staff.payroll.payroll_engine.create")]
     public async Task<IActionResult> CloneSalaryStructure(int id)
     {
         var source = await _context.SalaryStructures
@@ -734,8 +805,10 @@ public class PayrollProcessingController : ControllerBase
     // =========================================================
 
     [HttpGet("salary-assignments")]
+    [RequirePermission("staff.payroll.payroll_engine.view")]
     public async Task<IActionResult> GetSalaryAssignments()
     {
+        if (!await IsBranchAuthorizedAsync()) return Forbid();
         var assignments = await _context.EmployeeSalaryAssignments
             .Include(a => a.Staff)
             .Include(a => a.Structure)
@@ -772,8 +845,10 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("salary-assignments")]
+    [RequirePermission("staff.payroll.payroll_engine.edit")]
     public async Task<IActionResult> AssignSalaryStructure([FromBody] EmployeeSalaryAssignmentCreateDto dto)
     {
+        if (!await IsBranchAuthorizedAsync()) return Forbid();
         Staff? staff = null;
         if (int.TryParse(dto.EmployeeId, out int parsedStaffId))
         {
@@ -991,8 +1066,10 @@ public class PayrollProcessingController : ControllerBase
     // =========================================================
 
     [HttpGet("runs")]
+    [RequirePermission("staff.payroll.payroll_engine.view")]
     public async Task<IActionResult> GetPayrollRuns([FromQuery] string? month, [FromQuery] string? category, [FromQuery] string? department)
     {
+        if (!await IsBranchAuthorizedAsync()) return Forbid();
         var query = _context.PayrollRuns.AsNoTracking().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(month))
@@ -1041,8 +1118,11 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("runs/upsert")]
+    [RequirePermission("staff.payroll.payroll_engine.create")]
     public async Task<IActionResult> UpsertPayrollRun([FromBody] PayrollRunDto dto)
     {
+        if (dto == null) return BadRequest(new { success = false, message = "Payroll run data is required." });
+        if (!await IsBranchAuthorizedAsync(dto.Branch)) return Forbid();
         if (string.IsNullOrEmpty(dto.EmployeeId) || string.IsNullOrEmpty(dto.PayrollMonth))
         {
             return BadRequest(new { success = false, message = "EmployeeId and PayrollMonth are required." });
@@ -1112,8 +1192,11 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPut("runs/{id}")]
+    [RequirePermission("staff.payroll.payroll_engine.edit")]
     public async Task<IActionResult> UpdatePayrollRun(string id, [FromBody] PayrollRunDto dto)
     {
+        if (dto == null) return BadRequest(new { success = false, message = "Payroll run data is required." });
+        if (!await IsBranchAuthorizedAsync(dto.Branch)) return Forbid();
         int runId = 0;
         PayrollRun? existing = null;
 
@@ -1159,8 +1242,10 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpDelete("runs/{id}")]
+    [RequirePermission("staff.payroll.payroll_engine.delete")]
     public async Task<IActionResult> DeletePayrollRun(string id)
     {
+        if (!await IsBranchAuthorizedAsync()) return Forbid();
         int runId = 0;
         PayrollRun? existing = null;
 
@@ -1180,8 +1265,11 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("payslips")]
+    [RequirePermission("staff.payroll.payroll_engine.create")]
     public async Task<IActionResult> CreatePayslip([FromBody] PayslipCreateDto dto)
     {
+        if (dto == null) return BadRequest(new { success = false, message = "Payslip data is required." });
+        if (!await IsBranchAuthorizedAsync(dto.Branch)) return Forbid();
         if (dto == null) return BadRequest(new { success = false, message = "Payslip data is required." });
 
         // Parse month and year
@@ -1328,10 +1416,12 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpDelete("payslips/{id:int}")]
+    [RequirePermission("staff.payroll.payroll_engine.delete")]
     public async Task<IActionResult> DeletePayslip(int id)
     {
         var existing = await _context.Payslips.FindAsync(id);
         if (existing == null) return NotFound(new { success = false, message = "Payslip not found." });
+        if (!string.IsNullOrWhiteSpace(existing.Branch) && !await IsBranchAuthorizedAsync(existing.Branch)) return Forbid();
 
         _context.Payslips.Remove(existing);
         await _context.SaveChangesAsync();

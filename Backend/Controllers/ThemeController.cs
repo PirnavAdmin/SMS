@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Models;
 
@@ -170,7 +171,7 @@ namespace SMS.Api.Controllers
         // POST: api/Theme/superadmin
         [HttpPost("superadmin")]
         [HttpPut("superadmin")]
-        [AllowAnonymous]
+        [Authorize(Roles = "SuperAdmin,Super Admin")]
         public async Task<IActionResult> UpdateSuperAdminTheme([FromBody] ApplyThemeRequestDto dto)
         {
             if (dto == null) return BadRequest(new { success = false, message = "Payload required." });
@@ -221,7 +222,7 @@ namespace SMS.Api.Controllers
 
         // POST: api/Theme/superadmin/reset
         [HttpPost("superadmin/reset")]
-        [AllowAnonymous]
+        [Authorize(Roles = "SuperAdmin,Super Admin")]
         public async Task<IActionResult> ResetSuperAdminTheme()
         {
             try
@@ -250,7 +251,8 @@ namespace SMS.Api.Controllers
         // POST: api/Theme/school-default
         [HttpPost("school-default")]
         [HttpPut("school-default")]
-        [AllowAnonymous]
+        [BranchIndependent]
+        [RequirePermission("settings.system.theme.edit")]
         public async Task<IActionResult> UpdateSchoolDefaultTheme([FromBody] ApplyThemeRequestDto dto)
         {
             if (dto == null) return BadRequest(new { success = false, message = "Payload required." });
@@ -289,7 +291,8 @@ namespace SMS.Api.Controllers
 
         // POST: api/Theme/school-default/reset
         [HttpPost("school-default/reset")]
-        [AllowAnonymous]
+        [BranchIndependent]
+        [RequirePermission("settings.system.theme.edit")]
         public async Task<IActionResult> ResetSchoolDefaultTheme()
         {
             try
@@ -319,7 +322,7 @@ namespace SMS.Api.Controllers
         // POST: api/Theme/user
         [HttpPost("user")]
         [HttpPut("user")]
-        [AllowAnonymous]
+        [Authorize]
         public async Task<IActionResult> UpdateUserTheme([FromBody] ApplyThemeRequestDto dto)
         {
             if (dto == null) return BadRequest(new { success = false, message = "Payload required." });
@@ -371,7 +374,7 @@ namespace SMS.Api.Controllers
         // POST: api/Theme/user/reset
         [HttpPost("user/reset")]
         [HttpDelete("user")]
-        [AllowAnonymous]
+        [Authorize]
         public async Task<IActionResult> ResetUserTheme([FromQuery] string? userKey)
         {
             try

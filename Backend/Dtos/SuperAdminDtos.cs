@@ -364,8 +364,11 @@ public class TenantDatabaseHealthDto
     public string ApplicationType { get; set; } = "SMS";
     public string ProvisioningStatus { get; set; } = string.Empty;
     public bool IsReachable { get; set; }
+    public bool IsSchemaReady { get; set; }
     public string? CurrentSchemaVersion { get; set; }
     public int PendingMigrationsCount { get; set; }
+    public int MissingSchemaObjectsCount { get; set; }
+    public string? SchemaDiagnostics { get; set; }
     public string Message { get; set; } = string.Empty;
     public DateTime CheckedAt { get; set; } = DateTime.UtcNow;
 }

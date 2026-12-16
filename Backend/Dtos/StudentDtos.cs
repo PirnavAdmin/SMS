@@ -260,6 +260,14 @@ public class StudentFilterDto
 
     [Range(1, 10000)]
     public int PageSize { get; set; } = 10000;
+
+    [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public List<int>? AllowedBranchIds { get; set; }
+
+    [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public List<int>? AllowedStudentIds { get; set; }
 }
 
 // Used for active/inactive status changes

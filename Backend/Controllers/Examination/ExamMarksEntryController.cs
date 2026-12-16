@@ -2,6 +2,7 @@ namespace SMS.Api.Controllers.Examination;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Examination;
 using SMS.Api.Services.Interfaces.Examination;
 using System.Threading.Tasks;
@@ -13,17 +14,19 @@ using System.Threading.Tasks;
 public class ExamMarksEntryController : ControllerBase
 {
     private readonly IExamMarksEntryService _service;
+    private readonly IRbacScopeGuard _scopeGuard;
 
-    public ExamMarksEntryController(IExamMarksEntryService service)
+    public ExamMarksEntryController(IExamMarksEntryService service, IRbacScopeGuard scopeGuard)
     {
         _service = service;
+        _scopeGuard = scopeGuard;
     }
 
     /// <summary>
     /// Get dropdown options for Marks Entry (Classes, Sections, Exam Subjects)
     /// </summary>
     [HttpGet("options")]
-    [Authorize]
+    [RequirePermission("examination.evaluation.marks_entry.view")]
     public async Task<IActionResult> GetMarksEntryOptions()
     {
         try
@@ -41,7 +44,7 @@ public class ExamMarksEntryController : ControllerBase
     /// Get Student Marks Sheet for a selected Class, Section, and Exam Subject (Screenshots 1, 2, 3 & 4)
     /// </summary>
     [HttpGet("students")]
-    [Authorize]
+    [RequirePermission("examination.evaluation.marks_entry.view")]
     public async Task<IActionResult> GetStudentMarksSheet(
         [FromQuery] string className = "",
         [FromQuery] string sectionName = "",
@@ -50,6 +53,9 @@ public class ExamMarksEntryController : ControllerBase
     {
         try
         {
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "examination", HttpContext.RequestAborted);
+            if (!await _scopeGuard.IsExamClassSectionSubjectAuthorizedAsync(ctx, className, sectionName, subjectCode, true, HttpContext.RequestAborted))
+                return Forbid();
             var result = await _service.GetStudentMarksSheetAsync(className, sectionName, subjectCode, search);
             return Ok(new { success = true, data = result });
         }
@@ -63,7 +69,7 @@ public class ExamMarksEntryController : ControllerBase
     /// Get all Marks Entries for a Class, Section, and optional ExamId across all subjects
     /// </summary>
     [HttpGet("class-marks")]
-    [Authorize]
+    [RequirePermission("examination.evaluation.marks_entry.view")]
     public async Task<IActionResult> GetClassMarks(
         [FromQuery] string className = "",
         [FromQuery] string sectionName = "",
@@ -71,6 +77,9 @@ public class ExamMarksEntryController : ControllerBase
     {
         try
         {
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "examination", HttpContext.RequestAborted);
+            if (!await _scopeGuard.IsExamClassSectionSubjectAuthorizedAsync(ctx, className, sectionName, null, false, HttpContext.RequestAborted))
+                return Forbid();
             var result = await _service.GetClassMarksEntriesAsync(className, sectionName, examId);
             return Ok(new { success = true, data = result });
         }
@@ -84,13 +93,17 @@ public class ExamMarksEntryController : ControllerBase
     /// Save Draft marks entry (Clicking "Save Draft")
     /// </summary>
     [HttpPost("save-draft")]
-    [Authorize]
+    [RequirePermission("examination.evaluation.marks_entry.create")]
     public async Task<IActionResult> SaveDraft([FromBody] SaveMarksSheetRequestDto request)
     {
         try
         {
             if (request == null || string.IsNullOrWhiteSpace(request.ClassName) || string.IsNullOrWhiteSpace(request.SectionName) || string.IsNullOrWhiteSpace(request.SubjectCode))
                 return BadRequest(new { success = false, message = "Class, Section, and Subject Code are required." });
+
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "examination", HttpContext.RequestAborted);
+            if (!await _scopeGuard.IsExamClassSectionSubjectAuthorizedAsync(ctx, request.ClassName, request.SectionName, request.SubjectCode, true, HttpContext.RequestAborted))
+                return Forbid();
 
             request.IsFinalSubmit = false;
             var success = await _service.SaveMarksSheetAsync(request);
@@ -115,13 +128,17 @@ public class ExamMarksEntryController : ControllerBase
     /// Submit Marks Entry final (Clicking "Submit Marks" -> Redirects to Results & Reports)
     /// </summary>
     [HttpPost("submit-marks")]
-    [Authorize]
+    [RequirePermission("examination.evaluation.marks_entry.publish")]
     public async Task<IActionResult> SubmitMarks([FromBody] SaveMarksSheetRequestDto request)
     {
         try
         {
             if (request == null || string.IsNullOrWhiteSpace(request.ClassName) || string.IsNullOrWhiteSpace(request.SectionName) || string.IsNullOrWhiteSpace(request.SubjectCode))
                 return BadRequest(new { success = false, message = "Class, Section, and Subject Code are required." });
+
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "examination", HttpContext.RequestAborted);
+            if (!await _scopeGuard.IsExamClassSectionSubjectAuthorizedAsync(ctx, request.ClassName, request.SectionName, request.SubjectCode, true, HttpContext.RequestAborted))
+                return Forbid();
 
             request.IsFinalSubmit = true;
             var success = await _service.SaveMarksSheetAsync(request);
@@ -142,13 +159,17 @@ public class ExamMarksEntryController : ControllerBase
     /// Update Student Marks entry (PUT /api/examination-new/marks-entry/update-marks)
     /// </summary>
     [HttpPut("update-marks")]
-    [Authorize]
+    [RequirePermission("examination.evaluation.marks_entry.edit")]
     public async Task<IActionResult> UpdateMarks([FromBody] SaveMarksSheetRequestDto request)
     {
         try
         {
             if (request == null || string.IsNullOrWhiteSpace(request.ClassName) || string.IsNullOrWhiteSpace(request.SectionName) || string.IsNullOrWhiteSpace(request.SubjectCode))
                 return BadRequest(new { success = false, message = "Class, Section, and Subject Code are required." });
+
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "examination", HttpContext.RequestAborted);
+            if (!await _scopeGuard.IsExamClassSectionSubjectAuthorizedAsync(ctx, request.ClassName, request.SectionName, request.SubjectCode, true, HttpContext.RequestAborted))
+                return Forbid();
 
             var success = await _service.SaveMarksSheetAsync(request);
             return Ok(new { 
@@ -167,7 +188,7 @@ public class ExamMarksEntryController : ControllerBase
     /// Clear Marks Entry sheet for a Class, Section, and Subject (DELETE /api/examination-new/marks-entry/clear-marks)
     /// </summary>
     [HttpDelete("clear-marks")]
-    [Authorize]
+    [RequirePermission("examination.evaluation.marks_entry.delete")]
     public async Task<IActionResult> ClearMarksEntries(
         [FromQuery] string className,
         [FromQuery] string sectionName,
@@ -175,6 +196,9 @@ public class ExamMarksEntryController : ControllerBase
     {
         try
         {
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "examination", HttpContext.RequestAborted);
+            if (!await _scopeGuard.IsExamClassSectionSubjectAuthorizedAsync(ctx, className, sectionName, subjectCode, true, HttpContext.RequestAborted))
+                return Forbid();
             var success = await _service.ClearMarksEntriesAsync(className, sectionName, subjectCode);
             return Ok(new { 
                 success = true, 

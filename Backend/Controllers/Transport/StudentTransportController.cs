@@ -2,9 +2,8 @@ namespace SMS.Api.Controllers;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Services.Interfaces;
-using SMS.Api.Services.Interfaces.Parent;
-using System.Security.Claims;
 using System.Threading.Tasks;
 
 [ApiController]
@@ -14,19 +13,19 @@ using System.Threading.Tasks;
 public class StudentTransportController : ControllerBase
 {
     private readonly IStudentTransportService _transportService;
-    private readonly IParentService _parentService;
+    private readonly IRbacScopeGuard _scopeGuard;
 
-    public StudentTransportController(IStudentTransportService transportService, IParentService parentService)
+    public StudentTransportController(IStudentTransportService transportService, IRbacScopeGuard scopeGuard)
     {
         _transportService = transportService;
-        _parentService = parentService;
+        _scopeGuard = scopeGuard;
     }
 
     /// <summary>
     /// Get dropdown options for Academic Years in Transport view
     /// </summary>
     [HttpGet("options")]
-    [Authorize(Roles = "Admin,Teacher,Student,Parent")]
+    [RequirePermission("transport.operations.assignments.view")]
     public async Task<IActionResult> GetTransportDropdownOptions()
     {
         var result = await _transportService.GetTransportDropdownOptionsAsync();
@@ -37,30 +36,14 @@ public class StudentTransportController : ControllerBase
     /// Get Student Transport details (Enforces rule: If student is Hosteller, she/he is excluded from transport tab)
     /// </summary>
     [HttpGet("details")]
-    [Authorize(Roles = "Admin,Teacher,Student,Parent")]
+    [RequirePermission("transport.operations.assignments.view")]
     public async Task<IActionResult> GetStudentTransportDetails(
         [FromQuery] int? studentId = null,
         [FromQuery] string? academicYear = null)
     {
-        int? targetStudentId = studentId;
-        if (User.IsInRole("Student") || User.IsInRole("Parent"))
-        {
-            var idClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
-            if (!int.TryParse(idClaim, out int userId) || userId <= 0) return Forbid();
-
-            if (User.IsInRole("Student"))
-            {
-                var ownId = await _parentService.GetStudentIdForUserAsync(userId);
-                if (!ownId.HasValue) return Forbid();
-                if (studentId.HasValue && studentId.Value > 0 && studentId.Value != ownId.Value) return Forbid();
-                targetStudentId = ownId.Value;
-            }
-            else
-            {
-                if (!studentId.HasValue || studentId.Value <= 0) return Forbid();
-                if (!await _parentService.IsStudentAssociatedWithParentAsync(userId, studentId.Value)) return Forbid();
-            }
-        }
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "transport", HttpContext.RequestAborted);
+        var (allowed, targetStudentId) = await _scopeGuard.ResolveAndAuthorizeStudentAsync(ctx, studentId, HttpContext.RequestAborted);
+        if (!allowed) return Forbid();
 
         var result = await _transportService.GetStudentTransportDetailsAsync(targetStudentId, academicYear);
         return Ok(new { success = true, data = result });

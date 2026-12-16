@@ -4,8 +4,12 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Middleware;
+using SMS.Api.Services.Rbac;
+using Microsoft.AspNetCore.Authorization;
+using Finbuckle.MultiTenant.Abstractions;
 using SMS.Api.Models;
 using SMS.Api.Models.AcademicManagement;
 using SMS.Api.Repositories.Interfaces;
@@ -19,11 +23,6 @@ using SMS.Api.Repositories.Implementations.Examination;
 using SMS.Api.Services.Interfaces.Examination;
 using SMS.Api.Services.Implementations.Examination;
 using SMS.Api.Services.Implementations.AcademicManagement;
-using SMS.Api.Services.Ai;
-using SMS.Api.Services.Ai.Interfaces;
-using SMS.Api.Services.Ai.Knowledge;
-using SMS.Api.Services.Ai.Providers;
-using SMS.Api.Services.Ai.Tools;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -66,6 +65,7 @@ else
 }
 
 builder.Services.AddSingleton<ITenantConnectionResolver, TenantConnectionResolver>();
+builder.Services.AddSingleton<ITenantSchemaReadinessValidator, TenantSchemaReadinessValidator>();
 builder.Services.AddSingleton<ITenantProvisioningQueue, TenantProvisioningQueue>();
 builder.Services.AddScoped<ITenantDatabaseProvisioner, MySqlTenantDatabaseProvisioner>();
 builder.Services.AddHostedService<TenantProvisioningWorker>();
@@ -252,81 +252,17 @@ builder.Services.AddScoped<SMS.Api.Services.Interfaces.Settings.ISettingsService
 builder.Services.AddScoped<SMS.Api.Services.Interfaces.IBackupService, SMS.Api.Services.Implementations.BackupService>();
 builder.Services.AddScoped<SMS.Api.Services.Interfaces.ILibraryService, SMS.Api.Services.Implementations.LibraryService>();
 
-// =========================================================
-// AI SCHOOL ERP ASSISTANT SERVICES & TOOLS [TEMPORARILY COMMENTED OUT]
-// =========================================================
-/*
-builder.Services.AddHttpClient();
-builder.Services.AddSingleton<IErpKnowledgeCatalog, ErpKnowledgeCatalog>();
-builder.Services.AddSingleton<UniversalIntentEngine>();
-builder.Services.AddScoped<DeterministicAiEngine>();
-builder.Services.AddScoped<GeminiAiProvider>();
-
-// 1. Student Management
-builder.Services.AddScoped<IAiTool, StudentOverviewTool>();
-builder.Services.AddScoped<IAiTool, StudentSearchTool>();
-builder.Services.AddScoped<IAiTool, StudentDetailsTool>();
-
-// 2. Parent Management
-builder.Services.AddScoped<IAiTool, ParentChildrenProfileTool>();
-
-// 3. Teacher and Staff Management
-builder.Services.AddScoped<IAiTool, AdminStaffDirectoryTool>();
-
-// 4. Admissions
-builder.Services.AddScoped<IAiTool, AdmissionSummaryTool>();
-builder.Services.AddScoped<IAiTool, AdmissionApplicationsTool>();
-
-// 5. Academic Management
-builder.Services.AddScoped<IAiTool, AdminClassesTool>();
-
-// 6. Attendance
-builder.Services.AddScoped<IAiTool, AttendanceDailySummaryTool>();
-builder.Services.AddScoped<IAiTool, AttendanceClassSummaryTool>();
-
-// 7. Finance & Fee Management
-builder.Services.AddScoped<IAiTool, FeeStudentProfileTool>();
-builder.Services.AddScoped<IAiTool, FeeCollectionStatsTool>();
-builder.Services.AddScoped<IAiTool, FeeDefaultersTool>();
-builder.Services.AddScoped<IAiTool, FeeCompareCollectionsTool>();
-
-// 8. Transport Management
-builder.Services.AddScoped<IAiTool, TransportFleetTool>();
-builder.Services.AddScoped<IAiTool, TransportStudentAssignmentsTool>();
-
-// 9. Hostel Management
-builder.Services.AddScoped<IAiTool, HostelOccupancyOverviewTool>();
-builder.Services.AddScoped<IAiTool, HostelRoomAvailabilityTool>();
-
-// 10. Examination & Results
-builder.Services.AddScoped<IAiTool, ExamStudentResultsTool>();
-builder.Services.AddScoped<IAiTool, ExamScheduleTool>();
-
-// 11. Library Management
-builder.Services.AddScoped<IAiTool, LibraryCatalogTool>();
-
-// 12. Timetable Management
-builder.Services.AddScoped<IAiTool, TimetableScheduleTool>();
-
-// 13. Uniform Management
-builder.Services.AddScoped<IAiTool, UniformStockOverviewTool>();
-
-// 14. Organization & School Overview
-builder.Services.AddScoped<IAiTool, SchoolOverviewTool>();
-
-// Authorized Two-Phase Confirmation Write Actions
-builder.Services.AddScoped<IAiTool, ActionCreateAnnouncementTool>();
-builder.Services.AddScoped<IAiTool, ActionScheduleMeetingTool>();
-
-builder.Services.AddHttpClient("AiPlatform", client =>
-{
-    client.Timeout = TimeSpan.FromSeconds(60);
-});
-builder.Services.AddScoped<AiContextTokenService>();
-builder.Services.AddScoped<IAiPlatformProxyService, AiPlatformProxyService>();
-builder.Services.AddScoped<AiService>();
-builder.Services.AddScoped<IAiService, HybridAiService>();
-*/
+// Dynamic RBAC Services & Authorization
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IRbacCatalogSyncService, RbacCatalogSyncService>();
+builder.Services.AddScoped<IRbacTenantBackfillService, RbacTenantBackfillService>();
+builder.Services.AddScoped<IPermissionResolutionService, PermissionResolutionService>();
+builder.Services.AddScoped<IDataScopeService, DataScopeService>();
+builder.Services.AddScoped<IRbacService, RbacService>();
+builder.Services.AddScoped<IRbacScopeGuard, RbacScopeGuard>();
+builder.Services.AddSingleton<IAuthorizationPolicyProvider, RbacPolicyProvider>();
+builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
+builder.Services.AddHostedService<RbacStartupHostedService>();
 
 builder.Services.AddHttpContextAccessor();
 
@@ -368,6 +304,24 @@ builder.Services
                 NameClaimType = System.Security.Claims.ClaimTypes.Name,
                 ClockSkew = TimeSpan.Zero
             };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
+            {
+                var tenantAccessor = context.HttpContext.RequestServices.GetService<IMultiTenantContextAccessor<AppTenantInfo>>();
+                var resolvedTenantId = tenantAccessor?.MultiTenantContext?.TenantInfo?.Id;
+                var path = context.HttpContext.Request.Path.Value;
+
+                var (isValid, failureReason) = TenantTokenValidator.Validate(context.Principal, resolvedTenantId, path);
+                if (!isValid)
+                {
+                    context.Fail(failureReason ?? "Tenant validation failed.");
+                }
+
+                return Task.CompletedTask;
+            }
+        };
     });
 
 builder.Services.AddAuthorization();

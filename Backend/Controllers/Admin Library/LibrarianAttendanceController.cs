@@ -3,6 +3,7 @@ namespace SMS.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -14,7 +15,7 @@ using System.Threading.Tasks;
 [ApiController]
 [Route("api/librarian-attendance")]
 [Route("api/library/librarian-attendance")]
-[Authorize(Roles = "SuperAdmin,Super Admin,Admin,Principal,Librarian")]
+[Authorize]
 [Tags("Librarian Attendance Management")]
 public class LibrarianAttendanceController : ControllerBase
 {
@@ -56,6 +57,7 @@ CREATE TABLE IF NOT EXISTS `librarian_attendances` (
     }
 
     [HttpGet]
+    [RequirePermission("library.operations.timetable_attendance.view")]
     public async Task<IActionResult> GetLibrarianAttendance(
         [FromQuery] string? view = "daily",
         [FromQuery] string? date = null,
@@ -144,6 +146,7 @@ CREATE TABLE IF NOT EXISTS `librarian_attendances` (
     }
 
     [HttpPost]
+    [RequirePermission("library.operations.timetable_attendance.create")]
     public async Task<IActionResult> LogAttendance([FromBody] CreateLibrarianAttendanceDto dto)
     {
         await EnsureDefaultAttendanceLogsAsync();
@@ -225,6 +228,7 @@ CREATE TABLE IF NOT EXISTS `librarian_attendances` (
     }
 
     [HttpPut("{id}")]
+    [RequirePermission("library.operations.timetable_attendance.edit")]
     public async Task<IActionResult> UpdateAttendance(string id, [FromBody] CreateLibrarianAttendanceDto dto)
     {
         await EnsureDefaultAttendanceLogsAsync();
@@ -285,6 +289,7 @@ CREATE TABLE IF NOT EXISTS `librarian_attendances` (
     }
 
     [HttpDelete("{id}")]
+    [RequirePermission("library.operations.timetable_attendance.delete")]
     public async Task<IActionResult> DeleteAttendance(string id)
     {
         await EnsureDefaultAttendanceLogsAsync();

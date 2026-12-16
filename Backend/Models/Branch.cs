@@ -11,6 +11,10 @@ public class Branch
     public int BranchId { get; set; }
 
     [Required]
+    [MaxLength(64)]
+    public string TenantId { get; set; } = string.Empty;
+
+    [Required]
     [MaxLength(150)]
     public string BranchName { get; set; } = string.Empty;
 

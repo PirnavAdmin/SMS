@@ -1168,11 +1168,17 @@ namespace SMS.Api.Services.Implementations
                 claims.Add(new Claim("schoolId", user.SchoolId.Value.ToString()));
 
             var currentTenant = _tenantAccessor?.MultiTenantContext?.TenantInfo;
-            var effectiveTenantId = user.TenantId ?? currentTenant?.Id;
+            var effectiveTenantId = user.TenantId ?? currentTenant?.Id ?? "tenant-default";
             if (!string.IsNullOrEmpty(effectiveTenantId))
             {
                 claims.Add(new Claim("TenantId", effectiveTenantId));
                 claims.Add(new Claim("tenant", effectiveTenantId));
+            }
+            claims.Add(new Claim("account_source", "User"));
+            var principalId = ResolveOrCreatePrincipalIdSync(effectiveTenantId, "User", user.UserId, user.FullName, user.Role);
+            if (!string.IsNullOrEmpty(principalId))
+            {
+                claims.Add(new Claim("principal_id", principalId));
             }
             if (currentTenant != null && !string.IsNullOrEmpty(currentTenant.Identifier))
             {
@@ -1199,13 +1205,13 @@ namespace SMS.Api.Services.Implementations
                     claims.Add(new Claim(ClaimTypes.Role, "Super Admin"));
             }
 
-            var keyStr = _config["Jwt:Key"] ?? "SUPER_SECRET_JWT_KEY_1234567890_ANTIGRAVITY_SMS";
+            var keyStr = _config["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is missing in configuration.");
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(keyStr));
             var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
             var token = new JwtSecurityToken(
-                issuer: _config["Jwt:Issuer"] ?? "SMS.Api",
-                audience: _config["Jwt:Audience"] ?? "SMS.Client",
+                issuer: _config["Jwt:Issuer"] ?? "SMS_NEW_API",
+                audience: _config["Jwt:Audience"] ?? "SMS_NEW_Client",
                 claims: claims,
                 expires: DateTime.UtcNow.AddHours(8),
                 signingCredentials: creds
@@ -1230,11 +1236,17 @@ namespace SMS.Api.Services.Implementations
                 claims.Add(new Claim("schoolId", admin.SchoolId.Value.ToString()));
 
             var currentTenant = _tenantAccessor?.MultiTenantContext?.TenantInfo;
-            var effectiveTenantId = admin.TenantId ?? currentTenant?.Id;
+            var effectiveTenantId = admin.TenantId ?? currentTenant?.Id ?? "tenant-default";
             if (!string.IsNullOrEmpty(effectiveTenantId))
             {
                 claims.Add(new Claim("TenantId", effectiveTenantId));
                 claims.Add(new Claim("tenant", effectiveTenantId));
+            }
+            claims.Add(new Claim("account_source", "Admin"));
+            var principalId = ResolveOrCreatePrincipalIdSync(effectiveTenantId, "Admin", admin.AdminId, admin.FullName, admin.Role);
+            if (!string.IsNullOrEmpty(principalId))
+            {
+                claims.Add(new Claim("principal_id", principalId));
             }
             if (currentTenant != null && !string.IsNullOrEmpty(currentTenant.Identifier))
             {
@@ -1250,19 +1262,64 @@ namespace SMS.Api.Services.Implementations
                     claims.Add(new Claim(ClaimTypes.Role, "Super Admin"));
             }
 
-            var keyStr = _config["Jwt:Key"] ?? "SUPER_SECRET_JWT_KEY_1234567890_ANTIGRAVITY_SMS";
+            var keyStr = _config["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is missing in configuration.");
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(keyStr));
             var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
             var token = new JwtSecurityToken(
-                issuer: _config["Jwt:Issuer"] ?? "SMS.Api",
-                audience: _config["Jwt:Audience"] ?? "SMS.Client",
+                issuer: _config["Jwt:Issuer"] ?? "SMS_NEW_API",
+                audience: _config["Jwt:Audience"] ?? "SMS_NEW_Client",
                 claims: claims,
                 expires: DateTime.UtcNow.AddHours(8),
                 signingCredentials: creds
             );
 
             return new JwtSecurityTokenHandler().WriteToken(token);
+        }
+
+        private string? ResolveOrCreatePrincipalIdSync(string tenantId, string accountSource, int sourceAccountId, string? displayName, string? userType)
+        {
+            try
+            {
+                var existing = _dbContext.RbacPrincipalAccounts
+                    .IgnoreQueryFilters()
+                    .Where(a => a.TenantId == tenantId && a.AccountSource == accountSource && a.SourceAccountId == sourceAccountId)
+                    .Select(a => a.PrincipalId)
+                    .FirstOrDefault();
+
+                if (!string.IsNullOrEmpty(existing)) return existing;
+
+                var principalId = Guid.NewGuid().ToString("D");
+                _dbContext.RbacPrincipals.Add(new SMS.Api.Models.Rbac.RbacPrincipal
+                {
+                    PrincipalId = principalId,
+                    TenantId = tenantId,
+                    DisplayName = string.IsNullOrWhiteSpace(displayName) ? $"{accountSource} #{sourceAccountId}" : displayName.Trim(),
+                    PrimaryUserType = string.IsNullOrWhiteSpace(userType) ? "Staff" : userType.Trim(),
+                    PermissionVersion = 1,
+                    RowVersion = 1,
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                });
+                _dbContext.RbacPrincipalAccounts.Add(new SMS.Api.Models.Rbac.RbacPrincipalAccount
+                {
+                    TenantId = tenantId,
+                    PrincipalId = principalId,
+                    AccountSource = accountSource,
+                    SourceAccountId = sourceAccountId,
+                    IsPrimaryLogin = true,
+                    VerificationStatus = "Verified",
+                    VerifiedAt = DateTime.UtcNow,
+                    CreatedAt = DateTime.UtcNow
+                });
+                _dbContext.SaveChanges();
+                return principalId;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         public async Task<bool> ChangePasswordAsync(ChangePasswordRequestDto dto, string? userEmailFromToken = null, string? userIdFromToken = null, string? userNameFromToken = null, string? userRoleFromToken = null)
