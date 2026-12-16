@@ -415,13 +415,17 @@ namespace SMS.Api.Controllers.AcademicManagement
                 var cleanClass = (className ?? "").Replace("Class", "", StringComparison.OrdinalIgnoreCase).Trim();
                 var cleanSection = (section ?? "").Replace("Section", "", StringComparison.OrdinalIgnoreCase).Trim();
 
+                var classNameLower = (className ?? "").Trim().ToLower();
+                var sectionLower = (section ?? "").Trim().ToLower();
+                var cleanSectionLower = cleanSection.ToLower();
+
                 var classGrade = await _context.Classes
-                    .FirstOrDefaultAsync(c => c.ClassName != null && (c.ClassName.Equals(className, StringComparison.OrdinalIgnoreCase) || c.ClassName.Contains(cleanClass)));
+                    .FirstOrDefaultAsync(c => c.ClassName != null && (c.ClassName.ToLower() == classNameLower || c.ClassName.Contains(cleanClass)));
 
                 int classId = classGrade?.ClassId ?? 0;
 
                 var classSection = await _context.ClassSections
-                    .FirstOrDefaultAsync(s => s.ClassId == classId && (string.IsNullOrEmpty(cleanSection) || s.SectionName.Equals(section, StringComparison.OrdinalIgnoreCase) || s.SectionName.Equals(cleanSection, StringComparison.OrdinalIgnoreCase)));
+                    .FirstOrDefaultAsync(s => s.ClassId == classId && (string.IsNullOrEmpty(cleanSection) || s.SectionName.ToLower() == sectionLower || s.SectionName.ToLower() == cleanSectionLower));
 
                 int sectionId = classSection?.SectionId ?? 0;
 

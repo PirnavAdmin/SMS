@@ -1523,10 +1523,12 @@ public class SchoolService : ISchoolService
 
 		if (requiredPreEnrollment <= 0m)
 		{
-			var admFeeHead = await _context.FeeHeads.AsNoTracking().FirstOrDefaultAsync(h =>
-				h.Status == "Active" &&
-				(h.Name.Contains("Admission", StringComparison.OrdinalIgnoreCase) || (h.Code != null && h.Code.Equals("ADM", StringComparison.OrdinalIgnoreCase)))
-			);
+			var activeFeeHeads = await _context.FeeHeads.AsNoTracking()
+				.Where(h => h.Status == "Active")
+				.ToListAsync();
+			var admFeeHead = activeFeeHeads.FirstOrDefault(h =>
+				(h.Name != null && h.Name.Contains("Admission", StringComparison.OrdinalIgnoreCase)) ||
+				(h.Code != null && h.Code.Equals("ADM", StringComparison.OrdinalIgnoreCase)));
 			if (admFeeHead != null && admFeeHead.DefaultAmount > 0m)
 			{
 				requiredPreEnrollment += admFeeHead.DefaultAmount;
