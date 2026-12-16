@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -20,13 +21,16 @@ namespace SMS.Api.Controllers
     public class StudentPromotionController : ControllerBase
     {
         private readonly AppDbContext _context;
+        private readonly IRbacScopeGuard _scopeGuard;
 
-        public StudentPromotionController(AppDbContext context)
+        public StudentPromotionController(AppDbContext context, IRbacScopeGuard scopeGuard)
         {
             _context = context;
+            _scopeGuard = scopeGuard;
         }
 
         [HttpGet("options")]
+        [RequirePermission("students.lifecycle.promotion.view")]
         public async Task<IActionResult> GetPromotionOptions()
         {
             var dbYears = await _context.AcademicYears.AsNoTracking().Where(y => !string.IsNullOrEmpty(y.AcademicYearName)).Select(y => y.AcademicYearName!).Distinct().ToListAsync();
@@ -48,6 +52,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("load-results")]
+        [RequirePermission("students.lifecycle.promotion.view")]
         public async Task<IActionResult> LoadFinalResults(
             [FromQuery] string? currentYear = null,
             [FromQuery] string? targetYear = null,
@@ -59,6 +64,10 @@ namespace SMS.Api.Controllers
         {
             branch = !string.IsNullOrWhiteSpace(branch) ? branch : (!string.IsNullOrWhiteSpace(headerBranch) ? headerBranch : null);
             currentYear = !string.IsNullOrWhiteSpace(currentYear) ? currentYear : (!string.IsNullOrWhiteSpace(headerAcademicYear) ? headerAcademicYear : null);
+
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "students", HttpContext.RequestAborted);
+            if (!await _scopeGuard.IsBranchAuthorizedAsync(ctx, branch, HttpContext.RequestAborted))
+                return Forbid();
 
             if (string.IsNullOrWhiteSpace(currentClass))
             {
@@ -160,11 +169,19 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("execute")]
+        [RequirePermission("students.lifecycle.promotion.execute")]
         public async Task<IActionResult> ExecutePromotion([FromBody] ExecuteStudentPromotionRequestDto request)
         {
             if (request == null || request.Promotions == null || request.Promotions.Count == 0)
             {
                 return BadRequest(new { success = false, message = "No student promotion records provided." });
+            }
+
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "students", HttpContext.RequestAborted);
+            foreach (var item in request.Promotions)
+            {
+                if (!await _scopeGuard.IsStudentAuthorizedAsync(ctx, item.StudentId, HttpContext.RequestAborted))
+                    return Forbid();
             }
 
             int promotedCount = 0;
@@ -380,8 +397,12 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("history/{studentId:int}")]
+        [RequirePermission("students.lifecycle.promotion.view")]
         public async Task<IActionResult> GetStudentPromotionHistory(int studentId)
         {
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "students", HttpContext.RequestAborted);
+            if (!await _scopeGuard.IsStudentAuthorizedAsync(ctx, studentId, HttpContext.RequestAborted))
+                return Forbid();
             var history = await _context.StudentPromotionHistories
                 .AsNoTracking()
                 .Where(h => h.StudentId == studentId)
@@ -392,6 +413,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("history/{id:int}")]
+        [RequirePermission("students.lifecycle.promotion.delete")]
         public async Task<IActionResult> DeletePromotionHistory(int id)
         {
             var item = await _context.StudentPromotionHistories.FindAsync(id);
@@ -399,6 +421,10 @@ namespace SMS.Api.Controllers
             {
                 return NotFound(new { success = false, message = "Promotion history record not found." });
             }
+
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "students", HttpContext.RequestAborted);
+            if (!await _scopeGuard.IsStudentAuthorizedAsync(ctx, item.StudentId, HttpContext.RequestAborted))
+                return Forbid();
 
             _context.StudentPromotionHistories.Remove(item);
             await _context.SaveChangesAsync();

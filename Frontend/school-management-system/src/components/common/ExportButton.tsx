@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { useToast } from "../../context/ToastContext";
+import { useAuth } from "../../context/AuthContext";
 
 import { exportToExcel } from "../../utils/excelExport";
 
@@ -12,6 +13,7 @@ interface ExportButtonProps<T> {
   label?: string;
   emptyMessage?: string;
   disabled?: boolean;
+  permission?: string;
 }
 
 export function ExportButton<T extends Record<string, any>>({
@@ -22,9 +24,15 @@ export function ExportButton<T extends Record<string, any>>({
   label = "Download",
   emptyMessage = "No data available to export. Please select filters or load data first.",
   disabled,
+  permission,
 }: ExportButtonProps<T>) {
   const [isDownloading, setIsDownloading] = useState(false);
   const { addToast } = useToast();
+  const { hasPermission } = useAuth();
+
+  if (permission && !hasPermission(permission)) {
+    return null;
+  }
 
   const isDataEmpty = !data || data.length === 0;
   const isButtonDisabled = disabled !== undefined ? disabled : (isDownloading || isDataEmpty);

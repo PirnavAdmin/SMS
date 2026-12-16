@@ -3,6 +3,7 @@ namespace SMS.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -29,7 +30,7 @@ public class CommunicationsController : ControllerBase
     // =========================================================
 
     [HttpGet("circulars")]
-    [Authorize]
+    [RequirePermission("communication.hub.circulars_emergency.view")]
     public async Task<IActionResult> GetAllCirculars()
     {
         var list = await _context.Circulars.AsNoTracking().OrderByDescending(c => c.CreatedDate).ToListAsync();
@@ -54,7 +55,7 @@ public class CommunicationsController : ControllerBase
     }
 
     [HttpGet("circulars/{id:int}")]
-    [Authorize]
+    [RequirePermission("communication.hub.circulars_emergency.view")]
     public async Task<IActionResult> GetCircularById(int id)
     {
         try
@@ -83,7 +84,7 @@ public class CommunicationsController : ControllerBase
     }
 
     [HttpPost("circulars")]
-    [Authorize]
+    [RequirePermission("communication.hub.circulars_emergency.create")]
     public async Task<IActionResult> CreateCircular([FromBody] CircularDto dto)
     {
         var entity = new Circular
@@ -110,7 +111,7 @@ public class CommunicationsController : ControllerBase
     }
 
     [HttpPut("circulars/{id:int}")]
-    [Authorize]
+    [RequirePermission("communication.hub.circulars_emergency.edit")]
     public async Task<IActionResult> UpdateCircular(int id, [FromBody] CircularDto dto)
     {
         var c = await _context.Circulars.FindAsync(id);
@@ -133,7 +134,7 @@ public class CommunicationsController : ControllerBase
     }
 
     [HttpDelete("circulars/{id:int}")]
-    [Authorize]
+    [RequirePermission("communication.hub.circulars_emergency.delete")]
     public async Task<IActionResult> DeleteCircular(int id)
     {
         var c = await _context.Circulars.FindAsync(id);
@@ -153,7 +154,7 @@ public class CommunicationsController : ControllerBase
     // =========================================================
 
     [HttpGet("meetings")]
-    [Authorize]
+    [RequirePermission("communication.hub.meetings.view")]
     public async Task<IActionResult> GetAllMeetings([FromQuery] string? audience, [FromQuery] string? mode, [FromQuery] string? status, [FromQuery] string? search)
     {
         var query = _context.Meetings.AsNoTracking().AsQueryable();
@@ -201,7 +202,7 @@ public class CommunicationsController : ControllerBase
     }
 
     [HttpGet("meetings/{id:int}")]
-    [Authorize]
+    [RequirePermission("communication.hub.meetings.view")]
     public async Task<IActionResult> GetMeetingById(int id)
     {
         try
@@ -240,7 +241,7 @@ public class CommunicationsController : ControllerBase
     }
 
     [HttpPost("meetings")]
-    [Authorize]
+    [RequirePermission("communication.hub.meetings.create")]
     public async Task<IActionResult> ScheduleMeeting([FromBody] MeetingCreateDto dto)
     {
         DateTime mDate = DateTime.TryParse(dto.MeetingDate, out var d) ? d : DateTime.UtcNow;
@@ -275,7 +276,7 @@ public class CommunicationsController : ControllerBase
     }
 
     [HttpPut("meetings/{id:int}")]
-    [Authorize]
+    [RequirePermission("communication.hub.meetings.edit")]
     public async Task<IActionResult> UpdateMeeting(int id, [FromBody] MeetingCreateDto dto)
     {
         var m = await _context.Meetings.FindAsync(id);
@@ -304,7 +305,7 @@ public class CommunicationsController : ControllerBase
     }
 
     [HttpDelete("meetings/{id:int}")]
-    [Authorize]
+    [RequirePermission("communication.hub.meetings.delete")]
     public async Task<IActionResult> DeleteMeeting(int id)
     {
         var m = await _context.Meetings.FindAsync(id);

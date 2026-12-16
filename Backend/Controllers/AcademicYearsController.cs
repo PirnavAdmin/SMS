@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -26,6 +27,8 @@ namespace SMS.Api.Controllers
 
         // GET: api/AcademicYears
         [HttpGet]
+        [BranchIndependent]
+        [RequirePermission("settings.organization.academic_years.view")]
         public async Task<IActionResult> GetAcademicYears()
         {
             var list = await _context.AcademicYears
@@ -50,6 +53,8 @@ namespace SMS.Api.Controllers
 
         // POST: api/AcademicYears
         [HttpPost]
+        [BranchIndependent]
+        [RequirePermission("settings.organization.academic_years.create")]
         public async Task<IActionResult> CreateAcademicYear([FromBody] AcademicYearDto dto)
         {
             if (dto == null || string.IsNullOrWhiteSpace(dto.AcademicYear))
@@ -125,6 +130,8 @@ namespace SMS.Api.Controllers
 
         // PUT: api/AcademicYears/{id}
         [HttpPut("{id}")]
+        [BranchIndependent]
+        [RequirePermission("settings.organization.academic_years.edit")]
         public async Task<IActionResult> UpdateAcademicYear(string id, [FromBody] AcademicYearDto dto)
         {
             if (dto == null) return BadRequest("Invalid academic year payload.");
@@ -191,6 +198,8 @@ namespace SMS.Api.Controllers
         // PATCH: api/AcademicYears/{id}/set-current
         [HttpPut("{id}/set-current")]
         [HttpPatch("{id}/set-current")]
+        [BranchIndependent]
+        [RequirePermission("settings.organization.academic_years.activate")]
         public async Task<IActionResult> SetCurrentAcademicYear(string id)
         {
             int numId = 0;
@@ -230,6 +239,8 @@ namespace SMS.Api.Controllers
 
         // DELETE: api/AcademicYears/{id}
         [HttpDelete("{id}")]
+        [BranchIndependent]
+        [RequirePermission("settings.organization.academic_years.delete")]
         public async Task<IActionResult> DeleteAcademicYear(string id)
         {
             int numId = 0;

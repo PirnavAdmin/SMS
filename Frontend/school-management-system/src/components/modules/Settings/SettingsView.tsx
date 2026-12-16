@@ -230,11 +230,15 @@ export const SettingsView: React.FC = () => {
     branches = [],
     fetchBranches,
   } = useData();
-  const { user, setUser, role, changePassword } = useAuth();
+  const { user, setUser, role, changePassword, hasAnyPermission } = useAuth();
   const { addToast } = useToast();
   const { refreshTenant } = useTenant();
 
-  const isAdminOrSuperAdmin = role === "Admin" || role === "Super Admin";
+  const isAdminOrSuperAdmin = hasAnyPermission([
+    "settings.school.school_profile.edit",
+    "settings.system.backup_restore.view",
+    "settings.organization.branches.edit",
+  ]);
 
   const [isEditingSchoolProfile, setIsEditingSchoolProfile] = useState(false);
   const [isSavingSchoolProfile, setIsSavingSchoolProfile] = useState(false);
@@ -1227,7 +1231,7 @@ export const SettingsView: React.FC = () => {
       }
     }
 
-    const trimmedProfile: SchoolProfile = {
+    const trimmedProfile: typeof profileForm = {
       ...profileForm,
       name: profileForm.name.trim(),
       tagline: profileForm.tagline?.trim() ?? "",

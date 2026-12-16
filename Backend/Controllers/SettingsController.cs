@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos;
 using SMS.Api.Services.Interfaces.Settings;
 
@@ -52,7 +53,8 @@ namespace SMS.Api.Controllers
 
         // GET: api/Settings
         [HttpGet]
-        [AllowAnonymous]
+        [BranchIndependent]
+        [RequirePermission("settings.school.school_profile.view")]
         public async Task<IActionResult> GetSettings()
         {
             try
@@ -73,7 +75,8 @@ namespace SMS.Api.Controllers
         // POST: api/Settings
         [HttpPost]
         [HttpPut]
-        [Authorize(Roles = "SuperAdmin,Admin")]
+        [BranchIndependent]
+        [RequirePermission("settings.school.school_profile.edit")]
         public async Task<IActionResult> UpdateSettings([FromBody] SchoolSettingsDto dto)
         {
             if (dto == null) return BadRequest("Invalid settings payload.");
@@ -96,7 +99,8 @@ namespace SMS.Api.Controllers
 
         // POST: api/Settings/logo
         [HttpPost("logo")]
-        [Authorize(Roles = "SuperAdmin,Admin")]
+        [BranchIndependent]
+        [RequirePermission("settings.school.school_profile.edit")]
         public async Task<IActionResult> UploadLogo([FromBody] UploadLogoDto dto)
         {
             if (dto == null)
@@ -120,7 +124,8 @@ namespace SMS.Api.Controllers
 
         // POST: api/Settings/logo/upload
         [HttpPost("logo/upload")]
-        [Authorize(Roles = "SuperAdmin,Admin")]
+        [BranchIndependent]
+        [RequirePermission("settings.school.school_profile.edit")]
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> UploadLogoFile([FromForm] UploadLogoFileRequest request)
         {
@@ -146,7 +151,8 @@ namespace SMS.Api.Controllers
 
         // POST: api/Settings/certificate-templates
         [HttpPost("certificate-templates")]
-        [Authorize(Roles = "SuperAdmin,Admin")]
+        [BranchIndependent]
+        [RequirePermission("settings.templates.certificates.edit")]
         public async Task<IActionResult> UpdateCertificateTemplates([FromBody] object templates)
         {
             if (templates == null) return BadRequest("Templates payload required.");
@@ -164,7 +170,8 @@ namespace SMS.Api.Controllers
 
         // GET: api/Settings/id-card-templates
         [HttpGet("id-card-templates")]
-        [Authorize]
+        [BranchIndependent]
+        [RequirePermission("settings.templates.id_cards.view")]
         public async Task<IActionResult> GetIdCardTemplates()
         {
             try
@@ -181,7 +188,8 @@ namespace SMS.Api.Controllers
         // POST: api/Settings/id-card-templates
         [HttpPost("id-card-templates")]
         [HttpPut("id-card-templates")]
-        [Authorize(Roles = "SuperAdmin,Admin")]
+        [BranchIndependent]
+        [RequirePermission("settings.templates.id_cards.edit")]
         public async Task<IActionResult> UpdateIdCardTemplates([FromBody] object templates)
         {
             if (templates == null) return BadRequest("ID card templates payload is required.");
@@ -199,7 +207,8 @@ namespace SMS.Api.Controllers
 
         // POST: api/Settings/id-card-signature/upload
         [HttpPost("id-card-signature/upload")]
-        [Authorize(Roles = "SuperAdmin,Admin")]
+        [BranchIndependent]
+        [RequirePermission("settings.templates.id_cards.edit")]
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> UploadIdCardSignature([FromForm] UploadIdCardSignatureRequest request)
         {
@@ -225,7 +234,8 @@ namespace SMS.Api.Controllers
 
         // POST: api/Settings/campuses
         [HttpPost("campuses")]
-        [Authorize(Roles = "SuperAdmin,Admin")]
+        [BranchIndependent]
+        [RequirePermission("settings.school.school_profile.edit")]
         public async Task<IActionResult> UpdateCampuses([FromBody] object campuses)
         {
             if (campuses == null) return BadRequest("Campuses payload required.");
@@ -243,7 +253,8 @@ namespace SMS.Api.Controllers
 
         // GET: api/Settings/id-sequences
         [HttpGet("id-sequences")]
-        [Authorize]
+        [BranchIndependent]
+        [RequirePermission("settings.templates.automated_ids.view")]
         public async Task<IActionResult> GetIdSequences()
         {
             try
@@ -264,7 +275,8 @@ namespace SMS.Api.Controllers
         // POST: api/Settings/id-sequences
         [HttpPost("id-sequences")]
         [HttpPut("id-sequences")]
-        [Authorize(Roles = "SuperAdmin,Super Admin,Admin")]
+        [BranchIndependent]
+        [RequirePermission("settings.templates.automated_ids.edit")]
         public async Task<IActionResult> UpdateIdSequences([FromBody] IdSequenceSettingsDto dto)
         {
             if (dto == null) return BadRequest("Invalid ID sequence payload.");
@@ -287,7 +299,8 @@ namespace SMS.Api.Controllers
 
         // GET: api/Settings/id-sequences/next
         [HttpGet("id-sequences/next")]
-        [Authorize]
+        [BranchIndependent]
+        [RequirePermission("settings.templates.automated_ids.view")]
         public async Task<IActionResult> GenerateNextId([FromQuery] string type = "student", [FromQuery] string? sequenceId = null)
         {
             try
@@ -307,7 +320,8 @@ namespace SMS.Api.Controllers
 
         // POST: api/Settings/id-sequences/custom
         [HttpPost("id-sequences/custom")]
-        [Authorize(Roles = "SuperAdmin,Admin")]
+        [BranchIndependent]
+        [RequirePermission("settings.templates.automated_ids.edit")]
         public async Task<IActionResult> AddOrUpdateCustomIdSequence([FromBody] CustomIdSequenceDto dto)
         {
             if (dto == null) return BadRequest("Invalid custom ID sequence payload.");
@@ -330,7 +344,8 @@ namespace SMS.Api.Controllers
 
         // DELETE: api/Settings/id-sequences/custom/{formatKey}
         [HttpDelete("id-sequences/custom/{formatKey}")]
-        [Authorize(Roles = "SuperAdmin,Admin")]
+        [BranchIndependent]
+        [RequirePermission("settings.templates.automated_ids.delete")]
         public async Task<IActionResult> DeleteCustomIdSequence(string formatKey)
         {
             if (string.IsNullOrWhiteSpace(formatKey)) return BadRequest("Format key is required.");
@@ -435,7 +450,8 @@ namespace SMS.Api.Controllers
 
         // GET: api/Settings/audit-logs
         [HttpGet("audit-logs")]
-        [Authorize]
+        [BranchIndependent]
+        [RequirePermission("settings.system.audit_logs.view")]
         public async Task<IActionResult> GetAuditLogs([FromQuery] int limit = 100)
         {
             try

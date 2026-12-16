@@ -23,6 +23,7 @@ const LoginEduScene = lazy(() =>
 import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
 import { fetchSchoolSettingsApi } from '../../../api/settings';
+import { apiClient } from '../../../api/client';
 import { getSuperAdminSetupStatusApi, setupInitialSuperAdminApi, fetchCompanyProfileApi } from '../../../api/superadmin';
 import { useTenant } from '../../../context/TenantContext';
 import { applySchoolBranding, applyPlatformBranding } from '../../../utils/brandingUtils';
@@ -305,7 +306,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBack, initialRole }) => 
 
     const loadBranding = async () => {
       try {
-        const res: any = await fetchSchoolSettingsApi();
+        const res: any = localStorage.getItem('auth_token')
+          ? await fetchSchoolSettingsApi()
+          : await apiClient('/api/Settings/public-branding', { method: 'GET' });
         const data = res?.data || res;
         if (data && isMounted) {
           const sName = data.schoolName || data.SchoolName || data.name || data.Name || '';

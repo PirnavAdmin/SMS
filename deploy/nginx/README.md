@@ -5,7 +5,7 @@ The Docker frontend serves the application on port 3000 and proxies `/api` and
 the public domain to that frontend.
 
 Before enabling this config, point the `pupilscholar.com` and `www`
-`A` records at `16.113.61.16`, allow inbound ports 80 and 443 in the host
+`A` records at `15.206.4.182`, allow inbound ports 80 and 443 in the host
 firewall/security group, and issue a Let's Encrypt certificate for both names.
 The certificate paths in `pupilscholar.com.conf` assume Certbot's standard
 `/etc/letsencrypt/live/pupilscholar.com/` layout. The ACME challenge location

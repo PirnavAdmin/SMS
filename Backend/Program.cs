@@ -4,8 +4,12 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Middleware;
+using SMS.Api.Services.Rbac;
+using Microsoft.AspNetCore.Authorization;
+using Finbuckle.MultiTenant.Abstractions;
 using SMS.Api.Models;
 using SMS.Api.Models.AcademicManagement;
 using SMS.Api.Repositories.Interfaces;
@@ -19,11 +23,6 @@ using SMS.Api.Repositories.Implementations.Examination;
 using SMS.Api.Services.Interfaces.Examination;
 using SMS.Api.Services.Implementations.Examination;
 using SMS.Api.Services.Implementations.AcademicManagement;
-using SMS.Api.Services.Ai;
-using SMS.Api.Services.Ai.Interfaces;
-using SMS.Api.Services.Ai.Knowledge;
-using SMS.Api.Services.Ai.Providers;
-using SMS.Api.Services.Ai.Tools;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -66,6 +65,7 @@ else
 }
 
 builder.Services.AddSingleton<ITenantConnectionResolver, TenantConnectionResolver>();
+builder.Services.AddSingleton<ITenantSchemaReadinessValidator, TenantSchemaReadinessValidator>();
 builder.Services.AddSingleton<ITenantProvisioningQueue, TenantProvisioningQueue>();
 builder.Services.AddScoped<ITenantDatabaseProvisioner, MySqlTenantDatabaseProvisioner>();
 builder.Services.AddHostedService<TenantProvisioningWorker>();
@@ -252,81 +252,18 @@ builder.Services.AddScoped<SMS.Api.Services.Interfaces.Settings.ISettingsService
 builder.Services.AddScoped<SMS.Api.Services.Interfaces.IBackupService, SMS.Api.Services.Implementations.BackupService>();
 builder.Services.AddScoped<SMS.Api.Services.Interfaces.ILibraryService, SMS.Api.Services.Implementations.LibraryService>();
 
-// =========================================================
-// AI SCHOOL ERP ASSISTANT SERVICES & TOOLS [TEMPORARILY COMMENTED OUT]
-// =========================================================
-/*
-builder.Services.AddHttpClient();
-builder.Services.AddSingleton<IErpKnowledgeCatalog, ErpKnowledgeCatalog>();
-builder.Services.AddSingleton<UniversalIntentEngine>();
-builder.Services.AddScoped<DeterministicAiEngine>();
-builder.Services.AddScoped<GeminiAiProvider>();
-
-// 1. Student Management
-builder.Services.AddScoped<IAiTool, StudentOverviewTool>();
-builder.Services.AddScoped<IAiTool, StudentSearchTool>();
-builder.Services.AddScoped<IAiTool, StudentDetailsTool>();
-
-// 2. Parent Management
-builder.Services.AddScoped<IAiTool, ParentChildrenProfileTool>();
-
-// 3. Teacher and Staff Management
-builder.Services.AddScoped<IAiTool, AdminStaffDirectoryTool>();
-
-// 4. Admissions
-builder.Services.AddScoped<IAiTool, AdmissionSummaryTool>();
-builder.Services.AddScoped<IAiTool, AdmissionApplicationsTool>();
-
-// 5. Academic Management
-builder.Services.AddScoped<IAiTool, AdminClassesTool>();
-
-// 6. Attendance
-builder.Services.AddScoped<IAiTool, AttendanceDailySummaryTool>();
-builder.Services.AddScoped<IAiTool, AttendanceClassSummaryTool>();
-
-// 7. Finance & Fee Management
-builder.Services.AddScoped<IAiTool, FeeStudentProfileTool>();
-builder.Services.AddScoped<IAiTool, FeeCollectionStatsTool>();
-builder.Services.AddScoped<IAiTool, FeeDefaultersTool>();
-builder.Services.AddScoped<IAiTool, FeeCompareCollectionsTool>();
-
-// 8. Transport Management
-builder.Services.AddScoped<IAiTool, TransportFleetTool>();
-builder.Services.AddScoped<IAiTool, TransportStudentAssignmentsTool>();
-
-// 9. Hostel Management
-builder.Services.AddScoped<IAiTool, HostelOccupancyOverviewTool>();
-builder.Services.AddScoped<IAiTool, HostelRoomAvailabilityTool>();
-
-// 10. Examination & Results
-builder.Services.AddScoped<IAiTool, ExamStudentResultsTool>();
-builder.Services.AddScoped<IAiTool, ExamScheduleTool>();
-
-// 11. Library Management
-builder.Services.AddScoped<IAiTool, LibraryCatalogTool>();
-
-// 12. Timetable Management
-builder.Services.AddScoped<IAiTool, TimetableScheduleTool>();
-
-// 13. Uniform Management
-builder.Services.AddScoped<IAiTool, UniformStockOverviewTool>();
-
-// 14. Organization & School Overview
-builder.Services.AddScoped<IAiTool, SchoolOverviewTool>();
-
-// Authorized Two-Phase Confirmation Write Actions
-builder.Services.AddScoped<IAiTool, ActionCreateAnnouncementTool>();
-builder.Services.AddScoped<IAiTool, ActionScheduleMeetingTool>();
-
-builder.Services.AddHttpClient("AiPlatform", client =>
-{
-    client.Timeout = TimeSpan.FromSeconds(60);
-});
-builder.Services.AddScoped<AiContextTokenService>();
-builder.Services.AddScoped<IAiPlatformProxyService, AiPlatformProxyService>();
-builder.Services.AddScoped<AiService>();
-builder.Services.AddScoped<IAiService, HybridAiService>();
-*/
+// Dynamic RBAC Services & Authorization
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IRbacCatalogSyncService, RbacCatalogSyncService>();
+builder.Services.AddScoped<IRbacTenantBackfillService, RbacTenantBackfillService>();
+builder.Services.AddScoped<IPermissionResolutionService, PermissionResolutionService>();
+builder.Services.AddScoped<IDataScopeService, DataScopeService>();
+builder.Services.AddScoped<IRbacService, RbacService>();
+builder.Services.AddScoped<IRbacScopeGuard, RbacScopeGuard>();
+builder.Services.AddSingleton<IAuthorizationPolicyProvider, RbacPolicyProvider>();
+builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
+builder.Services.AddScoped<SMS.Api.Services.Interfaces.IProductionMigrationService, SMS.Api.Services.Implementations.ProductionMigrationService>();
+builder.Services.AddHostedService<RbacStartupHostedService>();
 
 builder.Services.AddHttpContextAccessor();
 
@@ -368,6 +305,24 @@ builder.Services
                 NameClaimType = System.Security.Claims.ClaimTypes.Name,
                 ClockSkew = TimeSpan.Zero
             };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
+            {
+                var tenantAccessor = context.HttpContext.RequestServices.GetService<IMultiTenantContextAccessor<AppTenantInfo>>();
+                var resolvedTenantId = tenantAccessor?.MultiTenantContext?.TenantInfo?.Id;
+                var path = context.HttpContext.Request.Path.Value;
+
+                var (isValid, failureReason) = TenantTokenValidator.Validate(context.Principal, resolvedTenantId, path);
+                if (!isValid)
+                {
+                    context.Fail(failureReason ?? "Tenant validation failed.");
+                }
+
+                return Task.CompletedTask;
+            }
+        };
     });
 
 builder.Services.AddAuthorization();
@@ -435,6 +390,44 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 var app = builder.Build();
+
+var migrateArg = args.FirstOrDefault(a =>
+    string.Equals(a, "--migrate-validate", StringComparison.OrdinalIgnoreCase) ||
+    string.Equals(a, "--migrate-plan", StringComparison.OrdinalIgnoreCase) ||
+    string.Equals(a, "--migrate-apply", StringComparison.OrdinalIgnoreCase));
+
+if (!string.IsNullOrEmpty(migrateArg))
+{
+    var mode = migrateArg.ToLowerInvariant() switch
+    {
+        "--migrate-plan" => SMS.Api.Services.Interfaces.MigrationExecutionMode.Plan,
+        "--migrate-apply" => SMS.Api.Services.Interfaces.MigrationExecutionMode.Apply,
+        _ => SMS.Api.Services.Interfaces.MigrationExecutionMode.Validate
+    };
+    var targetDbArg = args.FirstOrDefault(a => a.StartsWith("--target-db=", StringComparison.OrdinalIgnoreCase))?.Substring("--target-db=".Length);
+    var jsonOutput = args.Any(a => string.Equals(a, "--json", StringComparison.OrdinalIgnoreCase));
+
+    using var cliScope = app.Services.CreateScope();
+    var migrationSvc = cliScope.ServiceProvider.GetRequiredService<SMS.Api.Services.Interfaces.IProductionMigrationService>();
+    var cliResult = await migrationSvc.ExecuteAsync(mode, targetDbArg);
+
+    if (jsonOutput)
+    {
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(cliResult, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+    }
+    else
+    {
+        Console.WriteLine($"[MigrationCLI] {cliResult.Summary}");
+        Console.WriteLine($"  Master ({cliResult.MasterResult.DatabaseName}): Reachable={cliResult.MasterResult.Reachable}, Ready={cliResult.MasterResult.IsSchemaReady}, Err={cliResult.MasterResult.ErrorMessage}");
+        foreach (var t in cliResult.TenantResults)
+        {
+            Console.WriteLine($"  TenantDb ({t.DatabaseName}): Reachable={t.Reachable}, Ready={t.IsSchemaReady}, Applied={t.AppliedOperationsCount}, SkippedApproval={t.SkippedApprovalRequiredCount}, Err={t.ErrorMessage}");
+        }
+    }
+
+    Environment.ExitCode = cliResult.OverallSuccess ? 0 : 1;
+    return;
+}
 
 // =========================================================
 // 5. MIDDLEWARE PIPELINE
@@ -680,42 +673,6 @@ using (var scope = app.Services.CreateScope())
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
                 ");
 
-                /* [TEMPORARILY COMMENTED OUT - AI Chatbot tables]
-                context.Database.ExecuteSqlRaw(@"
-                    CREATE TABLE IF NOT EXISTS `ai_conversations` (
-                        `id` varchar(64) NOT NULL,
-                        `TenantId` varchar(64) NULL DEFAULT 'tenant-default',
-                        `user_id` int NOT NULL,
-                        `user_role` varchar(50) NOT NULL DEFAULT 'Admin',
-                        `title` varchar(255) NOT NULL DEFAULT 'New Conversation',
-                        `school_id` int NULL,
-                        `branch_id` int NULL,
-                        `academic_year_id` int NULL,
-                        `is_pinned` tinyint(1) NOT NULL DEFAULT 0,
-                        `is_deleted` tinyint(1) NOT NULL DEFAULT 0,
-                        `created_at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-                        `updated_at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
-                        PRIMARY KEY (`id`)
-                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-                    CREATE TABLE IF NOT EXISTS `ai_chat_messages` (
-                        `id` varchar(64) NOT NULL,
-                        `TenantId` varchar(64) NULL DEFAULT 'tenant-default',
-                        `conversation_id` varchar(64) NOT NULL,
-                        `sender` varchar(20) NOT NULL DEFAULT 'user',
-                        `content` longtext NOT NULL,
-                        `tool_calls_json` longtext NULL,
-                        `visual_type` varchar(50) NULL,
-                        `visual_data_json` longtext NULL,
-                        `pending_action_json` longtext NULL,
-                        `is_action_executed` tinyint(1) NULL,
-                        `created_at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-                        `PRIMARY KEY` (`id`),
-                        KEY `IX_ai_chat_messages_conv` (`conversation_id`)
-                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-                ");
-                */
-
                 context.Database.ExecuteSqlRaw(@"
                     CREATE TABLE IF NOT EXISTS `subscription_packages` (
                         `Id` varchar(100) NOT NULL,
@@ -736,42 +693,6 @@ using (var scope = app.Services.CreateScope())
                         PRIMARY KEY (`Id`)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
                 ");
-
-                /* [TEMPORARILY COMMENTED OUT - AI Chatbot tables duplicate]
-                context.Database.ExecuteSqlRaw(@"
-                    CREATE TABLE IF NOT EXISTS `ai_conversations` (
-                        `id` varchar(64) NOT NULL,
-                        `TenantId` varchar(64) NULL DEFAULT 'tenant-default',
-                        `user_id` int NOT NULL,
-                        `user_role` varchar(50) NOT NULL DEFAULT 'Admin',
-                        `title` varchar(255) NOT NULL DEFAULT 'New Conversation',
-                        `school_id` int NULL,
-                        `branch_id` int NULL,
-                        `academic_year_id` int NULL,
-                        `is_pinned` tinyint(1) NOT NULL DEFAULT 0,
-                        `is_deleted` tinyint(1) NOT NULL DEFAULT 0,
-                        `created_at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-                        `updated_at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
-                        PRIMARY KEY (`id`)
-                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-                    CREATE TABLE IF NOT EXISTS `ai_chat_messages` (
-                        `id` varchar(64) NOT NULL,
-                        `TenantId` varchar(64) NULL DEFAULT 'tenant-default',
-                        `conversation_id` varchar(64) NOT NULL,
-                        `sender` varchar(20) NOT NULL DEFAULT 'user',
-                        `content` longtext NOT NULL,
-                        `tool_calls_json` longtext NULL,
-                        `visual_type` varchar(50) NULL,
-                        `visual_data_json` longtext NULL,
-                        `pending_action_json` longtext NULL,
-                        `is_action_executed` tinyint(1) NULL,
-                        `created_at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-                        PRIMARY KEY (`id`),
-                        KEY `IX_ai_chat_messages_conv` (`conversation_id`)
-                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-                ");
-                */
             }
             catch { }
 
@@ -3259,28 +3180,6 @@ EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEF
                 try { context.Database.ExecuteSqlRaw("ALTER TABLE `otp_verifications` ADD CONSTRAINT `fk_otp_admins` FOREIGN KEY (`AdminId`) REFERENCES `admins` (`AdminId`) ON DELETE CASCADE;"); } catch { }
             }
 
-            context.Database.ExecuteSqlRaw(@"
-                INSERT INTO `admins` (`FullName`, `Email`, `MobileNumber`, `PasswordHash`, `Role`, `IsEmailVerified`, `IsMobileVerified`, `CreatedAt`, `SchoolId`)
-                SELECT `FullName`, `Email`, `MobileNumber`, `PasswordHash`, 'Admin', `IsEmailVerified`, `IsMobileVerified`, `CreatedAt`, `SchoolId`
-                FROM `users`
-                WHERE `Role` = 'Admin' AND `MobileNumber` NOT IN (SELECT `MobileNumber` FROM `admins`);");
-
-            context.Database.ExecuteSqlRaw(@"
-                INSERT INTO `admin_roles_junction` (`AdminId`, `RoleId`)
-                SELECT a.`AdminId`, ur.`RoleId`
-                FROM `user_roles` ur
-                JOIN `users` u ON u.`UserId` = ur.`UserId`
-                JOIN `admins` a ON a.`MobileNumber` = u.`MobileNumber`
-                WHERE u.`Role` = 'Admin' AND NOT EXISTS (
-                    SELECT 1 FROM `admin_roles_junction` arj WHERE arj.`AdminId` = a.`AdminId` AND arj.`RoleId` = ur.`RoleId`
-                );");
-
-            context.Database.ExecuteSqlRaw(@"
-                DELETE ur
-                FROM `user_roles` ur
-                JOIN `users` u ON u.`UserId` = ur.`UserId`
-                WHERE u.`Role` = 'Admin';");
-
             try
             {
                 context.Database.ExecuteSqlRaw(@"
@@ -3512,16 +3411,11 @@ EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEF
                 Email = adminEmail,
                 MobileNumber = adminMobile,
                 PasswordHash = adminPasswordHash,
-                Role = "Admin",
+                Role = "SuperAdmin",
                 IsEmailVerified = true,
                 IsMobileVerified = true,
                 CreatedAt = DateTime.UtcNow
             };
-
-            if (adminRole != null)
-            {
-                adminUser.Roles.Add(adminRole);
-            }
 
             if (superAdminRole != null)
             {
@@ -3539,7 +3433,7 @@ EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEF
             {
                 adminUser.PasswordHash = adminPasswordHash;
             }
-            adminUser.Role = "Admin";
+            adminUser.Role = "SuperAdmin";
             adminUser.IsEmailVerified = true;
             adminUser.IsMobileVerified = true;
             if (string.IsNullOrWhiteSpace(adminUser.TenantId))
@@ -3547,12 +3441,18 @@ EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEF
                 adminUser.TenantId = "tenant-default";
             }
 
-            if (adminRole != null && adminUser.Roles.All(x => x.RoleName != "Admin"))
+            var nonSuperAdminRoles = adminUser.Roles
+                .Where(x => !string.Equals(x.RoleName, "SuperAdmin", StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(x.RoleName, "Super Admin", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            foreach (var r in nonSuperAdminRoles)
             {
-                adminUser.Roles.Add(adminRole);
+                adminUser.Roles.Remove(r);
             }
 
-            if (superAdminRole != null && adminUser.Roles.All(x => x.RoleName != "SuperAdmin"))
+            if (superAdminRole != null && adminUser.Roles.All(x =>
+                !string.Equals(x.RoleName, "SuperAdmin", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(x.RoleName, "Super Admin", StringComparison.OrdinalIgnoreCase)))
             {
                 adminUser.Roles.Add(superAdminRole);
             }
@@ -3812,42 +3712,6 @@ EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEF
                     `CreatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     `UpdatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-                -- Ensure default standard hostel configurations exist if table is empty
-                INSERT INTO `hostel_fee_configs` 
-                (`HostelId`, `HostelName`, `RoomTypeId`, `RoomTypeName`, `RoomNo`, `AcType`, `SharingType`, `AcademicYear`, `Branch`, `FeePlan`, `HostelFee`, `SecurityDeposit`, `EffectiveFrom`, `Status`)
-                SELECT 'HST-1', 'Campus Residence Block A', 'RT-1', 'Single Sharing', 'All Rooms', 'Non-AC', 'Single', '2026-2027', 'All', 'Annual', 35000.00, 5000.00, '2026-06-01', 'Active'
-                FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `hostel_fee_configs` WHERE `SharingType` = 'Single' AND `AcType` = 'Non-AC');
-
-                INSERT INTO `hostel_fee_configs` 
-                (`HostelId`, `HostelName`, `RoomTypeId`, `RoomTypeName`, `RoomNo`, `AcType`, `SharingType`, `AcademicYear`, `Branch`, `FeePlan`, `HostelFee`, `SecurityDeposit`, `EffectiveFrom`, `Status`)
-                SELECT 'HST-1', 'Campus Residence Block A', 'RT-1', 'Single Sharing (AC)', 'All Rooms', 'AC', 'Single', '2026-2027', 'All', 'Annual', 45000.00, 5000.00, '2026-06-01', 'Active'
-                FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `hostel_fee_configs` WHERE `SharingType` = 'Single' AND `AcType` = 'AC');
-
-                INSERT INTO `hostel_fee_configs` 
-                (`HostelId`, `HostelName`, `RoomTypeId`, `RoomTypeName`, `RoomNo`, `AcType`, `SharingType`, `AcademicYear`, `Branch`, `FeePlan`, `HostelFee`, `SecurityDeposit`, `EffectiveFrom`, `Status`)
-                SELECT 'HST-1', 'Campus Residence Block A', 'RT-2', 'Two Sharing', 'All Rooms', 'Non-AC', 'Two Sharing', '2026-2027', 'All', 'Annual', 30000.00, 5000.00, '2026-06-01', 'Active'
-                FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `hostel_fee_configs` WHERE `SharingType` = 'Two Sharing' AND `AcType` = 'Non-AC');
-
-                INSERT INTO `hostel_fee_configs` 
-                (`HostelId`, `HostelName`, `RoomTypeId`, `RoomTypeName`, `RoomNo`, `AcType`, `SharingType`, `AcademicYear`, `Branch`, `FeePlan`, `HostelFee`, `SecurityDeposit`, `EffectiveFrom`, `Status`)
-                SELECT 'HST-1', 'Campus Residence Block A', 'RT-2', 'Two Sharing (AC)', 'All Rooms', 'AC', 'Two Sharing', '2026-2027', 'All', 'Annual', 40000.00, 5000.00, '2026-06-01', 'Active'
-                FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `hostel_fee_configs` WHERE `SharingType` = 'Two Sharing' AND `AcType` = 'AC');
-
-                INSERT INTO `hostel_fee_configs` 
-                (`HostelId`, `HostelName`, `RoomTypeId`, `RoomTypeName`, `RoomNo`, `AcType`, `SharingType`, `AcademicYear`, `Branch`, `FeePlan`, `HostelFee`, `SecurityDeposit`, `EffectiveFrom`, `Status`)
-                SELECT 'HST-1', 'Campus Residence Block A', 'RT-3', 'Three Sharing', 'All Rooms', 'Non-AC', 'Three Sharing', '2026-2027', 'All', 'Annual', 25000.00, 5000.00, '2026-06-01', 'Active'
-                FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `hostel_fee_configs` WHERE `SharingType` = 'Three Sharing' AND `AcType` = 'Non-AC');
-
-                INSERT INTO `hostel_fee_configs` 
-                (`HostelId`, `HostelName`, `RoomTypeId`, `RoomTypeName`, `RoomNo`, `AcType`, `SharingType`, `AcademicYear`, `Branch`, `FeePlan`, `HostelFee`, `SecurityDeposit`, `EffectiveFrom`, `Status`)
-                SELECT 'HST-1', 'Campus Residence Block A', 'RT-4', 'Four Sharing', 'All Rooms', 'Non-AC', 'Four Sharing', '2026-2027', 'All', 'Annual', 20000.00, 5000.00, '2026-06-01', 'Active'
-                FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `hostel_fee_configs` WHERE `SharingType` = 'Four Sharing' AND `AcType` = 'Non-AC');
-
-                INSERT INTO `hostel_fee_configs` 
-                (`HostelId`, `HostelName`, `RoomTypeId`, `RoomTypeName`, `RoomNo`, `AcType`, `SharingType`, `AcademicYear`, `Branch`, `FeePlan`, `HostelFee`, `SecurityDeposit`, `EffectiveFrom`, `Status`)
-                SELECT 'HST-1', 'Campus Residence Block A', 'RT-5', 'Dormitory', 'All Rooms', 'Non-AC', 'Dormitory', '2026-2027', 'All', 'Annual', 18000.00, 5000.00, '2026-06-01', 'Active'
-                FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `hostel_fee_configs` WHERE `SharingType` = 'Dormitory');
 
                 CREATE TABLE IF NOT EXISTS `financialaccounts` (
                     `Id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,

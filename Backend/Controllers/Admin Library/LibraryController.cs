@@ -3,6 +3,7 @@ namespace SMS.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -30,9 +31,7 @@ public class LibraryController : ControllerBase
     private bool IsAdminUser()
     {
         string? role = User?.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value
-                       ?? User?.FindFirst("role")?.Value
-                       ?? Request.Headers["X-User-Role"].FirstOrDefault()
-                       ?? Request.Headers["User-Role"].FirstOrDefault();
+                       ?? User?.FindFirst("role")?.Value;
 
         if (string.IsNullOrWhiteSpace(role)) return false;
 
@@ -60,6 +59,7 @@ public class LibraryController : ControllerBase
 
     [HttpGet("dashboard")]
     [HttpGet("dashboard-metrics")]
+    [RequirePermission("library.dashboard.library_dashboard.view")]
     public async Task<IActionResult> GetLibraryDashboard()
     {
         var totalBooks = await _context.LibraryBooks.AsNoTracking().SumAsync(b => (int?)b.TotalCopies) ?? 0;
@@ -110,6 +110,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpGet("options")]
+    [RequirePermission("library.catalog.books_masters.view")]
     public async Task<IActionResult> GetLibraryOptions()
     {
         var roles = new List<string> { "Student", "Staff", "Teacher" };
@@ -153,6 +154,7 @@ public class LibraryController : ControllerBase
 
     [HttpGet("inventory")]
     [HttpGet("books")]
+    [RequirePermission("library.catalog.books_masters.view")]
     public async Task<IActionResult> GetBookInventory(
         [FromQuery] string? search,
         [FromQuery] string? category,
@@ -196,6 +198,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpGet("books/{id:int}")]
+    [RequirePermission("library.catalog.books_masters.view")]
     public async Task<IActionResult> GetBookById(int id)
     {
         var b = await _context.LibraryBooks.FindAsync(id);
@@ -205,6 +208,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpPost("books")]
+    [RequirePermission("library.catalog.books_masters.create")]
     public async Task<IActionResult> CreateBook([FromBody] CreateLibraryBookDto dto)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -240,6 +244,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpPut("books/{id:int}")]
+    [RequirePermission("library.catalog.books_masters.edit")]
     public async Task<IActionResult> UpdateBook(int id, [FromBody] CreateLibraryBookDto dto)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -264,6 +269,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpDelete("books/{id:int}")]
+    [RequirePermission("library.catalog.books_masters.delete")]
     public async Task<IActionResult> DeleteBook(int id)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -291,6 +297,7 @@ public class LibraryController : ControllerBase
     // =========================================================
 
     [HttpGet("categories")]
+    [RequirePermission("library.catalog.books_masters.view")]
     public async Task<IActionResult> GetCategoriesMaster()
     {
         var dbCategories = await _context.LibraryBooks.AsNoTracking()
@@ -311,6 +318,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpPost("categories")]
+    [RequirePermission("library.catalog.books_masters.create")]
     public IActionResult CreateCategory([FromBody] System.Text.Json.Nodes.JsonObject payload)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -327,6 +335,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpGet("authors")]
+    [RequirePermission("library.catalog.books_masters.view")]
     public async Task<IActionResult> GetAuthorsDirectory()
     {
         var dbAuthors = await _context.LibraryBooks.AsNoTracking()
@@ -347,6 +356,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpPost("authors")]
+    [RequirePermission("library.catalog.books_masters.create")]
     public IActionResult CreateAuthor([FromBody] System.Text.Json.Nodes.JsonObject payload)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -363,6 +373,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpGet("racks")]
+    [RequirePermission("library.catalog.books_masters.view")]
     public async Task<IActionResult> GetRacksLocations()
     {
         var dbRacks = await _context.LibraryBooks.AsNoTracking()
@@ -383,6 +394,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpPost("racks")]
+    [RequirePermission("library.catalog.books_masters.create")]
     public IActionResult CreateRack([FromBody] System.Text.Json.Nodes.JsonObject payload)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -400,6 +412,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpGet("members")]
+    [RequirePermission("library.circulation.issue_return_fines.view")]
     public async Task<IActionResult> GetLibraryMembers()
     {
         var activeIssueCounts = await _context.LibraryIssueRecords.AsNoTracking()
@@ -464,6 +477,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpPost("members")]
+    [RequirePermission("library.circulation.issue_return_fines.create")]
     public IActionResult RegisterMember([FromBody] System.Text.Json.Nodes.JsonObject payload)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -482,6 +496,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpDelete("categories/{id}")]
+    [RequirePermission("library.catalog.books_masters.delete")]
     public IActionResult DeleteCategory(string id)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -491,6 +506,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpDelete("authors/{id}")]
+    [RequirePermission("library.catalog.books_masters.delete")]
     public IActionResult DeleteAuthor(string id)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -500,6 +516,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpDelete("racks/{id}")]
+    [RequirePermission("library.catalog.books_masters.delete")]
     public IActionResult DeleteRack(string id)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -509,6 +526,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpDelete("members/{id}")]
+    [RequirePermission("library.circulation.issue_return_fines.delete")]
     public IActionResult DeleteMember(string id)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -518,6 +536,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpDelete("reservations/{id}")]
+    [RequirePermission("library.circulation.issue_return_fines.delete")]
     public IActionResult DeleteReservation(string id)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -527,6 +546,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpDelete("lost-damaged/{id}")]
+    [RequirePermission("library.circulation.issue_return_fines.delete")]
     public IActionResult DeleteLostDamaged(string id)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -541,6 +561,7 @@ public class LibraryController : ControllerBase
 
     [HttpGet("issued")]
     [HttpGet("issued-books")]
+    [RequirePermission("library.circulation.issue_return_fines.view")]
     public async Task<IActionResult> GetIssuedBooks(
         [FromQuery] string? search,
         [FromQuery] string? status,
@@ -585,6 +606,7 @@ public class LibraryController : ControllerBase
 
     [HttpPost("issue")]
     [HttpPost("issued-books")]
+    [RequirePermission("library.circulation.issue_return_fines.create")]
     public async Task<IActionResult> IssueBook([FromBody] IssueBookDto dto)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -634,6 +656,7 @@ public class LibraryController : ControllerBase
 
     [HttpPost("issued-books/{id:int}/return")]
     [HttpPut("issued-books/{id:int}/return")]
+    [RequirePermission("library.circulation.issue_return_fines.edit")]
     public async Task<IActionResult> ReturnBook(int id)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -656,6 +679,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpPost("issued-books/{id:int}/renew")]
+    [RequirePermission("library.circulation.issue_return_fines.edit")]
     public async Task<IActionResult> RenewBook(int id, [FromBody] dynamic? body)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -672,6 +696,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpGet("renewals")]
+    [RequirePermission("library.circulation.issue_return_fines.view")]
     public async Task<IActionResult> GetRenewals()
     {
         var activeLoans = await _context.LibraryIssueRecords.AsNoTracking()
@@ -690,12 +715,14 @@ public class LibraryController : ControllerBase
     }
 
     [HttpGet("reservations")]
+    [RequirePermission("library.circulation.issue_return_fines.view")]
     public IActionResult GetReservations()
     {
         return Ok(new { success = true, totalCount = _customReservations.Count, data = _customReservations });
     }
 
     [HttpPost("reservations")]
+    [RequirePermission("library.circulation.issue_return_fines.create")]
     public IActionResult CreateReservation([FromBody] System.Text.Json.Nodes.JsonObject payload)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -712,6 +739,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpPost("reservations/{id}/fulfill")]
+    [RequirePermission("library.circulation.issue_return_fines.approve")]
     public IActionResult FulfillReservation(string id)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -725,6 +753,7 @@ public class LibraryController : ControllerBase
     // =========================================================
 
     [HttpGet("fines")]
+    [RequirePermission("library.circulation.issue_return_fines.view")]
     public async Task<IActionResult> GetFinesManagement()
     {
         var fineRecords = await _context.LibraryIssueRecords.AsNoTracking()
@@ -764,6 +793,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpPost("fines/{id:int}/collect")]
+    [RequirePermission("library.circulation.issue_return_fines.approve")]
     public async Task<IActionResult> CollectFine(int id)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -774,12 +804,14 @@ public class LibraryController : ControllerBase
 
     [HttpGet("lost-damaged")]
     [HttpGet("damaged-books")]
+    [RequirePermission("library.circulation.issue_return_fines.view")]
     public IActionResult GetLostDamagedBooks()
     {
         return Ok(new { success = true, totalCount = _customLostDamaged.Count, data = _customLostDamaged });
     }
 
     [HttpPost("lost-damaged")]
+    [RequirePermission("library.circulation.issue_return_fines.create")]
     public IActionResult ReportLostDamaged([FromBody] System.Text.Json.Nodes.JsonObject payload)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -798,6 +830,7 @@ public class LibraryController : ControllerBase
 
     [HttpGet("rules")]
     [HttpGet("policies")]
+    [RequirePermission("library.reports.library_reports.view")]
     public IActionResult GetLibraryRules()
     {
         var studentPolicy = new
@@ -828,6 +861,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpPut("rules")]
+    [RequirePermission("library.reports.library_reports.edit")]
     public IActionResult UpdateRules([FromBody] System.Text.Json.Nodes.JsonObject payload)
     {
         var readOnlyCheck = CheckAdminReadOnly();
@@ -843,6 +877,7 @@ public class LibraryController : ControllerBase
     [HttpGet("reports")]
     [HttpGet("reports/books")]
     [HttpGet("reports/inventory")]
+    [RequirePermission("library.reports.library_reports.view")]
     public async Task<IActionResult> GetBookInventoryAuditReport([FromQuery] string? type)
     {
         if (type?.ToLower() == "issue_return" || type?.ToLower() == "issue-return") return await GetIssueReturnReport();
@@ -863,6 +898,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpGet("reports/issue-return")]
+    [RequirePermission("library.reports.library_reports.view")]
     public async Task<IActionResult> GetIssueReturnReport()
     {
         var records = await _context.LibraryIssueRecords.AsNoTracking().OrderByDescending(r => r.IssueDate).ToListAsync();
@@ -879,6 +915,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpGet("reports/overdue")]
+    [RequirePermission("library.reports.library_reports.view")]
     public async Task<IActionResult> GetOverdueReport()
     {
         var records = await _context.LibraryIssueRecords.AsNoTracking().Where(r => r.Status == "Overdue").ToListAsync();
@@ -895,6 +932,7 @@ public class LibraryController : ControllerBase
     }
 
     [HttpGet("reports/fines")]
+    [RequirePermission("library.reports.library_reports.view")]
     public async Task<IActionResult> GetFineReport()
     {
         var records = await _context.LibraryIssueRecords.AsNoTracking()

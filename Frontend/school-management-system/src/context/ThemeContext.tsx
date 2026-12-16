@@ -440,7 +440,9 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             setIsUserOverride(true);
             applyThemeToDocument(localPersonal.primary, localPersonal.secondary);
             try {
-              updateUserThemeApi({ primary: localPersonal.primary, secondary: localPersonal.secondary, userKey: key });
+              if (localStorage.getItem('auth_token')) {
+                updateUserThemeApi({ primary: localPersonal.primary, secondary: localPersonal.secondary, userKey: key });
+              }
             } catch {}
           } else {
             // Truly no personal override -> adopt school default

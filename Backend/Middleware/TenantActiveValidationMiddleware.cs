@@ -26,6 +26,7 @@ namespace SMS.Api.Middleware
                 bool isSuperAdminOrPublicRoute =
                     path.StartsWith("/api/superadmin") ||
                     path.StartsWith("/swagger") ||
+                    path.StartsWith("/api/health") ||
                     path.StartsWith("/api/tenant/info") ||
                     path.StartsWith("/api/tenant/current");
 
@@ -37,6 +38,22 @@ namespace SMS.Api.Middleware
                     {
                         error = "TenantInactive",
                         message = $"Client company '{tenant.CompanyName}' is currently deactivated or suspended. Please contact the system Super Admin.",
+                        tenantId = tenant.Id,
+                        identifier = tenant.Identifier
+                    });
+                    return;
+                }
+
+                if (!isSuperAdminOrPublicRoute &&
+                    !string.Equals(tenant.Id, "tenant-default", System.StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(tenant.ProvisioningStatus, "Completed", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                    context.Response.ContentType = "application/json";
+                    await context.Response.WriteAsJsonAsync(new
+                    {
+                        error = "TenantSchemaNotReady",
+                        message = $"Client company '{tenant.CompanyName}' database provisioning/migration is not complete ({tenant.ProvisioningStatus}).",
                         tenantId = tenant.Id,
                         identifier = tenant.Identifier
                     });

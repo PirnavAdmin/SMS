@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,6 +13,7 @@ using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
 using SMS.Api.Services.Interfaces;
+using SMS.Api.Services.Rbac;
 
 namespace SMS.Api.Services.Implementations
 {
@@ -29,18 +32,24 @@ namespace SMS.Api.Services.Implementations
         private readonly TenantStoreDbContext _tenantStore;
         private readonly AppDbContext _masterDb;
         private readonly ITenantConnectionResolver _connectionResolver;
+        private readonly IRbacTenantBackfillService _rbacBackfill;
+        private readonly ITenantSchemaReadinessValidator _readinessValidator;
         private readonly ILogger<MySqlTenantDatabaseProvisioner> _logger;
 
         public MySqlTenantDatabaseProvisioner(
             TenantStoreDbContext tenantStore,
             AppDbContext masterDb,
             ITenantConnectionResolver connectionResolver,
-            ILogger<MySqlTenantDatabaseProvisioner> logger)
+            IRbacTenantBackfillService rbacBackfill,
+            ILogger<MySqlTenantDatabaseProvisioner> logger,
+            ITenantSchemaReadinessValidator? readinessValidator = null)
         {
             _tenantStore = tenantStore;
             _masterDb = masterDb;
             _connectionResolver = connectionResolver;
+            _rbacBackfill = rbacBackfill;
             _logger = logger;
+            _readinessValidator = readinessValidator ?? new TenantSchemaReadinessValidator();
         }
 
         public async Task ProvisionTenantAsync(
@@ -128,9 +137,9 @@ namespace SMS.Api.Services.Implementations
 
                 await using var tenantDb = new AppDbContext(tenant, optionsBuilder.Options);
 
-                // Apply EF Core migrations (SMS / BTech / Intermediate currently share AppDbContext migrations;
-                // ApplicationType is recorded and ready for product-specific migration assemblies).
-                await tenantDb.Database.MigrateAsync(ct);
+                // Apply verified pre-RBAC baseline on brand-new empty databases, then run real EF Core MigrateAsync()
+                // for 20261210034521_AddDynamicRbacSchema and all subsequent migrations.
+                await ApplyMigrationsWithLockAsync(tenantDb, tenant, tenantConnStr, ct);
 
                 var appliedMigrations = (await tenantDb.Database.GetAppliedMigrationsAsync(ct)).ToList();
                 var latestSchema = appliedMigrations.LastOrDefault() ?? "Initial";
@@ -139,9 +148,19 @@ namespace SMS.Api.Services.Implementations
                     $"Applied {appliedMigrations.Count} EF Core migration(s) for {tenant.ApplicationType}. Schema: {latestSchema}.",
                     triggeredByUserId, triggeredByName, ct);
 
+                // Stage 3b: Validate physical database schema readiness (do not rely solely on 0 pending migrations)
+                currentStage = "SchemaValidation";
+                var readiness = await _readinessValidator.ValidateAsync(tenantDb, tenant.DatabaseName, ct);
+                if (!readiness.IsReady)
+                {
+                    throw new InvalidOperationException(
+                        $"Tenant database '{tenant.DatabaseName}' failed schema readiness validation: {readiness.BuildDiagnosticSummary()}");
+                }
+
                 // Stage 4: Initialize tenant database baseline records (roles, school, initial admin)
                 currentStage = "TenantInitialization";
                 await InitializeTenantBaselineAsync(tenantDb, tenant, school, ct);
+                await _rbacBackfill.BackfillTenantAsync(tenantDb, tenant.Id!, ct);
 
                 // Stage 5: Mark Tenant & Master School Active
                 currentStage = "Activation";
@@ -229,12 +248,18 @@ namespace SMS.Api.Services.Implementations
 
                 var applied = (await tenantDb.Database.GetAppliedMigrationsAsync(ct)).ToList();
                 var pending = (await tenantDb.Database.GetPendingMigrationsAsync(ct)).ToList();
+                var readiness = await _readinessValidator.ValidateAsync(tenantDb, tenant.DatabaseName, ct);
 
                 result.IsReachable = true;
+                result.IsSchemaReady = readiness.IsReady;
                 result.CurrentSchemaVersion = applied.LastOrDefault() ?? tenant.SchemaVersion;
                 result.PendingMigrationsCount = pending.Count;
+                result.MissingSchemaObjectsCount = readiness.TotalIssuesCount;
+                result.SchemaDiagnostics = readiness.IsReady ? null : readiness.BuildDiagnosticSummary();
                 result.Message = pending.Count == 0
-                    ? "Tenant database is online and schema is up to date."
+                    ? (readiness.IsReady
+                        ? "Tenant database is online and schema is up to date."
+                        : $"Tenant database has 0 pending migration(s) but failed schema readiness validation ({readiness.TotalIssuesCount} issue(s)): {readiness.BuildDiagnosticSummary()}")
                     : $"Tenant database is online with {pending.Count} pending migration(s).";
             }
             catch (Exception ex)
@@ -282,6 +307,164 @@ namespace SMS.Api.Services.Implementations
             }
 
             return $"{baseDbName.Substring(0, Math.Min(48, baseDbName.Length))}_{Guid.NewGuid().ToString("N").Substring(0, 8)}";
+        }
+
+        private const string PreRbacBaselineMigrationId = "20260814053948_AddRemainingModules";
+
+        public static string BuildAdvisoryLockName(string databaseName)
+        {
+            var canonical = databaseName.Trim().ToLowerInvariant();
+            var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
+            var hex = Convert.ToHexString(hashBytes).ToLowerInvariant();
+            return $"sms_prov_{hex[..55]}";
+        }
+
+        private async Task ApplyMigrationsWithLockAsync(
+            AppDbContext tenantDb,
+            AppTenantInfo tenant,
+            string tenantConnStr,
+            CancellationToken ct)
+        {
+            var dbName = tenant.DatabaseName!;
+            if (!SafeDbRegex.IsMatch(dbName))
+            {
+                throw new InvalidOperationException("Unsafe database identifier rejected.");
+            }
+
+            var lockName = BuildAdvisoryLockName(dbName);
+
+            var adminConnStr = _connectionResolver.BuildProvisioningAdminConnectionString();
+            await using var lockConn = new MySqlConnection(adminConnStr);
+            await lockConn.OpenAsync(ct);
+
+            await using (var lockCmd = new MySqlCommand("SELECT GET_LOCK(@lockName, 60);", lockConn))
+            {
+                lockCmd.Parameters.AddWithValue("@lockName", lockName);
+                var lockResult = Convert.ToInt32(await lockCmd.ExecuteScalarAsync(ct));
+                if (lockResult != 1)
+                {
+                    throw new TimeoutException($"Timed out waiting for provisioning lock on database '{dbName}'.");
+                }
+            }
+
+            try
+            {
+                // Re-read tenant status inside the lock to avoid acting on stale pre-lock state.
+                var latestTenant = await _tenantStore.AppTenants
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(t => t.Id == tenant.Id, ct);
+                if (latestTenant != null &&
+                    string.Equals(latestTenant.ProvisioningStatus, "Completed", StringComparison.OrdinalIgnoreCase) &&
+                    latestTenant.IsActive)
+                {
+                    _logger.LogInformation(
+                        "[TenantProvisioner] Tenant {Identifier} ({TenantId}) completed provisioning while waiting for lock on `{DbName}`.",
+                        tenant.Identifier, tenant.Id, dbName);
+                    return;
+                }
+
+                var (tableCount, historyExists) = await InspectDatabaseStateAsync(lockConn, dbName, ct);
+
+                if (tableCount > 0 && !historyExists)
+                {
+                    _logger.LogError(
+                        "[TenantProvisioner] Refusing automatic reset: database `{DbName}` contains {TableCount} table(s) without __EFMigrationsHistory. Manual inspection and recovery are required.",
+                        dbName, tableCount);
+                    throw new InvalidOperationException(
+                        $"Database '{dbName}' already contains {tableCount} table(s) without __EFMigrationsHistory. Automatic database reset is disabled to prevent data loss; manual recovery is required.");
+                }
+
+                if (tableCount == 0 && !historyExists)
+                {
+                    _logger.LogInformation(
+                        "[TenantProvisioner] Applying verified pre-RBAC baseline ({BaselineMigration}) to empty database `{DbName}`.",
+                        PreRbacBaselineMigrationId, dbName);
+
+                    var baselineCommands = PreRbacBaselineDbContext.GenerateBaselineCommands(tenant, tenantConnStr);
+                    await using var baselineConn = new MySqlConnection(tenantConnStr);
+                    await baselineConn.OpenAsync(ct);
+
+                    foreach (var sql in baselineCommands)
+                    {
+                        await using var ddlCmd = new MySqlCommand(sql, baselineConn);
+                        await ddlCmd.ExecuteNonQueryAsync(ct);
+                    }
+
+                    // Record pre-RBAC migrations in __EFMigrationsHistory ONLY after the baseline DDL succeeded completely.
+                    var allMigrations = tenantDb.Database.GetMigrations().ToList();
+                    var baselineCutoffIndex = allMigrations.FindIndex(m =>
+                        string.Equals(m, PreRbacBaselineMigrationId, StringComparison.Ordinal));
+                    if (baselineCutoffIndex < 0)
+                    {
+                        throw new InvalidOperationException(
+                            $"Baseline migration '{PreRbacBaselineMigrationId}' was not found in EF Core migration assembly.");
+                    }
+
+                    var preRbacMigrations = allMigrations.Take(baselineCutoffIndex + 1).ToList();
+
+                    await using (var histTableCmd = new MySqlCommand(@"
+CREATE TABLE IF NOT EXISTS `__EFMigrationsHistory` (
+    `MigrationId` varchar(150) CHARACTER SET utf8mb4 NOT NULL,
+    `ProductVersion` varchar(32) CHARACTER SET utf8mb4 NOT NULL,
+    CONSTRAINT `PK___EFMigrationsHistory` PRIMARY KEY (`MigrationId`)
+) CHARACTER SET=utf8mb4;", baselineConn))
+                    {
+                        await histTableCmd.ExecuteNonQueryAsync(ct);
+                    }
+
+                    var productVersion = typeof(DbContext).Assembly.GetName().Version?.ToString(3) ?? "8.0.18";
+                    foreach (var migrationId in preRbacMigrations)
+                    {
+                        await using var insertCmd = new MySqlCommand(
+                            "INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`) VALUES (@id, @ver);",
+                            baselineConn);
+                        insertCmd.Parameters.AddWithValue("@id", migrationId);
+                        insertCmd.Parameters.AddWithValue("@ver", productVersion);
+                        await insertCmd.ExecuteNonQueryAsync(ct);
+                    }
+                }
+
+                // Run real EF Core MigrateAsync() for 20261210034521_AddDynamicRbacSchema and all subsequent migrations
+                // (or all pending migrations on existing tenant databases).
+                await tenantDb.Database.MigrateAsync(ct);
+            }
+            finally
+            {
+                try
+                {
+                    await using var releaseCmd = new MySqlCommand("SELECT RELEASE_LOCK(@lockName);", lockConn);
+                    releaseCmd.Parameters.AddWithValue("@lockName", lockName);
+                    await releaseCmd.ExecuteScalarAsync(CancellationToken.None);
+                }
+                catch
+                {
+                    // Best-effort lock release; session close also releases GET_LOCK.
+                }
+            }
+        }
+
+        private static async Task<(int TableCount, bool HistoryExists)> InspectDatabaseStateAsync(
+            MySqlConnection conn,
+            string dbName,
+            CancellationToken ct)
+        {
+            await using var cmd = new MySqlCommand(@"
+SELECT
+    COUNT(*) AS TableCount,
+    COALESCE(SUM(CASE WHEN TABLE_NAME = '__EFMigrationsHistory' THEN 1 ELSE 0 END), 0) AS HistoryCount
+FROM INFORMATION_SCHEMA.TABLES
+WHERE TABLE_SCHEMA = @dbName;", conn);
+            cmd.Parameters.AddWithValue("@dbName", dbName);
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (await reader.ReadAsync(ct))
+            {
+                var tableCount = Convert.ToInt32(reader["TableCount"]);
+                var historyCount = Convert.ToInt32(reader["HistoryCount"]);
+                return (tableCount, historyCount > 0);
+            }
+
+            return (0, false);
         }
 
         private async Task CreateDatabaseIfNotExistsAsync(string databaseName, CancellationToken ct)

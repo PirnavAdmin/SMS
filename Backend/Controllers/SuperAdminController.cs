@@ -322,7 +322,7 @@ public class SuperAdminController : ControllerBase
 
     [HttpPost("company-profile")]
     [HttpPut("company-profile")]
-    [AllowAnonymous]
+    [Authorize(Roles = "SuperAdmin,Super Admin")]
     public async Task<ActionResult<PlatformCompanyProfileDto>> UpdateCompanyProfile([FromBody] PlatformCompanyProfileDto dto)
     {
         if (!ModelState.IsValid) return BadRequest(ModelState);
@@ -332,7 +332,7 @@ public class SuperAdminController : ControllerBase
     }
 
     [HttpPost("company-profile/logo/upload")]
-    [AllowAnonymous]
+    [Authorize(Roles = "SuperAdmin,Super Admin")]
     [Consumes("multipart/form-data")]
     public async Task<IActionResult> UploadCompanyLogoFile([FromForm] UploadLogoFileRequest request)
     {

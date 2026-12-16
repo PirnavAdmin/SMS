@@ -62,10 +62,14 @@ export const ClassTeacherMarksEntryView: React.FC<ClassTeacherMarksEntryViewProp
   } = useData();
 
   const { addToast } = useToast();
-  const { user, role, selectedAcademicYear } = useAuth();
+  const { user, role, selectedAcademicYear, hasAnyPermission } = useAuth();
   const safeRole = (role || user?.role || '').toLowerCase();
   const isTeacher = safeRole === 'teacher';
-  const isAdmin = safeRole === 'admin' || safeRole === 'super admin' || safeRole === 'principal';
+  const isAdmin = hasAnyPermission([
+    'examination.evaluation.marks_entry.unlock',
+    'examination.results.results_verification.approve',
+    'examination.setup.exam_config.edit',
+  ]);
 
   const currentAcademicYear = useMemo(() => {
     return (

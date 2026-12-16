@@ -10,6 +10,7 @@ import { LeaveApplication, LeaveType, Holiday, Staff } from '../../../types';
 import { useData } from '../../../context/DataContext';
 import { useToast } from '../../../context/ToastContext';
 import { useAuth } from '../../../context/AuthContext';
+import { PermissionGate } from '../../common/PermissionGate';
 import { resolveMediaUrl } from '../../../utils/mediaUtils';
 import { Badge } from '../../common/Badge';
 import { ConfirmModal } from '../../common/ConfirmModal';
@@ -1834,24 +1835,28 @@ export const LeaveManagementView: React.FC = () => {
                         <td className="py-3 px-4 text-slate-500 italic max-w-xs truncate text-center">{app.reason}</td>
                         <td className="py-3 px-4 text-center whitespace-nowrap">
                           <div className="flex items-center justify-center gap-1.5">
-                            <button
-                              onClick={() => { setSelectedQueueApp(app); setQueueActionType('Approved'); }}
-                              className="px-2.5 py-1 bg-brand-50 text-brand-700 hover:bg-brand-100 font-bold rounded-lg cursor-pointer"
-                            >
-                              Approve
-                            </button>
-                            <button
-                              onClick={() => { setSelectedQueueApp(app); setQueueActionType('Rejected'); }}
-                              className="px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold rounded-lg cursor-pointer"
-                            >
-                              Reject
-                            </button>
-                            <button
-                              onClick={() => { setSelectedQueueApp(app); setQueueActionType('Sent Back'); }}
-                              className="px-2.5 py-1 bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold rounded-lg cursor-pointer"
-                            >
-                              Send Back
-                            </button>
+                            <PermissionGate permission="staff.leave.leave_management.approve">
+                              <button
+                                onClick={() => { setSelectedQueueApp(app); setQueueActionType('Approved'); }}
+                                className="px-2.5 py-1 bg-brand-50 text-brand-700 hover:bg-brand-100 font-bold rounded-lg cursor-pointer"
+                              >
+                                Approve
+                              </button>
+                            </PermissionGate>
+                            <PermissionGate permission="staff.leave.leave_management.reject">
+                              <button
+                                onClick={() => { setSelectedQueueApp(app); setQueueActionType('Rejected'); }}
+                                className="px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold rounded-lg cursor-pointer"
+                              >
+                                Reject
+                              </button>
+                              <button
+                                onClick={() => { setSelectedQueueApp(app); setQueueActionType('Sent Back'); }}
+                                className="px-2.5 py-1 bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold rounded-lg cursor-pointer"
+                              >
+                                Send Back
+                              </button>
+                            </PermissionGate>
                           </div>
                         </td>
                       </tr>

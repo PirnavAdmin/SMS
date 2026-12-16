@@ -32,11 +32,15 @@ interface LibraryViewProps {
 }
 
 export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1', initialTab = 'dashboard' }) => {
-  const { role, user } = useAuth();
-  const isAdmin = (role || '').toLowerCase().includes('admin');
-  const isLibrarian = (role || '').toLowerCase().includes('librarian');
-  // Main Admin is View-Only; ONLY Librarian / Library Admin has management & edit authority
-  const canManageLibrary = isLibrarian;
+  const { role, user, hasAnyPermission } = useAuth();
+  const canManageLibrary = hasAnyPermission([
+    'library.catalog.books_masters.create',
+    'library.catalog.books_masters.edit',
+    'library.catalog.books_masters.delete',
+    'library.circulation.issue_return_fines.create',
+    'library.circulation.issue_return_fines.edit',
+    'library.circulation.issue_return_fines.approve',
+  ]);
   const isReadOnlyAccess = !canManageLibrary;
 
   const { books: contextBooks, bookIssues: contextBookIssues, addBook, deleteBook, issueBook: contextIssueBook, returnBook: contextReturnBook, students, staff, admissions } = useData();

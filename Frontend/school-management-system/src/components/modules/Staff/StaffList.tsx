@@ -62,6 +62,7 @@ import {
 } from "./staffFlowOptions";
 
 import { useAuth } from "../../../context/AuthContext";
+import { PermissionGate } from "../../common/PermissionGate";
 import { TeacherProfileView } from "./TeacherProfileView";
 import { generateNextEmployeeId } from "../../../utils/idGenerator";
 
@@ -969,25 +970,29 @@ export const StaffList: React.FC<{
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            onClick={openBulkModal}
-            className="px-4 py-2.5 rounded-2xl btn-glass-secondary text-slate-700 dark:text-slate-300 text-xs font-bold shadow-xs flex items-center gap-2 transition-all cursor-pointer active:scale-95"
-          >
-            <Upload className="w-4 h-4 text-sky-600 dark:text-sky-400" /> Upload Excel
-          </button>
-          <button
-            onClick={handleExportStaffExcel}
-            disabled={isExporting}
-            className="px-4 py-2.5 flex items-center gap-2 rounded-2xl text-xs font-bold btn-glass-pill text-emerald-600 dark:text-emerald-400 transition-all shadow-xs cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed active:scale-95"
-            title="Download tabbed Excel directory report"
-          >
-            {isExporting ? (
-              <Loader2 className="w-4 h-4 animate-spin text-emerald-600 dark:text-emerald-400" />
-            ) : (
-              <Download className="w-4 h-4" />
-            )}
-            <span>{isExporting ? "Downloading..." : "Download"}</span>
-          </button>
+          <PermissionGate permission="staff.directory.staff_list.import">
+            <button
+              onClick={openBulkModal}
+              className="px-4 py-2.5 rounded-2xl btn-glass-secondary text-slate-700 dark:text-slate-300 text-xs font-bold shadow-xs flex items-center gap-2 transition-all cursor-pointer active:scale-95"
+            >
+              <Upload className="w-4 h-4 text-sky-600 dark:text-sky-400" /> Upload Excel
+            </button>
+          </PermissionGate>
+          <PermissionGate permission="staff.directory.staff_list.export">
+            <button
+              onClick={handleExportStaffExcel}
+              disabled={isExporting}
+              className="px-4 py-2.5 flex items-center gap-2 rounded-2xl text-xs font-bold btn-glass-pill text-emerald-600 dark:text-emerald-400 transition-all shadow-xs cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed active:scale-95"
+              title="Download tabbed Excel directory report"
+            >
+              {isExporting ? (
+                <Loader2 className="w-4 h-4 animate-spin text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              <span>{isExporting ? "Downloading..." : "Download"}</span>
+            </button>
+          </PermissionGate>
           <button
             onClick={openStaffRegistration}
             className="px-5 py-2.5 rounded-2xl btn-glass-primary text-white text-xs font-bold shadow-lg flex items-center gap-2 transition-all cursor-pointer active:scale-95"

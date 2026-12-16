@@ -65,12 +65,12 @@ export const SportsView: React.FC<SportsViewProps> = ({
   pendingRegisterEventId,
   onClearPendingRegisterEventId,
 }) => {
-  const { role, selectedBranch, selectedAcademicYear } = useAuth();
+  const { role, selectedBranch, selectedAcademicYear, dynamicPermissions, permissionsLoaded } = useAuth();
   const normalizedRole = useMemo(() => normalizeRoleForRbac(role), [role]);
 
   const visibleTabs = useMemo(
-    () => SPORTS_TABS.filter((t) => hasModuleAccess(role, t.id)),
-    [role],
+    () => SPORTS_TABS.filter((t) => hasModuleAccess(role, t.id, dynamicPermissions, permissionsLoaded)),
+    [role, dynamicPermissions, permissionsLoaded],
   );
 
   const normalizeTab = useCallback(

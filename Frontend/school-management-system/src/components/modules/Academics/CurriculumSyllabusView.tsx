@@ -382,18 +382,17 @@ function getUnitStatusBadge(status: string): string {
 }
 
 export const CurriculumSyllabusView: React.FC = () => {
-  const { role, user } = useAuth();
+  const { role, user, hasAnyPermission } = useAuth();
   const { addToast } = useToast();
 
   const normalizedRole = normalizeUserRole(user?.role || role).toLowerCase();
   const isViewOnly =
     normalizedRole === "student" || normalizedRole === "parent";
-  const canManage =
-    !isViewOnly &&
-    (normalizedRole === "admin" ||
-      normalizedRole === "super admin" ||
-      normalizedRole === "principal" ||
-      normalizedRole === "teacher");
+  const canManage = hasAnyPermission([
+    "academics.curriculum.syllabus.create",
+    "academics.curriculum.syllabus.edit",
+    "academics.curriculum.syllabus.delete",
+  ]);
 
   const wards = useParentWards();
   const [selectedWardIdx, setSelectedWardIdx] = useState(0);

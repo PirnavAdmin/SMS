@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Parent;
 using SMS.Api.Services.Interfaces.Parent;
 
@@ -16,10 +17,12 @@ namespace SMS.Api.Controllers.Parent
     public class ParentController : ControllerBase
     {
         private readonly IParentService _parentService;
+        private readonly IRbacScopeGuard _scopeGuard;
 
-        public ParentController(IParentService parentService)
+        public ParentController(IParentService parentService, IRbacScopeGuard scopeGuard)
         {
             _parentService = parentService;
+            _scopeGuard = scopeGuard;
         }
 
         private bool TryGetAuthenticatedUserId(out int userId)
@@ -37,38 +40,20 @@ namespace SMS.Api.Controllers.Parent
             if (studentId <= 0)
                 return false;
 
-            if (!TryGetAuthenticatedUserId(out int userId))
-                return false; // Fail closed if unauthenticated
-
-            // Administrators have oversight access across all student profiles
-            if (User.IsInRole("Admin") || User.IsInRole("Super Admin") || User.IsInRole("SuperAdmin"))
-                return true;
-
-            // Students can access only their own mapped student record
-            var isStudent = User.IsInRole("Student") || string.Equals(User.FindFirst(ClaimTypes.Role)?.Value, "Student", StringComparison.OrdinalIgnoreCase);
-            if (isStudent)
-            {
-                var ownStudentId = await _parentService.GetStudentIdForUserAsync(userId);
-                return ownStudentId.HasValue && ownStudentId.Value == studentId;
-            }
-
-            var isParent = User.IsInRole("Parent") || string.Equals(User.FindFirst(ClaimTypes.Role)?.Value, "Parent", StringComparison.OrdinalIgnoreCase);
-            if (!isParent)
-                return false; // Fail closed if role is neither Parent nor Admin nor Student
-
-            // Authoritative ownership check against database-backed parent_student_mappings
-            return await _parentService.IsStudentAssociatedWithParentAsync(userId, studentId);
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "students", HttpContext.RequestAborted);
+            return await _scopeGuard.IsStudentAuthorizedAsync(ctx, studentId, HttpContext.RequestAborted);
         }
 
         [HttpGet("children")]
+        [RequirePermission("dashboard.overview.main_dashboard.view")]
         public async Task<IActionResult> GetChildren([FromQuery] string? identifier)
         {
             if (!TryGetAuthenticatedUserId(out int userId))
                 return Unauthorized(new { success = false, message = "User not authenticated." });
 
-            var isParent = User.IsInRole("Parent") || string.Equals(User.FindFirst(ClaimTypes.Role)?.Value, "Parent", StringComparison.OrdinalIgnoreCase);
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "students", HttpContext.RequestAborted);
 
-            if (isParent)
+            if (ctx.Scope.ChildrenOnly)
             {
                 // Parent callers MUST strictly see only their own mapped students.
                 // Request parameters or headers are strictly ignored to prevent authorization bypass.
@@ -76,11 +61,18 @@ namespace SMS.Api.Controllers.Parent
                 return Ok(new { success = true, data = children });
             }
 
-            if (User.IsInRole("Admin") || User.IsInRole("Super Admin") || User.IsInRole("SuperAdmin"))
+            if (ctx.Scope.SelfOnly)
             {
-                // Administrative users can query on behalf of a parent using immutable ID, exact email, or exact mobile
+                return Ok(new { success = true, data = Array.Empty<object>() });
+            }
+
+            if (ctx.IsSuperAdmin || ctx.Scope.AllBranches || ctx.Scope.AllowedBranchIds.Count > 0)
+            {
                 if (!string.IsNullOrWhiteSpace(identifier))
                 {
+                    if (!await _scopeGuard.HasPermissionAsync(ctx, "students.directory.student_list.view", null, HttpContext.RequestAborted))
+                        return StatusCode(403, new { success = false, message = "Access denied: insufficient permissions." });
+
                     var adminChildren = await _parentService.GetChildrenAsync(identifier);
                     return Ok(new { success = true, data = adminChildren });
                 }
@@ -89,17 +81,11 @@ namespace SMS.Api.Controllers.Parent
                 return Ok(new { success = true, data = children });
             }
 
-            var isStudent = User.IsInRole("Student") || string.Equals(User.FindFirst(ClaimTypes.Role)?.Value, "Student", StringComparison.OrdinalIgnoreCase);
-            if (isStudent)
-            {
-                // Students have no children wards; return empty array rather than 403 Forbidden
-                return Ok(new { success = true, data = Array.Empty<object>() });
-            }
-
             return StatusCode(403, new { success = false, message = "Access denied: insufficient permissions." });
         }
 
         [HttpGet("dashboard/{studentId:int}")]
+        [RequirePermission("dashboard.overview.main_dashboard.view")]
         public async Task<IActionResult> GetDashboardSummary(int studentId)
         {
             if (!await ValidateParentAccessAsync(studentId))
@@ -110,6 +96,7 @@ namespace SMS.Api.Controllers.Parent
         }
 
         [HttpGet("student/{studentId:int}")]
+        [RequirePermission("students.directory.virtual_id.view")]
         public async Task<IActionResult> GetStudentDetails(int studentId)
         {
             if (!await ValidateParentAccessAsync(studentId))
@@ -123,6 +110,7 @@ namespace SMS.Api.Controllers.Parent
         }
 
         [HttpGet("attendance/{studentId:int}")]
+        [RequirePermission("attendance.student.daily_register.view")]
         public async Task<IActionResult> GetAttendanceSummary(int studentId)
         {
             if (!await ValidateParentAccessAsync(studentId))
@@ -133,6 +121,7 @@ namespace SMS.Api.Controllers.Parent
         }
 
         [HttpGet("timetable/{studentId:int}")]
+        [RequirePermission("academics.timetable.class_timetable.view")]
         public async Task<IActionResult> GetTimetable(int studentId)
         {
             if (!await ValidateParentAccessAsync(studentId))
@@ -143,6 +132,7 @@ namespace SMS.Api.Controllers.Parent
         }
 
         [HttpGet("homework/{studentId:int}")]
+        [RequirePermission("homework.assignments.homework_list.view")]
         public async Task<IActionResult> GetHomework(int studentId)
         {
             if (!await ValidateParentAccessAsync(studentId))
@@ -154,6 +144,7 @@ namespace SMS.Api.Controllers.Parent
 
         [HttpGet("report-cards/{studentId:int}")]
         [HttpGet("exam-results/{studentId:int}")]
+        [RequirePermission("examination.results.report_cards.view")]
         public async Task<IActionResult> GetExamResults(int studentId)
         {
             if (!await ValidateParentAccessAsync(studentId))
@@ -164,6 +155,7 @@ namespace SMS.Api.Controllers.Parent
         }
 
         [HttpGet("fee-details/{studentId:int}")]
+        [RequirePermission("finance.fee_collection.collection_list.view")]
         public async Task<IActionResult> GetFeeSummary(int studentId)
         {
             if (!await ValidateParentAccessAsync(studentId))
@@ -174,6 +166,7 @@ namespace SMS.Api.Controllers.Parent
         }
 
         [HttpPost("pay-fee")]
+        [RequirePermission("finance.fee_collection.collection_list.create")]
         public async Task<IActionResult> PayFee([FromBody] ParentFeePaymentRequestDto request)
         {
             if (request == null || request.AmountPaid <= 0)
@@ -192,6 +185,7 @@ namespace SMS.Api.Controllers.Parent
         }
 
         [HttpGet("teachers/{studentId:int}")]
+        [RequirePermission("academics.classes.class_management.view")]
         public async Task<IActionResult> GetTeachers(int studentId)
         {
             if (!await ValidateParentAccessAsync(studentId))
@@ -202,6 +196,7 @@ namespace SMS.Api.Controllers.Parent
         }
 
         [HttpGet("transport/{studentId:int}")]
+        [RequirePermission("transport.operations.assignments.view")]
         public async Task<IActionResult> GetTransportInfo(int studentId)
         {
             if (!await ValidateParentAccessAsync(studentId))
@@ -212,6 +207,7 @@ namespace SMS.Api.Controllers.Parent
         }
 
         [HttpGet("hostel/{studentId:int}")]
+        [RequirePermission("hostel.operations.allocations.view")]
         public async Task<IActionResult> GetHostelInfo(int studentId)
         {
             if (!await ValidateParentAccessAsync(studentId))
@@ -222,6 +218,7 @@ namespace SMS.Api.Controllers.Parent
         }
 
         [HttpGet("events")]
+        [RequirePermission("events.calendar.events_holidays.view")]
         public async Task<IActionResult> GetUpcomingEvents()
         {
             var events = await _parentService.GetUpcomingEventsAsync();
@@ -229,6 +226,7 @@ namespace SMS.Api.Controllers.Parent
         }
 
         [HttpGet("communications")]
+        [RequirePermission("communication.hub.circulars_emergency.view")]
         public async Task<IActionResult> GetCommunications()
         {
             var communications = await _parentService.GetCommunicationsAsync();

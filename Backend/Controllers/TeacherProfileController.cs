@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Teacher;
 using SMS.Api.Helpers;
 using SMS.Api.Services.Interfaces;
@@ -40,6 +41,7 @@ public class TeacherProfileController : ControllerBase
     /// GET /api/v1/teacher/profile/me - Returns authenticated teacher's own profile only.
     /// </summary>
     [HttpGet("me")]
+    [RequirePermission("staff.directory.self_profile.view")]
     public async Task<IActionResult> GetMyProfile()
     {
         var staffId = await GetLoggedInStaffIdAsync();
@@ -61,6 +63,7 @@ public class TeacherProfileController : ControllerBase
     /// PUT /api/v1/teacher/profile/me - Updates permitted personal fields of authenticated teacher's own profile.
     /// </summary>
     [HttpPut("me")]
+    [RequirePermission("staff.directory.self_profile.edit")]
     public async Task<IActionResult> UpdateMyProfile([FromBody] UpdateMyTeacherProfileDto dto)
     {
         if (dto == null)
@@ -93,6 +96,7 @@ public class TeacherProfileController : ControllerBase
     /// GET /api/v1/teacher/profile/me/assignments - Returns assigned classes, sections, and subjects for authenticated teacher.
     /// </summary>
     [HttpGet("me/assignments")]
+    [RequirePermission("staff.directory.self_profile.view")]
     public async Task<IActionResult> GetMyAssignments([FromQuery] string? academicYear)
     {
         var staffId = await GetLoggedInStaffIdAsync();

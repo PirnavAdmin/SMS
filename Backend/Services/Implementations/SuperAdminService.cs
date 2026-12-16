@@ -17,6 +17,7 @@ using SMS.Api.Exceptions;
 using SMS.Api.Models;
 using SMS.Api.Repositories.Interfaces;
 using SMS.Api.Services.Interfaces;
+using SMS.Api.Services.Rbac;
 using Microsoft.EntityFrameworkCore;
 
 namespace SMS.Api.Services.Implementations;
@@ -28,19 +29,25 @@ public class SuperAdminService : ISuperAdminService
     private readonly IConfiguration _config;
     private readonly TenantStoreDbContext? _tenantStore;
     private readonly IEmailNotificationService? _emailService;
+    private readonly AppDbContext? _dbContext;
+    private readonly IRbacTenantBackfillService? _rbacBackfill;
 
     public SuperAdminService(
         ISuperAdminRepository saRepository,
         IUserRepository userRepository,
         IConfiguration config,
         TenantStoreDbContext? tenantStore = null,
-        IEmailNotificationService? emailService = null)
+        IEmailNotificationService? emailService = null,
+        AppDbContext? dbContext = null,
+        IRbacTenantBackfillService? rbacBackfill = null)
     {
         _saRepository = saRepository;
         _userRepository = userRepository;
         _config = config;
         _tenantStore = tenantStore;
         _emailService = emailService;
+        _dbContext = dbContext;
+        _rbacBackfill = rbacBackfill;
     }
 
     // --- Authentication & Super Admin Account Management ---
@@ -422,6 +429,15 @@ public class SuperAdminService : ISuperAdminService
         await _saRepository.AddUserAsync(user);
 
         await _saRepository.SaveChangesAsync();
+
+        if (!string.IsNullOrWhiteSpace(tenantId) && _dbContext != null && _rbacBackfill != null)
+        {
+            try
+            {
+                await _rbacBackfill.BackfillTenantAsync(_dbContext, tenantId);
+            }
+            catch { }
+        }
 
         // 3. Log Audit Activity
         var adminUser = await _userRepository.GetByIdAsync(requestedByUserId);

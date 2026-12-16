@@ -25,24 +25,11 @@ function Test-TcpPort {
     }
 }
 
-Write-Host "=== Pirnav SMS Autonomous AI Stack Launcher ===" -ForegroundColor Cyan
+Write-Host "=== Pirnav SMS Stack Launcher ===" -ForegroundColor Cyan
 
-# 1. Python AI-Platform (:8100)
-if (-not (Test-TcpPort -Port 8100)) {
-    Write-Host "[1/3] Starting Python AI-Platform on http://127.0.0.1:8100 ..." -ForegroundColor Yellow
-    Start-Process -FilePath "$RepoRoot\AI-Platform\.venv\Scripts\uvicorn.exe" `
-        -ArgumentList "app.main:app", "--host", "127.0.0.1", "--port", "8100" `
-        -WorkingDirectory "$RepoRoot\AI-Platform"
-    for ($i = 0; $i -lt 30; $i++) {
-        if (Test-TcpPort -Port 8100) { break }
-        Start-Sleep -Seconds 1
-    }
-}
-Write-Host "[1/3] Python AI-Platform ready on :8100." -ForegroundColor Green
-
-# 2. ASP.NET Core Backend (:5151)
+# 1. ASP.NET Core Backend (:5151)
 if (-not (Test-TcpPort -Port 5151)) {
-    Write-Host "[2/3] Starting ASP.NET Core Backend on http://localhost:5151 (building first)..." -ForegroundColor Yellow
+    Write-Host "[1/2] Starting ASP.NET Core Backend on http://localhost:5151 (building first)..." -ForegroundColor Yellow
     Start-Process -FilePath "dotnet" `
         -ArgumentList "run" `
         -WorkingDirectory "$RepoRoot\Backend"
@@ -51,11 +38,11 @@ if (-not (Test-TcpPort -Port 5151)) {
         Start-Sleep -Seconds 1
     }
 }
-Write-Host "[2/3] ASP.NET Core Backend ready on :5151." -ForegroundColor Green
+Write-Host "[1/2] ASP.NET Core Backend ready on :5151." -ForegroundColor Green
 
-# 3. Vite Frontend (:5173)
+# 2. Vite Frontend (:5173)
 if (-not (Test-TcpPort -HostName "::1" -Port 5173) -and -not (Test-TcpPort -HostName "127.0.0.1" -Port 5173)) {
-    Write-Host "[3/3] Starting React Vite Dev Server on http://localhost:5173 ..." -ForegroundColor Yellow
+    Write-Host "[2/2] Starting React Vite Dev Server on http://localhost:5173 ..." -ForegroundColor Yellow
     Set-Location "$RepoRoot\Frontend\school-management-system"
     node --max-old-space-size=4096 ./node_modules/vite/bin/vite.js
 } else {

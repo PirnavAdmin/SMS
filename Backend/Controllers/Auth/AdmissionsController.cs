@@ -1,25 +1,36 @@
 namespace SMS.Api.Controllers;
 
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos;
 using SMS.Api.Services.Interfaces;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 
 [ApiController]
 [Route("api/admissions")]
-[Authorize(Roles = "SuperAdmin,Super Admin,Admin,Principal,Staff,Receptionist")]
+[Authorize]
 [Tags("Admission Applications")]
 public class AdmissionsController : ControllerBase
 {
     private readonly ISchoolService _schoolService;
+    private readonly IRbacScopeGuard _scopeGuard;
 
-    public AdmissionsController(ISchoolService schoolService)
+    public AdmissionsController(ISchoolService schoolService, IRbacScopeGuard scopeGuard)
     {
         _schoolService = schoolService;
+        _scopeGuard = scopeGuard;
+    }
+
+    private async Task<bool> IsApplicationBranchAuthorizedAsync(string? branchName)
+    {
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "admissions", HttpContext.RequestAborted);
+        return await _scopeGuard.IsBranchAuthorizedAsync(ctx, branchName, HttpContext.RequestAborted);
     }
 
     [HttpGet]
+    [RequirePermission("admissions.applications.application_list.view")]
     public async Task<IActionResult> GetApplications(
         [FromQuery] string? search = null,
         [FromQuery] string? branch = null,
@@ -32,7 +43,17 @@ public class AdmissionsController : ControllerBase
         string? effectiveBranch = !string.IsNullOrWhiteSpace(branch) ? branch : (!string.IsNullOrWhiteSpace(headerBranch) ? headerBranch : null);
         string? effectiveAcademicYear = !string.IsNullOrWhiteSpace(academicYear) ? academicYear : (!string.IsNullOrWhiteSpace(headerAcademicYear) ? headerAcademicYear : null);
 
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "admissions", HttpContext.RequestAborted);
+        if (!await _scopeGuard.IsBranchAuthorizedAsync(ctx, effectiveBranch, HttpContext.RequestAborted))
+            return Forbid();
+
         var apps = await _schoolService.GetAllApplicationsAsync(search, effectiveBranch, classId, status, effectiveAcademicYear);
+
+        if (!ctx.IsSuperAdmin && (!ctx.Scope.AllBranches || ctx.Scope.RestrictedBranchIds.Count > 0))
+        {
+            var allowedNames = await _scopeGuard.GetAllowedBranchNamesAsync(ctx, HttpContext.RequestAborted);
+            apps = apps.Where(a => !string.IsNullOrWhiteSpace(a.BranchName) && allowedNames.Contains(a.BranchName)).ToList();
+        }
 
         if (!string.IsNullOrWhiteSpace(effectiveAcademicYear) && !effectiveAcademicYear.Equals("All", System.StringComparison.OrdinalIgnoreCase))
         {
@@ -48,11 +69,14 @@ public class AdmissionsController : ControllerBase
     }
 
     [HttpGet("{id}")]
+    [RequirePermission("admissions.applications.application_list.view")]
     public async Task<IActionResult> GetApplicationById(string id)
     {
         var app = await _schoolService.GetApplicationByIdentifierAsync(id);
         if (app != null)
         {
+            if (!await IsApplicationBranchAuthorizedAsync(app.BranchName))
+                return Forbid();
             return Ok(new { success = true, data = app });
         }
 
@@ -60,6 +84,7 @@ public class AdmissionsController : ControllerBase
     }
 
     [HttpPost]
+    [RequirePermission("admissions.applications.application_list.create")]
     public async Task<IActionResult> SubmitApplication(
         [FromBody] SubmitAdmissionDto dto,
         [FromHeader(Name = "X-Branch-Id")] string? headerBranch = null,
@@ -76,10 +101,14 @@ public class AdmissionsController : ControllerBase
                 dto.AcademicYear = headerAcademicYear;
             }
         }
+        if (!await IsApplicationBranchAuthorizedAsync(dto?.BranchName))
+            return Forbid();
+
         return Ok(new { success = true, message = "Application submitted successfully.", data = await _schoolService.SubmitApplicationAsync(dto!) });
     }
 
     [HttpPut("{id}")]
+    [RequirePermission("admissions.applications.application_list.edit")]
     public async Task<IActionResult> UpdateApplication(string id, [FromBody] SubmitAdmissionDto dto)
     {
         var app = await _schoolService.GetApplicationByIdentifierAsync(id);
@@ -87,11 +116,16 @@ public class AdmissionsController : ControllerBase
         {
             return NotFound(new { success = false, message = $"Application '{id}' not found." });
         }
+        if (!await IsApplicationBranchAuthorizedAsync(app.BranchName))
+            return Forbid();
+        if (!string.IsNullOrWhiteSpace(dto?.BranchName) && !await IsApplicationBranchAuthorizedAsync(dto.BranchName))
+            return Forbid();
 
-        return Ok(new { success = true, message = "Application updated successfully.", data = await _schoolService.UpdateApplicationAsync(app.Id, dto) });
+        return Ok(new { success = true, message = "Application updated successfully.", data = await _schoolService.UpdateApplicationAsync(app.Id, dto!) });
     }
 
     [HttpDelete("{id}")]
+    [RequirePermission("admissions.applications.application_list.delete")]
     public async Task<IActionResult> DeleteApplication(string id)
     {
         var app = await _schoolService.GetApplicationByIdentifierAsync(id);
@@ -99,6 +133,8 @@ public class AdmissionsController : ControllerBase
         {
             return NotFound(new { success = false, message = $"Application '{id}' not found." });
         }
+        if (!await IsApplicationBranchAuthorizedAsync(app.BranchName))
+            return Forbid();
 
         await _schoolService.DeleteApplicationAsync(app.Id);
         return Ok(new { success = true, message = "Application deleted successfully." });
@@ -109,11 +145,28 @@ public class AdmissionsController : ControllerBase
     [HttpPut("{id}/status")]
     public async Task<IActionResult> UpdateStatusByRegistrationNo(string id, [FromBody] StatusUpdateDto dto)
     {
+        if (dto == null || string.IsNullOrWhiteSpace(dto.Status))
+            return BadRequest(new { success = false, message = "Status is required." });
+
+        var requiredPerm = dto.Status.Trim().ToLowerInvariant() switch
+        {
+            "rejected" => "admissions.applications.application_list.reject",
+            "enrolled" or "admitted" => "admissions.applications.application_list.enroll",
+            "approved" => "admissions.applications.application_list.approve",
+            _ => "admissions.applications.application_list.edit"
+        };
+
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "admissions", HttpContext.RequestAborted);
+        if (!await _scopeGuard.HasPermissionAsync(ctx, requiredPerm, null, HttpContext.RequestAborted))
+            return Forbid();
+
         var app = await _schoolService.GetApplicationByIdentifierAsync(id);
         if (app == null)
         {
             return NotFound(new { success = false, message = $"Application '{id}' not found." });
         }
+        if (!await _scopeGuard.IsBranchAuthorizedAsync(ctx, app.BranchName, HttpContext.RequestAborted))
+            return Forbid();
 
         string? enrolledAdmissionNo = null;
         string? enrolledRegNo = null;
@@ -150,6 +203,7 @@ public class AdmissionsController : ControllerBase
     }
 
     [HttpPost("{id}/reject")]
+    [RequirePermission("admissions.applications.application_list.reject")]
     public async Task<IActionResult> RejectApplication(string id)
     {
         var app = await _schoolService.GetApplicationByIdentifierAsync(id);
@@ -157,12 +211,15 @@ public class AdmissionsController : ControllerBase
         {
             return NotFound(new { success = false, message = $"Application '{id}' not found." });
         }
+        if (!await IsApplicationBranchAuthorizedAsync(app.BranchName))
+            return Forbid();
 
         await _schoolService.RejectApplicationAsync(app.Id);
         return Ok(new { success = true, message = "Application rejected successfully." });
     }
 
     [HttpGet("{id}/enrollment-eligibility")]
+    [RequirePermission("admissions.applications.application_list.view")]
     public async Task<IActionResult> GetEnrollmentEligibility(string id)
     {
         var app = await _schoolService.GetApplicationByIdentifierAsync(id);
@@ -170,6 +227,8 @@ public class AdmissionsController : ControllerBase
         {
             return NotFound(new { success = false, message = $"Application '{id}' not found." });
         }
+        if (!await IsApplicationBranchAuthorizedAsync(app.BranchName))
+            return Forbid();
 
         var (isEligible, reqAmt, paidAmt, outstandingAmt, reason) = await _schoolService.VerifyPreEnrollmentEligibilityAsync(app.Id);
         return Ok(new
@@ -184,6 +243,7 @@ public class AdmissionsController : ControllerBase
     }
 
     [HttpPost("{id}/enroll")]
+    [RequirePermission("admissions.applications.application_list.enroll")]
     public async Task<IActionResult> EnrollStudent(string id)
     {
         var app = await _schoolService.GetApplicationByIdentifierAsync(id);
@@ -191,6 +251,8 @@ public class AdmissionsController : ControllerBase
         {
             return NotFound(new { success = false, message = $"Application '{id}' not found." });
         }
+        if (!await IsApplicationBranchAuthorizedAsync(app.BranchName))
+            return Forbid();
 
         var admNo = await _schoolService.EnrollStudentAsync(app.Id);
         var updatedApp = await _schoolService.GetApplicationByIdAsync(app.Id);
@@ -211,8 +273,11 @@ public class AdmissionsController : ControllerBase
     }
 
     [HttpPost("{id}/resend-welcome-email")]
+    [RequirePermission("admissions.applications.application_list.edit")]
     public async Task<IActionResult> ResendWelcomeEmail(string id)
     {
+        if (!await IsApplicationBranchAuthorizedAsync(null))
+            return Forbid();
         var result = await _schoolService.ResendParentWelcomeEmailAsync(id);
         return Ok(new
         {

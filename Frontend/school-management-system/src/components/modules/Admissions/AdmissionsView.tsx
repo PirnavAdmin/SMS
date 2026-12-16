@@ -78,6 +78,7 @@ import {
 import { useData, normalizeToISODate, matchesAcademicYear } from "../../../context/DataContext";
 import { useToast } from "../../../context/ToastContext";
 import { useAuth } from "../../../context/AuthContext";
+import { PermissionGate } from "../../common/PermissionGate";
 import * as FinanceAPI from "../../../api/finance";
 import { ConfirmModal } from "../../common/ConfirmModal";
 import { DateInput } from "../../common/DateInput";
@@ -6090,18 +6091,20 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            onClick={openBulkModal}
-            className="inline-flex py-2 px-4 items-center gap-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] font-black text-slate-700 dark:text-slate-300 shadow-sm cursor-pointer transition-all"
-          >
-            <Upload className="w-4 h-4" /> Upload Excel
-          </button>
-          <button
-            onClick={handleOpenAdd}
-            className="btn-glass-primary inline-flex py-2 px-4 items-center gap-2 rounded-xl text-[11px] font-black text-white shadow-lg cursor-pointer active:scale-95 transition-all"
-          >
-            <Plus className="w-4 h-4" /> New Admission
-          </button>
+          <PermissionGate permission="admissions.applications.application_list.create">
+            <button
+              onClick={openBulkModal}
+              className="inline-flex py-2 px-4 items-center gap-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] font-black text-slate-700 dark:text-slate-300 shadow-sm cursor-pointer transition-all"
+            >
+              <Upload className="w-4 h-4" /> Upload Excel
+            </button>
+            <button
+              onClick={handleOpenAdd}
+              className="btn-glass-primary inline-flex py-2 px-4 items-center gap-2 rounded-xl text-[11px] font-black text-white shadow-lg cursor-pointer active:scale-95 transition-all"
+            >
+              <Plus className="w-4 h-4" /> New Admission
+            </button>
+          </PermissionGate>
         </div>
       </div>
 
@@ -7180,22 +7183,24 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
               >
                 Cancel
               </button>
-              <button
-                type="button"
-                disabled={isProcessingAppFee || !payFeeAmountInput || payFeeAmountInput <= 0}
-                onClick={handleCollectAndAutoEnroll}
-                className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-              >
-                {isProcessingAppFee ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" /> Processing & Enrolling...
-                  </>
-                ) : (
-                  <>
-                    <CreditCard className="w-4 h-4" /> Collect {formatCurrency(payFeeAmountInput || payFeeAppModal.outstandingAmount)} & Auto-Enroll
-                  </>
-                )}
-              </button>
+              <PermissionGate permission="admissions.applications.application_list.enroll">
+                <button
+                  type="button"
+                  disabled={isProcessingAppFee || !payFeeAmountInput || payFeeAmountInput <= 0}
+                  onClick={handleCollectAndAutoEnroll}
+                  className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  {isProcessingAppFee ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Processing & Enrolling...
+                    </>
+                  ) : (
+                    <>
+                      <CreditCard className="w-4 h-4" /> Collect {formatCurrency(payFeeAmountInput || payFeeAppModal.outstandingAmount)} & Auto-Enroll
+                    </>
+                  )}
+                </button>
+              </PermissionGate>
             </div>
           </div>
         </div>

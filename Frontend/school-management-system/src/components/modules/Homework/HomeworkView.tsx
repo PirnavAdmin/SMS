@@ -19,13 +19,17 @@ export const HomeworkView: React.FC = () => {
       fetchHomeworkData();
     }
   }, []);
-  const { role, user, selectedAcademicYear } = useAuth();
+  const { role, user, selectedAcademicYear, hasAnyPermission, hasPermission } = useAuth();
   const { addToast } = useToast();
 
   const isTeacherRole = (role as any) === 'Teacher' || (role as any) === 'Class Teacher';
 
   // RBAC checks
-  const canModify = isTeacherRole || role === 'Super Admin';
+  const canModify = hasAnyPermission([
+    'homework.assignments.homework_list.create',
+    'homework.assignments.homework_list.edit',
+    'homework.assignments.homework_list.delete',
+  ]);
   
   // Match current logged in teacher staff record dynamically from Admin staff database & Assignments
   const dbTeacher = useMemo(() => {
@@ -648,7 +652,7 @@ export const HomeworkView: React.FC = () => {
         const matchesTeacher = (tFullName && (taName === tFullName || taName.includes(tFullName))) ||
           (ta.teacherId && String(ta.teacherId) === tId);
         
-        if (matchesTeacher || role === 'Super Admin' || role === 'School Admin') {
+        if (matchesTeacher || hasPermission('homework.assignments.homework_list.create')) {
           set.add(ta.subject);
         }
       }
@@ -666,7 +670,7 @@ export const HomeworkView: React.FC = () => {
       if (clsMatch && secMatch) {
         const hwTeacher = (hw.teacherName || '').toLowerCase().trim();
         const isMatch = (tFullName && (hwTeacher === tFullName || hwTeacher.includes(tFullName))) ||
-          role === 'Super Admin' || role === 'School Admin';
+          hasPermission('homework.assignments.homework_list.create');
         if (isMatch) {
           set.add(hw.subject);
         }

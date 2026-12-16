@@ -3,11 +3,11 @@ using Finbuckle.MultiTenant.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using SMS.Api.Models;
 using SMS.Api.Models.AcademicManagement;
-using SMS.Api.Models.Ai;
 using SMS.Api.Models.Examination;
 using SMS.Api.Models.Sports;
 using SMS.Api.Models.Canteen;
 using SMS.Api.Models.Health;
+using SMS.Api.Models.Rbac;
 
 namespace SMS.Api.Data
 {
@@ -41,6 +41,15 @@ namespace SMS.Api.Data
             TenantNotSetMode = TenantNotSetMode.Overwrite;
             TenantMismatchMode = TenantMismatchMode.Ignore;
         }
+
+        protected AppDbContext(AppTenantInfo tenantInfo, DbContextOptions options)
+            : base((ITenantInfo?)tenantInfo, options)
+        {
+            TenantNotSetMode = TenantNotSetMode.Overwrite;
+            TenantMismatchMode = TenantMismatchMode.Ignore;
+        }
+
+        protected virtual bool IncludeRbacInModel => true;
 
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
@@ -86,6 +95,20 @@ namespace SMS.Api.Data
         public DbSet<SystemNotification> SystemNotifications { get; set; } = null!;
 
         public DbSet<Role> Roles { get; set; } = null!;
+
+        // Dynamic RBAC Tables
+        public DbSet<RbacPrincipal> RbacPrincipals { get; set; } = null!;
+        public DbSet<RbacPrincipalAccount> RbacPrincipalAccounts { get; set; } = null!;
+        public DbSet<RbacPrincipalLink> RbacPrincipalLinks { get; set; } = null!;
+        public DbSet<RbacPrincipalMergeCandidate> RbacPrincipalMergeCandidates { get; set; } = null!;
+        public DbSet<RbacPermission> RbacPermissions { get; set; } = null!;
+        public DbSet<RbacCatalogSyncState> RbacCatalogSyncStates { get; set; } = null!;
+        public DbSet<RbacRole> RbacRoles { get; set; } = null!;
+        public DbSet<RbacRolePermission> RbacRolePermissions { get; set; } = null!;
+        public DbSet<RbacUserRole> RbacUserRoles { get; set; } = null!;
+        public DbSet<RbacUserPermissionOverride> RbacUserPermissionOverrides { get; set; } = null!;
+        public DbSet<RbacUserDataScope> RbacUserDataScopes { get; set; } = null!;
+        public DbSet<RbacAuditLog> RbacAuditLogs { get; set; } = null!;
 
         public DbSet<OtpVerification> OtpVerifications { get; set; } = null!;
 
@@ -138,10 +161,6 @@ namespace SMS.Api.Data
         public DbSet<Meeting> Meetings { get; set; } = null!;
         public DbSet<DirectChatMessage> DirectChatMessages { get; set; } = null!;
         public DbSet<NotificationReadState> NotificationReadStates { get; set; } = null!;
-
-        // AI Assistant Chat History
-        public DbSet<AiConversation> AiConversations { get; set; } = null!;
-        public DbSet<AiChatMessage> AiChatMessages { get; set; } = null!;
 
         // Academic Calendar & Events Module
         public DbSet<SchoolEvent> SchoolEvents { get; set; } = null!;
@@ -375,7 +394,6 @@ namespace SMS.Api.Data
             ConfigureSchoolSettings(modelBuilder);
             ConfigurePlatformCompanyProfile(modelBuilder);
             ConfigureSubscriptionPackage(modelBuilder);
-            ConfigureAiEntities(modelBuilder);
             ConfigureSportsEntities(modelBuilder);
             ConfigureCanteenEntities(modelBuilder);
             ConfigureHealthEntities(modelBuilder);
@@ -406,6 +424,11 @@ namespace SMS.Api.Data
             modelBuilder.Entity<SMS.Api.Models.Health.InfirmaryParentNotification>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
             modelBuilder.Entity<SMS.Api.Models.Health.HealthModuleSettings>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
             modelBuilder.Entity<SMS.Api.Models.Health.HealthInfirmaryRequest>().HasQueryFilter(x => TenantInfo != null && !string.IsNullOrEmpty(TenantInfo.Id) && EF.Property<string>(x, "TenantId") == TenantInfo.Id);
+
+            if (IncludeRbacInModel)
+            {
+                modelBuilder.ConfigureRbac();
+            }
         }
 
         private static void ConfigureSubscriptionPackage(ModelBuilder modelBuilder)
@@ -1490,8 +1513,6 @@ namespace SMS.Api.Data
             modelBuilder.Entity<Meeting>().ToTable("meetings");
             modelBuilder.Entity<DirectChatMessage>().ToTable("direct_chat_messages");
             modelBuilder.Entity<NotificationReadState>().ToTable("notification_read_states");
-            modelBuilder.Entity<AiConversation>().ToTable("ai_conversations");
-            modelBuilder.Entity<AiChatMessage>().ToTable("ai_chat_messages");
             modelBuilder.Entity<SchoolEvent>().ToTable("school_events");
             modelBuilder.Entity<PayrollConfig>().ToTable("payroll_configs");
             modelBuilder.Entity<SalaryComponent>().ToTable("salary_components");
@@ -2425,49 +2446,6 @@ namespace SMS.Api.Data
                     .WithMany()
                     .HasForeignKey(x => x.StaffId)
                     .OnDelete(DeleteBehavior.Cascade);
-            });
-        }
-
-        private static void ConfigureAiEntities(ModelBuilder modelBuilder)
-        {
-            modelBuilder.Entity<AiConversation>(entity =>
-            {
-                entity.ToTable("ai_conversations");
-                entity.HasKey(x => x.Id);
-                entity.Property(x => x.Id).HasColumnName("id").HasMaxLength(64);
-                entity.Property(x => x.TenantId).HasColumnName("TenantId").HasMaxLength(64);
-                entity.Property(x => x.UserId).HasColumnName("user_id").IsRequired();
-                entity.Property(x => x.UserRole).HasColumnName("user_role").HasMaxLength(50).IsRequired();
-                entity.Property(x => x.Title).HasColumnName("title").HasMaxLength(255).IsRequired();
-                entity.Property(x => x.SchoolId).HasColumnName("school_id");
-                entity.Property(x => x.BranchId).HasColumnName("branch_id");
-                entity.Property(x => x.AcademicYearId).HasColumnName("academic_year_id");
-                entity.Property(x => x.IsPinned).HasColumnName("is_pinned");
-                entity.Property(x => x.IsDeleted).HasColumnName("is_deleted");
-                entity.Property(x => x.CreatedAt).HasColumnName("created_at");
-                entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
-
-                entity.HasMany(x => x.Messages)
-                    .WithOne(m => m.Conversation)
-                    .HasForeignKey(m => m.ConversationId)
-                    .OnDelete(DeleteBehavior.Cascade);
-            });
-
-            modelBuilder.Entity<AiChatMessage>(entity =>
-            {
-                entity.ToTable("ai_chat_messages");
-                entity.HasKey(x => x.Id);
-                entity.Property(x => x.Id).HasColumnName("id").HasMaxLength(64);
-                entity.Property(x => x.TenantId).HasColumnName("TenantId").HasMaxLength(64);
-                entity.Property(x => x.ConversationId).HasColumnName("conversation_id").HasMaxLength(64).IsRequired();
-                entity.Property(x => x.Sender).HasColumnName("sender").HasMaxLength(20).IsRequired();
-                entity.Property(x => x.Content).HasColumnName("content").IsRequired();
-                entity.Property(x => x.ToolCallsJson).HasColumnName("tool_calls_json");
-                entity.Property(x => x.VisualType).HasColumnName("visual_type").HasMaxLength(50);
-                entity.Property(x => x.VisualDataJson).HasColumnName("visual_data_json");
-                entity.Property(x => x.PendingActionJson).HasColumnName("pending_action_json");
-                entity.Property(x => x.IsActionExecuted).HasColumnName("is_action_executed");
-                entity.Property(x => x.CreatedAt).HasColumnName("created_at");
             });
         }
 

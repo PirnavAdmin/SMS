@@ -430,6 +430,16 @@ public class SchoolRepository : ISchoolRepository
             .Where(s => !s.IsDeleted)
             .AsQueryable();
 
+        if (filter.AllowedStudentIds != null)
+        {
+            query = query.Where(s => filter.AllowedStudentIds.Contains(s.StudentId));
+        }
+
+        if (filter.AllowedBranchIds != null)
+        {
+            query = query.Where(s => filter.AllowedBranchIds.Contains(s.BranchId));
+        }
+
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var search = filter.Search.Trim();

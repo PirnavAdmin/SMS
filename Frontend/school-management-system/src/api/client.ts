@@ -75,6 +75,8 @@ if (typeof window !== 'undefined') {
 }
 
 let isHandlingSessionExpiry = false;
+let lastKnownPermissionVersion: string | null = null;
+let last403RefreshAt = 0;
 
 export const apiClient = async <T = any>(endpoint: string, options: RequestInit = {}): Promise<T> => {
   const token = localStorage.getItem('auth_token');
@@ -253,6 +255,15 @@ export const apiClient = async <T = any>(endpoint: string, options: RequestInit 
       throw lastFetchError || new Error('Network request failed');
     }
     response = resolvedResponse;
+    const permVerHeader = response.headers.get('X-Permission-Version');
+    if (permVerHeader && lastKnownPermissionVersion && permVerHeader !== lastKnownPermissionVersion) {
+      lastKnownPermissionVersion = permVerHeader;
+      try {
+        window.dispatchEvent(new CustomEvent('rbac_permission_refresh'));
+      } catch {}
+    } else if (permVerHeader) {
+      lastKnownPermissionVersion = permVerHeader;
+    }
   } finally {
     if (internalController) {
       activeAbortControllers.delete(internalController);
@@ -274,6 +285,7 @@ export const apiClient = async <T = any>(endpoint: string, options: RequestInit 
         localStorage.removeItem('auth_token');
         localStorage.removeItem('auth_token_timestamp');
         localStorage.removeItem('roles');
+        cancelPendingRequests();
         try {
           window.dispatchEvent(new CustomEvent('auth_unauthorized'));
           window.dispatchEvent(new CustomEvent('session_expired'));
@@ -281,6 +293,16 @@ export const apiClient = async <T = any>(endpoint: string, options: RequestInit 
         setTimeout(() => {
           isHandlingSessionExpiry = false;
         }, 1000);
+      }
+    }
+
+    if (response.status === 403 && !cleanEndpoint.includes('/api/rbac/my-permissions')) {
+      const now = Date.now();
+      if (now - last403RefreshAt > 5000) {
+        last403RefreshAt = now;
+        try {
+          window.dispatchEvent(new CustomEvent('rbac_permission_refresh'));
+        } catch {}
       }
     }
 

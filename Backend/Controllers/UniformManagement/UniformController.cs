@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos;
 using SMS.Api.Services.Interfaces;
 
@@ -23,6 +24,7 @@ namespace SMS.Api.Controllers
 
         [HttpGet("dashboard")]
         [HttpGet("dashboard/metrics")]
+        [RequirePermission("uniform.dashboard.uniform_dashboard.view")]
         public async Task<IActionResult> GetDashboardMetrics()
         {
             var metrics = await _uniformService.GetDashboardMetricsAsync();
@@ -42,6 +44,7 @@ namespace SMS.Api.Controllers
         [HttpGet("uniform-types")]
         [HttpGet("configurations")]
         [HttpGet("inventory")]
+        [RequirePermission("uniform.masters.uniform_masters.view")]
         public async Task<IActionResult> GetAllUniformTypes(
             [FromQuery] string? search,
             [FromQuery] string? gender,
@@ -60,6 +63,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("inventory/matrix")]
+        [RequirePermission("uniform.operations.inventory_distribution.view")]
         public async Task<IActionResult> GetInventoryMatrix([FromQuery] string? search, [FromQuery] string? gender)
         {
             var types = await _uniformService.GetAllUniformTypesAsync(search, gender);
@@ -82,6 +86,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("types/{id}")]
+        [RequirePermission("uniform.masters.uniform_masters.view")]
         public async Task<IActionResult> GetUniformTypeById(int id)
         {
             var type = await _uniformService.GetUniformTypeByIdAsync(id);
@@ -94,6 +99,7 @@ namespace SMS.Api.Controllers
 
         [HttpPost("types")]
         [HttpPost("configurations")]
+        [RequirePermission("uniform.masters.uniform_masters.create")]
         public async Task<IActionResult> CreateUniformType([FromBody] CreateUniformTypeDto dto)
         {
             var created = await _uniformService.CreateUniformTypeAsync(dto);
@@ -107,6 +113,7 @@ namespace SMS.Api.Controllers
 
         [HttpPut("types/{id}")]
         [HttpPut("configurations/{id}")]
+        [RequirePermission("uniform.masters.uniform_masters.edit")]
         public async Task<IActionResult> UpdateUniformType(int id, [FromBody] CreateUniformTypeDto dto)
         {
             var updated = await _uniformService.UpdateUniformTypeAsync(id, dto);
@@ -121,6 +128,7 @@ namespace SMS.Api.Controllers
         [HttpPost("types/{id}/stock")]
         [HttpPost("inventory/{id}/stock")]
         [HttpPost("inventory/{id}/adjust")]
+        [RequirePermission("uniform.operations.inventory_distribution.edit")]
         public async Task<IActionResult> AdjustStock(int id, [FromBody] StockAdjustmentDto dto)
         {
             var updated = await _uniformService.AdjustStockAsync(id, dto);
@@ -134,6 +142,7 @@ namespace SMS.Api.Controllers
 
         [HttpDelete("types/{id}")]
         [HttpDelete("configurations/{id}")]
+        [RequirePermission("uniform.masters.uniform_masters.delete")]
         public async Task<IActionResult> DeleteUniformType(int id)
         {
             var deleted = await _uniformService.DeleteUniformTypeAsync(id);
@@ -149,6 +158,7 @@ namespace SMS.Api.Controllers
         // =========================================================
 
         [HttpGet("categories")]
+        [RequirePermission("uniform.masters.uniform_masters.view")]
         public async Task<IActionResult> GetAllCategories([FromQuery] string? search)
         {
             var categories = await _uniformService.GetAllCategoriesAsync(search);
@@ -161,6 +171,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("categories/{id}")]
+        [RequirePermission("uniform.masters.uniform_masters.view")]
         public async Task<IActionResult> GetCategoryById(int id)
         {
             var category = await _uniformService.GetCategoryByIdAsync(id);
@@ -172,6 +183,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("categories")]
+        [RequirePermission("uniform.masters.uniform_masters.create")]
         public async Task<IActionResult> CreateCategory([FromBody] CreateUniformCategoryDto dto)
         {
             var created = await _uniformService.CreateCategoryAsync(dto);
@@ -184,6 +196,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPut("categories/{id}")]
+        [RequirePermission("uniform.masters.uniform_masters.edit")]
         public async Task<IActionResult> UpdateCategory(int id, [FromBody] CreateUniformCategoryDto dto)
         {
             var updated = await _uniformService.UpdateCategoryAsync(id, dto);
@@ -196,6 +209,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("categories/{id}")]
+        [RequirePermission("uniform.masters.uniform_masters.delete")]
         public async Task<IActionResult> DeleteCategory(int id)
         {
             var deleted = await _uniformService.DeleteCategoryAsync(id);
@@ -211,6 +225,7 @@ namespace SMS.Api.Controllers
         // =========================================================
 
         [HttpGet("sizes")]
+        [RequirePermission("uniform.masters.uniform_masters.view")]
         public async Task<IActionResult> GetAllSizes(
             [FromQuery] string? search,
             [FromQuery] string? gender)
@@ -225,6 +240,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("sizes/{id}")]
+        [RequirePermission("uniform.masters.uniform_masters.view")]
         public async Task<IActionResult> GetSizeById(int id)
         {
             var size = await _uniformService.GetSizeByIdAsync(id);
@@ -236,6 +252,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("sizes")]
+        [RequirePermission("uniform.masters.uniform_masters.create")]
         public async Task<IActionResult> CreateSize([FromBody] CreateUniformSizeDto dto)
         {
             var created = await _uniformService.CreateSizeAsync(dto);
@@ -248,6 +265,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPut("sizes/{id}")]
+        [RequirePermission("uniform.masters.uniform_masters.edit")]
         public async Task<IActionResult> UpdateSize(int id, [FromBody] CreateUniformSizeDto dto)
         {
             var updated = await _uniformService.UpdateSizeAsync(id, dto);
@@ -260,6 +278,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("sizes/{id}")]
+        [RequirePermission("uniform.masters.uniform_masters.delete")]
         public async Task<IActionResult> DeleteSize(int id)
         {
             var deleted = await _uniformService.DeleteSizeAsync(id);
@@ -275,6 +294,7 @@ namespace SMS.Api.Controllers
         // =========================================================
 
         [HttpGet("suppliers")]
+        [RequirePermission("uniform.masters.uniform_masters.view")]
         public async Task<IActionResult> GetAllSuppliers(
             [FromQuery] string? search,
             [FromQuery] string? status)
@@ -289,6 +309,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("suppliers/{id}")]
+        [RequirePermission("uniform.masters.uniform_masters.view")]
         public async Task<IActionResult> GetSupplierById(int id)
         {
             var supplier = await _uniformService.GetSupplierByIdAsync(id);
@@ -300,6 +321,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("suppliers")]
+        [RequirePermission("uniform.masters.uniform_masters.create")]
         public async Task<IActionResult> CreateSupplier([FromBody] CreateUniformSupplierDto dto)
         {
             var created = await _uniformService.CreateSupplierAsync(dto);
@@ -312,6 +334,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPut("suppliers/{id}")]
+        [RequirePermission("uniform.masters.uniform_masters.edit")]
         public async Task<IActionResult> UpdateSupplier(int id, [FromBody] CreateUniformSupplierDto dto)
         {
             var updated = await _uniformService.UpdateSupplierAsync(id, dto);
@@ -324,6 +347,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("suppliers/{id}")]
+        [RequirePermission("uniform.masters.uniform_masters.delete")]
         public async Task<IActionResult> DeleteSupplier(int id)
         {
             var deleted = await _uniformService.DeleteSupplierAsync(id);
@@ -339,6 +363,7 @@ namespace SMS.Api.Controllers
         // =========================================================
 
         [HttpGet("distributions")]
+        [RequirePermission("uniform.operations.inventory_distribution.view")]
         public async Task<IActionResult> GetAllDistributions(
             [FromQuery] string? search,
             [FromQuery] int? studentId)
@@ -353,6 +378,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("distributions/{id}")]
+        [RequirePermission("uniform.operations.inventory_distribution.view")]
         public async Task<IActionResult> GetDistributionById(int id)
         {
             var distribution = await _uniformService.GetDistributionByIdAsync(id);
@@ -364,6 +390,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("distributions")]
+        [RequirePermission("uniform.operations.inventory_distribution.create")]
         public async Task<IActionResult> IssueUniform([FromBody] CreateStudentUniformDistributionDto dto)
         {
             var issued = await _uniformService.IssueUniformAsync(dto);
@@ -376,6 +403,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("distributions/{id}")]
+        [RequirePermission("uniform.operations.inventory_distribution.delete")]
         public async Task<IActionResult> DeleteDistribution(int id)
         {
             var deleted = await _uniformService.DeleteDistributionAsync(id);
@@ -388,6 +416,7 @@ namespace SMS.Api.Controllers
 
         [HttpPost("distributions/{id}/return")]
         [HttpPut("distributions/{id}/return")]
+        [RequirePermission("uniform.operations.inventory_distribution.edit")]
         public async Task<IActionResult> ReturnUniform(int id, [FromBody] ReturnUniformDto dto)
         {
             var updated = await _uniformService.ReturnUniformAsync(id, dto);
@@ -401,6 +430,7 @@ namespace SMS.Api.Controllers
 
         [HttpPost("distributions/{id}/exchange")]
         [HttpPut("distributions/{id}/exchange")]
+        [RequirePermission("uniform.operations.inventory_distribution.edit")]
         public async Task<IActionResult> ExchangeUniform(int id, [FromBody] ExchangeUniformDto dto)
         {
             var updated = await _uniformService.ExchangeUniformAsync(id, dto);
@@ -413,6 +443,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("distributions/print")]
+        [RequirePermission("uniform.operations.inventory_distribution.print")]
         public async Task<IActionResult> PrintDistributions([FromQuery] string? search, [FromQuery] int? studentId)
         {
             var distributions = await _uniformService.GetAllDistributionsAsync(search, studentId);
@@ -455,6 +486,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("distributions/export/pdf")]
+        [RequirePermission("uniform.operations.inventory_distribution.print")]
         public async Task<IActionResult> ExportDistributionsPdf([FromQuery] string? search, [FromQuery] int? studentId)
         {
             // Return CSV rather than mislabeling raw JSON bytes as application/pdf
@@ -462,6 +494,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("distributions/download")]
+        [RequirePermission("uniform.operations.inventory_distribution.print")]
         public async Task<IActionResult> DownloadDistributionsCsv([FromQuery] string? search, [FromQuery] int? studentId)
         {
             var distributions = await _uniformService.GetAllDistributionsAsync(search, studentId);
@@ -482,6 +515,7 @@ namespace SMS.Api.Controllers
         // =========================================================
 
         [HttpGet("reports")]
+        [RequirePermission("uniform.reports.uniform_reports.view")]
         public async Task<IActionResult> GetUniformReports([FromQuery] UniformReportFilterDto filter)
         {
             var reports = await _uniformService.GetFilteredReportsAsync(filter);
@@ -494,6 +528,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("reports/print")]
+        [RequirePermission("uniform.reports.uniform_reports.print")]
         public async Task<IActionResult> PrintUniformReport([FromQuery] UniformReportFilterDto filter)
         {
             var reports = await _uniformService.GetFilteredReportsAsync(filter);
@@ -533,6 +568,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("reports/export/pdf")]
+        [RequirePermission("uniform.reports.uniform_reports.export")]
         public async Task<IActionResult> ExportUniformReportPdf([FromQuery] UniformReportFilterDto filter)
         {
             // Return printable HTML report rather than mislabeling JSON bytes as application/pdf
@@ -540,6 +576,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("reports/download")]
+        [RequirePermission("uniform.reports.uniform_reports.export")]
         public async Task<IActionResult> DownloadUniformReportCsv([FromQuery] UniformReportFilterDto filter)
         {
             var reports = await _uniformService.GetFilteredReportsAsync(filter);

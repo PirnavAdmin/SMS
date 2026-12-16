@@ -35,7 +35,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenChangePass,
   onNavigate,
 }) => {
-  const { user, role, setRole, selectedBranch, setSelectedBranch, selectedAcademicYear, setSelectedAcademicYear, logout } = useAuth();
+  const { user, role, setRole, selectedBranch, setSelectedBranch, selectedAcademicYear, setSelectedAcademicYear, logout, hasPermission, isSuperAdmin: rbacIsSuperAdmin } = useAuth();
   const { isDarkMode, toggleDarkMode } = useTheme();
   const [showThemeCustomizer, setShowThemeCustomizer] = useState(false);
   const { staff = [], announcements, students, admissions, academicClasses, dynamicFeeStructures, routeMasters, hostelMasters, driverMasters = [], busAttendants = [], vehicleAssignments = [], academicYears, branches = [], fetchBranches, fetchAnnouncements } = useData();
@@ -186,14 +186,20 @@ export const Header: React.FC<HeaderProps> = ({
     'Teacher', 'Librarian', 'Transport Manager', 'Hostel Warden', 'Receptionist'
   ];
 
-  const {
-    isSuperAdmin,
-    canViewBranch,
-    canCreateBranch,
-    canManageBranch,
-    canViewAcademicYear,
-    hasMobileSubRow,
-  } = getHeaderContextPermissions(role, user?.role);
+  const isHostelWarden =
+    (role || '').toLowerCase().includes('warden') ||
+    (user?.role || '').toLowerCase().includes('warden');
+
+  const isSuperAdmin =
+    rbacIsSuperAdmin ||
+    (role || '').toLowerCase().includes('super') ||
+    (user?.role || '').toLowerCase().includes('super');
+
+  const canViewBranch = !isSuperAdmin && (hasPermission('settings.organization.branches.view') || hasPermission('dashboard.overview.main_dashboard.view'));
+  const canCreateBranch = !isSuperAdmin && hasPermission('settings.organization.branches.create');
+  const canManageBranch = !isSuperAdmin && hasPermission('settings.organization.branches.edit');
+  const canViewAcademicYear = !isSuperAdmin && (hasPermission('settings.organization.academic_years.view') || hasPermission('dashboard.overview.main_dashboard.view'));
+  const hasMobileSubRow = canViewBranch || canViewAcademicYear;
 
   const branchOptions = useMemo(() => {
     const fromApi = (branches || [])

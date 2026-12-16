@@ -26,19 +26,48 @@ namespace SMS.Api.Services.Implementations
         private readonly IConfiguration _config;
         private readonly AppDbContext _dbContext;
         private readonly IMultiTenantContextAccessor<AppTenantInfo>? _tenantAccessor;
+        private readonly TenantStoreDbContext? _tenantStore;
 
         public AuthService(
             IUserRepository userRepository,
             IAdminRepository adminRepository,
             IConfiguration config,
             AppDbContext dbContext,
-            IMultiTenantContextAccessor<AppTenantInfo>? tenantAccessor = null)
+            IMultiTenantContextAccessor<AppTenantInfo>? tenantAccessor = null,
+            TenantStoreDbContext? tenantStore = null)
         {
             _userRepository = userRepository;
             _adminRepository = adminRepository;
             _config = config;
             _dbContext = dbContext;
             _tenantAccessor = tenantAccessor;
+            _tenantStore = tenantStore;
+        }
+
+        private string? ResolveTenantSlug(string effectiveTenantId, AppTenantInfo? currentTenant)
+        {
+            if (currentTenant != null &&
+                string.Equals(currentTenant.Id, effectiveTenantId, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrEmpty(currentTenant.Identifier))
+            {
+                return currentTenant.Identifier;
+            }
+
+            if (_tenantStore != null && !string.IsNullOrWhiteSpace(effectiveTenantId))
+            {
+                var slug = _tenantStore.AppTenants
+                    .AsNoTracking()
+                    .Where(t => t.Id == effectiveTenantId)
+                    .Select(t => t.Identifier)
+                    .FirstOrDefault();
+                if (!string.IsNullOrEmpty(slug))
+                    return slug;
+            }
+
+            if (string.Equals(effectiveTenantId, "tenant-default", StringComparison.OrdinalIgnoreCase))
+                return "default";
+
+            return currentTenant?.Identifier;
         }
 
         public async Task<AuthResponseDto> RegisterAsync(RegisterRequestDto dto)
@@ -139,6 +168,14 @@ namespace SMS.Api.Services.Implementations
             async Task<AuthResponseDto?> TryAdminAsync()
             {
                 var admin = await _adminRepository.GetByIdentifierAsync(identifier);
+                if (admin != null && currentTenant != null)
+                {
+                    var adminTenantId = string.IsNullOrWhiteSpace(admin.TenantId) ? "tenant-default" : admin.TenantId;
+                    if (!string.Equals(adminTenantId, currentTenant.Id, StringComparison.OrdinalIgnoreCase))
+                    {
+                        admin = null;
+                    }
+                }
                 if (admin != null)
                 {
                     bool passwordMatches = VerifyPassword(admin.PasswordHash, dto.Password);
@@ -851,7 +888,7 @@ namespace SMS.Api.Services.Implementations
 
             if (result == null)
             {
-                // 1. Direct check in Users table by immutable email/mobile
+                // 1. Direct check in Users table scoped to the active tenant
                 var directUser = await _dbContext.Users
                     .Include(u => u.Roles)
                     .FirstOrDefaultAsync(u =>
@@ -860,16 +897,13 @@ namespace SMS.Api.Services.Implementations
                         (digitsOnly.Length >= 10 && u.MobileNumber != null && u.MobileNumber.EndsWith(digitsOnly))
                     );
 
-                if (directUser == null)
+                if (directUser != null && currentTenant != null)
                 {
-                    directUser = await _dbContext.Users
-                        .IgnoreQueryFilters()
-                        .Include(u => u.Roles)
-                        .FirstOrDefaultAsync(u =>
-                            (u.Email != null && u.Email.ToLower() == lower) ||
-                            u.MobileNumber == identifier ||
-                            (digitsOnly.Length >= 10 && u.MobileNumber != null && u.MobileNumber.EndsWith(digitsOnly))
-                        );
+                    var userTenantId = string.IsNullOrWhiteSpace(directUser.TenantId) ? "tenant-default" : directUser.TenantId;
+                    if (!string.Equals(userTenantId, currentTenant.Id, StringComparison.OrdinalIgnoreCase))
+                    {
+                        directUser = null;
+                    }
                 }
 
                 if (directUser != null)
@@ -1168,15 +1202,24 @@ namespace SMS.Api.Services.Implementations
                 claims.Add(new Claim("schoolId", user.SchoolId.Value.ToString()));
 
             var currentTenant = _tenantAccessor?.MultiTenantContext?.TenantInfo;
-            var effectiveTenantId = user.TenantId ?? currentTenant?.Id;
+            var effectiveTenantId = !string.IsNullOrWhiteSpace(user.TenantId)
+                ? user.TenantId
+                : (currentTenant?.Id ?? "tenant-default");
             if (!string.IsNullOrEmpty(effectiveTenantId))
             {
                 claims.Add(new Claim("TenantId", effectiveTenantId));
                 claims.Add(new Claim("tenant", effectiveTenantId));
             }
-            if (currentTenant != null && !string.IsNullOrEmpty(currentTenant.Identifier))
+            claims.Add(new Claim("account_source", "User"));
+            var principalId = ResolveOrCreatePrincipalIdSync(effectiveTenantId, "User", user.UserId, user.FullName, user.Role);
+            if (!string.IsNullOrEmpty(principalId))
             {
-                claims.Add(new Claim("tenant_slug", currentTenant.Identifier));
+                claims.Add(new Claim("principal_id", principalId));
+            }
+            var tenantSlug = ResolveTenantSlug(effectiveTenantId, currentTenant);
+            if (!string.IsNullOrEmpty(tenantSlug))
+            {
+                claims.Add(new Claim("tenant_slug", tenantSlug));
             }
 
             if (staffId.HasValue && staffId.Value > 0)
@@ -1199,13 +1242,13 @@ namespace SMS.Api.Services.Implementations
                     claims.Add(new Claim(ClaimTypes.Role, "Super Admin"));
             }
 
-            var keyStr = _config["Jwt:Key"] ?? "SUPER_SECRET_JWT_KEY_1234567890_ANTIGRAVITY_SMS";
+            var keyStr = _config["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is missing in configuration.");
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(keyStr));
             var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
             var token = new JwtSecurityToken(
-                issuer: _config["Jwt:Issuer"] ?? "SMS.Api",
-                audience: _config["Jwt:Audience"] ?? "SMS.Client",
+                issuer: _config["Jwt:Issuer"] ?? "SMS_NEW_API",
+                audience: _config["Jwt:Audience"] ?? "SMS_NEW_Client",
                 claims: claims,
                 expires: DateTime.UtcNow.AddHours(8),
                 signingCredentials: creds
@@ -1230,15 +1273,24 @@ namespace SMS.Api.Services.Implementations
                 claims.Add(new Claim("schoolId", admin.SchoolId.Value.ToString()));
 
             var currentTenant = _tenantAccessor?.MultiTenantContext?.TenantInfo;
-            var effectiveTenantId = admin.TenantId ?? currentTenant?.Id;
+            var effectiveTenantId = !string.IsNullOrWhiteSpace(admin.TenantId)
+                ? admin.TenantId
+                : (currentTenant?.Id ?? "tenant-default");
             if (!string.IsNullOrEmpty(effectiveTenantId))
             {
                 claims.Add(new Claim("TenantId", effectiveTenantId));
                 claims.Add(new Claim("tenant", effectiveTenantId));
             }
-            if (currentTenant != null && !string.IsNullOrEmpty(currentTenant.Identifier))
+            claims.Add(new Claim("account_source", "Admin"));
+            var principalId = ResolveOrCreatePrincipalIdSync(effectiveTenantId, "Admin", admin.AdminId, admin.FullName, admin.Role);
+            if (!string.IsNullOrEmpty(principalId))
             {
-                claims.Add(new Claim("tenant_slug", currentTenant.Identifier));
+                claims.Add(new Claim("principal_id", principalId));
+            }
+            var adminTenantSlug = ResolveTenantSlug(effectiveTenantId, currentTenant);
+            if (!string.IsNullOrEmpty(adminTenantSlug))
+            {
+                claims.Add(new Claim("tenant_slug", adminTenantSlug));
             }
 
             foreach (var role in roles)
@@ -1250,19 +1302,64 @@ namespace SMS.Api.Services.Implementations
                     claims.Add(new Claim(ClaimTypes.Role, "Super Admin"));
             }
 
-            var keyStr = _config["Jwt:Key"] ?? "SUPER_SECRET_JWT_KEY_1234567890_ANTIGRAVITY_SMS";
+            var keyStr = _config["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is missing in configuration.");
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(keyStr));
             var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
             var token = new JwtSecurityToken(
-                issuer: _config["Jwt:Issuer"] ?? "SMS.Api",
-                audience: _config["Jwt:Audience"] ?? "SMS.Client",
+                issuer: _config["Jwt:Issuer"] ?? "SMS_NEW_API",
+                audience: _config["Jwt:Audience"] ?? "SMS_NEW_Client",
                 claims: claims,
                 expires: DateTime.UtcNow.AddHours(8),
                 signingCredentials: creds
             );
 
             return new JwtSecurityTokenHandler().WriteToken(token);
+        }
+
+        private string? ResolveOrCreatePrincipalIdSync(string tenantId, string accountSource, int sourceAccountId, string? displayName, string? userType)
+        {
+            try
+            {
+                var existing = _dbContext.RbacPrincipalAccounts
+                    .IgnoreQueryFilters()
+                    .Where(a => a.TenantId == tenantId && a.AccountSource == accountSource && a.SourceAccountId == sourceAccountId)
+                    .Select(a => a.PrincipalId)
+                    .FirstOrDefault();
+
+                if (!string.IsNullOrEmpty(existing)) return existing;
+
+                var principalId = Guid.NewGuid().ToString("D");
+                _dbContext.RbacPrincipals.Add(new SMS.Api.Models.Rbac.RbacPrincipal
+                {
+                    PrincipalId = principalId,
+                    TenantId = tenantId,
+                    DisplayName = string.IsNullOrWhiteSpace(displayName) ? $"{accountSource} #{sourceAccountId}" : displayName.Trim(),
+                    PrimaryUserType = string.IsNullOrWhiteSpace(userType) ? "Staff" : userType.Trim(),
+                    PermissionVersion = 1,
+                    RowVersion = 1,
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                });
+                _dbContext.RbacPrincipalAccounts.Add(new SMS.Api.Models.Rbac.RbacPrincipalAccount
+                {
+                    TenantId = tenantId,
+                    PrincipalId = principalId,
+                    AccountSource = accountSource,
+                    SourceAccountId = sourceAccountId,
+                    IsPrimaryLogin = true,
+                    VerificationStatus = "Verified",
+                    VerifiedAt = DateTime.UtcNow,
+                    CreatedAt = DateTime.UtcNow
+                });
+                _dbContext.SaveChanges();
+                return principalId;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         public async Task<bool> ChangePasswordAsync(ChangePasswordRequestDto dto, string? userEmailFromToken = null, string? userIdFromToken = null, string? userNameFromToken = null, string? userRoleFromToken = null)

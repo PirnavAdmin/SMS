@@ -3,7 +3,9 @@ bin/
 obj/
 /Backend/Controllers/PayrollConfigurationController.cs
 /Backend/Controllers/SalaryStructureController.cs
-/Backend/wwwroot/uploads/branding
+/Backend/wwwroot/uploads/
+/Backend/uploads/
+/Frontend/school-management-system/public/uploads/
 
 !.env.example
 Frontend/school-management-system/.env
@@ -12,9 +14,13 @@ Frontend/school-management-system/.env
 Backend/appsettings.Development.json
 
 # Python AI Platform
-AI-Platform/.venv/
-AI-Platform/.env
-AI-Platform/data/
+**/.venv/
 **/__pycache__/
 *.py[cod]
 .pytest_cache/
+
+# Node / Frontend
+node_modules/
+dist/
+.env
+!.env.example

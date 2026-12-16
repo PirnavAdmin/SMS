@@ -46,11 +46,11 @@ export const StudentList: React.FC<{ onNavigate?: (module: string) => void }> = 
     return () => clearTimeout(timer);
   }, []);
   const { addToast } = useToast();
-  const { user, role, selectedBranch, selectedAcademicYear } = useAuth();
+  const { user, role, selectedBranch, selectedAcademicYear, hasAnyPermission } = useAuth();
 
   const isTeacherRole = (role as any) === 'Teacher' || (role as any) === 'Class Teacher';
   const isWardenRole = ((user?.role || role || '') as string).toLowerCase().includes('warden');
-  const canAddStudent = hasModuleAccess(role || user?.role, 'admissions');
+  const canAddStudent = hasAnyPermission(['students.directory.student_list.create', 'admissions.applications.application_list.create']);
 
   // Filter staff to teaching staff ONLY (exclude drivers, peons, conductors)
   const teachingStaff = useMemo(() => {

@@ -183,7 +183,7 @@ interface StaffPayrollViewProps {
 
 export const StaffPayrollView: React.FC<StaffPayrollViewProps> = ({ initialTab, onTabChange }) => {
   const data = useData();
-  const { user, role, selectedBranch } = useAuth();
+  const { user, role, selectedBranch, hasPermission, hasAnyPermission } = useAuth();
   const { addToast } = useToast();
   const [mainTab, setMainTab] = useState<MainTab>(
     initialTab === 'staff-payroll-structures' ? 'structures' :
@@ -258,10 +258,10 @@ export const StaffPayrollView: React.FC<StaffPayrollViewProps> = ({ initialTab, 
     earlyExit: { type: 'Percentage', value: 50 }
   });
 
-  const canView = ['Admin', 'Principal', 'HR', 'Accountant'].includes(role);
-  const canManage = ['Admin', 'Principal', 'HR'].includes(role);
-  const canProcess = ['Admin', 'HR', 'Accountant'].includes(role);
-  const canUnlock = ['Admin', 'Principal'].includes(role);
+  const canView = hasAnyPermission(['staff.payroll.payroll_engine.view', 'staff.payroll.my_payslips.view']);
+  const canManage = hasAnyPermission(['staff.payroll.payroll_engine.create', 'staff.payroll.payroll_engine.edit']);
+  const canProcess = hasAnyPermission(['staff.payroll.payroll_engine.create', 'staff.payroll.payroll_engine.pay']);
+  const canUnlock = hasPermission('staff.payroll.payroll_engine.approve');
 
   const activeConfig = data.payrollConfigurations.find(c => c.status === 'Active' && c.branch === selectedBranch) || data.payrollConfigurations[0];
 

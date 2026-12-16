@@ -36,11 +36,10 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
   canEditEmployment: propCanEditEmployment,
 }) => {
   const { staff, addStaff, updateStaff, departments, designations, fetchDesignations, fetchDepartments } = useData();
-  const { selectedBranch, user } = useAuth();
+  const { selectedBranch, user, hasAnyPermission } = useAuth();
   const { addToast } = useToast();
 
-  const userRole = (user?.role || '').toLowerCase();
-  const isAdmin = userRole.includes('admin') || userRole.includes('super');
+  const isAdmin = hasAnyPermission(['staff.directory.staff_list.create', 'staff.directory.staff_list.edit']);
   const canEditEmployment = propCanEditEmployment !== undefined ? propCanEditEmployment : isAdmin;
 
   const resolvedInitialStep = !canEditEmployment && initialStep === 2 ? 1 : (initialStep || 1);

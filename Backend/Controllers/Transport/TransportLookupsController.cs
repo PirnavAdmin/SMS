@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Services.Interfaces;
 
 namespace SMS.Api.Controllers
@@ -36,6 +37,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("routes")]
+        [RequirePermission("transport.masters.routes_pickups.view")]
         public async Task<IActionResult> GetRoutes([FromQuery] string? search, [FromQuery] int limit = 100)
         {
             try
@@ -50,6 +52,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("vehicles")]
+        [RequirePermission("transport.masters.vehicles_staff.view")]
         public async Task<IActionResult> GetVehicles()
         {
             try
@@ -64,6 +67,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("drivers")]
+        [RequirePermission("transport.masters.vehicles_staff.view")]
         public async Task<IActionResult> GetDrivers()
         {
             try
@@ -78,6 +82,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("pickup-points")]
+        [RequirePermission("transport.masters.routes_pickups.view")]
         public async Task<IActionResult> GetPickupPoints([FromQuery] string? routeId)
         {
             try
@@ -94,6 +99,7 @@ namespace SMS.Api.Controllers
 
         [HttpGet("bus-attendants")]
         [HttpGet("attendants")]
+        [RequirePermission("transport.masters.vehicles_staff.view")]
         public async Task<IActionResult> GetAttendants()
         {
             try
@@ -108,6 +114,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("vehicle-assignments")]
+        [RequirePermission("transport.operations.assignments.view")]
         public async Task<IActionResult> GetVehicleAssignments()
         {
             try
@@ -122,6 +129,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("student-assignments")]
+        [RequirePermission("transport.operations.assignments.view")]
         public async Task<IActionResult> GetStudentAssignments()
         {
             try

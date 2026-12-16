@@ -19,9 +19,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const { students, staff, books } = useData();
-  const { user, role } = useAuth();
+  const { user, role, dynamicPermissions, permissionsLoaded, isSuperAdmin: rbacIsSuperAdmin } = useAuth();
   const safeRole = (role || user?.role || '').toLowerCase();
-  const isSuperAdmin = safeRole.includes('super admin') || safeRole.includes('superadmin');
+  const isSuperAdmin = rbacIsSuperAdmin || safeRole.includes('super admin') || safeRole.includes('superadmin');
   const isStudentOrParent = !isSuperAdmin && (safeRole === 'student' || safeRole === 'parent');
 
   const [schools, setSchools] = useState<SchoolItem[]>([]);
@@ -167,7 +167,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
       { name: 'Academics → Class Management', module: 'academic-class', icon: Layers, desc: 'Classes, sections & grades' },
       { name: 'Academics → Subject Management', module: 'subjects', icon: Layers, desc: 'Courses and subject syllabus' }
     ]).filter(m =>
-      (isStudentOrParent || hasModuleAccess(user?.role || safeRole, m.module)) &&
+      (isSuperAdmin || hasModuleAccess(user?.role || safeRole, m.module, dynamicPermissions, permissionsLoaded)) &&
       (!query.trim() || m.name.toLowerCase().includes(query.toLowerCase()) || m.desc.toLowerCase().includes(query.toLowerCase()))
     ).slice(0, 10)
   );

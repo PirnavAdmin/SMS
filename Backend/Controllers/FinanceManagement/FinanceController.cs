@@ -1,6 +1,7 @@
 namespace SMS.Api.Controllers.FinanceManagement;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.FinanceManagement;
 using SMS.Api.Services.Interfaces.FinanceManagement;
 using System.Threading.Tasks;
@@ -11,14 +12,31 @@ using System.Threading.Tasks;
 [Tags("Finance & Fee Management (Full)")]
 public class FinanceController : ControllerBase
 {
-    private const string ReadRoles = "Admin,Staff,SuperAdmin,Super Admin,Principal,Accountant,Finance,HR,Receptionist";
-    private const string WriteRoles = "Admin,SuperAdmin,Super Admin,Principal,Accountant,Finance,Staff";
-
     private readonly IFinanceService _service;
-    public FinanceController(IFinanceService service) { _service = service; }
-    
+    private readonly IRbacScopeGuard _scopeGuard;
+
+    public FinanceController(IFinanceService service, IRbacScopeGuard scopeGuard)
+    {
+        _service = service;
+        _scopeGuard = scopeGuard;
+    }
+
+    private async Task<bool> IsBranchAuthorizedAsync(string? branch = null)
+    {
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "finance", HttpContext.RequestAborted);
+        return await _scopeGuard.IsBranchAuthorizedAsync(ctx, branch, HttpContext.RequestAborted);
+    }
+
+    private async Task<bool> IsStudentIdentifierAuthorizedAsync(string? studentIdRaw)
+    {
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "finance", HttpContext.RequestAborted);
+        if (int.TryParse(studentIdRaw, out var sid) && sid > 0)
+            return await _scopeGuard.IsStudentAuthorizedAsync(ctx, sid, HttpContext.RequestAborted);
+        return await _scopeGuard.IsBranchAuthorizedAsync(ctx, null, HttpContext.RequestAborted);
+    }
+
     [HttpGet("fee-heads")]
-    [Authorize(Roles = ReadRoles)]
+    [RequirePermission("finance.masters.fee_heads.view")]
     public async Task<IActionResult> GetFeeHeads(
         [FromQuery] string? search,
         [FromQuery] string? category,
@@ -34,6 +52,9 @@ public class FinanceController : ControllerBase
         {
             branch = !string.IsNullOrWhiteSpace(branch) ? branch : (!string.IsNullOrWhiteSpace(headerBranch) ? headerBranch : null);
             academicYear = !string.IsNullOrWhiteSpace(academicYear) ? academicYear : (!string.IsNullOrWhiteSpace(headerAcademicYear) ? headerAcademicYear : null);
+
+            if (!await IsBranchAuthorizedAsync(branch))
+                return Forbid();
 
             var result = await _service.GetFeeHeadsAsync();
             if (result == null) return Ok(new { success = true, data = new List<FeeHeadDto>() });
@@ -90,11 +111,13 @@ public class FinanceController : ControllerBase
     }
     
     [HttpPost("fee-heads")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_heads.create")]
     public async Task<IActionResult> CreateFeeHead([FromBody] FeeHeadDto dto)
     {
         try
         {
+            if (!await IsBranchAuthorizedAsync())
+                return Forbid();
             var data = await _service.CreateFeeHeadAsync(dto);
             return Ok(new { success = true, data });
         }
@@ -109,11 +132,13 @@ public class FinanceController : ControllerBase
     }
 
     [HttpPut("fee-heads/{id}")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_heads.edit")]
     public async Task<IActionResult> UpdateFeeHead(int id, [FromBody] FeeHeadDto dto)
     {
         try
         {
+            if (!await IsBranchAuthorizedAsync())
+                return Forbid();
             var data = await _service.UpdateFeeHeadAsync(id, dto);
             return Ok(new { success = true, data });
         }
@@ -128,21 +153,29 @@ public class FinanceController : ControllerBase
     }
     
     [HttpPatch("fee-heads/{id}/toggle-status")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_heads.edit")]
     public async Task<IActionResult> ToggleFeeHeadStatus(int id)
     {
+        if (!await IsBranchAuthorizedAsync())
+            return Forbid();
         var updated = await _service.ToggleFeeHeadStatusAsync(id);
         if (updated == null) return NotFound(new { success = false, message = "Fee Head not found." });
         return Ok(new { success = true, data = updated });
     }
 
     [HttpDelete("fee-heads/{id}")]
-    [Authorize(Roles = WriteRoles)]
-    public async Task<IActionResult> DeleteFeeHead(int id) { await _service.DeleteFeeHeadAsync(id); return Ok(new { success = true }); }
+    [RequirePermission("finance.masters.fee_heads.delete")]
+    public async Task<IActionResult> DeleteFeeHead(int id)
+    {
+        if (!await IsBranchAuthorizedAsync())
+            return Forbid();
+        await _service.DeleteFeeHeadAsync(id);
+        return Ok(new { success = true });
+    }
     
     [HttpGet("fee-types")]
     [HttpGet("fee-categories")]
-    [Authorize(Roles = ReadRoles)]
+    [RequirePermission("finance.masters.fee_heads.view")]
     public IActionResult GetFeeTypes()
     {
         var types = new List<string> { "Tuition Fee", "Admission Fee", "Others", "Hostel", "Transport", "Uniform" };
@@ -150,7 +183,7 @@ public class FinanceController : ControllerBase
     }
 
     [HttpGet("fee-structures")]
-    [Authorize(Roles = ReadRoles)]
+    [RequirePermission("finance.masters.fee_structures.view")]
     public async Task<IActionResult> GetDynamicFeeStructures(
         [FromQuery] string? search,
         [FromQuery] string? className,
@@ -164,6 +197,9 @@ public class FinanceController : ControllerBase
         {
             branch = !string.IsNullOrWhiteSpace(branch) ? branch : (!string.IsNullOrWhiteSpace(headerBranch) ? headerBranch : null);
             academicYear = !string.IsNullOrWhiteSpace(academicYear) ? academicYear : (!string.IsNullOrWhiteSpace(headerAcademicYear) ? headerAcademicYear : null);
+
+            if (!await IsBranchAuthorizedAsync(branch))
+                return Forbid();
 
             var list = await _service.GetDynamicFeeStructuresAsync();
             if (list == null) return Ok(new { success = true, data = new List<DynamicFeeStructureDto>() });
@@ -213,21 +249,23 @@ public class FinanceController : ControllerBase
     }
 
     [HttpGet("fee-structures/{id:int}")]
-    [Authorize(Roles = ReadRoles)]
+    [RequirePermission("finance.masters.fee_structures.view")]
     public async Task<IActionResult> GetDynamicFeeStructureById(int id)
     {
         var item = await _service.GetDynamicFeeStructureByIdAsync(id);
         if (item == null) return NotFound(new { success = false, message = "Fee Structure not found." });
+        if (!await IsBranchAuthorizedAsync(item.Branch)) return Forbid();
         return Ok(new { success = true, data = item });
     }
     
     [HttpPost("fee-structures")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_structures.create")]
     public async Task<IActionResult> CreateDynamicFeeStructure([FromBody] DynamicFeeStructureDto dto)
     {
         try
         {
-            var data = await _service.CreateDynamicFeeStructureAsync(dto);
+            if (!await IsBranchAuthorizedAsync(dto?.Branch)) return Forbid();
+            var data = await _service.CreateDynamicFeeStructureAsync(dto!);
             return Ok(new { success = true, data });
         }
         catch (InvalidOperationException ex)
@@ -241,12 +279,13 @@ public class FinanceController : ControllerBase
     }
 
     [HttpPut("fee-structures/{id:int}")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_structures.edit")]
     public async Task<IActionResult> UpdateDynamicFeeStructure(int id, [FromBody] DynamicFeeStructureDto dto)
     {
         try
         {
-            var item = await _service.UpdateDynamicFeeStructureAsync(id, dto);
+            if (!await IsBranchAuthorizedAsync(dto?.Branch)) return Forbid();
+            var item = await _service.UpdateDynamicFeeStructureAsync(id, dto!);
             if (item == null) return NotFound(new { success = false, message = "Fee Structure not found." });
             return Ok(new { success = true, data = item });
         }
@@ -261,79 +300,99 @@ public class FinanceController : ControllerBase
     }
 
     [HttpDelete("fee-structures/{id:int}")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_structures.delete")]
     public async Task<IActionResult> DeleteDynamicFeeStructure(int id)
     {
+        var existing = await _service.GetDynamicFeeStructureByIdAsync(id);
+        if (existing != null && !await IsBranchAuthorizedAsync(existing.Branch)) return Forbid();
         await _service.DeleteDynamicFeeStructureAsync(id);
         return Ok(new { success = true });
     }
     
     [HttpGet("fee-assignments")]
-    [Authorize(Roles = ReadRoles)]
-    public async Task<IActionResult> GetStudentFeeAssignments() => Ok(new { success = true, data = await _service.GetStudentFeeAssignmentsAsync() });
+    [RequirePermission("finance.fee_collection.collection_list.view")]
+    public async Task<IActionResult> GetStudentFeeAssignments()
+    {
+        if (!await IsBranchAuthorizedAsync()) return Forbid();
+        return Ok(new { success = true, data = await _service.GetStudentFeeAssignmentsAsync() });
+    }
 
     [HttpGet("fee-assignments/{id:int}")]
-    [Authorize(Roles = ReadRoles)]
+    [RequirePermission("finance.fee_collection.collection_list.view")]
     public async Task<IActionResult> GetStudentFeeAssignmentById(int id)
     {
+        if (!await IsBranchAuthorizedAsync()) return Forbid();
         var item = await _service.GetStudentFeeAssignmentByIdAsync(id);
         if (item == null) return NotFound(new { success = false, message = "Fee assignment not found." });
         return Ok(new { success = true, data = item });
     }
     
     [HttpPost("fee-assignments")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.fee_collection.collection_list.create")]
     public async Task<IActionResult> CreateStudentFeeAssignment([FromBody] StudentFeeAssignmentDto dto)
     {
         if (dto == null || string.IsNullOrWhiteSpace(dto.StudentId))
             return BadRequest(new { success = false, message = "Student ID is required." });
+        if (!await IsStudentIdentifierAuthorizedAsync(dto.StudentId)) return Forbid();
         var res = await _service.CreateStudentFeeAssignmentAsync(dto);
         return Ok(new { success = true, message = "Fee assignment saved successfully.", data = res });
     }
 
     [HttpPost("fee-assignments/bulk")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.fee_collection.collection_list.create")]
     public async Task<IActionResult> BulkAssignStudentFees([FromBody] BulkFeeAssignmentRequestDto request)
     {
         if (request == null || request.StudentIds == null || !request.StudentIds.Any())
             return BadRequest(new { success = false, message = "At least one student must be selected." });
+        if (!await IsBranchAuthorizedAsync()) return Forbid();
         var list = await _service.BulkAssignStudentFeesAsync(request);
         return Ok(new { success = true, message = $"Successfully assigned fee structure to {list.Count} students.", data = list });
     }
 
     [HttpPost("fee-assignments/custom")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.fee_collection.collection_list.create")]
     public async Task<IActionResult> SaveCustomStudentFeeAssignment([FromBody] CustomFeeAssignmentRequestDto request)
     {
         if (request == null || string.IsNullOrWhiteSpace(request.StudentId))
             return BadRequest(new { success = false, message = "Student ID is required." });
+        if (!await IsStudentIdentifierAuthorizedAsync(request.StudentId)) return Forbid();
         var res = await _service.SaveCustomStudentFeeAssignmentAsync(request);
         return Ok(new { success = true, message = "Custom fee policy assignment saved successfully.", data = res });
     }
 
     [HttpPut("fee-assignments/{id:int}")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.fee_collection.collection_list.edit")]
     public async Task<IActionResult> UpdateStudentFeeAssignment(int id, [FromBody] StudentFeeAssignmentDto dto)
     {
+        if (!await IsBranchAuthorizedAsync()) return Forbid();
         var res = await _service.UpdateStudentFeeAssignmentAsync(id, dto);
         if (res == null) return NotFound(new { success = false, message = "Fee assignment not found." });
         return Ok(new { success = true, message = "Fee assignment updated successfully.", data = res });
     }
 
     [HttpDelete("fee-assignments/{id:int}")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.fee_collection.collection_list.delete")]
     public async Task<IActionResult> DeleteStudentFeeAssignment(int id)
     {
+        if (!await IsBranchAuthorizedAsync()) return Forbid();
         var success = await _service.DeleteStudentFeeAssignmentAsync(id);
         if (!success) return NotFound(new { success = false, message = "Fee assignment not found." });
         return Ok(new { success = true, message = "Fee assignment deleted successfully." });
     }
     
     [HttpGet("fee-payments")]
-    [Authorize(Roles = ReadRoles)]
-    public async Task<IActionResult> GetFeePayments() => Ok(new { success = true, data = await _service.GetFeePaymentsAsync() });
+    [RequirePermission("finance.fee_collection.collection_list.view")]
+    public async Task<IActionResult> GetFeePayments()
+    {
+        if (!await IsBranchAuthorizedAsync()) return Forbid();
+        return Ok(new { success = true, data = await _service.GetFeePaymentsAsync() });
+    }
     
     [HttpPost("fee-payments")]
-    [Authorize(Roles = WriteRoles)]
-    public async Task<IActionResult> CreateFeePayment([FromBody] FeePaymentDto dto) => Ok(new { success = true, data = await _service.CreateFeePaymentAsync(dto) });
+    [RequirePermission("finance.fee_collection.collection_list.create")]
+    public async Task<IActionResult> CreateFeePayment([FromBody] FeePaymentDto dto)
+    {
+        if (!await IsStudentIdentifierAuthorizedAsync(dto?.StudentId)) return Forbid();
+        return Ok(new { success = true, data = await _service.CreateFeePaymentAsync(dto!) });
+    }
 }

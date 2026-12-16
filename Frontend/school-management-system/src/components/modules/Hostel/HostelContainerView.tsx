@@ -12,7 +12,7 @@ interface HostelContainerViewProps {
 }
 
 export const HostelContainerView: React.FC<HostelContainerViewProps> = ({ initialTab = 'dashboard', onTabChange }) => {
-  const { user, role } = useAuth();
+  const { user, role, hasAnyPermission } = useAuth();
   const userRole = (role || user?.role || '').toLowerCase();
   const isWarden = userRole.includes('warden');
 
@@ -41,11 +41,11 @@ export const HostelContainerView: React.FC<HostelContainerViewProps> = ({ initia
   };
 
   const navTabs = [
-    { id: 'dashboard', label: 'Hostel Dashboard', icon: LayoutDashboard },
-    { id: 'masters', label: isWarden ? 'Hostel Blocks & Rooms' : 'Hostel Masters Setup', icon: Building2 },
-    { id: 'student-hostel', label: 'Student Management', icon: Users },
-    { id: 'reports', label: 'Hostel Reports', icon: BarChart3 }
-  ];
+    { id: 'dashboard', label: 'Hostel Dashboard', icon: LayoutDashboard, perm: 'hostel.dashboard.hostel_dashboard.view' },
+    { id: 'masters', label: isWarden ? 'Hostel Blocks & Rooms' : 'Hostel Masters Setup', icon: Building2, perm: 'hostel.masters.blocks_rooms_wardens.view' },
+    { id: 'student-hostel', label: 'Student Hostel & Outpass', icon: Users, perm: 'hostel.operations.allocations.view' },
+    { id: 'reports', label: 'Hostel Reports', icon: BarChart3, perm: 'hostel.reports.hostel_reports.view' },
+  ].filter((t) => hasAnyPermission([t.perm, 'hostel.outpass.outpass_register.view']));
 
   const isTabActive = (tabId: string) => {
     if (activeTab === tabId) return true;

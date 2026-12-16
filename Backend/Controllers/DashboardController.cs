@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Dashboard;
 using SMS.Api.Services.Interfaces.Dashboard;
 
@@ -21,6 +22,7 @@ public class DashboardController : ControllerBase
     }
 
     [HttpGet("summary")]
+    [RequirePermission("dashboard.overview.main_dashboard.view")]
     public async Task<ActionResult<DashboardSummaryDto>> GetSummary(
         [FromQuery] string? branch,
         [FromQuery] string? academicYear,

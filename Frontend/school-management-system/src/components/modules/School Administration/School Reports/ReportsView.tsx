@@ -6,6 +6,7 @@ import {
 import { useData } from '../../../../context/DataContext';
 import { useAuth } from '../../../../context/AuthContext';
 import { ExportButton } from '../../../common/ExportButton';
+import { PermissionGate } from '../../../common/PermissionGate';
 import { SchoolPrintHeader } from '../../../common/SchoolPrintHeader';
 import { formatPhoneNumber } from '../../../../utils/validation';
 import { formatDateDDMMYYYY } from '../../../../utils/dateValidation';
@@ -245,15 +246,18 @@ export const ReportsView: React.FC = () => {
 
         {/* Quick Action Buttons */}
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          <button
-            type="button"
-            onClick={handlePrintReport}
-            className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer h-[34px]"
-          >
-            <Printer className="w-3.5 h-3.5" /> Print Report
-          </button>
+          <PermissionGate permission="reports.school.school_reports.print">
+            <button
+              type="button"
+              onClick={handlePrintReport}
+              className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer h-[34px]"
+            >
+              <Printer className="w-3.5 h-3.5" /> Print Report
+            </button>
+          </PermissionGate>
 
           <ExportButton
+            permission="reports.school.school_reports.export"
             data={currentDataset as any[]}
             filename={`school_admin_report`}
             label="Export Filtered CSV"

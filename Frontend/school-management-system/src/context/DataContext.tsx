@@ -1513,6 +1513,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     setSelectedAcademicYear,
     isAuthenticated,
     role,
+    hasPermission,
+    isSuperAdmin,
+    permissionsLoaded,
   } = useAuth();
 
   const initializedSessionRef = useRef<string | null>(null);
@@ -6287,7 +6290,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const loadReleasedExamResultsFromDb = useCallback(async () => {
-    if (!isAuthenticated || !token) return;
+    if (!isAuthenticated || !token || !permissionsLoaded) return;
+    if (!isSuperAdmin && !hasPermission("examination.results.report_cards.view")) return;
     try {
       const res: any = await fetchReportCardsApi();
       const cards = res?.data || res;
@@ -6386,7 +6390,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.warn("Initial released exam results load note:", err);
     }
-  }, [isAuthenticated, token, exams]);
+  }, [isAuthenticated, token, permissionsLoaded, isSuperAdmin, hasPermission, exams]);
 
   useEffect(() => {
     if (!isAuthenticated || !token) return;

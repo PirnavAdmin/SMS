@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Services.Interfaces;
 
 namespace SMS.Api.Controllers.Transport
@@ -10,17 +11,23 @@ namespace SMS.Api.Controllers.Transport
     public class TransportDashboardController : ControllerBase
     {
         private readonly ITransportDashboardService _service;
+        private readonly IRbacScopeGuard _scopeGuard;
 
         public TransportDashboardController(
-            ITransportDashboardService service)
+            ITransportDashboardService service,
+            IRbacScopeGuard scopeGuard)
         {
             _service = service;
+            _scopeGuard = scopeGuard;
         }
 
         [HttpGet]
-        [Authorize]
+        [RequirePermission("transport.dashboard.transport_dashboard.view")]
         public async Task<IActionResult> GetDashboard()
         {
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "transport", HttpContext.RequestAborted);
+            if (!await _scopeGuard.IsBranchAuthorizedAsync(ctx, null, HttpContext.RequestAborted))
+                return Forbid();
             try
             {
                 var result = await _service.GetDashboardAsync();
@@ -58,9 +65,12 @@ namespace SMS.Api.Controllers.Transport
         }
 
         [HttpGet("operations/{assignmentId}")]
-        [Authorize]
+        [RequirePermission("transport.operations.trips_gps.view")]
         public async Task<IActionResult> GetOperationDetails(long assignmentId)
         {
+            var ctx = await _scopeGuard.ResolveContextAsync(User, "transport", HttpContext.RequestAborted);
+            if (!await _scopeGuard.IsBranchAuthorizedAsync(ctx, null, HttpContext.RequestAborted))
+                return Forbid();
             try
             {
                 var result = await _service.GetOperationDetailsAsync(assignmentId);

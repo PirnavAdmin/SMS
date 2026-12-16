@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -18,12 +19,14 @@ using SMS.Api.Models;
 public class StaffLettersController : ControllerBase
 {
     private readonly AppDbContext _context;
+    private readonly IRbacScopeGuard _scopeGuard;
     private static bool _tablesCreated = false;
     private static readonly object _lock = new();
 
-    public StaffLettersController(AppDbContext context)
+    public StaffLettersController(AppDbContext context, IRbacScopeGuard scopeGuard)
     {
         _context = context;
+        _scopeGuard = scopeGuard;
     }
 
     private async Task EnsureTablesExistAsync()
@@ -104,7 +107,7 @@ public class StaffLettersController : ControllerBase
 
     // GET: api/staff-letters
     [HttpGet]
-    [Authorize]
+    [RequirePermission("staff.letters.staff_letters.view")]
     public async Task<IActionResult> GetAllLetters()
     {
         try
@@ -163,7 +166,7 @@ public class StaffLettersController : ControllerBase
 
     // GET: api/staff-letters/{id}
     [HttpGet("{id}")]
-    [Authorize]
+    [RequirePermission("staff.letters.staff_letters.view")]
     public async Task<IActionResult> GetLetterById(string id)
     {
         try
@@ -218,7 +221,7 @@ public class StaffLettersController : ControllerBase
 
     // POST: api/staff-letters
     [HttpPost]
-    [Authorize]
+    [RequirePermission("staff.letters.staff_letters.create")]
     public async Task<IActionResult> CreateOrSaveLetter([FromBody] CreateStaffLetterDto dto)
     {
         if (dto == null) return BadRequest("Invalid letter payload.");
@@ -333,7 +336,7 @@ public class StaffLettersController : ControllerBase
 
     // PUT: api/staff-letters/{id}
     [HttpPut("{id}")]
-    [Authorize]
+    [RequirePermission("staff.letters.staff_letters.edit")]
     public async Task<IActionResult> UpdateLetter(string id, [FromBody] CreateStaffLetterDto dto)
     {
         if (dto == null) return BadRequest("Invalid letter payload.");
@@ -396,7 +399,7 @@ public class StaffLettersController : ControllerBase
 
     // DELETE: api/staff-letters/{id}
     [HttpDelete("{id}")]
-    [Authorize]
+    [RequirePermission("staff.letters.staff_letters.delete")]
     public async Task<IActionResult> DeleteLetter(string id)
     {
         try
@@ -426,7 +429,7 @@ public class StaffLettersController : ControllerBase
 
     // GET: api/staff-letters/settings
     [HttpGet("settings")]
-    [Authorize]
+    [RequirePermission("staff.letters.staff_letters.view")]
     public async Task<IActionResult> GetGlobalSettings()
     {
         try
@@ -493,7 +496,7 @@ public class StaffLettersController : ControllerBase
     // POST: api/staff-letters/settings
     [HttpPost("settings")]
     [HttpPut("settings")]
-    [Authorize]
+    [RequirePermission("staff.letters.staff_letters.edit")]
     public async Task<IActionResult> SaveGlobalSettings([FromBody] GlobalLetterSettingsDto dto)
     {
         if (dto == null) return BadRequest("Invalid settings payload.");
@@ -559,7 +562,7 @@ public class StaffLettersController : ControllerBase
 
     // GET: api/staff-letters/requests
     [HttpGet("requests")]
-    [Authorize]
+    [RequirePermission("staff.letters.staff_letters.view")]
     public async Task<IActionResult> GetStaffLetterRequests(
         [FromQuery] string? staffId,
         [FromQuery] string? status,
@@ -626,7 +629,7 @@ public class StaffLettersController : ControllerBase
 
     // GET: api/staff-letters/requests/pending-count
     [HttpGet("requests/pending-count")]
-    [Authorize]
+    [RequirePermission("staff.letters.staff_letters.view")]
     public async Task<IActionResult> GetPendingRequestsCount()
     {
         try
@@ -651,7 +654,7 @@ public class StaffLettersController : ControllerBase
 
     // POST: api/staff-letters/requests
     [HttpPost("requests")]
-    [Authorize]
+    [RequirePermission("staff.letters.staff_letters.create")]
     public async Task<IActionResult> CreateStaffLetterRequest([FromBody] CreateStaffLetterRequestDto dto)
     {
         if (dto == null) return BadRequest("Invalid request payload.");
@@ -721,9 +724,17 @@ public class StaffLettersController : ControllerBase
 
     // PUT: api/staff-letters/requests/{id}/status
     [HttpPut("requests/{id}/status")]
-    [Authorize]
+    [RequirePermission("staff.letters.staff_letters.view")]
     public async Task<IActionResult> UpdateRequestStatus(string id, [FromBody] UpdateStaffLetterRequestStatusDto dto)
     {
+        var ctx = await _scopeGuard.ResolveContextAsync(User, "staff");
+        var requiredPerm = string.Equals(dto?.Status, "Rejected", StringComparison.OrdinalIgnoreCase)
+            ? "staff.letters.staff_letters.reject"
+            : "staff.letters.staff_letters.approve";
+        if (!await _scopeGuard.HasPermissionAsync(ctx, requiredPerm))
+        {
+            return Forbid();
+        }
         if (dto == null) return BadRequest("Invalid status payload.");
 
         try
@@ -764,7 +775,7 @@ public class StaffLettersController : ControllerBase
 
     // DELETE: api/staff-letters/requests/{id}
     [HttpDelete("requests/{id}")]
-    [Authorize]
+    [RequirePermission("staff.letters.staff_letters.delete")]
     public async Task<IActionResult> DeleteStaffLetterRequest(string id)
     {
         try

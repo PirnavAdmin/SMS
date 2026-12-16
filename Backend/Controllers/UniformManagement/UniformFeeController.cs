@@ -3,6 +3,7 @@ namespace SMS.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -27,6 +28,7 @@ public class UniformFeeController : ControllerBase
     }
 
     [HttpGet]
+    [RequirePermission("uniform.masters.uniform_masters.view")]
     public async Task<IActionResult> GetUniformFeeConfigs(
         [FromQuery] string? search,
         [FromQuery] string? className)
@@ -72,6 +74,7 @@ public class UniformFeeController : ControllerBase
     }
 
     [HttpGet("options")]
+    [RequirePermission("uniform.masters.uniform_masters.view")]
     public async Task<IActionResult> GetUniformFeeOptions()
     {
         var dbClasses = new List<string>();
@@ -175,6 +178,7 @@ public class UniformFeeController : ControllerBase
     }
 
     [HttpGet("{id:int}")]
+    [RequirePermission("uniform.masters.uniform_masters.view")]
     public async Task<IActionResult> GetUniformFeeConfigById(int id)
     {
         var item = await _context.UniformFeeConfigs.FindAsync(id);
@@ -198,6 +202,7 @@ public class UniformFeeController : ControllerBase
     }
 
     [HttpPost]
+    [RequirePermission("uniform.masters.uniform_masters.create")]
     public async Task<IActionResult> CreateUniformFeeConfig([FromBody] CreateUniformFeeConfigDto dto)
     {
         if (dto == null || string.IsNullOrWhiteSpace(dto.ClassName) || string.IsNullOrWhiteSpace(dto.PackageOrItemName))
@@ -240,6 +245,7 @@ public class UniformFeeController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [RequirePermission("uniform.masters.uniform_masters.edit")]
     public async Task<IActionResult> UpdateUniformFeeConfig(int id, [FromBody] CreateUniformFeeConfigDto dto)
     {
         var entity = await _context.UniformFeeConfigs.FindAsync(id);
@@ -274,6 +280,7 @@ public class UniformFeeController : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [RequirePermission("uniform.masters.uniform_masters.delete")]
     public async Task<IActionResult> DeleteUniformFeeConfig(int id)
     {
         var entity = await _context.UniformFeeConfigs.FindAsync(id);
