@@ -181,38 +181,38 @@ export const TransferCertificatesView: React.FC<TransferCertificatesViewProps> =
       </div>
 
       {/* Main View Tab Switcher Bar */}
-      <div className="flex items-center bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 w-fit">
+      <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 w-full sm:w-fit">
         <button
           onClick={() => setActiveTab('issue')}
-          className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 ${
+          className={`flex-1 sm:flex-initial min-w-fit px-3 sm:px-4 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center justify-center gap-2 ${
             activeTab === 'issue'
               ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          <UserCheck className="w-4 h-4" /> Issue TC ({eligibleActiveStudents.length})
+          <UserCheck className="w-4 h-4 shrink-0" /> Issue TC ({eligibleActiveStudents.length})
         </button>
 
         <button
           onClick={() => setActiveTab('register')}
-          className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 ${
+          className={`flex-1 sm:flex-initial min-w-fit px-3 sm:px-4 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center justify-center gap-2 ${
             activeTab === 'register'
               ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          <FileSpreadsheet className="w-4 h-4" /> TC Register ({tcRegister.length})
+          <FileSpreadsheet className="w-4 h-4 shrink-0" /> TC Register ({tcRegister.length})
         </button>
 
         <button
           onClick={() => setActiveTab('reports')}
-          className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 ${
+          className={`flex-1 sm:flex-initial min-w-fit px-3 sm:px-4 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center justify-center gap-2 ${
             activeTab === 'reports'
               ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          <BarChart3 className="w-4 h-4" /> TC Reports & Analytics
+          <BarChart3 className="w-4 h-4 shrink-0" /> TC Reports & Analytics
         </button>
       </div>
 

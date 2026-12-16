@@ -697,38 +697,38 @@ export const TransactionsMasterLedgerView: React.FC<TransactionsMasterLedgerView
       </div>
 
       {/* SUB-MODULE TABS */}
-      <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/60 max-w-xl border border-slate-200/40 dark:border-slate-800">
+      <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/60 w-full max-w-xl border border-slate-200/40 dark:border-slate-800">
         <button
           onClick={() => setActiveSubTab('ledger')}
-          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`flex-1 min-w-fit py-2 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             activeSubTab === 'ledger'
               ? 'bg-white dark:bg-slate-950 text-[var(--primary-color)] shadow-sm'
               : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          <FileSpreadsheet className="w-3.5 h-3.5" /> Master Ledger ({uniqueFinanceTransactions.length})
+          <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" /> Master Ledger ({uniqueFinanceTransactions.length})
         </button>
 
         <button
           onClick={() => setActiveSubTab('categories-accounts')}
-          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`flex-1 min-w-fit py-2 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             activeSubTab === 'categories-accounts'
               ? 'bg-white dark:bg-slate-950 text-[var(--primary-color)] shadow-sm'
               : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          <Layers className="w-3.5 h-3.5" /> Categories & Accounts
+          <Layers className="w-3.5 h-3.5 shrink-0" /> Categories & Accounts
         </button>
 
         <button
           onClick={() => setActiveSubTab('budget')}
-          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`flex-1 min-w-fit py-2 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             activeSubTab === 'budget'
               ? 'bg-white dark:bg-slate-950 text-[var(--primary-color)] shadow-sm'
               : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          <PieChart className="w-3.5 h-3.5" /> Budget Integration
+          <PieChart className="w-3.5 h-3.5 shrink-0" /> Budget Integration
         </button>
       </div>
 

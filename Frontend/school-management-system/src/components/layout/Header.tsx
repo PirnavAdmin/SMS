@@ -14,7 +14,7 @@ import { resolveMediaUrl, DEFAULT_USER_AVATAR, getInitialsAvatar } from '../../u
 import { fetchBranchesApi, createBranchApi, updateBranchApi, deleteBranchApi } from '../../api/settings';
 import { fetchChatUnreadCountApi, markAllChatMessagesReadApi, setPendingChatTarget, UnreadChatMessageSummary } from '../../api/chatApi';
 import { fetchReadNotificationIdsApi, markNotificationsReadApi } from '../../api/communication';
-import { isAnnouncementAudienceMatch } from '../../utils/rbac';
+import { isAnnouncementAudienceMatch, getHeaderContextPermissions } from '../../utils/rbac';
 
 interface HeaderProps {
   collapsed: boolean;
@@ -186,18 +186,14 @@ export const Header: React.FC<HeaderProps> = ({
     'Teacher', 'Librarian', 'Transport Manager', 'Hostel Warden', 'Receptionist'
   ];
 
-  const isHostelWarden =
-    (role || '').toLowerCase().includes('warden') ||
-    (user?.role || '').toLowerCase().includes('warden');
-
-  const isSuperAdmin =
-    (role || '').toLowerCase().includes('super') ||
-    (user?.role || '').toLowerCase().includes('super');
-
-  const canViewBranch = !isSuperAdmin && !isHostelWarden && ['Admin', 'Principal', 'Accountant', 'Receptionist', 'HR', 'Transport Manager'].includes(role) && role !== 'Teacher';
-  const canCreateBranch = !isSuperAdmin && !isHostelWarden && ['Admin'].includes(role);
-  const canManageBranch = !isSuperAdmin && !isHostelWarden && ['Admin'].includes(role);
-  const canViewAcademicYear = !isSuperAdmin && !isHostelWarden && ['Admin', 'Principal', 'Accountant', 'Teacher', 'Receptionist', 'HR', 'Transport Manager'].includes(role);
+  const {
+    isSuperAdmin,
+    canViewBranch,
+    canCreateBranch,
+    canManageBranch,
+    canViewAcademicYear,
+    hasMobileSubRow,
+  } = getHeaderContextPermissions(role, user?.role);
 
   const branchOptions = useMemo(() => {
     const fromApi = (branches || [])
@@ -1256,7 +1252,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Mobile Sub-Row: Branch & Academic Year Selectors (visible on mobile < sm, hidden on desktop sm:) */}
-      {(canViewBranch || canViewAcademicYear) && (
+      {hasMobileSubRow && (
         <div className="flex sm:hidden items-center gap-2 px-2.5 pb-2.5 pt-1 border-t border-brand-200/40 dark:border-brand-800/30">
           {/* Mobile Campus Selector */}
           {canViewBranch && (

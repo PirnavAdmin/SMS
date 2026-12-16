@@ -7,7 +7,7 @@ import React, {
   lazy,
 } from "react";
 import { installGlobalInputValidation } from "./utils/validation";
-import { hasModuleAccess } from "./utils/rbac";
+import { hasModuleAccess, getHeaderContextPermissions } from "./utils/rbac";
 import { TenantProvider } from "./context/TenantContext";
 import { ThemeProvider, useTheme } from "./context/ThemeContext";
 import { ToastProvider } from "./context/ToastContext";
@@ -1623,6 +1623,8 @@ const MainLayout: React.FC = () => {
     }
   };
 
+  const { hasMobileSubRow } = getHeaderContextPermissions(role, user?.role);
+
   return (
     <div className="min-h-screen bg-brand-50 dark:bg-brand-950 text-slate-900 dark:text-slate-100 font-sans overflow-x-hidden">
       <Suspense fallback={<LoadingSpinner fullScreen text="Loading..." />}>
@@ -1649,7 +1651,7 @@ const MainLayout: React.FC = () => {
         />
 
         <main
-          className={`pt-[106px] sm:pt-20 pb-4 sm:pb-6 px-3 sm:px-6 transition-all duration-300 print:ml-0 print:m-0 print:p-0 print:w-full ml-0 ${
+          className={`${hasMobileSubRow ? "pt-[124px]" : "pt-[72px]"} sm:pt-20 pb-4 sm:pb-6 px-3 sm:px-6 transition-all duration-300 print:ml-0 print:m-0 print:p-0 print:w-full ml-0 ${
             collapsed ? "lg:ml-20" : "lg:ml-56"
           }`}
         >

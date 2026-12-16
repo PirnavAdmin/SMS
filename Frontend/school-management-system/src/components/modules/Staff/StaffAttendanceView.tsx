@@ -1610,10 +1610,10 @@ export const StaffAttendanceView: React.FC<{ onNavigate?: (module: string) => vo
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-100/70 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
-                      <th className="py-3.5 px-4 sticky left-0 bg-slate-100 dark:bg-slate-800 z-20 w-[160px] min-w-[160px] max-w-[160px] border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left">
+                      <th className="py-3.5 px-4 md:sticky md:left-0 bg-slate-100 dark:bg-slate-800 md:z-20 md:w-[160px] md:min-w-[160px] md:max-w-[160px] border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left">
                         Employee ID
                       </th>
-                      <th className="py-3.5 px-4 sticky left-[160px] bg-slate-100 dark:bg-slate-800 z-20 min-w-[200px] max-w-[200px] border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left">
+                      <th className="py-3.5 px-4 md:sticky md:left-[160px] bg-slate-100 dark:bg-slate-800 md:z-20 md:min-w-[200px] md:max-w-[200px] border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left">
                         Employee Name
                       </th>
                       <th className="py-3.5 px-4 whitespace-nowrap text-left">Department</th>
@@ -1635,10 +1635,10 @@ export const StaffAttendanceView: React.FC<{ onNavigate?: (module: string) => vo
                       const hrsVal = matchedDaily?.workingHours || (targetDailyDate === todayStr ? persWorkingHours : "0h 0m");
                       return (
                         <tr className="group hover:bg-slate-50/80 dark:hover:bg-slate-800/40 text-slate-900 dark:text-slate-100">
-                          <td className="py-3 px-4 font-mono font-bold text-brand-600 dark:text-brand-400 sticky left-0 bg-white dark:bg-slate-900 z-10 w-[160px] min-w-[160px] max-w-[160px] border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
+                          <td className="py-3 px-4 font-mono font-bold text-brand-600 dark:text-brand-400 md:sticky md:left-0 bg-white dark:bg-slate-900 md:z-10 md:w-[160px] md:min-w-[160px] md:max-w-[160px] border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
                             {teacher.empId || teacher.id}
                           </td>
-                          <td className="py-3 px-4 sticky left-[160px] bg-white dark:bg-slate-900 z-10 min-w-[200px] max-w-[200px] border-r border-slate-200 dark:border-slate-800">
+                          <td className="py-3 px-4 md:sticky md:left-[160px] bg-white dark:bg-slate-900 md:z-10 md:min-w-[200px] md:max-w-[200px] border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
                             <p className="font-extrabold text-slate-900 dark:text-white">
                               {teacher.firstName} {teacher.lastName}
                             </p>
@@ -1743,14 +1743,12 @@ export const StaffAttendanceView: React.FC<{ onNavigate?: (module: string) => vo
                     <thead>
                       <tr className="bg-slate-100 dark:bg-slate-800 text-slate-550 dark:text-slate-400 font-bold uppercase">
                         <th
-                          className="py-2.5 px-3 sticky left-0 bg-slate-100 dark:bg-slate-800 z-20 w-[160px] min-w-[160px] max-w-[160px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left"
-                          style={{ left: 0, width: 160, minWidth: 160, maxWidth: 160 }}
+                          className="py-2.5 px-3 md:sticky md:left-0 bg-slate-100 dark:bg-slate-800 md:z-20 md:w-[160px] md:min-w-[160px] md:max-w-[160px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left"
                         >
                           Employee ID
                         </th>
                         <th
-                          className="py-2.5 px-3 sticky left-[160px] bg-slate-100 dark:bg-slate-800 z-20 w-[180px] min-w-[180px] max-w-[180px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left shadow-[2px_0_4px_rgba(0,0,0,0.04)] dark:shadow-[2px_0_4px_rgba(0,0,0,0.2)]"
-                          style={{ left: 160, width: 180, minWidth: 180, maxWidth: 180 }}
+                          className="py-2.5 px-3 md:sticky md:left-[160px] bg-slate-100 dark:bg-slate-800 md:z-20 md:w-[180px] md:min-w-[180px] md:max-w-[180px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left md:shadow-[2px_0_4px_rgba(0,0,0,0.04)] dark:md:shadow-[2px_0_4px_rgba(0,0,0,0.2)]"
                         >
                           Employee Name
                         </th>
@@ -1933,14 +1931,12 @@ export const StaffAttendanceView: React.FC<{ onNavigate?: (module: string) => vo
                         return (
                           <tr key={`pers_reg_row_${activeRegEmployee.id}`} className="group hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-800 dark:text-slate-200">
                             <td
-                              className="py-2 px-3 font-mono font-bold text-brand-600 dark:text-brand-400 sticky left-0 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 z-10 w-[160px] min-w-[160px] max-w-[160px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left"
-                              style={{ left: 0, width: 160, minWidth: 160, maxWidth: 160 }}
+                              className="py-2 px-3 font-mono font-bold text-brand-600 dark:text-brand-400 md:sticky md:left-0 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 md:z-10 md:w-[160px] md:min-w-[160px] md:max-w-[160px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left"
                             >
                               {activeRegEmployee.empId || activeRegEmployee.id}
                             </td>
                             <td
-                              className="py-2 px-3 sticky left-[160px] bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 z-10 w-[180px] min-w-[180px] max-w-[180px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left shadow-[2px_0_4px_rgba(0,0,0,0.04)] dark:shadow-[2px_0_4px_rgba(0,0,0,0.2)]"
-                              style={{ left: 160, width: 180, minWidth: 180, maxWidth: 180 }}
+                              className="py-2 px-3 md:sticky md:left-[160px] bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 md:z-10 md:w-[180px] md:min-w-[180px] md:max-w-[180px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left md:shadow-[2px_0_4px_rgba(0,0,0,0.04)] dark:md:shadow-[2px_0_4px_rgba(0,0,0,0.2)]"
                             >
                               <span className="font-extrabold text-slate-900 dark:text-white block">
                                 {activeRegEmployee.firstName} {activeRegEmployee.lastName}
@@ -4182,14 +4178,12 @@ export const StaffAttendanceView: React.FC<{ onNavigate?: (module: string) => vo
                   <thead>
                     <tr className="bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
                       <th
-                        className="py-3.5 px-4 sticky left-0 bg-slate-100 dark:bg-slate-800 z-20 w-[160px] min-w-[160px] max-w-[160px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left"
-                        style={{ left: 0, width: 160, minWidth: 160, maxWidth: 160 }}
+                        className="py-3.5 px-4 md:sticky md:left-0 bg-slate-100 dark:bg-slate-800 md:z-20 md:w-[160px] md:min-w-[160px] md:max-w-[160px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left"
                       >
                         Employee ID
                       </th>
                       <th
-                        className="py-3.5 px-4 sticky left-[160px] bg-slate-100 dark:bg-slate-800 z-20 min-w-[200px] max-w-[200px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left shadow-[2px_0_4px_rgba(0,0,0,0.04)] dark:shadow-[2px_0_4px_rgba(0,0,0,0.2)]"
-                        style={{ left: 160, width: 200, minWidth: 200, maxWidth: 200 }}
+                        className="py-3.5 px-4 md:sticky md:left-[160px] bg-slate-100 dark:bg-slate-800 md:z-20 md:w-[200px] md:min-w-[200px] md:max-w-[200px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left md:shadow-[2px_0_4px_rgba(0,0,0,0.04)] dark:md:shadow-[2px_0_4px_rgba(0,0,0,0.2)]"
                       >
                         Employee Name
                       </th>
@@ -4244,16 +4238,14 @@ export const StaffAttendanceView: React.FC<{ onNavigate?: (module: string) => vo
                           >
                             {/* Emp ID */}
                             <td
-                              className="py-3 px-4 font-mono font-bold text-brand-600 dark:text-brand-400 sticky left-0 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 z-10 w-[160px] min-w-[160px] max-w-[160px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left"
-                              style={{ left: 0, width: 160, minWidth: 160, maxWidth: 160 }}
+                              className="py-3 px-4 font-mono font-bold text-brand-600 dark:text-brand-400 md:sticky md:left-0 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 md:z-10 md:w-[160px] md:min-w-[160px] md:max-w-[160px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left"
                             >
                               {s.empId || s.id}
                             </td>
 
                             {/* Employee Name */}
                             <td
-                              className="py-3 px-4 sticky left-[160px] bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 z-10 w-[200px] min-w-[200px] max-w-[200px] border-b border-r border-slate-200 dark:border-slate-800 shadow-[2px_0_4px_rgba(0,0,0,0.04)] dark:shadow-[2px_0_4px_rgba(0,0,0,0.2)]"
-                              style={{ left: 160, width: 200, minWidth: 200, maxWidth: 200 }}
+                              className="py-3 px-4 md:sticky md:left-[160px] bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 md:z-10 md:w-[200px] md:min-w-[200px] md:max-w-[200px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap md:shadow-[2px_0_4px_rgba(0,0,0,0.04)] dark:md:shadow-[2px_0_4px_rgba(0,0,0,0.2)]"
                             >
                               <div>
                                 <p className="font-extrabold text-slate-900 dark:text-white">
@@ -4600,14 +4592,12 @@ export const StaffAttendanceView: React.FC<{ onNavigate?: (module: string) => vo
                   <thead>
                     <tr className="bg-slate-100 dark:bg-slate-800 text-slate-550 dark:text-slate-400 font-bold uppercase">
                       <th
-                        className="py-2.5 px-3 sticky left-0 bg-slate-100 dark:bg-slate-800 z-20 w-[160px] min-w-[160px] max-w-[160px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left"
-                        style={{ left: 0, width: 160, minWidth: 160, maxWidth: 160 }}
+                        className="py-2.5 px-3 md:sticky md:left-0 bg-slate-100 dark:bg-slate-800 md:z-20 md:w-[160px] md:min-w-[160px] md:max-w-[160px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left"
                       >
                         Employee ID
                       </th>
                       <th
-                        className="py-2.5 px-3 sticky left-[160px] bg-slate-100 dark:bg-slate-800 z-20 w-[180px] min-w-[180px] max-w-[180px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left shadow-[2px_0_4px_rgba(0,0,0,0.04)] dark:shadow-[2px_0_4px_rgba(0,0,0,0.2)]"
-                        style={{ left: 160, width: 180, minWidth: 180, maxWidth: 180 }}
+                        className="py-2.5 px-3 md:sticky md:left-[160px] bg-slate-100 dark:bg-slate-800 md:z-20 md:w-[180px] md:min-w-[180px] md:max-w-[180px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left md:shadow-[2px_0_4px_rgba(0,0,0,0.04)] dark:md:shadow-[2px_0_4px_rgba(0,0,0,0.2)]"
                       >
                         Employee Name
                       </th>
@@ -4802,16 +4792,14 @@ export const StaffAttendanceView: React.FC<{ onNavigate?: (module: string) => vo
                           >
                             {/* Employee ID */}
                             <td
-                              className="py-2 px-3 font-mono font-bold text-brand-600 dark:text-brand-400 sticky left-0 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 z-10 w-[160px] min-w-[160px] max-w-[160px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left"
-                              style={{ left: 0, width: 160, minWidth: 160, maxWidth: 160 }}
+                              className="py-2 px-3 font-mono font-bold text-brand-600 dark:text-brand-400 md:sticky md:left-0 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 md:z-10 md:w-[160px] md:min-w-[160px] md:max-w-[160px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left"
                             >
                               {s.empId || s.id}
                             </td>
 
                             {/* Employee Name */}
                             <td
-                              className="py-2 px-3 sticky left-[160px] bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 z-10 w-[180px] min-w-[180px] max-w-[180px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left shadow-[2px_0_4px_rgba(0,0,0,0.04)] dark:shadow-[2px_0_4px_rgba(0,0,0,0.2)]"
-                              style={{ left: 160, width: 180, minWidth: 180, maxWidth: 180 }}
+                              className="py-2 px-3 md:sticky md:left-[160px] bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 md:z-10 md:w-[180px] md:min-w-[180px] md:max-w-[180px] border-b border-r border-slate-200 dark:border-slate-800 whitespace-nowrap text-left md:shadow-[2px_0_4px_rgba(0,0,0,0.04)] dark:md:shadow-[2px_0_4px_rgba(0,0,0,0.2)]"
                             >
                               <span className="font-extrabold text-slate-900 dark:text-white block">
                                 {s.firstName} {s.lastName}

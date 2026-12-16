@@ -511,7 +511,7 @@ export const UniformReportsView: React.FC<UniformReportsViewProps> = ({ initialR
       </div>
 
       {/* Side-by-Side Filter Bar */}
-      <div className="glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 print:hidden">
+      <div className={`relative glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 print:hidden ${isReportDropdownOpen ? 'z-30' : 'z-10'}`}>
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 w-full">
           
           {/* Search Box on the far LEFT - Dynamic width based on visible fields */}

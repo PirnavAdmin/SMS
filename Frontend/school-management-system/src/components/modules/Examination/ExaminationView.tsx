@@ -334,7 +334,7 @@ export const ExaminationView: React.FC<ExaminationViewProps> = ({ initialTab = '
 
       {/* 2. Streamlined 5-Tab Navigation Container */}
       <div className="p-1.5 bg-white dark:bg-slate-900 border border-sky-400 dark:border-sky-500 rounded-2xl shadow-xs w-full no-print">
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5 w-full">
+        <div className="flex flex-wrap xl:grid xl:grid-cols-5 gap-1.5 w-full">
           {tabs.map(tab => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -342,7 +342,7 @@ export const ExaminationView: React.FC<ExaminationViewProps> = ({ initialTab = '
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-3 py-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 cursor-pointer text-center ${
+                className={`flex-1 min-w-fit xl:min-w-0 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer text-center ${
                   isActive
                     ? 'bg-sky-600 text-white shadow-sm shadow-sky-600/30'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80'

@@ -590,12 +590,12 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
         action={
           <div className="flex flex-wrap items-center gap-2.5">
             {exams.length > 0 && onSelectExam && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 shrink-0">Select Exam to Edit:</span>
                 <select
                   value={selectedExamId}
                   onChange={e => onSelectExam(e.target.value)}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-extrabold text-slate-900 dark:text-white outline-none cursor-pointer min-w-[200px] h-[34px] shadow-xs"
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-extrabold text-slate-900 dark:text-white outline-none cursor-pointer w-full sm:w-auto sm:min-w-[200px] max-w-full h-[34px] shadow-xs"
                 >
                   <option value="">-- Select Examination --</option>
                   {exams.map(e => (
@@ -647,11 +647,11 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
         ) : (
           <>
             {/* Subtabs wizard */}
-            <div className="flex gap-2 border-b border-slate-200/70 pb-3 dark:border-slate-800 mb-4">
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/70 pb-3 dark:border-slate-800 mb-4">
               <button
                 type="button"
                 onClick={() => setActiveSubTab('general')}
-                className={`px-3.5 py-1.5 rounded-xl border text-xs font-black transition cursor-pointer ${
+                className={`flex-1 sm:flex-initial min-w-fit px-3.5 py-1.5 rounded-xl border text-xs font-black whitespace-nowrap transition cursor-pointer ${
                   activeSubTab === 'general'
                     ? 'border-sky-600 bg-sky-600 text-white shadow-sm'
                     : 'border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 hover:bg-slate-50'
@@ -662,7 +662,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveSubTab('subjects')}
-                className={`px-3.5 py-1.5 rounded-xl border text-xs font-black transition cursor-pointer ${
+                className={`flex-1 sm:flex-initial min-w-fit px-3.5 py-1.5 rounded-xl border text-xs font-black whitespace-nowrap transition cursor-pointer ${
                   activeSubTab === 'subjects'
                     ? 'border-sky-600 bg-sky-600 text-white shadow-sm'
                     : 'border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 hover:bg-slate-50'

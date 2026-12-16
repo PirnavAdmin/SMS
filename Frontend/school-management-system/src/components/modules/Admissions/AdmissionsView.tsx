@@ -6262,10 +6262,10 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
           <table className="w-full text-left border-separate border-spacing-0 text-xs [&_th]:border-b [&_th]:border-r [&_th:last-child]:border-r-0 [&_th]:border-slate-200 dark:[&_th]:border-slate-800 [&_td]:border-b [&_td]:border-r [&_td:last-child]:border-r-0 [&_td]:border-slate-200 dark:[&_td]:border-slate-800 [&_tr:last-child_td]:border-b-0">
             <thead>
               <tr className="bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">
-                <th className="sticky left-0 z-20 w-[156px] min-w-[156px] max-w-[156px] sm:w-[172px] sm:min-w-[172px] sm:max-w-[172px] bg-slate-100 dark:bg-slate-800 py-3 px-4">
+                <th className="md:sticky md:left-0 md:z-20 md:w-[172px] md:min-w-[172px] md:max-w-[172px] bg-slate-100 dark:bg-slate-800 py-3 px-4">
                   Admission No
                 </th>
-                <th className="sticky left-[156px] sm:left-[172px] z-20 bg-slate-100 dark:bg-slate-800 py-3 px-4 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.08)] dark:shadow-[4px_0_8px_-4px_rgba(0,0,0,0.35)]">
+                <th className="md:sticky md:left-[172px] md:z-20 bg-slate-100 dark:bg-slate-800 py-3 px-4 md:shadow-[4px_0_8px_-4px_rgba(15,23,42,0.08)] dark:md:shadow-[4px_0_8px_-4px_rgba(0,0,0,0.35)]">
                   Applicant Student
                 </th>
                 <th className="py-3 px-4">Applied Class</th>
@@ -6298,7 +6298,7 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                     key={app.id}
                     className="group bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-900 dark:text-slate-100 transition-colors"
                   >
-                    <td className="sticky left-0 z-10 w-[156px] min-w-[156px] max-w-[156px] sm:w-[172px] sm:min-w-[172px] sm:max-w-[172px] bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 py-3 px-4 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap transition-colors">
+                    <td className="md:sticky md:left-0 md:z-10 md:w-[172px] md:min-w-[172px] md:max-w-[172px] bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 py-3 px-4 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap transition-colors">
                       <span className="text-sky-700 dark:text-sky-400 font-extrabold block">
                         {(app as any).admissionNo ||
                           (app.applicationNo && !app.applicationNo.startsWith("REG-")
@@ -6311,7 +6311,7 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                         </span>
                       )}
                     </td>
-                    <td className="sticky left-[156px] sm:left-[172px] z-10 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 py-3 px-4 whitespace-nowrap shadow-[4px_0_8px_-4px_rgba(15,23,42,0.08)] dark:shadow-[4px_0_8px_-4px_rgba(0,0,0,0.35)] transition-colors">
+                    <td className="md:sticky md:left-[172px] md:z-10 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 py-3 px-4 whitespace-nowrap md:shadow-[4px_0_8px_-4px_rgba(15,23,42,0.08)] dark:md:shadow-[4px_0_8px_-4px_rgba(0,0,0,0.35)] transition-colors">
                       <div className="flex items-center gap-2.5">
                         {app.avatar ? (
                           <img

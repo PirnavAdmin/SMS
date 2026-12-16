@@ -33,6 +33,7 @@ import { useData } from '../../../context/DataContext';
 import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
 import { fetchReportCardsApi, fetchExamOptionsApi } from '../../../api/examination';
+import { formatConfiguredStudentId } from '../../../utils/idGenerator';
 import { calculateGrade } from './utils/resultCalculation';
 import { printReportCard, printBulkReportCards, downloadReportCardPdf } from './utils/reportCardPrinter';
 import { validateSearchQuery } from '../../../utils/validation';
@@ -260,7 +261,7 @@ export const GlobalReportCardsView: React.FC<GlobalReportCardsViewProps> = ({ on
 
   // 4. Students list for Search Student dropdown (combining students context and released report card entries)
   const candidateStudents = useMemo(() => {
-    const map = new Map<string, { id: string; firstName: string; lastName: string; rollNo: string; admissionNo: string; className: string; section: string }>();
+    const map = new Map<string, { id: string; studentId: string; displayStudentId: string; firstName: string; lastName: string; rollNo: string; admissionNo: string; className: string; section: string }>();
 
     const targetClass = selectedClass ? normalizeClass(selectedClass) : '';
     const targetSec = selectedSection && selectedSection !== 'all' ? normalizeSection(selectedSection) : '';
@@ -274,6 +275,8 @@ export const GlobalReportCardsView: React.FC<GlobalReportCardsViewProps> = ({ on
       const key = String(s.id || s.admissionNo || `${s.firstName}_${s.lastName}`).toLowerCase();
       map.set(key, {
         id: String(s.id),
+        studentId: String((s as any).studentId || ''),
+        displayStudentId: formatConfiguredStudentId(s as any),
         firstName: s.firstName || 'Student',
         lastName: s.lastName || '',
         rollNo: s.rollNo || '',
@@ -297,12 +300,22 @@ export const GlobalReportCardsView: React.FC<GlobalReportCardsViewProps> = ({ on
 
       if (!map.has(key)) {
         const nameParts = sName.split(' ');
+        const admNo = r.admissionNo || r.admissionNumber || sId;
+        const rollNo = r.rollNo || r.rollNumber || '';
         map.set(key, {
           id: sId,
+          studentId: String(r.studentId || ''),
+          displayStudentId: formatConfiguredStudentId({
+            id: sId,
+            studentId: r.studentId,
+            studentCode: r.studentCode,
+            rollNo,
+            admissionNo: admNo,
+          }),
           firstName: nameParts[0] || 'Student',
           lastName: nameParts.slice(1).join(' ') || '',
-          rollNo: r.rollNo || r.rollNumber || '',
-          admissionNo: r.admissionNo || r.admissionNumber || sId,
+          rollNo,
+          admissionNo: admNo,
           className: rClass,
           section: rSec
         });
@@ -318,6 +331,8 @@ export const GlobalReportCardsView: React.FC<GlobalReportCardsViewProps> = ({ on
     const query = studentSearchText.toLowerCase().trim();
     return candidateStudents.filter(s => 
       `${s.firstName} ${s.lastName}`.toLowerCase().includes(query) ||
+      (s.displayStudentId || '').toLowerCase().includes(query) ||
+      (s.studentId || '').toLowerCase().includes(query) ||
       (s.admissionNo || '').toLowerCase().includes(query) ||
       (s.rollNo || '').toLowerCase().includes(query) ||
       String(s.id || '').toLowerCase().includes(query)
@@ -581,8 +596,11 @@ export const GlobalReportCardsView: React.FC<GlobalReportCardsViewProps> = ({ on
   // Selected student display helper
   const selectedStudentObj = useMemo(() => {
     if (!selectedStudentId || selectedStudentId === 'all') return null;
-    return students.find(s => String(s.id) === String(selectedStudentId));
-  }, [students, selectedStudentId]);
+    return (
+      candidateStudents.find(s => String(s.id) === String(selectedStudentId)) ||
+      students.find(s => String(s.id) === String(selectedStudentId))
+    );
+  }, [candidateStudents, students, selectedStudentId]);
 
   // Statistics
   const totalCount = releasedResults.length;
@@ -838,7 +856,7 @@ export const GlobalReportCardsView: React.FC<GlobalReportCardsViewProps> = ({ on
       </div>
 
       {/* 3. Comprehensive Multi-Filter Bar with Searchable Student Dropdown with ID */}
-      <div className="p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-3 no-print">
+      <div className={`relative p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-3 no-print ${isStudentDropdownOpen ? 'z-30' : 'z-10'}`}>
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/80 pb-2.5">
           <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300">
             <Filter className="w-3.5 h-3.5 text-sky-600" />
@@ -932,7 +950,7 @@ export const GlobalReportCardsView: React.FC<GlobalReportCardsViewProps> = ({ on
             >
               <span className="truncate">
                 {selectedStudentObj 
-                  ? `[${selectedStudentObj.admissionNo || selectedStudentObj.id}] ${selectedStudentObj.firstName} ${selectedStudentObj.lastName}`
+                  ? `[${(selectedStudentObj as any).displayStudentId || formatConfiguredStudentId(selectedStudentObj as any)}] ${selectedStudentObj.firstName} ${selectedStudentObj.lastName}`
                   : selectedStudentId === 'all' 
                     ? 'All Students' 
                     : 'Select Student'}
@@ -942,7 +960,7 @@ export const GlobalReportCardsView: React.FC<GlobalReportCardsViewProps> = ({ on
 
             {/* Dropdown Popover */}
             {isStudentDropdownOpen && (
-              <div className="absolute top-full left-0 right-0 z-50 mt-1 min-w-[280px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+              <div className="absolute top-full left-0 right-0 z-50 mt-1 w-full sm:min-w-[280px] max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
                 {/* Search input inside dropdown */}
                 <div className="p-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-950">
                   <div className="relative">
@@ -1000,7 +1018,7 @@ export const GlobalReportCardsView: React.FC<GlobalReportCardsViewProps> = ({ on
                               {st.firstName} {st.lastName}
                             </span>
                             <span className="text-[10px] text-slate-400 font-medium block">
-                              ID: <strong className="text-slate-700 dark:text-slate-300 font-mono">{st.admissionNo || st.id}</strong> • Roll #{st.rollNo || 'N/A'} • {st.className} {st.section ? `(${st.section})` : ''}
+                              ID: <strong className="text-slate-700 dark:text-slate-300 font-mono">{st.displayStudentId}</strong>
                             </span>
                           </div>
                           {isSelected && <Check className="w-3.5 h-3.5 text-sky-600 shrink-0" />}

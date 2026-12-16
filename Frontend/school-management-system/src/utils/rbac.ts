@@ -496,3 +496,46 @@ export const isAnnouncementAudienceMatch = (
 
   return true;
 };
+
+const HEADER_CONTEXT_ROLES = new Set([
+  'Admin',
+  'Principal',
+  'Accountant',
+  'Teacher',
+  'Receptionist',
+  'HR',
+  'Transport Manager',
+]);
+
+/**
+ * Resolves header campus/academic-year selector visibility so Header and MainLayout
+ * agree on whether the mobile sub-row is rendered.
+ */
+export const getHeaderContextPermissions = (
+  role?: string | null,
+  userRole?: string | null
+) => {
+  const isHostelWarden =
+    (role || '').toLowerCase().includes('warden') ||
+    (userRole || '').toLowerCase().includes('warden');
+
+  const isSuperAdmin =
+    (role || '').toLowerCase().includes('super') ||
+    (userRole || '').toLowerCase().includes('super');
+
+  const hasContextRole = Boolean(role && HEADER_CONTEXT_ROLES.has(role));
+  const canViewBranch = !isSuperAdmin && !isHostelWarden && hasContextRole && role !== 'Teacher';
+  const canCreateBranch = !isSuperAdmin && !isHostelWarden && role === 'Admin';
+  const canManageBranch = !isSuperAdmin && !isHostelWarden && role === 'Admin';
+  const canViewAcademicYear = !isSuperAdmin && !isHostelWarden && hasContextRole;
+
+  return {
+    isHostelWarden,
+    isSuperAdmin,
+    canViewBranch,
+    canCreateBranch,
+    canManageBranch,
+    canViewAcademicYear,
+    hasMobileSubRow: canViewBranch || canViewAcademicYear,
+  };
+};

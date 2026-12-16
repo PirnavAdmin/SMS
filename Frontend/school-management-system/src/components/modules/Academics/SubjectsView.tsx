@@ -686,40 +686,40 @@ export const SubjectsView: React.FC = () => {
         </div>
 
         {/* Sub-Navigation Tabs */}
-        <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/60 p-1 rounded-xl">
+        <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 dark:bg-slate-800/60 p-1 rounded-xl w-full sm:w-auto">
           <button
             onClick={() => setActiveTab('departments')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`flex-1 sm:flex-initial min-w-fit px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center justify-center gap-1.5 ${
               activeTab === 'departments'
                 ? 'bg-white dark:bg-slate-950 text-brand-600 dark:text-brand-400 shadow-xs'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
             }`}
           >
-            <Building2 className="w-3.5 h-3.5" />
+            <Building2 className="w-3.5 h-3.5 shrink-0" />
             Departments ({departments.length})
           </button>
 
           <button
             onClick={() => setActiveTab('subjects')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`flex-1 sm:flex-initial min-w-fit px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center justify-center gap-1.5 ${
               activeTab === 'subjects'
                 ? 'bg-white dark:bg-slate-950 text-brand-600 dark:text-brand-400 shadow-xs'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
             }`}
           >
-            <BookOpen className="w-3.5 h-3.5" />
+            <BookOpen className="w-3.5 h-3.5 shrink-0" />
             Subjects ({subjects.length})
           </button>
 
           <button
             onClick={() => setActiveTab('designations')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`flex-1 sm:flex-initial min-w-fit px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center justify-center gap-1.5 ${
               activeTab === 'designations'
                 ? 'bg-white dark:bg-slate-950 text-brand-600 dark:text-brand-400 shadow-xs'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
             }`}
           >
-            <Briefcase className="w-3.5 h-3.5" />
+            <Briefcase className="w-3.5 h-3.5 shrink-0" />
             Designations ({allDesignations.length})
           </button>
         </div>

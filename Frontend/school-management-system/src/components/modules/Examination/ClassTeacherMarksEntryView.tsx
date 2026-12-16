@@ -1580,34 +1580,34 @@ export const ClassTeacherMarksEntryView: React.FC<ClassTeacherMarksEntryViewProp
 
       {/* Mode Selector & Search */}
       <div className="flex flex-col sm:flex-row items-start justify-between gap-4 bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700 p-3 rounded-2xl shadow-xs">
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setViewMode('matrix')}
-            className={`inline-flex items-center gap-2 h-9 rounded-xl px-4 text-xs font-black transition cursor-pointer ${
+            className={`flex-1 sm:flex-initial min-w-fit inline-flex items-center justify-center gap-2 h-9 rounded-xl px-3 sm:px-4 text-xs font-black whitespace-nowrap transition cursor-pointer ${
               viewMode === 'matrix'
                 ? 'bg-brand-600 text-white shadow-sm'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
             }`}
           >
-            <FileSpreadsheet className="h-4 w-4" /> All Subjects Matrix
+            <FileSpreadsheet className="h-4 w-4 shrink-0" /> All Subjects Matrix
           </button>
           <button
             type="button"
             onClick={() => setViewMode('single')}
-            className={`inline-flex items-center gap-2 h-9 rounded-xl px-4 text-xs font-black transition cursor-pointer ${
+            className={`flex-1 sm:flex-initial min-w-fit inline-flex items-center justify-center gap-2 h-9 rounded-xl px-3 sm:px-4 text-xs font-black whitespace-nowrap transition cursor-pointer ${
               viewMode === 'single'
                 ? 'bg-brand-600 text-white shadow-sm'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
             }`}
           >
-            <BookOpen className="h-4 w-4" /> Single Subject Tab
+            <BookOpen className="h-4 w-4 shrink-0" /> Single Subject Tab
           </button>
         </div>
 
         {/* Subject Pills if in single subject mode */}
         {viewMode === 'single' && (
-          <div className="flex items-center gap-1.5 overflow-x-auto max-w-md no-scrollbar py-0.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:max-w-md no-scrollbar py-0.5">
             {(isCurrentClassTeacher ? classSubjects : classSubjects.filter(s => canEditSubject(s.name))).map(sub => (
               <button
                 key={sub.id}

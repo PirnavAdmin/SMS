@@ -335,10 +335,10 @@ export const StaffRequestsView: React.FC<StaffRequestsViewProps> = ({ onNavigate
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-100/80 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 font-extrabold uppercase border-b border-slate-200 dark:border-slate-800 text-[10.5px] tracking-wider">
-                <th className="sticky left-0 z-20 bg-slate-100 dark:bg-slate-800 py-3.5 px-3 text-center w-[56px] min-w-[56px] max-w-[56px] whitespace-nowrap">
+                <th className="md:sticky md:left-0 md:z-20 bg-slate-100 dark:bg-slate-800 py-3.5 px-3 text-center w-[56px] min-w-[56px] max-w-[56px] whitespace-nowrap">
                   S.No
                 </th>
-                <th className="sticky left-[56px] z-20 bg-slate-100 dark:bg-slate-800 py-3.5 px-4 text-left whitespace-nowrap border-r border-slate-200/80 dark:border-slate-700/80 shadow-[2px_0_5px_rgba(0,0,0,0.03)] dark:shadow-none">
+                <th className="md:sticky md:left-[56px] md:z-20 bg-slate-100 dark:bg-slate-800 py-3.5 px-4 text-left whitespace-nowrap border-r border-slate-200/80 dark:border-slate-700/80 md:shadow-[2px_0_5px_rgba(0,0,0,0.03)] dark:shadow-none">
                   Staff Member
                 </th>
                 <th className="py-3.5 px-4 text-left whitespace-nowrap">Department</th>
@@ -365,10 +365,10 @@ export const StaffRequestsView: React.FC<StaffRequestsViewProps> = ({ onNavigate
               ) : (
                 filteredRequests.map((req, idx) => (
                   <tr key={req.id} className="group hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                    <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 py-3.5 px-3 text-center text-slate-500 font-bold tabular-nums whitespace-nowrap align-middle w-[56px] min-w-[56px] max-w-[56px] transition-colors">
+                    <td className="md:sticky md:left-0 md:z-10 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 py-3.5 px-3 text-center text-slate-500 font-bold tabular-nums whitespace-nowrap align-middle w-[56px] min-w-[56px] max-w-[56px] transition-colors">
                       {idx + 1}
                     </td>
-                    <td className="sticky left-[56px] z-10 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 py-3.5 px-4 text-left align-middle whitespace-nowrap border-r border-slate-200/80 dark:border-slate-800 shadow-[2px_0_5px_rgba(0,0,0,0.03)] dark:shadow-none transition-colors">
+                    <td className="md:sticky md:left-[56px] md:z-10 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 py-3.5 px-4 text-left align-middle whitespace-nowrap border-r border-slate-200/80 dark:border-slate-800 md:shadow-[2px_0_5px_rgba(0,0,0,0.03)] dark:shadow-none transition-colors">
                       <p className="font-bold text-slate-900 dark:text-white leading-snug">{req.staffName}</p>
                       <p className="text-[10.5px] text-slate-400 font-mono mt-0.5">{req.staffEmpId || req.staffId || 'N/A'}</p>
                     </td>

@@ -232,13 +232,13 @@ export const DiscountsView: React.FC = () => {
 
       {/* Tabs & Filter Bar */}
       <div className="relative z-20 glass-card p-3.5 sm:p-4 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 border border-[var(--primary-color)]/30 dark:border-[var(--primary-color)]/40 shadow-sm">
-        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl w-full sm:w-auto">
           <button
             onClick={() => {
               setActiveTab("master");
               setCurrentPage(1);
             }}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`flex-1 sm:flex-initial min-w-fit px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap text-center transition-all ${
               activeTab === "master"
                 ? "bg-[var(--primary-color)] text-white shadow-sm"
                 : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
@@ -251,7 +251,7 @@ export const DiscountsView: React.FC = () => {
               setActiveTab("allocated");
               setCurrentPage(1);
             }}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`flex-1 sm:flex-initial min-w-fit px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap text-center transition-all ${
               activeTab === "allocated"
                 ? "bg-[var(--primary-color)] text-white shadow-sm"
                 : "text-slate-500 hover:text-slate-900 dark:hover:text-white"

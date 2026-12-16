@@ -173,10 +173,10 @@ export const StaffProfileDrawer: React.FC<StaffProfileDrawerProps> = ({ staff: s
         </div>
 
         {/* Read-Only Navigation Tabs */}
-        <div className="flex items-center gap-1 p-2 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-center gap-1.5 p-2 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 overflow-x-auto no-scrollbar shrink-0">
           <button
             onClick={() => setActiveTab('info')}
-            className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+            className={`shrink-0 whitespace-nowrap py-2 px-3 rounded-xl text-xs font-bold transition-all ${
               activeTab === 'info' ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
@@ -184,7 +184,7 @@ export const StaffProfileDrawer: React.FC<StaffProfileDrawerProps> = ({ staff: s
           </button>
           <button
             onClick={() => setActiveTab('docs')}
-            className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+            className={`shrink-0 whitespace-nowrap py-2 px-3 rounded-xl text-xs font-bold transition-all ${
               activeTab === 'docs' ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
@@ -192,7 +192,7 @@ export const StaffProfileDrawer: React.FC<StaffProfileDrawerProps> = ({ staff: s
           </button>
           <button
             onClick={() => setActiveTab('bank')}
-            className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+            className={`shrink-0 whitespace-nowrap py-2 px-3 rounded-xl text-xs font-bold transition-all ${
               activeTab === 'bank' ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
@@ -200,7 +200,7 @@ export const StaffProfileDrawer: React.FC<StaffProfileDrawerProps> = ({ staff: s
           </button>
           <button
             onClick={() => setActiveTab('payroll')}
-            className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+            className={`shrink-0 whitespace-nowrap py-2 px-3 rounded-xl text-xs font-bold transition-all ${
               activeTab === 'payroll' ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >

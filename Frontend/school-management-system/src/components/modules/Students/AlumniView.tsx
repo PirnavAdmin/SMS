@@ -236,23 +236,23 @@ export const AlumniView: React.FC<AlumniViewProps> = ({ onNavigate }) => {
           </h2>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl w-full sm:w-auto">
             <button
               onClick={() => setActiveTab('directory')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+              className={`flex-1 sm:flex-initial min-w-fit px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center justify-center gap-1.5 ${
                 activeTab === 'directory' ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              <User className="w-3.5 h-3.5" /> Alumni Directory
+              <User className="w-3.5 h-3.5 shrink-0" /> Alumni Directory
             </button>
             <button
               onClick={() => setActiveTab('reports')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+              className={`flex-1 sm:flex-initial min-w-fit px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center justify-center gap-1.5 ${
                 activeTab === 'reports' ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              <BarChart3 className="w-3.5 h-3.5" /> Alumni Reports
+              <BarChart3 className="w-3.5 h-3.5 shrink-0" /> Alumni Reports
             </button>
           </div>
 

@@ -163,10 +163,10 @@ export const FeeManagementView: React.FC = () => {
 
       {/* Subnav Tabs & Search */}
       <div className="glass-card p-4 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl w-full sm:w-auto">
           <button
             onClick={() => setActiveTab('payments')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`flex-1 sm:flex-initial min-w-fit px-3 sm:px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
               activeTab === 'payments' ? 'bg-white dark:bg-slate-900 text-brand-600 shadow-sm' : 'text-slate-500'
             }`}
           >
@@ -174,7 +174,7 @@ export const FeeManagementView: React.FC = () => {
           </button>
           <button
             onClick={() => setActiveTab('dues')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`flex-1 sm:flex-initial min-w-fit px-3 sm:px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
               activeTab === 'dues' ? 'bg-white dark:bg-slate-900 text-brand-600 shadow-sm' : 'text-slate-500'
             }`}
           >
@@ -182,20 +182,20 @@ export const FeeManagementView: React.FC = () => {
           </button>
           <button
             onClick={() => setActiveTab('promoted_dues')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`flex-1 sm:flex-initial min-w-fit px-3 sm:px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center justify-center gap-1.5 ${
               activeTab === 'promoted_dues' ? 'bg-white dark:bg-slate-900 text-amber-600 shadow-sm font-black' : 'text-slate-500 hover:text-slate-700 dark:hover:text-white'
             }`}
           >
             <span>Promoted Students Dues</span>
             {promotedDuesList.length > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500 text-white font-extrabold font-mono">
+              <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500 text-white font-extrabold font-mono shrink-0">
                 {promotedDuesList.length}
               </span>
             )}
           </button>
           <button
             onClick={() => setActiveTab('structures')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`flex-1 sm:flex-initial min-w-fit px-3 sm:px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
               activeTab === 'structures' ? 'bg-white dark:bg-slate-900 text-brand-600 shadow-sm' : 'text-slate-500'
             }`}
           >
