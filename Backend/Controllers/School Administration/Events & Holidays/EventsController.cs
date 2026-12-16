@@ -107,44 +107,6 @@ public class EventsController : ControllerBase
             });
         }
 
-        // Seed DB if table is empty
-        if (!list.Any())
-        {
-            await SeedDefaultHolidaysAndEventsAsync();
-            
-            holidays = await _context.HolidayCalendars.AsNoTracking().ToListAsync();
-            foreach (var h in holidays)
-            {
-                list.Add(new CalendarEventDto
-                {
-                    Id = h.HolidayId,
-                    Title = h.Name,
-                    Date = h.FromDate.ToString("yyyy-MM-dd"),
-                    Category = "Holiday",
-                    Color = "#10b981",
-                    IsGazettedHoliday = h.Type?.ToLower() == "gazetted" || h.Type?.ToLower() == "national"
-                });
-            }
-
-            events = await _context.SchoolEvents.AsNoTracking().ToListAsync();
-            foreach (var e in events)
-            {
-                string cat = e.Category ?? "Event";
-                string color = cat.Contains("Exam", StringComparison.OrdinalIgnoreCase) ? "#ef4444" :
-                               cat.Contains("PTM", StringComparison.OrdinalIgnoreCase) ? "#f97316" : "#3b82f6";
-
-                list.Add(new CalendarEventDto
-                {
-                    Id = e.EventId,
-                    Title = e.Title,
-                    Date = e.StartDate.ToString("yyyy-MM-dd"),
-                    Category = cat,
-                    Color = color,
-                    IsGazettedHoliday = false
-                });
-            }
-        }
-
         return Ok(new { success = true, data = list });
     }
 
@@ -161,12 +123,6 @@ public class EventsController : ControllerBase
         [FromQuery] int? pageSize = null)
     {
         var events = await _context.SchoolEvents.AsNoTracking().OrderBy(e => e.StartDate).ToListAsync();
-
-        if (!events.Any())
-        {
-            await SeedDefaultHolidaysAndEventsAsync();
-            events = await _context.SchoolEvents.AsNoTracking().OrderBy(e => e.StartDate).ToListAsync();
-        }
 
         var items = events.Select(e => new UpcomingEventAgendaDto
         {
@@ -251,12 +207,6 @@ public class EventsController : ControllerBase
         }
 
         var list = await query.OrderByDescending(e => e.StartDate).ToListAsync();
-
-        if (!list.Any() && string.IsNullOrWhiteSpace(search) && (string.IsNullOrWhiteSpace(category) || category.Equals("All", StringComparison.OrdinalIgnoreCase)))
-        {
-            await SeedDefaultHolidaysAndEventsAsync();
-            list = await _context.SchoolEvents.AsNoTracking().OrderByDescending(e => e.StartDate).ToListAsync();
-        }
 
         var dtos = list.Select(MapSchoolEventToDto).ToList();
         int totalCount = dtos.Count;
@@ -413,12 +363,6 @@ public class EventsController : ControllerBase
 
         var list = await query.OrderBy(h => h.FromDate).ToListAsync();
 
-        if (!list.Any() && string.IsNullOrWhiteSpace(search) && (string.IsNullOrWhiteSpace(type) || type.Equals("All", StringComparison.OrdinalIgnoreCase) || type.Equals("All Types", StringComparison.OrdinalIgnoreCase)))
-        {
-            await SeedDefaultHolidaysAndEventsAsync();
-            list = await _context.HolidayCalendars.AsNoTracking().OrderBy(h => h.FromDate).ToListAsync();
-        }
-
         var holidays = list.Select(MapHolidayToDto).ToList();
 
         var metrics = new HolidayDashboardMetricsDto
@@ -552,16 +496,6 @@ public class EventsController : ControllerBase
         await _context.SaveChangesAsync();
 
         return Ok(new { success = true, message = "Holiday deleted successfully from database." });
-    }
-
-    // =========================================================
-    // SEEDER HELPER
-    // =========================================================
-
-    private async Task SeedDefaultHolidaysAndEventsAsync()
-    {
-        // Do not seed default holidays and events. Everything should come from the database.
-        await Task.CompletedTask;
     }
 
     // --- MAPPER HELPERS ---

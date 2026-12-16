@@ -33,7 +33,7 @@ namespace SMS.Api.Repositories.Implementations
             }
             catch
             {
-                return GetFallbackWorkshops();
+                return new List<FacultyWorkshop>();
             }
         }
 
@@ -48,7 +48,7 @@ namespace SMS.Api.Repositories.Implementations
             }
             catch
             {
-                return GetFallbackWorkshops().FirstOrDefault(w => w.WorkshopId == id);
+                return null;
             }
         }
 
@@ -99,7 +99,7 @@ namespace SMS.Api.Repositories.Implementations
             }
             catch
             {
-                return GetFallbackAssessments();
+                return new List<EmployeeCompetencyAssessment>();
             }
         }
 
@@ -114,7 +114,7 @@ namespace SMS.Api.Repositories.Implementations
             }
             catch
             {
-                return GetFallbackAssessments().FirstOrDefault(a => a.AssessmentId == id);
+                return null;
             }
         }
 
@@ -337,7 +337,7 @@ namespace SMS.Api.Repositories.Implementations
             }
             catch
             {
-                return GetFallbackStaff();
+                return new List<Staff>();
             }
         }
 
@@ -379,63 +379,5 @@ namespace SMS.Api.Repositories.Implementations
             }
             catch { }
         }
-
-        // --- FALLBACK SEEDS ---
-        private static List<FacultyWorkshop> GetFallbackWorkshops() => new List<FacultyWorkshop>
-        {
-            new FacultyWorkshop
-            {
-                WorkshopId = 1,
-                Title = "AI & Machine Learning Tools in Modern Education",
-                Description = "Hands-on training session for faculty members on introducing AI tools in smart classroom teaching.",
-                TrainerName = "Dr. Eleanor Vance",
-                Category = "Pedagogy",
-                Venue = "Main Auditorium, Block B",
-                StartDate = DateTime.UtcNow.AddDays(5),
-                EndDate = DateTime.UtcNow.AddDays(7),
-                Status = "Scheduled",
-                CreatedAt = DateTime.UtcNow,
-                Participants = new List<FacultyTrainingParticipation>()
-            },
-            new FacultyWorkshop
-            {
-                WorkshopId = 2,
-                Title = "POCSO & Child Safety Awareness Training",
-                Description = "Mandatory safety & legal compliance workshop for all teaching and non-teaching faculty.",
-                TrainerName = "Adv. Rajesh Kumar",
-                Category = "Safety & Legal",
-                Venue = "Conference Room 101",
-                StartDate = DateTime.UtcNow.AddDays(-10),
-                EndDate = DateTime.UtcNow.AddDays(-10),
-                Status = "Completed",
-                CreatedAt = DateTime.UtcNow.AddDays(-15),
-                Participants = new List<FacultyTrainingParticipation>()
-            }
-        };
-
-        private static List<EmployeeCompetencyAssessment> GetFallbackAssessments() => new List<EmployeeCompetencyAssessment>
-        {
-            new EmployeeCompetencyAssessment
-            {
-                AssessmentId = 1,
-                AssessmentName = "Digital Pedagogy & Smart Classroom Skills Assessment",
-                Description = "Evaluation of faculty proficiency in operating interactive smart boards and digital learning tools.",
-                DepartmentFilter = "Academics",
-                DesignationFilter = "Teacher",
-                ScheduledDate = DateTime.UtcNow.AddDays(3),
-                TotalMarks = 100,
-                PassingMarks = 70,
-                Status = "Pending",
-                CreatedAt = DateTime.UtcNow,
-                Candidates = new List<EmployeeAssessmentCandidate>()
-            }
-        };
-
-        private static List<Staff> GetFallbackStaff() => new List<Staff>
-        {
-            new Staff { StaffId = 1, EmployeeId = "EMP001", FirstName = "Dr. Eleanor", LastName = "Vance", Department = "Academics", Designation = "Principal" },
-            new Staff { StaffId = 2, EmployeeId = "EMP002", FirstName = "Jonathan", LastName = "Miller", Department = "Mathematics", Designation = "Class Teacher" },
-            new Staff { StaffId = 3, EmployeeId = "EMP003", FirstName = "Sarah", LastName = "Jenkins", Department = "Science", Designation = "Head of Department (HOD)" }
-        };
     }
 }

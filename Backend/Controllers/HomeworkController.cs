@@ -188,33 +188,13 @@ public class HomeworkController : ControllerBase
     [Authorize(Roles = "Admin,Teacher,Student,Parent")]
     public async Task<IActionResult> GetHomeworkById(int id)
     {
-        try
+        var hw = await _context.Homeworks.FindAsync(id);
+        if (hw == null)
         {
-            var hw = await _context.Homeworks.FindAsync(id);
-            if (hw != null)
-            {
-                return Ok(new { success = true, data = MapToResponseDto(hw) });
-            }
+            return NotFound(new { success = false, message = "Homework assignment not found." });
         }
-        catch { }
 
-        var sample = new HomeworkResponseDto
-        {
-            HomeworkId = id,
-            Title = "Quadratic Equations Problem Set",
-            ClassName = "Class 10-A",
-            SubjectName = "Mathematics",
-            Topic = "Quadratic Equations",
-            Description = "Solve problem set 4.2 questions 1-15.",
-            DueDate = "2026-07-22",
-            PublishedTo = "Entire Class",
-            Status = "PUBLISHED",
-            TeacherName = "Jonathan Miller",
-            SubmissionsCount = 24,
-            CreatedAt = "2026-07-01"
-        };
-
-        return Ok(new { success = true, data = sample });
+        return Ok(new { success = true, data = MapToResponseDto(hw) });
     }
 
     // =========================================================
@@ -294,30 +274,12 @@ public class HomeworkController : ControllerBase
                 return Ok(new { success = true, message = "Homework updated successfully.", data = MapToResponseDto(hw) });
             }
         }
-        catch { }
-
-        var sample = new HomeworkResponseDto
+        catch (Exception ex)
         {
-            HomeworkId = id,
-            Title = dto.Title,
-            ClassName = dto.ClassName,
-            SubjectName = dto.SubjectName,
-            Topic = dto.Topic,
-            Description = dto.Description,
-            DueDate = dto.DueDate,
-            PublishedTo = dto.PublishedTo,
-            Status = dto.Status,
-            TeacherName = dto.TeacherName,
-            SubmissionsCount = 24,
-            CreatedAt = DateTime.UtcNow.ToString("yyyy-MM-dd")
-        };
+            return StatusCode(500, new { success = false, message = ex.Message });
+        }
 
-        return Ok(new
-        {
-            success = true,
-            message = "Homework updated successfully.",
-            data = sample
-        });
+        return NotFound(new { success = false, message = "Homework assignment not found." });
     }
 
     // =========================================================

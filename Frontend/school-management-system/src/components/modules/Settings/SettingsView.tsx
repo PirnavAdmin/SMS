@@ -1133,20 +1133,6 @@ export const SettingsView: React.FC = () => {
     ) {
       return contextTemplates;
     }
-    try {
-      const saved = localStorage.getItem("edu_db_certificate_templates");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (
-          Array.isArray(parsed) &&
-          parsed.length > 0 &&
-          parsed[0]?.certificateType &&
-          parsed[0]?.title
-        ) {
-          return parsed;
-        }
-      }
-    } catch (e) { }
     return defaultCertificateTemplates;
   }, [contextTemplates]);
 
@@ -1308,10 +1294,6 @@ export const SettingsView: React.FC = () => {
   const handleSaveCertificateTemplates = async () => {
     try {
       await updateCertificateTemplatesApi(certificateTemplates);
-      localStorage.setItem(
-        "edu_db_certificate_templates",
-        JSON.stringify(certificateTemplates),
-      );
       addToast(
         "success",
         "Certificate Template Configured",
@@ -1742,20 +1724,13 @@ export const SettingsView: React.FC = () => {
     );
   }, [academicYears, aySearch]);
 
-  const handleBackup = () => {
-    const dataStr =
-      "data:text/json;charset=utf-8," +
-      encodeURIComponent(JSON.stringify(localStorage));
-    const downloadAnchor = document.createElement("a");
-    downloadAnchor.setAttribute("href", dataStr);
-    downloadAnchor.setAttribute(
-      "download",
-      `school_backup_${new Date().toISOString().split("T")[0]}.json`,
-    );
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
-    addToast("success", "Backup Exported", "Downloaded database JSON backup");
+  const handleBackup = async () => {
+    try {
+      await downloadBackupExportApi();
+      addToast("success", "Backup Exported", "Downloaded database JSON backup");
+    } catch (err: any) {
+      addToast("error", "Backup Failed", err?.message || "Failed to export database backup.");
+    }
   };
 
   return (

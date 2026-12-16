@@ -65,6 +65,6 @@ namespace SMS.Api.Dtos
         public string? AttachmentUrl { get; set; }
 
         [JsonPropertyName("teacherName")]
-        public string TeacherName { get; set; } = "Jonathan Miller";
+        public string TeacherName { get; set; } = string.Empty;
     }
 }

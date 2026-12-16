@@ -301,11 +301,7 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({ onNa
 
   const pendingHomework = React.useMemo(() => {
     if (!currentWard) return [];
-    let submissions: Record<string, any> = {};
-    try {
-      const saved = localStorage.getItem('parent_student_homework_submissions');
-      if (saved) submissions = JSON.parse(saved);
-    } catch {}
+    const submissions: Record<string, any> = {};
 
     const wardId = String(currentWard.id || '').trim().toLowerCase();
     const wardRoll = String(currentWard.rollNo || '').trim().toLowerCase();

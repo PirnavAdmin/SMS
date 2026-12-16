@@ -13,9 +13,6 @@ public class ExamScheduleRepository : IExamScheduleRepository
 {
     private readonly AppDbContext _context;
 
-    private static readonly List<NewExamTimetableSlot> _inMemoryTimetable = new List<NewExamTimetableSlot>();
-    private static readonly object _lock = new object();
-
     public ExamScheduleRepository(AppDbContext context)
     {
         _context = context;
@@ -23,173 +20,87 @@ public class ExamScheduleRepository : IExamScheduleRepository
 
     public async Task<List<NewExamTimetableSlot>> GetTimetableSlotsAsync(int? examId, string className, string sectionName)
     {
-        try
+        var classLower = (className ?? string.Empty).Trim().ToLower();
+        var sectionLower = (sectionName ?? string.Empty).Trim().ToLower();
+        var query = _context.NewExamTimetableSlots.AsNoTracking();
+        if (examId.HasValue && examId.Value > 0)
         {
-            var classLower = (className ?? string.Empty).Trim().ToLower();
-            var sectionLower = (sectionName ?? string.Empty).Trim().ToLower();
-            var query = _context.NewExamTimetableSlots.AsNoTracking();
-            if (examId.HasValue && examId.Value > 0)
-            {
-                query = query.Where(s => s.ExamId == examId.Value);
-            }
-            var dbSlots = await query
-                .Where(s => (s.ClassName ?? "").ToLower() == classLower && (s.SectionName ?? "").ToLower() == sectionLower)
-                .ToListAsync();
-
-            if (dbSlots != null && dbSlots.Any())
-                return dbSlots;
+            query = query.Where(s => s.ExamId == examId.Value);
         }
-        catch
-        {
-            // Fallback
-        }
+        var dbSlots = await query
+            .Where(s => (s.ClassName ?? "").ToLower() == classLower && (s.SectionName ?? "").ToLower() == sectionLower)
+            .ToListAsync();
 
-        lock (_lock)
-        {
-            var inMemQuery = _inMemoryTimetable.AsQueryable();
-            if (examId.HasValue && examId.Value > 0)
-            {
-                inMemQuery = inMemQuery.Where(s => s.ExamId == examId.Value);
-            }
-
-            return inMemQuery
-                .Where(s => (s.ClassName ?? "").Equals(className, StringComparison.OrdinalIgnoreCase) &&
-                            (s.SectionName ?? "").Equals(sectionName, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-        }
+        return dbSlots ?? new List<NewExamTimetableSlot>();
     }
 
     public async Task<bool> SaveTimetableSlotsAsync(int? examId, string className, string sectionName, List<NewExamTimetableSlot> slots)
     {
-        try
+        var classLower = (className ?? string.Empty).Trim().ToLower();
+        var sectionLower = (sectionName ?? string.Empty).Trim().ToLower();
+        var query = _context.NewExamTimetableSlots
+            .Where(s => (s.ClassName ?? "").ToLower() == classLower && (s.SectionName ?? "").ToLower() == sectionLower);
+
+        if (examId.HasValue && examId.Value > 0)
         {
-            var classLower = (className ?? string.Empty).Trim().ToLower();
-            var sectionLower = (sectionName ?? string.Empty).Trim().ToLower();
-            var query = _context.NewExamTimetableSlots
-                .Where(s => (s.ClassName ?? "").ToLower() == classLower && (s.SectionName ?? "").ToLower() == sectionLower);
-
-            if (examId.HasValue && examId.Value > 0)
-            {
-                query = query.Where(s => s.ExamId == examId.Value);
-            }
-
-            var existingDb = await query.ToListAsync();
-
-            if (existingDb.Any())
-            {
-                _context.NewExamTimetableSlots.RemoveRange(existingDb);
-            }
-
-            foreach (var s in slots)
-            {
-                s.SlotId = 0; // Reset SlotId to 0 for auto-increment in MySQL
-            }
-
-            await _context.NewExamTimetableSlots.AddRangeAsync(slots);
-            await _context.SaveChangesAsync();
-        }
-        catch
-        {
-            // Fallback
+            query = query.Where(s => s.ExamId == examId.Value);
         }
 
-        lock (_lock)
+        var existingDb = await query.ToListAsync();
+
+        if (existingDb.Any())
         {
-            if (examId.HasValue && examId.Value > 0)
-            {
-                _inMemoryTimetable.RemoveAll(s => s.ExamId == examId.Value && (s.ClassName ?? "").Equals(className, StringComparison.OrdinalIgnoreCase) && (s.SectionName ?? "").Equals(sectionName, StringComparison.OrdinalIgnoreCase));
-            }
-            else
-            {
-                _inMemoryTimetable.RemoveAll(s => (s.ClassName ?? "").Equals(className, StringComparison.OrdinalIgnoreCase) && (s.SectionName ?? "").Equals(sectionName, StringComparison.OrdinalIgnoreCase));
-            }
-            _inMemoryTimetable.AddRange(slots);
+            _context.NewExamTimetableSlots.RemoveRange(existingDb);
         }
+
+        foreach (var s in slots)
+        {
+            s.SlotId = 0; // Reset SlotId to 0 for auto-increment in MySQL
+        }
+
+        await _context.NewExamTimetableSlots.AddRangeAsync(slots);
+        await _context.SaveChangesAsync();
 
         return true;
     }
 
     public async Task<List<NewExamTimetableSlot>> GetAllTimetableSlotsAsync()
     {
-        try
-        {
-            var dbSlots = await _context.NewExamTimetableSlots.AsNoTracking().ToListAsync();
-            if (dbSlots != null && dbSlots.Any())
-                return dbSlots;
-        }
-        catch
-        {
-            // Fallback
-        }
-
-        lock (_lock)
-        {
-            return _inMemoryTimetable.ToList();
-        }
+        var dbSlots = await _context.NewExamTimetableSlots.AsNoTracking().ToListAsync();
+        return dbSlots ?? new List<NewExamTimetableSlot>();
     }
 
     public async Task<bool> DeleteSlotAsync(int slotId)
     {
-        lock (_lock)
+        var dbSlot = await _context.NewExamTimetableSlots.FirstOrDefaultAsync(s => s.SlotId == slotId);
+        if (dbSlot != null)
         {
-            _inMemoryTimetable.RemoveAll(s => s.SlotId == slotId);
+            _context.NewExamTimetableSlots.Remove(dbSlot);
+            await _context.SaveChangesAsync();
         }
-
-        try
-        {
-            var dbSlot = await _context.NewExamTimetableSlots.FirstOrDefaultAsync(s => s.SlotId == slotId);
-            if (dbSlot != null)
-            {
-                _context.NewExamTimetableSlots.Remove(dbSlot);
-                await _context.SaveChangesAsync();
-            }
-            return true;
-        }
-        catch
-        {
-            return true;
-        }
+        return true;
     }
 
     public async Task<bool> ClearTimetableAsync(int? examId, string className, string sectionName)
     {
-        lock (_lock)
+        var classLower = (className ?? string.Empty).Trim().ToLower();
+        var sectionLower = (sectionName ?? string.Empty).Trim().ToLower();
+        var query = _context.NewExamTimetableSlots
+            .Where(s => (s.ClassName ?? "").ToLower() == classLower && (s.SectionName ?? "").ToLower() == sectionLower);
+
+        if (examId.HasValue && examId.Value > 0)
         {
-            if (examId.HasValue && examId.Value > 0)
-            {
-                _inMemoryTimetable.RemoveAll(s => s.ExamId == examId.Value && (s.ClassName ?? "").Equals(className, StringComparison.OrdinalIgnoreCase) && (s.SectionName ?? "").Equals(sectionName, StringComparison.OrdinalIgnoreCase));
-            }
-            else
-            {
-                _inMemoryTimetable.RemoveAll(s => (s.ClassName ?? "").Equals(className, StringComparison.OrdinalIgnoreCase) && (s.SectionName ?? "").Equals(sectionName, StringComparison.OrdinalIgnoreCase));
-            }
+            query = query.Where(s => s.ExamId == examId.Value);
         }
 
-        try
+        var dbSlots = await query.ToListAsync();
+
+        if (dbSlots.Any())
         {
-            var classLower = (className ?? string.Empty).Trim().ToLower();
-            var sectionLower = (sectionName ?? string.Empty).Trim().ToLower();
-            var query = _context.NewExamTimetableSlots
-                .Where(s => (s.ClassName ?? "").ToLower() == classLower && (s.SectionName ?? "").ToLower() == sectionLower);
-
-            if (examId.HasValue && examId.Value > 0)
-            {
-                query = query.Where(s => s.ExamId == examId.Value);
-            }
-
-            var dbSlots = await query.ToListAsync();
-
-            if (dbSlots.Any())
-            {
-                _context.NewExamTimetableSlots.RemoveRange(dbSlots);
-                await _context.SaveChangesAsync();
-            }
-            return true;
+            _context.NewExamTimetableSlots.RemoveRange(dbSlots);
+            await _context.SaveChangesAsync();
         }
-        catch
-        {
-            return true;
-        }
+        return true;
     }
 
     public async Task<List<string>> GetClassNamesAsync()

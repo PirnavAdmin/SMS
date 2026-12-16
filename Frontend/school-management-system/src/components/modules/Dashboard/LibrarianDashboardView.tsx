@@ -138,58 +138,6 @@ export const LibrarianDashboardView: React.FC<LibrarianDashboardViewProps> = ({ 
     // 1. DataContext attendance records (Primary Source)
     (attendance || []).forEach(processRecord);
 
-    // 2. localStorage edu_db_attendance
-    if (typeof window !== 'undefined') {
-      try {
-        const storedAtt = localStorage.getItem('edu_db_attendance') || localStorage.getItem('attendance');
-        if (storedAtt) {
-          const parsed = JSON.parse(storedAtt);
-          if (Array.isArray(parsed)) parsed.forEach(processRecord);
-        }
-      } catch (e) {}
-    }
-
-    // 3. Merge localStorage edu_db_librarian_attendance (Latest Librarian punches take precedence)
-    if (typeof window !== 'undefined') {
-      try {
-        const s = localStorage.getItem('edu_db_librarian_attendance');
-        if (s) {
-          const parsed = JSON.parse(s);
-          if (Array.isArray(parsed)) {
-            parsed.forEach((r: any) => {
-              const rDate = String(r.date || '').split('T')[0];
-              if (rDate !== todayStr) return;
-
-              const recStaffName = String(r.staffName || r.name || r.employeeName || loggedName).trim();
-              const recStaffNameLower = recStaffName.toLowerCase();
-              const nameKey = recStaffNameLower.replace(/\s+/g, '') || loggedFirstName;
-              const key = `${rDate}_${nameKey}`;
-              const existing = map.get(key);
-
-              const inTime = r.checkInTime || r.inTime || r.timeIn || r.time;
-              const outTime = r.checkOutTime || r.outTime || r.timeOut;
-              const statusVal = deriveAttendanceStatus(inTime, r.status);
-
-              const rawOut = outTime !== undefined ? outTime : existing?.checkOutTime;
-              const finalOut = rawOut === '05:00 PM' && !r.checkOutTime ? undefined : rawOut;
-
-              map.set(key, {
-                ...existing,
-                ...r,
-                date: rDate,
-                staffId: r.staffId || loggedEmpId,
-                staffName: recStaffName,
-                checkInTime: inTime || existing?.checkInTime,
-                checkOutTime: finalOut,
-                status: statusVal,
-                workingHours: r.workingHours && r.workingHours !== '23.2 Hours' ? r.workingHours : (inTime && finalOut ? calculateWorkedHours(inTime, finalOut) : '--')
-              });
-            });
-          }
-        }
-      } catch (e) {}
-    }
-
     const matched = Array.from(map.values()).find(r => 
       loggedFirstName ? String(r.staffName || '').toLowerCase().includes(loggedFirstName) : true
     );

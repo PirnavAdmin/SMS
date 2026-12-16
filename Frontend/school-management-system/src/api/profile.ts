@@ -40,61 +40,51 @@ const sanitizeAvatar = (avatar?: string): string => {
   return avatar;
 };
 
-// Read user-scoped profile from local storage
+const inMemoryUserProfiles = new Map<string, UserProfileData>();
+
+// Read user-scoped profile from in-memory session cache
 export const getLocalUserProfile = (userKey?: string): UserProfileData | null => {
   const key = getActiveUserKey(userKey);
-  try {
-    const stored = localStorage.getItem(`user_profile_${key}`);
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      // Validate that stored profile matches this user's email
-      const targetEmail = key.includes('@') ? key.trim().toLowerCase() : '';
-      const storedEmail = (parsed.email || '').trim().toLowerCase();
-      if (targetEmail && storedEmail && targetEmail !== storedEmail) {
-        localStorage.removeItem(`user_profile_${key}`);
-        return null;
-      }
-      // If non-admin user got corrupted with admin profile name
-      if (targetEmail && !targetEmail.includes('admin') && !targetEmail.includes('pirnavsms') && parsed.name === 'Pirnavsms') {
-        localStorage.removeItem(`user_profile_${key}`);
-        return null;
-      }
-      if (isPlaceholderProfileName(parsed.name)) {
-        parsed.name = '';
-      }
-      parsed.avatar = sanitizeAvatar(parsed.avatar);
-      return parsed;
-    }
-  } catch {}
-  return null;
+  const parsed = inMemoryUserProfiles.get(key);
+  if (!parsed) return null;
+
+  const targetEmail = key.includes('@') ? key.trim().toLowerCase() : '';
+  const storedEmail = (parsed.email || '').trim().toLowerCase();
+  if (targetEmail && storedEmail && targetEmail !== storedEmail) {
+    inMemoryUserProfiles.delete(key);
+    return null;
+  }
+  const copy = { ...parsed };
+  if (isPlaceholderProfileName(copy.name)) {
+    copy.name = '';
+  }
+  copy.avatar = sanitizeAvatar(copy.avatar);
+  return copy;
 };
 
-// Save user-scoped profile to local storage (Super Admin excluded per strict no-localStorage mandate)
+// Save user-scoped profile to in-memory cache (no localStorage persistence)
 export const saveLocalUserProfile = (profileData: Partial<UserProfileData>, userKey?: string): void => {
   const key = getActiveUserKey(userKey || profileData.email);
   if (profileData.role === 'Super Admin' || key.includes('superadmin')) {
     return;
   }
-  try {
-    const existing = getLocalUserProfile(key) || {
-      name: '',
-      email: '',
-      phone: '',
-      avatar: '',
-      branch: '',
-      role: '',
-      status: 'Active Account',
-    };
-    const nextName = isPlaceholderProfileName(profileData.name) ? existing.name : (profileData.name || existing.name);
-    const nextAvatar = sanitizeAvatar(profileData.avatar !== undefined ? profileData.avatar : existing.avatar);
-    const updated = {
-      ...existing,
-      ...profileData,
-      name: nextName,
-      avatar: nextAvatar,
-    };
-    localStorage.setItem(`user_profile_${key}`, JSON.stringify(updated));
-  } catch {}
+  const existing = getLocalUserProfile(key) || {
+    name: '',
+    email: '',
+    phone: '',
+    avatar: '',
+    branch: '',
+    role: '',
+    status: 'Active Account',
+  };
+  const nextName = isPlaceholderProfileName(profileData.name) ? existing.name : (profileData.name || existing.name);
+  const nextAvatar = sanitizeAvatar(profileData.avatar !== undefined ? profileData.avatar : existing.avatar);
+  inMemoryUserProfiles.set(key, {
+    ...existing,
+    ...profileData,
+    name: nextName,
+    avatar: nextAvatar,
+  });
 };
 
 export const fetchUserProfileApi = async (userEmailOrId?: string) => {

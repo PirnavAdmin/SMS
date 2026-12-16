@@ -1160,7 +1160,7 @@ export const LeaveManagementView: React.FC = () => {
     const printWindow = window.open('', '_blank');
     if (printWindow) {
       const logoUrl = resolveMediaUrl(schoolProfile?.logoUrl);
-      const schoolName = schoolProfile?.name || (typeof localStorage !== 'undefined' ? localStorage.getItem('school_name') : '') || 'School Management System';
+      const schoolName = schoolProfile?.name || 'School Management System';
       const tagline = schoolProfile?.tagline || 'Empowering Minds, Shaping Tomorrow';
       const address = schoolProfile?.address || '';
       const phone = schoolProfile?.phone || '+91 9123456789';

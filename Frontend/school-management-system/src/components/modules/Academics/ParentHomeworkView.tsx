@@ -108,14 +108,7 @@ export const ParentHomeworkView: React.FC = () => {
     return true;
   }).sort((a, b) => new Date(b.dueDate || (b as any).assignedDate || 0).getTime() - new Date(a.dueDate || (a as any).assignedDate || 0).getTime());
 
-  const [submissions, setSubmissions] = useState<Record<string, { status: string; submittedAt: string; note?: string; attachmentName?: string }>>(() => {
-    try {
-      const saved = localStorage.getItem('parent_student_homework_submissions');
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [submissions, setSubmissions] = useState<Record<string, { status: string; submittedAt: string; note?: string; attachmentName?: string }>>({});
 
   const [activeSubmittingHw, setActiveSubmittingHw] = useState<any | null>(null);
   const [submissionNote, setSubmissionNote] = useState('');
@@ -140,9 +133,6 @@ export const ParentHomeworkView: React.FC = () => {
       }
     };
     setSubmissions(updated);
-    try {
-      localStorage.setItem('parent_student_homework_submissions', JSON.stringify(updated));
-    } catch {}
     setActiveSubmittingHw(null);
     setSubmissionNote('');
     setSubmissionFile(null);

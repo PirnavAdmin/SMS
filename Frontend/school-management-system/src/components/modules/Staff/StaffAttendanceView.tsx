@@ -3186,17 +3186,6 @@ export const StaffAttendanceView: React.FC<{ onNavigate?: (module: string) => vo
   // Weekend Check
   const getIsWeekend = (dateStr: string) => {
     const day = new Date(dateStr).getDay();
-    try {
-      const stored = localStorage.getItem('edu_db_weekend_days');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          return parsed.includes(day);
-        }
-      }
-    } catch (e) {
-      console.error("Error parsing weekend days settings:", e);
-    }
     return day === 0; // 0 = Sunday
   };
 

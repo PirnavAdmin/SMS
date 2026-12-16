@@ -14,6 +14,7 @@ import { GenerateCertificateModal } from './GenerateCertificateModal';
 import { formatDateDDMMYYYY } from '../../../utils/dateValidation';
 import { compareClassesAscending, matchesClassName } from '../../../utils/classSorter';
 import { DEFAULT_CERTIFICATE_TYPES } from '../../../utils/certificateFields';
+import { fetchSchoolSettingsApi } from '../../../api/settings';
 
 export interface CertificatesViewProps {
   onNavigateToSettings?: () => void;
@@ -108,9 +109,6 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({ onNavigateTo
   const bannerTimeoutRef = useRef<any>(null);
 
   useEffect(() => {
-    try {
-      localStorage.removeItem('certificates_view_active_tab');
-    } catch {}
     if (refreshCertificatesFromDb) {
       refreshCertificatesFromDb().catch(() => {});
     }
@@ -135,10 +133,10 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({ onNavigateTo
       refreshHistory();
 
       try {
-        const savedTypes = localStorage.getItem('edu_db_certificate_types');
-        if (savedTypes) {
-          const parsed = JSON.parse(savedTypes);
-          setCertificateTypes(Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_CERTIFICATE_TYPES);
+        const res: any = await fetchSchoolSettingsApi();
+        const certData = res?.data?.certificateTemplates;
+        if (certData && typeof certData === 'object' && Array.isArray(certData.types) && certData.types.length > 0) {
+          setCertificateTypes(certData.types);
         }
       } catch (e) {}
 
@@ -162,46 +160,36 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({ onNavigateTo
     }
   };
 
-  // Load Certificate Types from synced backend state / localStorage (empty when none configured)
-  const [certificateTypes, setCertificateTypes] = useState<CertificateTypeConfig[]>(() => {
+  // Load Certificate Types from backend settings (fallback to default structure when none configured)
+  const [certificateTypes, setCertificateTypes] = useState<CertificateTypeConfig[]>(DEFAULT_CERTIFICATE_TYPES);
+
+  const loadCertificateTypesFromDb = async () => {
     try {
-      const saved = localStorage.getItem('edu_db_certificate_types');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      const res: any = await fetchSchoolSettingsApi();
+      const certData = res?.data?.certificateTemplates;
+      if (certData && typeof certData === 'object' && Array.isArray(certData.types) && certData.types.length > 0) {
+        setCertificateTypes(certData.types);
+      } else {
+        setCertificateTypes(DEFAULT_CERTIFICATE_TYPES);
       }
-    } catch (e) {}
-    return DEFAULT_CERTIFICATE_TYPES;
-  });
+    } catch {
+      setCertificateTypes(DEFAULT_CERTIFICATE_TYPES);
+    }
+  };
 
   useEffect(() => {
+    loadCertificateTypesFromDb();
     const syncTypes = () => {
-      try {
-        const saved = localStorage.getItem('edu_db_certificate_types');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          setCertificateTypes(Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_CERTIFICATE_TYPES);
-        } else {
-          setCertificateTypes(DEFAULT_CERTIFICATE_TYPES);
-        }
-      } catch (e) {}
+      loadCertificateTypesFromDb();
     };
     window.addEventListener('certificates_updated', syncTypes);
     return () => window.removeEventListener('certificates_updated', syncTypes);
   }, []);
 
-  // Load Generated Certificate History from database & localStorage
-  const [historyRecords, setHistoryRecords] = useState<GeneratedCertificateRecord[]>(() => {
-    if (Array.isArray(generatedCertificates) && generatedCertificates.length > 0) {
-      return generatedCertificates;
-    }
-    try {
-      const savedCert = localStorage.getItem('edu_db_generated_certificates');
-      return savedCert ? JSON.parse(savedCert) : [];
-    } catch (e) {
-      return [];
-    }
-  });
+  // Load Generated Certificate History from database
+  const [historyRecords, setHistoryRecords] = useState<GeneratedCertificateRecord[]>(() =>
+    Array.isArray(generatedCertificates) ? generatedCertificates : []
+  );
 
   useEffect(() => {
     if (Array.isArray(generatedCertificates)) {
@@ -211,22 +199,18 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({ onNavigateTo
 
   useEffect(() => {
     const handleUpdate = () => {
-      try {
-        const saved = localStorage.getItem('edu_db_generated_certificates');
-        if (saved) setHistoryRecords(JSON.parse(saved));
-      } catch {}
+      if (refreshCertificatesFromDb) {
+        refreshCertificatesFromDb().catch(() => {});
+      }
     };
     window.addEventListener('certificates_updated', handleUpdate);
     return () => window.removeEventListener('certificates_updated', handleUpdate);
-  }, []);
+  }, [refreshCertificatesFromDb]);
 
   const refreshHistory = () => {
-    try {
-      const savedCert = localStorage.getItem('edu_db_generated_certificates');
-      if (savedCert) {
-        setHistoryRecords(JSON.parse(savedCert));
-      }
-    } catch (e) {}
+    if (refreshCertificatesFromDb) {
+      refreshCertificatesFromDb().catch(() => {});
+    }
   };
 
   // Filter States for Certificate History

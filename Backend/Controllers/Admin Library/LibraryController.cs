@@ -562,12 +562,6 @@ public class LibraryController : ControllerBase
 
         var list = await query.OrderByDescending(r => r.IssueDate).ToListAsync();
 
-        if (!list.Any() && string.IsNullOrWhiteSpace(search) && (string.IsNullOrWhiteSpace(status) || status.Equals("All", StringComparison.OrdinalIgnoreCase)))
-        {
-            await SeedDefaultLibraryDataAsync();
-            list = await _context.LibraryIssueRecords.AsNoTracking().OrderByDescending(r => r.IssueDate).ToListAsync();
-        }
-
         var dtos = list.Select(MapIssueRecordToDto).ToList();
 
         int totalCount = dtos.Count;
@@ -917,15 +911,6 @@ public class LibraryController : ControllerBase
         }).ToList();
 
         return Ok(new { success = true, title = "FINE COLLECTION & FINANCE SYNC REPORT", totalCount = report.Count, data = report });
-    }
-
-    // =========================================================
-    // SEEDER HELPER
-    // =========================================================
-
-    private async Task SeedDefaultLibraryDataAsync()
-    {
-        await Task.CompletedTask;
     }
 
     // --- MAPPER HELPERS ---

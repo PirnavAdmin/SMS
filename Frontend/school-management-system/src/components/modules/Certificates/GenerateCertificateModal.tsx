@@ -74,126 +74,55 @@ export const GenerateCertificateModal: React.FC<GenerateCertificateModalProps> =
   onSuccess,
   existingRecord
 }) => {
-  const { students, schoolProfile, academicClasses, academicYears = [], saveGeneratedCertificates, certificateTemplates: contextTemplates = [] } = useData();
+  const { students, schoolProfile, academicClasses, academicYears = [], saveGeneratedCertificates, certificateTemplates: contextTemplates = [], generatedCertificates = [] } = useData();
   const { selectedAcademicYear, selectedBranch } = useAuth();
   const { addToast } = useToast();
 
   const modalContentRef = useRef<HTMLDivElement>(null);
 
-  // Synchronized state for Types, Templates, Signatories, and Seal from Settings
-  const [localTypes, setLocalTypes] = useState<CertificateTypeConfig[]>(() => {
-    try {
-      const saved = localStorage.getItem('edu_db_certificate_types');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {}
-    return DEFAULT_CERTIFICATE_TYPES;
-  });
-
-  const [localTemplates, setLocalTemplates] = useState<CertificateTemplateConfig[]>(() => {
-    try {
-      const saved = localStorage.getItem('edu_db_certificate_templates_v2') || localStorage.getItem('edu_db_certificate_templates');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {}
-    return contextTemplates || [];
-  });
-
-  const [localSignatories, setLocalSignatories] = useState<CertificateSignatory[]>(() => {
-    try {
-      const saved = localStorage.getItem('edu_db_certificate_signatories');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {}
-    return [];
-  });
-
-  const [localSeal, setLocalSeal] = useState<{ show: boolean; sealText: string; sealImageUrl: string }>(() => {
-    try {
-      const saved = localStorage.getItem('edu_db_certificate_seal');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object') return parsed;
-      }
-    } catch (e) {}
-    return { show: true, sealText: '', sealImageUrl: '' };
+  // Synchronized state for Types, Templates, Signatories, and Seal from Backend Settings
+  const [localTypes, setLocalTypes] = useState<CertificateTypeConfig[]>(DEFAULT_CERTIFICATE_TYPES);
+  const [localTemplates, setLocalTemplates] = useState<CertificateTemplateConfig[]>(() => contextTemplates || []);
+  const [localSignatories, setLocalSignatories] = useState<CertificateSignatory[]>([]);
+  const [localSeal, setLocalSeal] = useState<{ show: boolean; sealText: string; sealImageUrl: string }>({
+    show: true,
+    sealText: '',
+    sealImageUrl: ''
   });
 
   const reloadCertificateConfigurations = useCallback(() => {
-    try {
-      const savedTypes = localStorage.getItem('edu_db_certificate_types');
-      if (savedTypes) {
-        const parsed = JSON.parse(savedTypes);
-        if (Array.isArray(parsed) && parsed.length > 0) setLocalTypes(parsed);
-      }
-    } catch {}
-
-    try {
-      const savedTemplates = localStorage.getItem('edu_db_certificate_templates_v2') || localStorage.getItem('edu_db_certificate_templates');
-      if (savedTemplates) {
-        const parsed = JSON.parse(savedTemplates);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setLocalTemplates(parsed);
+    fetchSchoolSettingsApi()
+      .then((res: any) => {
+        const certData = res?.data?.certificateTemplates;
+        if (certData && typeof certData === 'object' && !Array.isArray(certData)) {
+          if (Array.isArray(certData.types) && certData.types.length > 0) {
+            setLocalTypes(certData.types);
+          }
+          if (Array.isArray(certData.templates) && certData.templates.length > 0) {
+            setLocalTemplates(certData.templates);
+          } else if (contextTemplates && contextTemplates.length > 0) {
+            setLocalTemplates(contextTemplates);
+          }
+          if (Array.isArray(certData.signatories)) {
+            setLocalSignatories(certData.signatories);
+          }
+          if (certData.seal && typeof certData.seal === 'object') {
+            setLocalSeal(certData.seal);
+          }
         } else if (contextTemplates && contextTemplates.length > 0) {
           setLocalTemplates(contextTemplates);
         }
-      } else if (contextTemplates && contextTemplates.length > 0) {
-        setLocalTemplates(contextTemplates);
-      }
-    } catch {}
-
-    try {
-      const savedSig = localStorage.getItem('edu_db_certificate_signatories');
-      if (savedSig) {
-        const parsed = JSON.parse(savedSig);
-        if (Array.isArray(parsed) && parsed.length > 0) setLocalSignatories(parsed);
-      }
-    } catch {}
-
-    try {
-      const savedSeal = localStorage.getItem('edu_db_certificate_seal');
-      if (savedSeal) {
-        const parsed = JSON.parse(savedSeal);
-        if (parsed && typeof parsed === 'object') setLocalSeal(parsed);
-      }
-    } catch {}
+      })
+      .catch(() => {
+        if (contextTemplates && contextTemplates.length > 0) {
+          setLocalTemplates(contextTemplates);
+        }
+      });
   }, [contextTemplates]);
 
   useEffect(() => {
     if (!isOpen) return;
     reloadCertificateConfigurations();
-
-    let isMounted = true;
-    fetchSchoolSettingsApi()
-      .then((res: any) => {
-        if (!isMounted) return;
-        const certData = res?.data?.certificateTemplates;
-        if (certData && typeof certData === 'object' && !Array.isArray(certData)) {
-          if (Array.isArray(certData.types) && certData.types.length > 0) {
-            setLocalTypes(certData.types);
-            try { localStorage.setItem('edu_db_certificate_types', JSON.stringify(certData.types)); } catch {}
-          }
-          if (Array.isArray(certData.templates) && certData.templates.length > 0) {
-            setLocalTemplates(certData.templates);
-            try { localStorage.setItem('edu_db_certificate_templates_v2', JSON.stringify(certData.templates)); } catch {}
-          }
-          if (Array.isArray(certData.signatories) && certData.signatories.length > 0) {
-            setLocalSignatories(certData.signatories);
-            try { localStorage.setItem('edu_db_certificate_signatories', JSON.stringify(certData.signatories)); } catch {}
-          }
-          if (certData.seal && typeof certData.seal === 'object') {
-            setLocalSeal(certData.seal);
-            try { localStorage.setItem('edu_db_certificate_seal', JSON.stringify(certData.seal)); } catch {}
-          }
-        }
-      })
-      .catch(() => {});
 
     const onUpdate = () => {
       reloadCertificateConfigurations();
@@ -203,7 +132,6 @@ export const GenerateCertificateModal: React.FC<GenerateCertificateModalProps> =
     window.addEventListener('school_profile_updated', onUpdate);
 
     return () => {
-      isMounted = false;
       window.removeEventListener('certificates_updated', onUpdate);
       window.removeEventListener('school_profile_updated', onUpdate);
     };
@@ -231,7 +159,7 @@ export const GenerateCertificateModal: React.FC<GenerateCertificateModalProps> =
   // Mode state: 'single' vs 'bulk'
   const [generationMode, setGenerationMode] = useState<'single' | 'bulk'>('single');
 
-  // Load Certificate Types & Templates from synced backend state / localStorage
+  // Load Certificate Types & Templates from synced backend state
   const certificateTypes = useMemo<CertificateTypeConfig[]>(() => {
     if (localTypes && localTypes.length > 0) return localTypes;
     return DEFAULT_CERTIFICATE_TYPES;
@@ -716,17 +644,9 @@ export const GenerateCertificateModal: React.FC<GenerateCertificateModalProps> =
     const extractedYear = activeAY.match(/\d{4}/)?.[0] || new Date().getFullYear().toString();
     const yearPart = selectedTypeConfig?.includeAcademicYearInNo ? `-${extractedYear}-` : '-';
     
-    try {
-      const saved = localStorage.getItem('edu_db_generated_certificates');
-      if (saved) {
-        const records: GeneratedCertificateRecord[] = JSON.parse(saved);
-        const count = records.filter(r => r.certificateTypeId === selectedTypeConfig?.id).length + 1;
-        return `${prefix}${yearPart}${String(count).padStart(length, '0')}`;
-      }
-    } catch (e) {}
-
-    return `${prefix}${yearPart}0001`;
-  }, [selectedTypeConfig, activeAY, existingRecord]);
+    const count = (generatedCertificates || []).filter(r => r.certificateTypeId === selectedTypeConfig?.id).length + 1;
+    return `${prefix}${yearPart}${String(count).padStart(length, '0')}`;
+  }, [selectedTypeConfig, activeAY, existingRecord, generatedCertificates]);
 
   if (!isOpen) return null;
 
@@ -884,22 +804,10 @@ export const GenerateCertificateModal: React.FC<GenerateCertificateModalProps> =
       templateSnapshot: selectedTemplate
     };
 
-    // Save to database & localStorage
+    // Save to database via DataContext
     try {
       if (saveGeneratedCertificates) {
         saveGeneratedCertificates([newRecord]);
-      } else {
-        const saved = localStorage.getItem('edu_db_generated_certificates');
-        let records: GeneratedCertificateRecord[] = saved ? JSON.parse(saved) : [];
-        records = [newRecord, ...records.filter(r => r.id !== newRecord.id)];
-        localStorage.setItem('edu_db_generated_certificates', JSON.stringify(records));
-      }
-      
-      if (selectedTypeConfig?.name === 'Transfer Certificate' || selectedTypeConfig?.code === 'TC') {
-        const legacyTcRecords = localStorage.getItem('edu_db_tc_register');
-        let tcList = legacyTcRecords ? JSON.parse(legacyTcRecords) : [];
-        tcList = [newRecord, ...tcList.filter((r: any) => r.id !== newRecord.id)];
-        localStorage.setItem('edu_db_tc_register', JSON.stringify(tcList));
       }
     } catch (e) {
       console.error('Failed to save generated certificate record', e);
@@ -921,18 +829,7 @@ export const GenerateCertificateModal: React.FC<GenerateCertificateModalProps> =
     const extractedYear = activeAY.match(/\d{4}/)?.[0] || new Date().getFullYear().toString();
     const yearPart = selectedTypeConfig?.includeAcademicYearInNo ? `-${extractedYear}-` : '-';
 
-    let existingCount = 0;
-    let savedCertRecords: GeneratedCertificateRecord[] = [];
-    let legacyTcRecords: any[] = [];
-
-    try {
-      const saved = localStorage.getItem('edu_db_generated_certificates');
-      if (saved) savedCertRecords = JSON.parse(saved);
-      existingCount = savedCertRecords.filter(r => r.certificateTypeId === selectedTypeConfig?.id).length;
-
-      const savedTc = localStorage.getItem('edu_db_tc_register');
-      if (savedTc) legacyTcRecords = JSON.parse(savedTc);
-    } catch (e) {}
+    const existingCount = (generatedCertificates || []).filter(r => r.certificateTypeId === selectedTypeConfig?.id).length;
 
     const newIssuedList: GeneratedCertificateRecord[] = [];
     const failedList: { studentName: string; reason: string }[] = [];
@@ -992,18 +889,10 @@ export const GenerateCertificateModal: React.FC<GenerateCertificateModalProps> =
       }
     });
 
-    // Save batch to database & localStorage
+    // Save batch to database via DataContext
     try {
-      savedCertRecords = [...newIssuedList, ...savedCertRecords];
       if (saveGeneratedCertificates) {
         saveGeneratedCertificates(newIssuedList);
-      } else {
-        localStorage.setItem('edu_db_generated_certificates', JSON.stringify(savedCertRecords));
-      }
-
-      if (selectedTypeConfig?.name === 'Transfer Certificate' || selectedTypeConfig?.code === 'TC') {
-        legacyTcRecords = [...newIssuedList, ...legacyTcRecords];
-        localStorage.setItem('edu_db_tc_register', JSON.stringify(legacyTcRecords));
       }
     } catch (e) {
       console.error('Failed to save bulk generated certificate records', e);

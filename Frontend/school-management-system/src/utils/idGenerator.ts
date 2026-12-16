@@ -82,48 +82,46 @@ export const defaultIdSequenceSettings: IdSequenceSettings = {
   customSequences: []
 };
 
-const STORAGE_KEY = 'id_sequence_settings';
+let inMemoryIdSequenceSettings: IdSequenceSettings = { ...defaultIdSequenceSettings };
 
 export function getIdSequenceSettings(): IdSequenceSettings {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      return {
-        ...defaultIdSequenceSettings,
-        ...parsed,
-        customSequences: Array.isArray(parsed.customSequences) ? parsed.customSequences : [],
-        studentIdPrefix: parsed.studentIdPrefix ?? defaultIdSequenceSettings.studentIdPrefix,
-        studentIdStartNo: parsed.studentIdStartNo ? parsed.studentIdStartNo : '',
-        teachingIdPrefix: parsed.teachingIdPrefix ?? defaultIdSequenceSettings.teachingIdPrefix,
-        teachingIdStartNo: parsed.teachingIdStartNo ? parsed.teachingIdStartNo : '',
-        nonTeachingIdPrefix: parsed.nonTeachingIdPrefix ?? defaultIdSequenceSettings.nonTeachingIdPrefix,
-        nonTeachingIdStartNo: parsed.nonTeachingIdStartNo ? parsed.nonTeachingIdStartNo : '',
-        admissionNoPrefix: parsed.admissionNoPrefix ?? defaultIdSequenceSettings.admissionNoPrefix,
-        admissionNoStartNo: parsed.admissionNoStartNo ? parsed.admissionNoStartNo : '',
-        studentIdPosition: parsed.studentIdPosition ?? defaultIdSequenceSettings.studentIdPosition,
-        admissionNoPosition: parsed.admissionNoPosition ?? defaultIdSequenceSettings.admissionNoPosition,
-        teachingIdPosition: parsed.teachingIdPosition ?? defaultIdSequenceSettings.teachingIdPosition,
-        nonTeachingIdPosition: parsed.nonTeachingIdPosition ?? defaultIdSequenceSettings.nonTeachingIdPosition,
-        studentIdPadding: parsed.studentIdPadding ? parsed.studentIdPadding : '',
-        admissionNoPadding: parsed.admissionNoPadding ? parsed.admissionNoPadding : '',
-        teachingIdPadding: parsed.teachingIdPadding ? parsed.teachingIdPadding : '',
-        nonTeachingIdPadding: parsed.nonTeachingIdPadding ? parsed.nonTeachingIdPadding : '',
-        studentIdSeparator: parsed.studentIdSeparator ?? defaultIdSequenceSettings.studentIdSeparator,
-        admissionNoSeparator: parsed.admissionNoSeparator ?? defaultIdSequenceSettings.admissionNoSeparator,
-        teachingIdSeparator: parsed.teachingIdSeparator ?? defaultIdSequenceSettings.teachingIdSeparator,
-        nonTeachingIdSeparator: parsed.nonTeachingIdSeparator ?? defaultIdSequenceSettings.nonTeachingIdSeparator,
-      };
-    }
-  } catch (e) {}
-  return defaultIdSequenceSettings;
+  const saved = inMemoryIdSequenceSettings;
+  return {
+    ...defaultIdSequenceSettings,
+    ...saved,
+    customSequences: Array.isArray(saved.customSequences) ? saved.customSequences : [],
+    studentIdPrefix: saved.studentIdPrefix ?? defaultIdSequenceSettings.studentIdPrefix,
+    studentIdStartNo: saved.studentIdStartNo ? saved.studentIdStartNo : '',
+    teachingIdPrefix: saved.teachingIdPrefix ?? defaultIdSequenceSettings.teachingIdPrefix,
+    teachingIdStartNo: saved.teachingIdStartNo ? saved.teachingIdStartNo : '',
+    nonTeachingIdPrefix: saved.nonTeachingIdPrefix ?? defaultIdSequenceSettings.nonTeachingIdPrefix,
+    nonTeachingIdStartNo: saved.nonTeachingIdStartNo ? saved.nonTeachingIdStartNo : '',
+    admissionNoPrefix: saved.admissionNoPrefix ?? defaultIdSequenceSettings.admissionNoPrefix,
+    admissionNoStartNo: saved.admissionNoStartNo ? saved.admissionNoStartNo : '',
+    studentIdPosition: saved.studentIdPosition ?? defaultIdSequenceSettings.studentIdPosition,
+    admissionNoPosition: saved.admissionNoPosition ?? defaultIdSequenceSettings.admissionNoPosition,
+    teachingIdPosition: saved.teachingIdPosition ?? defaultIdSequenceSettings.teachingIdPosition,
+    nonTeachingIdPosition: saved.nonTeachingIdPosition ?? defaultIdSequenceSettings.nonTeachingIdPosition,
+    studentIdPadding: saved.studentIdPadding ? saved.studentIdPadding : '',
+    admissionNoPadding: saved.admissionNoPadding ? saved.admissionNoPadding : '',
+    teachingIdPadding: saved.teachingIdPadding ? saved.teachingIdPadding : '',
+    nonTeachingIdPadding: saved.nonTeachingIdPadding ? saved.nonTeachingIdPadding : '',
+    studentIdSeparator: saved.studentIdSeparator ?? defaultIdSequenceSettings.studentIdSeparator,
+    admissionNoSeparator: saved.admissionNoSeparator ?? defaultIdSequenceSettings.admissionNoSeparator,
+    teachingIdSeparator: saved.teachingIdSeparator ?? defaultIdSequenceSettings.teachingIdSeparator,
+    nonTeachingIdSeparator: saved.nonTeachingIdSeparator ?? defaultIdSequenceSettings.nonTeachingIdSeparator,
+  };
 }
 
 export function saveIdSequenceSettings(settings: IdSequenceSettings): void {
+  inMemoryIdSequenceSettings = {
+    ...defaultIdSequenceSettings,
+    ...settings,
+    customSequences: Array.isArray(settings.customSequences) ? settings.customSequences : [],
+  };
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
     window.dispatchEvent(new Event('id_sequence_settings_updated'));
-  } catch (e) {}
+  } catch {}
 }
 
 function assembleIdParts(

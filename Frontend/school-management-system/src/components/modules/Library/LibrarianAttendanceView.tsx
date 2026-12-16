@@ -98,10 +98,6 @@ export const getAttendanceMapKey = (dateStr: string, nameStr: string) => {
   return `${normDate}_${normName}`;
 };
 
-export const LIBRARIAN_ATTENDANCE_KEY = 'edu_db_librarian_attendance';
-
-export const DEFAULT_LIBRARIAN_ATTENDANCE: LibrarianAttendanceRecord[] = [];
-
 export const LibrarianAttendanceView: React.FC = () => {
   const { user, role } = useAuth();
   const { staff, attendance = [], leaveApplications = [], addLeaveApplication, markAttendance, schoolProfile } = useData();
@@ -275,7 +271,7 @@ export const LibrarianAttendanceView: React.FC = () => {
     }).sort((a, b) => new Date(b.startDate || b.appliedOn || 0).getTime() - new Date(a.startDate || a.appliedOn || 0).getTime());
   }, [leaveApplications, currentStaffId, user?.name]);
 
-  // Combined records from DataContext attendance, localStorage & local librarian attendance & approved leave
+  // Combined records from DataContext attendance, librarian attendance state & approved leave
   const allLibrarianAttendance = useMemo(() => {
     const map = new Map<string, LibrarianAttendanceRecord>();
 

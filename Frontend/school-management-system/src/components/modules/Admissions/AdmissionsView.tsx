@@ -68,18 +68,7 @@ const isStudentAdmissionDataEmpty = (data: any): boolean => {
   );
 };
 
-const getCachedStudentDraft = () => {
-  try {
-    const raw = localStorage.getItem("app_draft_student_admission_default");
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && parsed.formData && !isStudentAdmissionDataEmpty(parsed.formData)) {
-        return parsed.formData;
-      }
-    }
-  } catch {}
-  return null;
-};
+const getCachedStudentDraft = () => null;
 import {
   AdmissionApplication,
   StudentType,
@@ -454,15 +443,6 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
     setIsFormView(false);
     try {
       sessionStorage.removeItem("admission_form_active");
-      const prefix = "app_draft_student_admission";
-      const keysToRemove: string[] = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && (k === prefix || k.startsWith(`${prefix}_`))) {
-          keysToRemove.push(k);
-        }
-      }
-      keysToRemove.forEach(k => localStorage.removeItem(k));
     } catch {}
     setEditingApp(null);
     setIsSubmitting(false);
@@ -2566,12 +2546,6 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
   );
 
   const handleOpenAdd = () => {
-    // Only restore if an unsubmitted in-progress draft is actively cached in localStorage
-    const cached = getCachedStudentDraft();
-    if (cached && !isStudentAdmissionDataEmpty(cached)) {
-      handleRestoreDraftIntoForm({ formData: cached, applicantName: `${cached.firstName || ""} ${cached.lastName || ""}`.trim() });
-      return;
-    }
     try {
       resetStudentDraft();
     } catch {}
@@ -3544,15 +3518,6 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
           await completeStudentDraft();
         } catch {}
         try {
-          const prefix = "app_draft_student_admission";
-          const keysToRemove: string[] = [];
-          for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (k && (k === prefix || k.startsWith(`${prefix}_`))) {
-              keysToRemove.push(k);
-            }
-          }
-          keysToRemove.forEach(k => localStorage.removeItem(k));
           sessionStorage.removeItem("admission_form_active");
         } catch {}
       } else {
@@ -3720,20 +3685,11 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
           "Application Submitted",
           `Application registered for ${fullApplicantName}`,
         );
-        // Clear server and localStorage draft on successful submission
+        // Clear server draft on successful submission
         try {
           await completeStudentDraft();
         } catch {}
         try {
-          const prefix = "app_draft_student_admission";
-          const keysToRemove: string[] = [];
-          for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (k && (k === prefix || k.startsWith(`${prefix}_`))) {
-              keysToRemove.push(k);
-            }
-          }
-          keysToRemove.forEach(k => localStorage.removeItem(k));
           sessionStorage.removeItem("admission_form_active");
         } catch {}
       }
@@ -7520,9 +7476,9 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                         </head>
                         <body>
                           <div class="header">
-                            <h1 class="school-title">${schoolProfile?.name || (typeof localStorage !== 'undefined' ? localStorage.getItem('school_name') : '') || "School Management System"}</h1>
-                            <div class="school-tag">${schoolProfile?.tagline || "Empowering Minds, Shaping Tomorrow"}</div>
-                            <div class="school-tag">${schoolProfile?.address || "742 Evergreen Terrace, NY"} • ${schoolProfile?.phone || "+1 (555) 019-2834"}</div>
+                            <h1 class="school-title">${schoolProfile?.name || "School Management System"}</h1>
+                            <div class="school-tag">${schoolProfile?.tagline || ""}</div>
+                            <div class="school-tag">${[schoolProfile?.address, schoolProfile?.phone].filter(Boolean).join(" • ")}</div>
                             <div class="doc-title">Official Student Academic Fee Summary Statement</div>
                           </div>
 

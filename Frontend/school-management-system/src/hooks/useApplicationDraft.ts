@@ -37,7 +37,6 @@ export function useApplicationDraft<T extends Record<string, any>>({
   const [draftBannerVisible, setDraftBannerVisible] = useState<boolean>(false);
   const [isDraftRestored, setIsDraftRestored] = useState<boolean>(false);
 
-  const localStorageKey = `app_draft_${formType}_${draftKey}`;
   const isCompletedRef = useRef<boolean>(false);
   const latestPendingDataRef = useRef<{ formData: T; currentStep?: number; applicantName?: string } | null>(null);
 
@@ -48,29 +47,6 @@ export function useApplicationDraft<T extends Record<string, any>>({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isRestoringRef = useRef<boolean>(false);
   const lastSavedJsonRef = useRef<string>('');
-
-  // Synchronously restore from localStorage on initial mount
-  useEffect(() => {
-    try {
-      const cached = localStorage.getItem(localStorageKey);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (parsed && parsed.formData && hasMeaningfulData(parsed.formData)) {
-          setActiveDraft(parsed);
-          setLastSavedAt(new Date(parsed.updatedAt || new Date()));
-          if (onDraftRestored && !isRestoringRef.current) {
-            isRestoringRef.current = true;
-            lastSavedJsonRef.current = JSON.stringify(parsed.formData);
-            onDraftRestored(parsed);
-            setIsDraftRestored(true);
-            setTimeout(() => {
-              isRestoringRef.current = false;
-            }, 300);
-          }
-        }
-      }
-    } catch {}
-  }, [localStorageKey]);
 
   // Helper to check if payload has meaningful data to draft
   const hasMeaningfulData = useCallback(
@@ -217,22 +193,6 @@ export function useApplicationDraft<T extends Record<string, any>>({
 
       latestPendingDataRef.current = { formData, currentStep, applicantName };
 
-      // Immediate synchronous persistence to localStorage so data is NEVER lost when switching screens
-      try {
-        localStorage.setItem(
-          localStorageKey,
-          JSON.stringify({
-            id: activeDraftRef.current?.id,
-            formType,
-            draftKey,
-            applicantName,
-            currentStep,
-            formData,
-            updatedAt: new Date().toISOString()
-          })
-        );
-      } catch {}
-
       if (timerRef.current) {
         clearTimeout(timerRef.current);
       }
@@ -242,7 +202,7 @@ export function useApplicationDraft<T extends Record<string, any>>({
         saveDraft(formData, { currentStep, applicantName });
       }, debounceMs);
     },
-    [debounceMs, hasMeaningfulData, localStorageKey, saveDraft, formType, draftKey]
+    [debounceMs, hasMeaningfulData, saveDraft]
   );
 
   // Cleanup auto-save timer and flush pending data on unmount
@@ -256,20 +216,6 @@ export function useApplicationDraft<T extends Record<string, any>>({
         return; // Record was completed / submitted! Do not re-save draft!
       }
       if (latestPendingDataRef.current && hasMeaningfulData(latestPendingDataRef.current.formData)) {
-        try {
-          localStorage.setItem(
-            localStorageKey,
-            JSON.stringify({
-              id: activeDraftRef.current?.id,
-              formType,
-              draftKey,
-              applicantName: latestPendingDataRef.current.applicantName,
-              currentStep: latestPendingDataRef.current.currentStep,
-              formData: latestPendingDataRef.current.formData,
-              updatedAt: new Date().toISOString()
-            })
-          );
-        } catch {}
         saveDraft(latestPendingDataRef.current.formData, {
           currentStep: latestPendingDataRef.current.currentStep,
           applicantName: latestPendingDataRef.current.applicantName,
@@ -277,24 +223,9 @@ export function useApplicationDraft<T extends Record<string, any>>({
         }).catch(() => {});
       }
     };
-  }, [hasMeaningfulData, localStorageKey, saveDraft, formType, draftKey]);
+  }, [hasMeaningfulData, saveDraft]);
 
-  const clearLocalStorageForForm = useCallback(() => {
-    try {
-      localStorage.removeItem(localStorageKey);
-      const prefix = `app_draft_${formType}`;
-      const keysToRemove: string[] = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && (k === prefix || k.startsWith(`${prefix}_`))) {
-          keysToRemove.push(k);
-        }
-      }
-      keysToRemove.forEach(k => localStorage.removeItem(k));
-    } catch {}
-  }, [formType, localStorageKey]);
-
-  // Discard draft completely from database and local storage
+  // Discard draft completely from database
   const discardDraft = useCallback(
     async (draftId?: number): Promise<boolean> => {
       isCompletedRef.current = true;
@@ -305,8 +236,6 @@ export function useApplicationDraft<T extends Record<string, any>>({
       const targetId = draftId || activeDraftRef.current?.id;
       setSaveStatus('idle');
       latestPendingDataRef.current = null;
-
-      clearLocalStorageForForm();
 
       try {
         if (targetId) {
@@ -327,7 +256,7 @@ export function useApplicationDraft<T extends Record<string, any>>({
         return false;
       }
     },
-    [formType, draftKey, clearLocalStorageForForm]
+    [formType, draftKey]
   );
 
   // Clear draft after successful submission
@@ -339,8 +268,6 @@ export function useApplicationDraft<T extends Record<string, any>>({
         timerRef.current = null;
       }
       latestPendingDataRef.current = null;
-
-      clearLocalStorageForForm();
 
       const targetId = draftId || activeDraftRef.current?.id;
       setActiveDraft(null);
@@ -358,7 +285,7 @@ export function useApplicationDraft<T extends Record<string, any>>({
         } catch {}
       }
     },
-    [formType, draftKey, clearLocalStorageForForm]
+    [formType, draftKey]
   );
 
   // Reset draft state so a fresh form session can start cleanly without leftover data
@@ -373,8 +300,7 @@ export function useApplicationDraft<T extends Record<string, any>>({
     setDraftBannerVisible(false);
     setIsDraftRestored(false);
     lastSavedJsonRef.current = '';
-    clearLocalStorageForForm();
-  }, [clearLocalStorageForForm]);
+  }, []);
 
   return {
     activeDraft,

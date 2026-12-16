@@ -24,12 +24,12 @@ export const TransferStudentModal: React.FC<TransferStudentModalProps> = ({
   onClose,
   onSuccess
 }) => {
-  const { schoolProfile, transferStudent, logActivity, updateStudent, calculateStudentPayableFee, getStudentFeeOutstandingSummary } = useData();
+  const { schoolProfile, transferStudent, logActivity, updateStudent, calculateStudentPayableFee, getStudentFeeOutstandingSummary, certificateTemplates, issueTransferCertificate } = useData();
   const { selectedAcademicYear } = useAuth();
   const { addToast } = useToast();
   const activeAY = selectedAcademicYear || '';
 
-  const schoolName = schoolProfile?.name || (typeof localStorage !== 'undefined' ? localStorage.getItem('school_name') : '') || "School Management System";
+  const schoolName = schoolProfile?.name || "School Management System";
   const schoolAddress = schoolProfile?.address || "";
   const schoolLogo = schoolProfile?.logoUrl;
 
@@ -38,16 +38,8 @@ export const TransferStudentModal: React.FC<TransferStudentModalProps> = ({
     if (existingTcRecord?.templateSnapshot) {
       return existingTcRecord.templateSnapshot;
     }
-    try {
-      const savedTemplates = localStorage.getItem('edu_db_certificate_templates');
-      if (savedTemplates) {
-        const templates: CertificateTemplateConfig[] = JSON.parse(savedTemplates);
-        const found = templates.find(t => t.certificateType === 'Transfer Certificate' || t.id === 'TPL-TC');
-        if (found) return found;
-      }
-    } catch (e) {
-      console.error('Failed to load TC template config from localStorage', e);
-    }
+    const found = (certificateTemplates || []).find(t => t.certificateType === 'Transfer Certificate' || t.id === 'TPL-TC');
+    if (found) return found;
     return {
       id: 'TPL-TC',
       certificateType: 'Transfer Certificate',
@@ -190,15 +182,9 @@ export const TransferStudentModal: React.FC<TransferStudentModalProps> = ({
       }
     };
 
-    try {
-      const existingRegisterJson = localStorage.getItem('edu_db_tc_register');
-      const register: TcRecord[] = existingRegisterJson ? JSON.parse(existingRegisterJson) : [];
-      const updatedRegister = [tcRecord, ...register.filter(r => r.studentId !== student.id)];
-      localStorage.setItem('edu_db_tc_register', JSON.stringify(updatedRegister));
-    } catch (e) {
-      console.error('Failed to update TC register in localStorage', e);
+    if (issueTransferCertificate) {
+      issueTransferCertificate(tcRecord);
     }
-
     transferStudent(student.id, reason);
     updateStudent(student.id, { remarks: `TC Issued: ${tcNumber} on ${todayStr}` });
 

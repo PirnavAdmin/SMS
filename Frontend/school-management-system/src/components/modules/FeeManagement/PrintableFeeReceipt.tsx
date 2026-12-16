@@ -118,7 +118,7 @@ export const PrintableFeeReceipt: React.FC<PrintableFeeReceiptProps> = ({ paymen
     installmentLabel = payment.notes.toUpperCase();
   }
 
-  const schoolName = schoolProfile?.name || (typeof localStorage !== 'undefined' ? localStorage.getItem('school_name') : '') || "School Management System";
+  const schoolName = schoolProfile?.name || "School Management System";
   const schoolAddress = schoolProfile?.address || "";
   const schoolPhone = schoolProfile?.phone ? ` • Ph: ${schoolProfile.phone}` : "";
 

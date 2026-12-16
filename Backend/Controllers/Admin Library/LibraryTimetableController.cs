@@ -27,7 +27,7 @@ public class LibraryTimetableController : ControllerBase
 
     private static bool _tableEnsured = false;
 
-    private async Task EnsureSeededTimetableAsync()
+    private async Task EnsureTimetableTableAsync()
     {
         if (_tableEnsured) return;
         try
@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS `library_timetable_slots` (
         [FromQuery] string? day = null,
         [FromQuery] string? view = "daily")
     {
-        await EnsureSeededTimetableAsync();
+        await EnsureTimetableTableAsync();
         string currentDay = string.IsNullOrWhiteSpace(day) ? DateTime.Today.DayOfWeek.ToString() : day.Trim();
 
         var dbSlots = await _context.LibraryTimetableSlots.AsNoTracking().ToListAsync();
@@ -146,7 +146,7 @@ CREATE TABLE IF NOT EXISTS `library_timetable_slots` (
     [HttpGet("matrix")]
     public async Task<IActionResult> GetWeeklyMasterMatrix()
     {
-        await EnsureSeededTimetableAsync();
+        await EnsureTimetableTableAsync();
         var dbSlots = await _context.LibraryTimetableSlots.AsNoTracking().ToListAsync();
 
         var days = new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
@@ -186,7 +186,7 @@ CREATE TABLE IF NOT EXISTS `library_timetable_slots` (
     [HttpGet("class-schedule")]
     public async Task<IActionResult> GetClassSectionSchedule([FromQuery] string? className, [FromQuery] string? section)
     {
-        await EnsureSeededTimetableAsync();
+        await EnsureTimetableTableAsync();
 
         if (string.IsNullOrWhiteSpace(className) || string.IsNullOrWhiteSpace(section))
         {

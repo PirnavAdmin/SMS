@@ -22,12 +22,12 @@ public class Homework
     [Required]
     public string Title { get; set; } = "Quadratic Equations Problem Set";
 
-    public string? Topic { get; set; } = "Quadratic Equations";
+    public string? Topic { get; set; }
 
     public string? Description { get; set; }
 
     [Required]
-    public DateTime DueDate { get; set; } = DateTime.Parse("2026-07-22");
+    public DateTime DueDate { get; set; }
 
     public string PublishedTo { get; set; } = "Entire Class";
 
@@ -36,9 +36,9 @@ public class Homework
     public string? AttachmentFileName { get; set; }
     public string? AttachmentUrl { get; set; }
 
-    public string TeacherName { get; set; } = "Jonathan Miller";
+    public string TeacherName { get; set; } = string.Empty;
 
-    public int SubmissionsCount { get; set; } = 24;
+    public int SubmissionsCount { get; set; } = 0;
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

@@ -343,54 +343,25 @@ export interface PackagePlan {
 }
 
 export const fetchPackagesApi = async (): Promise<PackagePlan[]> => {
-  let cachedList: PackagePlan[] = [];
-  try {
-    const cached = localStorage.getItem('cached_subscription_packages');
-    if (cached) {
-      const parsed = JSON.parse(cached);
-      if (Array.isArray(parsed) && parsed.length > 0) cachedList = parsed;
-    }
-  } catch {}
-
   try {
     const fromApi = await apiClient<PackagePlan[]>('/api/superadmin/packages', { method: 'GET' });
-    if (Array.isArray(fromApi) && fromApi.length > 0) {
-      try {
-        localStorage.setItem('cached_subscription_packages', JSON.stringify(fromApi));
-      } catch {}
-      return fromApi;
-    }
+    return Array.isArray(fromApi) ? fromApi : [];
   } catch (err) {
-    console.warn('Direct packages fetch failed, attempting cached fallback plans:', err);
+    console.warn('Direct packages fetch failed:', err);
+    return [];
   }
-
-  return cachedList;
 };
 
 export const savePackagesApi = async (packages: PackagePlan[]): Promise<PackagePlan[]> => {
-  try {
-    localStorage.setItem('cached_subscription_packages', JSON.stringify(packages));
-  } catch {}
-
-  let saved = packages;
-  try {
-    saved = await apiClient<PackagePlan[]>('/api/superadmin/packages', {
-      method: 'POST',
-      body: JSON.stringify(packages),
-    });
-    if (Array.isArray(saved) && saved.length > 0) {
-      try {
-        localStorage.setItem('cached_subscription_packages', JSON.stringify(saved));
-      } catch {}
-    }
-  } catch (err) {
-    console.error('Failed to save packages to backend API, using local storage state:', err);
-  }
+  const saved = await apiClient<PackagePlan[]>('/api/superadmin/packages', {
+    method: 'POST',
+    body: JSON.stringify(packages),
+  });
 
   try {
     window.dispatchEvent(new CustomEvent('packages_updated', { detail: saved }));
   } catch {}
-  return saved;
+  return Array.isArray(saved) ? saved : packages;
 };
 
 // =========================================================
@@ -664,127 +635,53 @@ export interface DemoRequestItem extends DemoRequestPayload {
   createdAt: string;
 }
 
-const DEMO_REQUESTS_CACHE_KEY = 'pirnav_demo_requests_cache';
-
-const readCachedDemoRequests = (): DemoRequestItem[] => {
-  try {
-    const raw = localStorage.getItem(DEMO_REQUESTS_CACHE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-};
-
-const writeCachedDemoRequests = (items: DemoRequestItem[]) => {
-  try {
-    localStorage.setItem(DEMO_REQUESTS_CACHE_KEY, JSON.stringify(items));
-  } catch {}
-};
-
 export const submitDemoRequestApi = async (
   payload: DemoRequestPayload
 ): Promise<DemoRequestItem> => {
+  const res = await apiClient<DemoRequestItem>('/api/superadmin/demo-requests', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  const item: DemoRequestItem = {
+    ...payload,
+    ...res,
+    id: res?.id ?? Date.now(),
+    referenceNo: res?.referenceNo || `DEMO-${Date.now().toString().slice(-4)}`,
+    status: (res?.status as DemoRequestItem['status']) || 'Open',
+    syncedToServer: true,
+    createdAt: res?.createdAt || new Date().toISOString(),
+  };
   try {
-    const res = await apiClient<DemoRequestItem>('/api/superadmin/demo-requests', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-    const item: DemoRequestItem = {
-      ...payload,
-      ...res,
-      id: res?.id ?? `local-${Date.now()}`,
-      referenceNo: res?.referenceNo || `DEMO-${Date.now().toString().slice(-4)}`,
-      status: (res?.status as DemoRequestItem['status']) || 'Open',
-      syncedToServer: true,
-      createdAt: res?.createdAt || new Date().toISOString(),
-    };
-    try {
-      window.dispatchEvent(new CustomEvent('demo_requests_updated', { detail: item }));
-    } catch {}
-    return item;
-  } catch (err: any) {
-    const msg = String(err?.message || '').toLowerCase();
-    const status = Number(err?.status || 0);
-    const isRouteMissingOrOffline =
-      [404, 502, 503, 504, 530].includes(status) ||
-      msg.includes('404') ||
-      msg.includes('not found') ||
-      msg.includes('network') ||
-      msg.includes('unavailable') ||
-      msg.includes('failed to fetch') ||
-      msg.includes('502') ||
-      msg.includes('503') ||
-      msg.includes('504') ||
-      msg.includes('530');
-
-    if (!isRouteMissingOrOffline) {
-      throw err;
-    }
-
-    const fallbackItem: DemoRequestItem = {
-      ...payload,
-      id: `local-${Date.now()}`,
-      referenceNo: `DEMO-${Date.now().toString().slice(-4)}`,
-      status: 'Open',
-      emailSent: false,
-      syncedToServer: false,
-      createdAt: new Date().toISOString(),
-    };
-    const existing = readCachedDemoRequests();
-    writeCachedDemoRequests([fallbackItem, ...existing]);
-    try {
-      window.dispatchEvent(new CustomEvent('demo_requests_updated', { detail: fallbackItem }));
-    } catch {}
-    return fallbackItem;
-  }
+    window.dispatchEvent(new CustomEvent('demo_requests_updated', { detail: item }));
+  } catch {}
+  return item;
 };
 
 export const fetchDemoRequestsApi = async (): Promise<DemoRequestItem[]> => {
-  const cached = readCachedDemoRequests();
   try {
     const apiItems = await apiClient<DemoRequestItem[]>('/api/superadmin/demo-requests', {
       method: 'GET',
     });
-    if (Array.isArray(apiItems)) {
-      const apiRefs = new Set(apiItems.map((i) => i.referenceNo));
-      const pendingLocal = cached.filter((c) => !c.syncedToServer && !apiRefs.has(c.referenceNo));
-      return [...pendingLocal, ...apiItems];
-    }
+    return Array.isArray(apiItems) ? apiItems : [];
   } catch {
-    // Fallback gracefully if remote backend hasn't deployed demo-requests endpoint yet
+    return [];
   }
-  return cached;
 };
 
 export const updateDemoRequestStatusApi = async (
   id: number | string,
   status: DemoRequestItem['status']
 ): Promise<DemoRequestItem | null> => {
-  const cached = readCachedDemoRequests();
-  const updatedCached = cached.map((item) =>
-    String(item.id) === String(id) ? { ...item, status } : item
-  );
-  writeCachedDemoRequests(updatedCached);
-
-  if (typeof id === 'number' || /^\d+$/.test(String(id))) {
-    try {
-      const updated = await apiClient<DemoRequestItem>(`/api/superadmin/demo-requests/${id}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status }),
-      });
-      try {
-        window.dispatchEvent(new CustomEvent('demo_requests_updated', { detail: updated }));
-      } catch {}
-      return updated;
-    } catch {
-      return null;
-    }
-  }
-  const fallbackUpdated = updatedCached.find((item) => String(item.id) === String(id)) || null;
   try {
-    window.dispatchEvent(new CustomEvent('demo_requests_updated', { detail: fallbackUpdated }));
-  } catch {}
-  return fallbackUpdated;
+    const updated = await apiClient<DemoRequestItem>(`/api/superadmin/demo-requests/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    try {
+      window.dispatchEvent(new CustomEvent('demo_requests_updated', { detail: updated }));
+    } catch {}
+    return updated;
+  } catch {
+    return null;
+  }
 };

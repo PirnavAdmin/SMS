@@ -19,7 +19,7 @@ interface TransferCertificatesViewProps {
 }
 
 export const TransferCertificatesView: React.FC<TransferCertificatesViewProps> = ({ onNavigate }) => {
-  const { students, academicClasses, calculateStudentPayableFee, getStudentFeeOutstandingSummary } = useData();
+  const { students, academicClasses, tcRegister = [], calculateStudentPayableFee, getStudentFeeOutstandingSummary } = useData();
   const { selectedBranch, selectedAcademicYear } = useAuth();
   const { addToast } = useToast();
 
@@ -36,24 +36,9 @@ export const TransferCertificatesView: React.FC<TransferCertificatesViewProps> =
   const [selectedTcRecord, setSelectedTcRecord] = useState<TcRecord | null>(null);
   const [isTcModalOpen, setIsTcModalOpen] = useState<boolean>(false);
 
-  // TC Register State (Persisted in localStorage)
-  const [tcRegister, setTcRegister] = useState<TcRecord[]>([]);
-
   // Pagination State
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
-
-  // Load TC Register from localStorage
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('edu_db_tc_register');
-      if (saved) {
-        setTcRegister(JSON.parse(saved));
-      }
-    } catch (err) {
-      console.error('Failed to load TC register from localStorage', err);
-    }
-  }, [isTcModalOpen]);
 
   useEffect(() => {
     setCurrentPage(1);

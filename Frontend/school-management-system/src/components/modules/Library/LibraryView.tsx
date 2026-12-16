@@ -18,16 +18,7 @@ import {
 } from '../../../types';
 import * as LibraryAPI from '../../../api/library';
 
-// Default initial storage keys
-const CATEGORIES_KEY = 'edu_db_library_categories';
-const AUTHORS_KEY = 'edu_db_library_authors';
-const RACKS_KEY = 'edu_db_library_racks';
-const MEMBERS_KEY = 'edu_db_library_members';
-const RESERVATIONS_KEY = 'edu_db_library_reservations';
-const FINES_KEY = 'edu_db_library_fines';
-const LOST_DAMAGED_KEY = 'edu_db_library_lost_damaged';
-const RULES_KEY = 'edu_db_library_rules';
-import { LibrarianAttendanceRecord, DEFAULT_LIBRARIAN_ATTENDANCE, LIBRARIAN_ATTENDANCE_KEY, calculateWorkedHours } from './LibrarianAttendanceView';
+import { LibrarianAttendanceRecord, calculateWorkedHours } from './LibrarianAttendanceView';
 
 // Initial Defaults
 const DEFAULT_CATEGORIES: BookCategory[] = [];
@@ -195,50 +186,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
   const [itemsPerPage, setItemsPerPage] = useState(7);
   const [studentTab, setStudentTab] = useState<'catalog' | 'borrowed' | 'dues'>('catalog');
 
-  // Local Storage Dynamic States
-  const [categories, setCategories] = useState<BookCategory[]>(() => {
-    const s = localStorage.getItem(CATEGORIES_KEY);
-    if (!s) return [];
-    try {
-      const parsed: BookCategory[] = JSON.parse(s);
-      return parsed.filter(c => !['CAT-1', 'CAT-2', 'CAT-3', 'CAT-4', 'CAT-5'].includes(c.id));
-    } catch {
-      return [];
-    }
-  });
-
-  const [authors, setAuthors] = useState<BookAuthor[]>(() => {
-    const s = localStorage.getItem(AUTHORS_KEY);
-    if (!s) return [];
-    try {
-      const parsed: BookAuthor[] = JSON.parse(s);
-      return parsed.filter(a => !['ATH-1', 'ATH-2', 'ATH-3', 'ATH-4'].includes(a.id));
-    } catch {
-      return [];
-    }
-  });
-
-  const [racks, setRacks] = useState<BookRack[]>(() => {
-    const s = localStorage.getItem(RACKS_KEY);
-    if (!s) return [];
-    try {
-      const parsed: BookRack[] = JSON.parse(s);
-      return parsed.filter(r => !['RCK-1', 'RCK-2', 'RCK-3', 'RCK-4', 'RCK-5', 'RCK-6', 'RCK-7', 'RCK-8', 'RCK-9'].includes(r.id));
-    } catch {
-      return [];
-    }
-  });
-
-  const [members, setMembers] = useState<LibraryMember[]>(() => {
-    const s = localStorage.getItem(MEMBERS_KEY);
-    if (!s) return [];
-    try {
-      const parsed: LibraryMember[] = JSON.parse(s);
-      return parsed.filter(m => !String(m.id).startsWith('MEM-STU-') && !String(m.memberId).startsWith('LIB-STU-'));
-    } catch {
-      return [];
-    }
-  });
+  // Dynamic Library States (hydrated from backend API)
+  const [categories, setCategories] = useState<BookCategory[]>([]);
+  const [authors, setAuthors] = useState<BookAuthor[]>([]);
+  const [racks, setRacks] = useState<BookRack[]>([]);
+  const [members, setMembers] = useState<LibraryMember[]>([]);
 
   // Dynamic Library Members merged from DataContext students & staff + local custom members
   const mergedMembersList = useMemo(() => {
@@ -306,9 +258,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
     (students || []).forEach(st => {
       if (st.className) classesSet.add(st.className);
     });
-    if (classesSet.size === 0) {
-      ['Class 1', 'Class 2', 'Class 3', 'Class 4', 'Class 5', 'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12'].forEach(c => classesSet.add(c));
-    }
     return Array.from(classesSet).sort();
   }, [students]);
 
@@ -403,71 +352,22 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
     });
   }, [books, bookSearchQuery]);
 
-  const [reservations, setReservations] = useState<BookReservation[]>(() => {
-    const s = localStorage.getItem(RESERVATIONS_KEY);
-    if (!s) return [];
-    try {
-      const parsed: BookReservation[] = JSON.parse(s);
-      return parsed.filter(r => !['RES-101', 'RES-102'].includes(r.id));
-    } catch {
-      return [];
-    }
-  });
-
-  const [fineRecords, setFineRecords] = useState<LibraryFineRecord[]>(() => {
-    const s = localStorage.getItem(FINES_KEY);
-    if (!s) return [];
-    try {
-      const parsed: LibraryFineRecord[] = JSON.parse(s);
-      return parsed.filter(f => !['FIN-101', 'FIN-102'].includes(f.id));
-    } catch {
-      return [];
-    }
-  });
-
-  const [lostDamagedList, setLostDamagedList] = useState<LostDamagedBook[]>(() => {
-    const s = localStorage.getItem(LOST_DAMAGED_KEY);
-    if (!s) return [];
-    try {
-      const parsed: LostDamagedBook[] = JSON.parse(s);
-      return parsed.filter(ld => !['LD-101'].includes(ld.id));
-    } catch {
-      return [];
-    }
-  });
-
-  const [rules, setRules] = useState<LibraryRule[]>(() => {
-    const s = localStorage.getItem(RULES_KEY);
-    if (!s) return [];
-    try {
-      const parsed: LibraryRule[] = JSON.parse(s);
-      return parsed.filter(r => !['RUL-1', 'RUL-2'].includes(r.id));
-    } catch {
-      return [];
-    }
-  });
-
-  const [librarianAttendance, setLibrarianAttendance] = useState<LibrarianAttendanceRecord[]>(() => {
-    const s = localStorage.getItem(LIBRARIAN_ATTENDANCE_KEY);
-    if (!s) return [];
-    try {
-      const parsed: LibrarianAttendanceRecord[] = JSON.parse(s);
-      return parsed.filter(a => !String(a.id).startsWith('ATT-LIB-'));
-    } catch {
-      return [];
-    }
-  });
+  const [reservations, setReservations] = useState<BookReservation[]>([]);
+  const [fineRecords, setFineRecords] = useState<LibraryFineRecord[]>([]);
+  const [lostDamagedList, setLostDamagedList] = useState<LostDamagedBook[]>([]);
+  const [rules, setRules] = useState<LibraryRule[]>([]);
+  const [librarianAttendance, setLibrarianAttendance] = useState<LibrarianAttendanceRecord[]>([]);
 
   const [attendanceViewMode, setAttendanceViewMode] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [selectedAttendanceDate, setSelectedAttendanceDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [selectedAttendanceMonth, setSelectedAttendanceMonth] = useState<string>('2026-08');
 
-  // Sync helpers to localStorage & trigger Finance Module Integration event
-  const saveCategories = (data: BookCategory[]) => { setCategories(data); localStorage.setItem(CATEGORIES_KEY, JSON.stringify(data)); };
-  const saveAuthors = (data: BookAuthor[]) => { setAuthors(data); localStorage.setItem(AUTHORS_KEY, JSON.stringify(data)); };
-  const saveRacks = (data: BookRack[]) => { setRacks(data); localStorage.setItem(RACKS_KEY, JSON.stringify(data)); };
-  const saveMembers = (data: LibraryMember[]) => { setMembers(data); localStorage.setItem(MEMBERS_KEY, JSON.stringify(data)); };
-  const saveReservations = (data: BookReservation[]) => { setReservations(data); localStorage.setItem(RESERVATIONS_KEY, JSON.stringify(data)); };
+  // State update helpers
+  const saveCategories = (data: BookCategory[]) => { setCategories(data); };
+  const saveAuthors = (data: BookAuthor[]) => { setAuthors(data); };
+  const saveRacks = (data: BookRack[]) => { setRacks(data); };
+  const saveMembers = (data: LibraryMember[]) => { setMembers(data); };
+  const saveReservations = (data: BookReservation[]) => { setReservations(data); };
 
   // Load real backend data on mount
   const loadBackendData = useCallback(async () => {
@@ -572,21 +472,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
   }, [loadBackendData]);
   const saveLibrarianAttendance = (data: LibrarianAttendanceRecord[]) => {
     setLibrarianAttendance(data);
-    localStorage.setItem(LIBRARIAN_ATTENDANCE_KEY, JSON.stringify(data));
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('librarian_attendance_updated'));
     }
   };
   const saveFines = (data: LibraryFineRecord[]) => {
     setFineRecords(data);
-    localStorage.setItem(FINES_KEY, JSON.stringify(data));
     // Broadcast event for Finance & Fees module integration
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('library_fines_updated'));
     }
   };
-  const saveLostDamaged = (data: LostDamagedBook[]) => { setLostDamagedList(data); localStorage.setItem(LOST_DAMAGED_KEY, JSON.stringify(data)); };
-  const saveRules = (data: LibraryRule[]) => { setRules(data); localStorage.setItem(RULES_KEY, JSON.stringify(data)); };
+  const saveLostDamaged = (data: LostDamagedBook[]) => { setLostDamagedList(data); };
+  const saveRules = (data: LibraryRule[]) => { setRules(data); };
 
   // Modals & Deletion visibility states
   const [modalType, setModalType] = useState<string | null>(null);

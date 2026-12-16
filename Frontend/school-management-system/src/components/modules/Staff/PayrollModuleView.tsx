@@ -1742,39 +1742,26 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
       { id: 6, label: 'Approve Payroll', icon: CheckCircle2 }
     ];
 
-    const attendanceSnapshot = [
-      { employee: 'Jonathan Miller', present: 24, leave: 2, late: 1, status: 'Ready' },
-      { employee: 'Sarah Jenkins', present: 25, leave: 1, late: 0, status: 'Ready' },
-      { employee: 'Robert Langdon', present: 23, leave: 2, late: 2, status: 'Warning' },
-      { employee: 'Eleanor Vance', present: 26, leave: 0, late: 0, status: 'Ready' }
-    ];
+    const attendanceSnapshot: Array<{ employee: string; present: number; leave: number; late: number; status: string }> = sampleEmployees.map(emp => ({
+      employee: `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || 'Staff Member',
+      present: 0,
+      leave: 0,
+      late: 0,
+      status: 'Ready'
+    }));
 
-    const leaveSnapshot = [
-      { employee: 'Jonathan Miller', type: 'Casual Leave', days: 1, impact: 'No deduction' },
-      { employee: 'Sarah Jenkins', type: 'Sick Leave', days: 2, impact: 'Protected' },
-      { employee: 'Robert Langdon', type: 'Loss of Pay', days: 1, impact: '₹1,200 deduction' },
-      { employee: 'Marcus Brody', type: 'Earned Leave', days: 1, impact: 'Protected' }
-    ];
+    const leaveSnapshot: Array<{ employee: string; type: string; days: number; impact: string }> = [];
 
-    const overtimeSnapshot = [
-      { employee: 'Jonathan Miller', hours: 8, rate: '1.5x', amount: 4200 },
-      { employee: 'Sarah Jenkins', hours: 6, rate: '1.5x', amount: 3150 },
-      { employee: 'Robert Langdon', hours: 5, rate: '1.25x', amount: 2450 },
-      { employee: 'Marcus Brody', hours: 9, rate: '2x', amount: 5800 }
-    ];
+    const overtimeSnapshot: Array<{ employee: string; hours: number; rate: string; amount: number }> = [];
 
-    const reviewWarnings = [
-      '3 employees have late entries above the configured threshold.',
-      '1 employee has loss-of-pay impact pending approval.',
-      '2 rows include overtime above the usual weekly quota.'
-    ];
+    const reviewWarnings: string[] = [];
 
     return (
       <div className="space-y-6">
         <SectionLabel
           eyebrow="Payroll Workflow"
           title="Payroll Processing"
-          subtitle="A seven-step static workflow with meaningful review data, approvals, and batch status."
+          subtitle="A seven-step workflow with review data, approvals, and batch status."
         />
 
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(360px,0.8fr)]">

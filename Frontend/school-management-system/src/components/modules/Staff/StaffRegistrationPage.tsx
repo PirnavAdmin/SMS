@@ -48,18 +48,7 @@ export const StaffRegistrationPage: React.FC<StaffRegistrationPageProps> = ({ on
   const { addToast } = useToast();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
-  const [currentStep, setCurrentStep] = useState<number>(() => {
-    try {
-      const cached = localStorage.getItem('app_draft_staff_registration_default');
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (parsed && parsed.currentStep && typeof parsed.currentStep === 'number') {
-          return parsed.currentStep;
-        }
-      }
-    } catch {}
-    return 1;
-  });
+  const [currentStep, setCurrentStep] = useState<number>(1);
 
   // Clear any legacy session/window category storage on mount
   useEffect(() => {
@@ -85,16 +74,6 @@ export const StaffRegistrationPage: React.FC<StaffRegistrationPageProps> = ({ on
       branch: '',
       empId: ''
     };
-
-    try {
-      const cached = localStorage.getItem('app_draft_staff_registration_default');
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (parsed && parsed.formData && typeof parsed.formData === 'object' && !isStaffDataEmpty(parsed.formData)) {
-          return { ...defaults, ...parsed.formData };
-        }
-      }
-    } catch {}
 
     return defaults;
   });
@@ -346,21 +325,12 @@ export const StaffRegistrationPage: React.FC<StaffRegistrationPageProps> = ({ on
       const payload = buildBasicStaffCreatePayload(form);
       const added = addStaff(payload);
 
-      // Permanently complete and purge draft from server and localStorage
+      // Permanently complete and purge draft from server
       try {
         await completeDraft();
       } catch {}
 
       try {
-        const prefix = 'app_draft_staff_registration';
-        const keysToRemove: string[] = [];
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (k && (k === prefix || k.startsWith(`${prefix}_`))) {
-            keysToRemove.push(k);
-          }
-        }
-        keysToRemove.forEach(k => localStorage.removeItem(k));
         sessionStorage.removeItem('staff-registration-category');
         delete (window as any).staffRegistrationCategory;
       } catch {

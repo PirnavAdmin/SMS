@@ -514,15 +514,7 @@ export const TeacherProfileView: React.FC = () => {
     return `teacher_self_profile_edits_${idStr}`;
   }, [user]);
 
-  const [localEdit, setLocalEdit] = useState<any>(() => {
-    try {
-      const idStr = (user?.email || user?.id || user?.name || 'default').toLowerCase().trim();
-      const scopedKey = `teacher_self_profile_edits_${idStr}`;
-      const saved = localStorage.getItem(scopedKey);
-      if (saved) return JSON.parse(saved);
-    } catch (e) {}
-    return null;
-  });
+  const [localEdit, setLocalEdit] = useState<any>(null);
 
   // Reactive staff profile construction merging Admin master data & user edits
   const profile = useMemo(() => {

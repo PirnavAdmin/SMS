@@ -143,27 +143,7 @@ export const StudentUniformView: React.FC<StudentUniformViewProps> = ({ initialS
         return true;
       }
 
-      // 3. Check selectedOptionalFees array on admission record, student object, or persisted localStorage
-      const getPersistedOptionalFeesForStudent = (id?: string, regNo?: string, name?: string) => {
-        try {
-          const raw = localStorage.getItem("edu_db_admission_optional_fees");
-          if (!raw) return [];
-          const store = JSON.parse(raw);
-          if (!store || typeof store !== "object") return [];
-          if (id && store[id] && Array.isArray(store[id])) return store[id];
-          if (regNo && store[regNo] && Array.isArray(store[regNo])) return store[regNo];
-          if (name) {
-            const nameLower = name.toLowerCase().trim();
-            for (const k of Object.keys(store)) {
-              if (k.toLowerCase().includes(nameLower) || (nameLower.length > 3 && nameLower.includes(k.split('_')[0]))) {
-                if (Array.isArray(store[k])) return store[k];
-              }
-            }
-          }
-        } catch (e) {}
-        return [];
-      };
-
+      // 3. Check selectedOptionalFees array on admission record or student object
       const effectiveOptList = (() => {
         if (admRecord && Array.isArray(admRecord.selectedOptionalFees) && admRecord.selectedOptionalFees.length > 0) {
           return admRecord.selectedOptionalFees;
@@ -171,12 +151,6 @@ export const StudentUniformView: React.FC<StudentUniformViewProps> = ({ initialS
         if (stObj && Array.isArray((stObj as any).selectedOptionalFees) && (stObj as any).selectedOptionalFees.length > 0) {
           return (stObj as any).selectedOptionalFees;
         }
-        const persisted = getPersistedOptionalFeesForStudent(
-          studentId,
-          studentAdmissionNo || (stObj as any)?.admissionNo,
-          stdName || (stObj as any)?.firstName
-        );
-        if (persisted.length > 0) return persisted;
         return admRecord?.selectedOptionalFees || (stObj as any)?.selectedOptionalFees || null;
       })();
 
@@ -1114,10 +1088,6 @@ export const StudentUniformView: React.FC<StudentUniformViewProps> = ({ initialS
             }
             return inst;
           });
-          try {
-            localStorage.setItem('edu_db_student_fee_installments', JSON.stringify(updated));
-            localStorage.setItem('student_fee_installments', JSON.stringify(updated));
-          } catch (e) {}
           return updated;
         });
       }
@@ -1617,18 +1587,13 @@ export const StudentUniformView: React.FC<StudentUniformViewProps> = ({ initialS
     const isExplicitlyPaidNote = (notesLower.includes('fees paid') || notesLower.includes('paid at counter') || notesLower.includes('already paid')) &&
       !notesLower.includes('unpaid') && !notesLower.includes('not paid') && !notesLower.includes('to be paid') && !notesLower.includes('pending');
 
-    const isItemPaid = isPrimaryBasePaid || (issue.status as string) === 'Paid' || isExplicitlyPaidNote || (() => {
-      try {
-        const storedPayments = JSON.parse(localStorage.getItem('edu_db_fee_payments') || '[]');
-        return storedPayments.some((p: any) =>
-          (p.studentId === issue.studentId || p.studentId === issue.admissionNo) &&
-          (p.selectedInstallmentIds?.includes(`INST-UNIF-EXTRA-${issue.id}`) || p.selectedInstallmentIds?.includes(issue.id) || p.receiptNo?.includes(issue.id)) &&
-          p.amountPaid > 0
-        );
-      } catch (e) {
-        return false;
-      }
-    })();
+    const isItemPaid = isPrimaryBasePaid || (issue.status as string) === 'Paid' || isExplicitlyPaidNote || (
+      Array.isArray(feePayments) && feePayments.some((p: any) =>
+        (p.studentId === issue.studentId || p.studentId === issue.admissionNo) &&
+        (p.selectedInstallmentIds?.includes(`INST-UNIF-EXTRA-${issue.id}`) || p.selectedInstallmentIds?.includes(issue.id) || p.receiptNo?.includes(issue.id)) &&
+        p.amountPaid > 0
+      )
+    );
 
     // 1. ONLY post Uniform Return Fee Credit transaction to Finance & Fees Ledger IF item was PAID
     if (isItemPaid && addFinanceTransaction && refundAmount > 0) {
@@ -1649,28 +1614,7 @@ export const StudentUniformView: React.FC<StudentUniformViewProps> = ({ initialS
       });
     }
 
-    // 2. ONLY persist Student Credit Record for Finance & Fees IF item was PAID
-    if (isItemPaid && refundAmount > 0) {
-      try {
-        const storedCredits = JSON.parse(localStorage.getItem('edu_db_student_credits') || '[]');
-        const newCredit = {
-          id: `CREDIT-UNI-${Date.now()}`,
-          studentId: issue.studentId,
-          studentName: issue.studentName,
-          admissionNo: issue.admissionNo,
-          className: issue.className,
-          creditAmount: refundAmount,
-          availableCredit: refundAmount,
-          source: `Uniform Return (${issue.itemName})`,
-          date: todayStr,
-          status: 'Available',
-          appliedToFee: 'Available Student Credit — Can be adjusted against other fee charges or used for fee adjustments'
-        };
-        localStorage.setItem('edu_db_student_credits', JSON.stringify([newCredit, ...storedCredits]));
-      } catch (e) {}
-    }
-
-    // 3. Apply Student Return Credit & cancel pending fee installments for returned items in Finance & Fees
+    // 2. Apply Student Return Credit & cancel pending fee installments for returned items in Finance & Fees
     if (setStudentFeeInstallments) {
       setStudentFeeInstallments(prev => {
         let remainingCredit = refundAmount;
@@ -1706,30 +1650,7 @@ export const StudentUniformView: React.FC<StudentUniformViewProps> = ({ initialS
       });
     }
 
-    // 4. Cancel any pending Finance & Fees transactions for returned item
-    try {
-      const storedTxns = JSON.parse(localStorage.getItem('edu_db_finance_transactions') || '[]');
-      const itemClean = (issue.itemName || '').replace(/\s*\(extra\)/gi, '').trim().toLowerCase();
-      const stdClean = (issue.studentName || '').toLowerCase().trim();
-      const admClean = (issue.admissionNo || '').toLowerCase().trim();
-
-      const updatedTxns = storedTxns.map((t: any) => {
-        if (!t) return t;
-        const desc = (t.description || '').toLowerCase();
-        const isMatch = (t.status === 'Pending' || t.status === 'Created') && (
-          (admClean && desc.includes(admClean)) ||
-          (stdClean && desc.includes(stdClean))
-        ) && (desc.includes('uniform') || (itemClean && desc.includes(itemClean)));
-
-        if (isMatch) {
-          return { ...t, status: 'Cancelled', notes: `Cancelled due to Uniform Return on ${todayStr}` };
-        }
-        return t;
-      });
-      localStorage.setItem('edu_db_finance_transactions', JSON.stringify(updatedTxns));
-    } catch (e) {}
-
-    // 5. Cancel / remove any pending fee installments from state & localStorage
+    // 3. Cancel / remove any pending fee installments from state
     try {
       const itemClean = (issue.itemName || '').replace(/\s*\(extra\)/gi, '').trim().toLowerCase();
       const stdClean = (issue.studentName || '').toLowerCase().trim();
@@ -1749,21 +1670,6 @@ export const StudentUniformView: React.FC<StudentUniformViewProps> = ({ initialS
           return true;
         }));
       }
-
-      const storedInsts = JSON.parse(localStorage.getItem('edu_db_student_fee_installments') || '[]');
-      const updatedInsts = storedInsts.filter((inst: any) => {
-        if (!inst) return true;
-        const instStd = (inst.studentId || inst.admissionNo || inst.studentName || '').toLowerCase();
-        const termName = (inst.termName || inst.feeHeadName || '').toLowerCase();
-        const isStudent = (admClean && instStd.includes(admClean)) || (stdClean && instStd.includes(stdClean)) || inst.studentId === issue.studentId;
-        const isItemMatch = termName.includes('uniform') || (itemClean && itemClean.length > 2 && termName.includes(itemClean));
-
-        if (isStudent && isItemMatch && inst.status !== 'Paid') {
-          return false; // Remove unpaid returned item installment
-        }
-        return true;
-      });
-      localStorage.setItem('edu_db_student_fee_installments', JSON.stringify(updatedInsts));
     } catch (e) {}
 
     addToast('success', 'Uniform Returned & Fee Dues Cancelled', `Cancelled pending fee charge for ${issue.itemName} for ${issue.studentName || 'Student'}. Updated Finance & Fees (No pending balance).`);
@@ -2187,10 +2093,6 @@ export const StudentUniformView: React.FC<StudentUniformViewProps> = ({ initialS
               updatedAt: new Date().toISOString(),
             };
             const updated = [...prev, newInst];
-            try {
-              localStorage.setItem('edu_db_student_fee_installments', JSON.stringify(updated));
-              localStorage.setItem('student_fee_installments', JSON.stringify(updated));
-            } catch (e) {}
             return updated;
           });
         }
@@ -2302,10 +2204,6 @@ export const StudentUniformView: React.FC<StudentUniformViewProps> = ({ initialS
                 updatedAt: new Date().toISOString(),
               };
             });
-            try {
-              localStorage.setItem('edu_db_student_fee_installments', JSON.stringify(updated));
-              localStorage.setItem('student_fee_installments', JSON.stringify(updated));
-            } catch (e) {}
             return updated;
           });
         }
@@ -2926,11 +2824,6 @@ export const StudentUniformView: React.FC<StudentUniformViewProps> = ({ initialS
                                                 }
                                                 return true;
                                               });
-
-                                              try {
-                                                localStorage.setItem('edu_db_student_fee_installments', JSON.stringify(updated));
-                                                localStorage.setItem('student_fee_installments', JSON.stringify(updated));
-                                              } catch (e) {}
 
                                               return updated;
                                             });
@@ -4222,13 +4115,13 @@ export const StudentUniformView: React.FC<StudentUniformViewProps> = ({ initialS
                     )}
                     <div>
                       <h1 className="text-lg font-black tracking-tight text-slate-900 uppercase leading-none">
-                        {schoolProfile?.name || schoolProfile?.schoolName || (typeof localStorage !== 'undefined' ? localStorage.getItem('school_name') : '') || "School Management System"}
+                        {schoolProfile?.name || schoolProfile?.schoolName || "School Management System"}
                       </h1>
                       <p className="text-[11px] text-sky-700 font-bold mt-1">
                         Uniform Store & Distribution Department
                       </p>
                       <p className="text-[10px] text-slate-500 font-medium max-w-md leading-tight">
-                        {schoolProfile?.address || "HYDERABAD, TELANGANA"} {schoolProfile?.phone ? `| Ph: ${schoolProfile.phone}` : ''}
+                        {schoolProfile?.address || ""} {schoolProfile?.phone ? `| Ph: ${schoolProfile.phone}` : ''}
                       </p>
                     </div>
                   </div>
@@ -4443,7 +4336,7 @@ export const StudentUniformView: React.FC<StudentUniformViewProps> = ({ initialS
                     <p className="font-bold text-slate-800 uppercase tracking-wider text-[9px]">Terms & Conditions:</p>
                     <p className="text-[9px] text-slate-500">1. Receipt serves as official proof of uniform issuance.</p>
                     <p className="text-[9px] text-slate-500">2. Size exchange permitted within 7 days in unused condition.</p>
-                    <p className="text-[9px] text-slate-400 mt-1 font-mono">Issued by: Store Manager | {schoolProfile?.name || (typeof localStorage !== 'undefined' ? localStorage.getItem('school_name') : '') || "School Uniform Store"}</p>
+                    <p className="text-[9px] text-slate-400 mt-1 font-mono">Issued by: Store Manager | {schoolProfile?.name || schoolProfile?.schoolName || "School Uniform Store"}</p>
                   </div>
                   <div className="flex justify-end gap-6 text-center">
                     <div>
@@ -4833,13 +4726,13 @@ export const StudentUniformView: React.FC<StudentUniformViewProps> = ({ initialS
                     )}
                     <div>
                       <h1 className="text-lg print:text-base font-black tracking-tight text-slate-900 uppercase leading-none">
-                        {schoolProfile?.name || schoolProfile?.schoolName || (typeof localStorage !== 'undefined' ? localStorage.getItem('school_name') : '') || "School Management System"}
+                        {schoolProfile?.name || schoolProfile?.schoolName || "School Management System"}
                       </h1>
                       <p className="text-[11px] print:text-[10px] text-emerald-800 font-bold mt-1 uppercase tracking-wider">
                         {hasAnyPaidRefund ? 'UNIFORM RETURN & REFUND VOUCHER' : 'UNIFORM RETURN VOUCHER (FEE CHARGE REMOVED)'}
                       </p>
                       <p className="text-[10px] print:text-[9px] text-slate-500 font-medium max-w-md leading-tight">
-                        {schoolProfile?.address || "HYDERABAD, TELANGANA"} {schoolProfile?.phone ? `| Ph: ${schoolProfile.phone}` : ''}
+                        {schoolProfile?.address || ""} {schoolProfile?.phone ? `| Ph: ${schoolProfile.phone}` : ''}
                       </p>
                     </div>
                   </div>
@@ -4935,7 +4828,7 @@ export const StudentUniformView: React.FC<StudentUniformViewProps> = ({ initialS
                     <p className="font-bold text-slate-800 uppercase tracking-wider text-[9px]">Terms & Conditions:</p>
                     <p className="text-[9px] text-slate-500">1. Return voucher serves as official proof of item return.</p>
                     <p className="text-[9px] text-slate-500">2. Refund amount credited to student fee account or cash payout processed.</p>
-                    <p className="text-[9px] text-slate-400 mt-1 font-mono">Processed by: Store Officer | {schoolProfile?.name || (typeof localStorage !== 'undefined' ? localStorage.getItem('school_name') : '') || "School Uniform Store"}</p>
+                    <p className="text-[9px] text-slate-400 mt-1 font-mono">Processed by: Store Officer | {schoolProfile?.name || schoolProfile?.schoolName || "School Uniform Store"}</p>
                   </div>
                   <div className="flex justify-end gap-6 text-center">
                     <div>
@@ -5017,13 +4910,13 @@ export const StudentUniformView: React.FC<StudentUniformViewProps> = ({ initialS
                     )}
                     <div>
                       <h1 className="text-lg font-black tracking-tight text-slate-900 uppercase leading-none">
-                        {schoolProfile?.name || schoolProfile?.schoolName || (typeof localStorage !== 'undefined' ? localStorage.getItem('school_name') : '') || "School Management System"}
+                        {schoolProfile?.name || schoolProfile?.schoolName || "School Management System"}
                       </h1>
                       <p className="text-[11px] text-sky-800 font-bold mt-1 uppercase tracking-wider">
                         OFFICIAL UNIFORM EXCHANGE VOUCHER
                       </p>
                       <p className="text-[10px] text-slate-500 font-medium max-w-md leading-tight">
-                        {schoolProfile?.address || "HYDERABAD, TELANGANA"} {schoolProfile?.phone ? `| Ph: ${schoolProfile.phone}` : ''}
+                        {schoolProfile?.address || ""} {schoolProfile?.phone ? `| Ph: ${schoolProfile.phone}` : ''}
                       </p>
                     </div>
                   </div>
@@ -5098,7 +4991,7 @@ export const StudentUniformView: React.FC<StudentUniformViewProps> = ({ initialS
                     <p className="font-bold text-slate-800 uppercase tracking-wider text-[9px]">Terms & Conditions:</p>
                     <p className="text-[9px] text-slate-500">1. Exchange voucher serves as official proof of uniform size replacement.</p>
                     <p className="text-[9px] text-slate-500">2. Replaced item stock returned to inventory and new size issued.</p>
-                    <p className="text-[9px] text-slate-400 mt-1 font-mono">Processed by: Store Officer | {schoolProfile?.name || (typeof localStorage !== 'undefined' ? localStorage.getItem('school_name') : '') || "School Uniform Store"}</p>
+                    <p className="text-[9px] text-slate-400 mt-1 font-mono">Processed by: Store Officer | {schoolProfile?.name || schoolProfile?.schoolName || "School Uniform Store"}</p>
                   </div>
                   <div className="flex justify-end gap-6 text-center">
                     <div>

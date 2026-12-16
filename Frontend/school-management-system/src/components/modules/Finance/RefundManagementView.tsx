@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Refund } from '../../../types';
 import { useData } from '../../../context/DataContext';
+import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
 import { Badge } from '../../common/Badge';
 import { ExportButton } from '../../common/ExportButton';
@@ -29,6 +30,7 @@ import { Pagination } from '../../common/Pagination';
 
 export const RefundManagementView: React.FC = () => {
   const { refunds, students, feePayments, addRefund, updateRefundStatus } = useData();
+  const { user } = useAuth();
   const { addToast } = useToast();
 
   // Main Screen Filters
@@ -440,7 +442,7 @@ export const RefundManagementView: React.FC = () => {
                         <div className="flex items-center justify-center gap-1.5">
                           <button
                             onClick={() => {
-                              updateRefundStatus(r.id, 'Approved', 'Dr. Eleanor Vance (Principal)');
+                              updateRefundStatus(r.id, 'Approved', user?.name || 'Admin');
                               addToast('success', 'Refund Approved', `Approved refund ${r.refundNo} for ${r.studentName}`);
                             }}
                             className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 font-bold hover:bg-emerald-100 flex items-center gap-1 transition-all"

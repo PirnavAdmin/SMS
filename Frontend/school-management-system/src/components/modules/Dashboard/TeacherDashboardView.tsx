@@ -273,31 +273,10 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
     return matches;
   }, [timetable, teacher, todayDay]);
 
-  // 3. Teacher Check-in / Check-out & Working Hours State
-  const [checkInTime, setCheckInTime] = useState<string | null>(() => {
-    const storedDate = localStorage.getItem("teacher_attendance_date");
-    if (storedDate && storedDate !== todayStr) {
-      localStorage.removeItem("teacher_check_in_time");
-      localStorage.removeItem("teacher_check_out_time");
-      localStorage.removeItem("teacher_is_checked_out");
-      localStorage.setItem("teacher_attendance_date", todayStr);
-      return null;
-    }
-    return localStorage.getItem("teacher_check_in_time");
-  });
-
-  const [checkOutTime, setCheckOutTime] = useState<string | null>(() => {
-    const storedDate = localStorage.getItem("teacher_attendance_date");
-    if (storedDate && storedDate !== todayStr) return null;
-    const isOut = localStorage.getItem("teacher_is_checked_out") === "true";
-    return isOut ? localStorage.getItem("teacher_check_out_time") : null;
-  });
-
-  const [isCheckedOut, setIsCheckedOut] = useState<boolean>(() => {
-    const storedDate = localStorage.getItem("teacher_attendance_date");
-    if (storedDate && storedDate !== todayStr) return false;
-    return localStorage.getItem("teacher_is_checked_out") === "true";
-  });
+  // 3. Teacher Check-in / Check-out & Working Hours State (synced with backend API)
+  const [checkInTime, setCheckInTime] = useState<string | null>(null);
+  const [checkOutTime, setCheckOutTime] = useState<string | null>(null);
+  const [isCheckedOut, setIsCheckedOut] = useState<boolean>(false);
 
   const [workingHours, setWorkingHours] = useState<string>('0h 0m');
 
@@ -353,18 +332,12 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
           if (attendanceData && attendanceData.inTime) {
             const inTimeStr = `${todayStr}T${attendanceData.inTime}`;
             setCheckInTime(inTimeStr);
-            localStorage.setItem('teacher_check_in_time', inTimeStr);
-            localStorage.setItem('teacher_attendance_date', todayStr);
             if (attendanceData.outTime) {
               const outTimeStr = `${todayStr}T${attendanceData.outTime}`;
               setCheckOutTime(outTimeStr);
-              localStorage.setItem('teacher_check_out_time', outTimeStr);
-              localStorage.setItem('teacher_is_checked_out', 'true');
               setIsCheckedOut(true);
             } else {
               setCheckOutTime(null);
-              localStorage.removeItem('teacher_check_out_time');
-              localStorage.setItem('teacher_is_checked_out', 'false');
               setIsCheckedOut(false);
             }
           }
@@ -382,9 +355,6 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
     try {
       await teacherCheckInApi();
       const isoStr = new Date().toISOString();
-      localStorage.setItem('teacher_check_in_time', isoStr);
-      localStorage.removeItem('teacher_check_out_time');
-      localStorage.setItem('teacher_is_checked_out', 'false');
       setCheckInTime(isoStr);
       setCheckOutTime(null);
       setIsCheckedOut(false);
@@ -404,8 +374,6 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
     try {
       await teacherCheckOutApi();
       const isoStr = new Date().toISOString();
-      localStorage.setItem('teacher_check_out_time', isoStr);
-      localStorage.setItem('teacher_is_checked_out', 'true');
       setCheckOutTime(isoStr);
       setIsCheckedOut(true);
 

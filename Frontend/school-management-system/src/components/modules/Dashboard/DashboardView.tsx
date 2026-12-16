@@ -543,8 +543,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       total = summaryData.teachingStaffAttendance.total;
     } else {
       const todayStr = new Date().toLocaleDateString('en-CA');
-      const teacherInTime = localStorage.getItem('teacher_check_in_time');
-      const teacherAttDate = localStorage.getItem('teacher_attendance_date');
 
       teachingStaff.forEach((s) => {
         // 1. Check Approved Leave
@@ -573,12 +571,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           return isStaff && isDate && isId;
         });
 
-        // 3. Check Logged-in Teacher Check-in in LocalStorage
-        const isCurrentLoggedInUser =
-          (user?.id && (String(user.id) === String(s.id) || String(user.id) === String(s.empId))) ||
-          (user?.email && s.email && user.email.toLowerCase().trim() === s.email.toLowerCase().trim());
-        const hasLocalCheckIn = isCurrentLoggedInUser && teacherAttDate === todayStr && !!teacherInTime;
-
         if (isApprovedLeave) {
           if (isApprovedLeave.isHalfDay) {
             halfDay++;
@@ -591,15 +583,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           else if (st === 'late') late++;
           else if (st === 'halfday' || st === 'half day') halfDay++;
           else absent++;
-        } else if (hasLocalCheckIn) {
-          const checkInDate = new Date(teacherInTime!);
-          const checkInHour = checkInDate.getHours();
-          const checkInMin = checkInDate.getMinutes();
-          if (checkInHour > 9 || (checkInHour === 9 && checkInMin > 0)) {
-            late++;
-          } else {
-            present++;
-          }
         }
       });
 

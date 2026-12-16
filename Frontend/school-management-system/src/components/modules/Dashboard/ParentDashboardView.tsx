@@ -544,11 +544,7 @@ export const ParentDashboardView: React.FC<ParentDashboardViewProps> = ({ onNavi
 
   const pendingHomework = useMemo(() => {
     if (!currentWard) return 0;
-    let submissions: Record<string, any> = {};
-    try {
-      const saved = localStorage.getItem('parent_student_homework_submissions');
-      if (saved) submissions = JSON.parse(saved);
-    } catch {}
+    const submissions: Record<string, any> = {};
 
     const wardId = String(currentWard.id || '').trim().toLowerCase();
     const wardRoll = String(currentWard.rollNo || '').trim().toLowerCase();

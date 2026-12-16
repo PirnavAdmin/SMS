@@ -90,14 +90,7 @@ export const ParentExaminationView: React.FC = () => {
     motherPhone: ''
   };
 
-  // Combine DataContext processedResults with client-side published report cards cache
-  const localPublishedStr = typeof window !== 'undefined' ? localStorage.getItem('published_report_cards') : null;
-  let localPublishedList: ProcessedResult[] = [];
-  try {
-    localPublishedList = localPublishedStr ? JSON.parse(localPublishedStr) : [];
-  } catch (e) {}
-
-  const combinedResultsList = [...(processedResults || []), ...(Array.isArray(localPublishedList) ? localPublishedList : [])];
+  const combinedResultsList = [...(processedResults || [])];
 
   // Get ALL raw processed results matching current ward
   const wardResultsRaw = combinedResultsList.filter(r => isStudentMatch(r));

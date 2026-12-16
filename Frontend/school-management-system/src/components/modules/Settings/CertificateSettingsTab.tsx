@@ -148,18 +148,7 @@ export const CertificateSettingsTab: React.FC = () => {
   const [templates, setTemplates] = useState<CertificateTemplateConfig[]>(INITIAL_CERTIFICATE_TEMPLATES);
 
   // Dynamic Placeholders State (loaded and synced from Backend DB)
-  const [placeholders, setPlaceholders] = useState<DynamicPlaceholderItem[]>(() => {
-    try {
-      const local = localStorage.getItem("edu_db_certificate_placeholders");
-      if (local) {
-        const parsed = JSON.parse(local);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return mergeWithDefaultPlaceholders(parsed);
-        }
-      }
-    } catch { }
-    return INITIAL_DYNAMIC_PLACEHOLDERS;
-  });
+  const [placeholders, setPlaceholders] = useState<DynamicPlaceholderItem[]>(INITIAL_DYNAMIC_PLACEHOLDERS);
 
   // Serialization helpers for Numbering Rules & Required Fields change tracking
   const getNumberingSnapshot = (typesList: CertificateTypeConfig[]) =>
@@ -282,23 +271,8 @@ export const CertificateSettingsTab: React.FC = () => {
   const [signatoryErrors, setSignatoryErrors] = useState<Record<number, string>>({});
   const [sealError, setSealError] = useState<string>("");
 
-  const syncLocalStorageAndNotify = (
-    nextTemplates: CertificateTemplateConfig[],
-    nextTypes: CertificateTypeConfig[],
-    nextPlaceholders: DynamicPlaceholderItem[],
-    nextSignatories?: CertificateSignatory[],
-    nextSeal?: any,
-  ) => {
+  const notifyCertificatesUpdated = () => {
     try {
-      localStorage.setItem("edu_db_certificate_types", JSON.stringify(nextTypes));
-      localStorage.setItem("edu_db_certificate_templates_v2", JSON.stringify(nextTemplates));
-      localStorage.setItem("edu_db_certificate_placeholders", JSON.stringify(nextPlaceholders));
-      if (nextSignatories) {
-        localStorage.setItem("edu_db_certificate_signatories", JSON.stringify(nextSignatories));
-      }
-      if (nextSeal) {
-        localStorage.setItem("edu_db_certificate_seal", JSON.stringify(nextSeal));
-      }
       window.dispatchEvent(new Event("certificates_updated"));
     } catch { }
   };
@@ -316,7 +290,7 @@ export const CertificateSettingsTab: React.FC = () => {
     const resolvedSeal = newSeal ?? sealConfig;
     const resolvedPlaceholders = newPlaceholders ?? placeholders;
 
-    syncLocalStorageAndNotify(resolvedTemplates, resolvedTypes, resolvedPlaceholders, resolvedSignatories, resolvedSeal);
+    notifyCertificatesUpdated();
 
     try {
       const currentRes: any = await fetchSchoolSettingsApi();
@@ -372,38 +346,7 @@ export const CertificateSettingsTab: React.FC = () => {
             setSealConfig(certData.seal);
             setSavedSealConfig(certData.seal);
           }
-          syncLocalStorageAndNotify(dbTemplates, dbTypes, dbPlaceholders, loadedSig, loadedSeal);
-        } else {
-          // If no data from backend, preserve existing localStorage configurations rather than wiping
-          try {
-            const locTypes = localStorage.getItem("edu_db_certificate_types");
-            const locTemplates = localStorage.getItem("edu_db_certificate_templates_v2");
-            const locSig = localStorage.getItem("edu_db_certificate_signatories");
-            const locSeal = localStorage.getItem("edu_db_certificate_seal");
-            if (locTypes) {
-              const parsed = JSON.parse(locTypes);
-              if (Array.isArray(parsed) && parsed.length > 0) {
-                setTypes(parsed);
-                if (!isInitialTypesLoadedRef.current) {
-                  setSavedNumberingSnapshot(getNumberingSnapshot(parsed));
-                  setSavedFieldsSnapshot(getRequiredFieldsSnapshot(parsed));
-                  isInitialTypesLoadedRef.current = true;
-                }
-              }
-            }
-            if (locTemplates) {
-              const parsed = JSON.parse(locTemplates);
-              if (Array.isArray(parsed) && parsed.length > 0) setTemplates(parsed);
-            }
-            if (locSig) {
-              const parsed = JSON.parse(locSig);
-              if (Array.isArray(parsed) && parsed.length > 0) setSignatories(parsed);
-            }
-            if (locSeal) {
-              const parsed = JSON.parse(locSeal);
-              if (parsed && typeof parsed === 'object') setSealConfig(parsed);
-            }
-          } catch { }
+          notifyCertificatesUpdated();
         }
       })
       .catch(() => { });

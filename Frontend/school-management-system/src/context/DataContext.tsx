@@ -367,73 +367,6 @@ export function matchesInstallmentId(
   return false;
 }
 import {
-  initialCertificateTemplates,
-  initialStudents,
-  initialStaff,
-  initialAdmissions,
-  initialFeeStructures,
-  initialFeePayments,
-  initialExamSetups,
-  initialExamMarks,
-  initialHomework,
-  initialBooks,
-  initialBookIssues,
-  initialTransportRoutes,
-  initialHostelBlocks,
-  initialHostelRooms,
-  initialHostelBeds,
-  initialBuses,
-  initialCustomRoles,
-  initialInventory,
-  initialAnnouncements,
-  initialHolidays,
-  initialBirthdays,
-  initialAuditLogs,
-  initialSchoolProfile,
-  initialAcademicYears,
-  initialSubjects,
-  initialFeeHeads,
-  initialDynamicFeeStructures,
-  initialStudentFeeAssignments,
-  initialScholarships,
-  initialStudentScholarships,
-  initialDiscounts,
-  initialStudentDiscounts,
-  initialFineRules,
-  initialERPTransportRoutes,
-  initialStudentTransports,
-  initialHostelMasters,
-  initialStudentHostels,
-  initialRefunds,
-  initialFinanceSettings,
-  initialRouteMasters,
-  initialPickupPoints,
-  initialVehicleMasters,
-  initialDriverMasters,
-  initialVehicleAssignments,
-  initialVehicleMaintenances,
-  initialFinanceTransportConfigs,
-  initialStudentFeeLedgers,
-  initialRoomTypeMasters,
-  initialRoomMasters,
-  initialStudentHostelAssignments,
-  initialHostelVisitorLogs,
-  initialHostelAttendanceLogs,
-  initialFinanceHostelConfigs,
-  initialFinanceUniformConfigs,
-  initialLeaveApplications,
-  initialPayslips,
-  initialPayrollConfigurations,
-  initialPayrollComponents,
-  initialSalaryStructures,
-  initialEmployeeSalaryAssignments,
-  initialPayrollRuns,
-  initialQuestionPapers,
-  initialMeetings,
-  initialDepartments,
-  initialDesignations,
-} from "../services/mockData";
-import {
   fetchAdmissionsApi,
   createAdmissionApi,
   updateAdmissionApi,
@@ -1512,24 +1445,55 @@ interface DataContextType {
   ) => void;
 }
 
-const defaultGradeConfigurations: GradeConfig[] = [];
+const initialSchoolProfile: SchoolProfile = {
+  name: '',
+  tagline: '',
+  address: "",
+  phone: "",
+  email: "",
+  website: "",
+  principalName: "",
+  academicYear: "",
+  logoUrl: '',
+  staffCheckInTime: "08:30 AM",
+  staffCheckOutTime: "05:00 PM",
+  schoolStartTime: "08:30 AM",
+  schoolEndTime: "03:30 PM",
+  boardType: "",
+  staffLoginAllowWindow: true,
+  staffGracePeriodMinutes: 15
+};
 
-const defaultExamSchedules: ExamSchedule[] = [];
-
-const initialFinanceTransactions: FinanceTransaction[] = [];
-
-const initialFinancialAccounts: FinancialAccount[] = [];
-
-const initialFinancialCategories: FinancialCategory[] = [];
-
-const initialFinancialBudgets: FinancialBudget[] = [];
-const initialAlumniRecords: AlumniRecord[] = [];
-
-const initialSchoolEvents: SchoolEvent[] = [];
-
-const initialWorkshops: WorkshopTraining[] = [];
-const initialEmployeeAssessments: EmployeeAssessment[] = [];
-const initialIssuedCertificates: IssuedCertificate[] = [];
+const initialFinanceSettings: FinanceSettings = {
+  academicYear: '',
+  activeAcademicYear: '',
+  currency: 'INR',
+  defaultCurrency: 'INR',
+  paymentGatewayEnabled: false,
+  autoInvoiceGeneration: false,
+  invoiceDueDays: 15,
+  taxRatePct: 0,
+  taxRegistrationNo: '',
+  bankName: '',
+  bankBranch: '',
+  accountName: '',
+  accountNo: '',
+  ifscCode: '',
+  lateFeeDailyAmount: 10,
+  lateFeeGraceDays: 5,
+  receiptFormat: 'REC-{YYYY}-{0000}',
+  lateFeeRuleId: '',
+  receiptPrefix: 'REC',
+  invoicePrefix: 'INV',
+  paymentModes: ['Cash', 'UPI', 'Cheque', 'Bank Transfer', 'Online'],
+  financialYear: '',
+  autoReceiptNo: true,
+  taxSettings: {
+    enabled: false,
+    taxName: 'GST',
+    percentage: 0
+  }
+};
 
 const DataContext = createContext<DataContextType | undefined>(undefined);
 
@@ -1539,6 +1503,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   const { addToast } = useToast();
   const activeRequests = useRef<Record<string, any>>({});
   const lastFetchedAt = useRef<Record<string, number>>({});
+  const optionalFeesCacheRef = useRef<Record<string, string[]>>({});
   const FETCH_COOLDOWN_MS = 5000;
   const {
     user,
@@ -1552,34 +1517,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const initializedSessionRef = useRef<string | null>(null);
 
-  const getStored = <T,>(_key: string, initial: T): T => {
-    // All business data is dynamically fetched from backend API and database
-    return initial;
-  };
-
-  // One-time cleanup of legacy localStorage mock/cache database keys
-  useEffect(() => {
-    try {
-      const keysToRemove: string[] = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (
-          k &&
-          (k.startsWith("edu_db_") ||
-            k.startsWith("alumni_records") ||
-            k.startsWith("dynamic_fee_") ||
-            k.startsWith("fee_heads") ||
-            k.startsWith("student_discounts") ||
-            k.startsWith("student_fee_") ||
-            k.startsWith("route_slab_"))
-        ) {
-          keysToRemove.push(k);
-        }
-      }
-      keysToRemove.forEach((k) => localStorage.removeItem(k));
-    } catch {}
-  }, []);
-
   const [schoolProfile, setSchoolProfile] = useState<SchoolProfile>(initialSchoolProfile);
   const [academicYears, setAcademicYears] = useState<AcademicYearMaster[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
@@ -1587,212 +1524,54 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   const [certificateTemplates, setCertificateTemplates] = useState<
     CertificateTemplateConfig[]
   >([]);
-  const [tcRegister, setTcRegister] = useState<TcRecord[]>(() =>
-    getStored("tc_register", []),
-  );
+  const [tcRegister, setTcRegister] = useState<TcRecord[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [totalStudentCount, setTotalStudentCount] = useState<number>(0);
-  const [staff, setStaff] = useState<Staff[]>(() => {
-    try {
-      localStorage.removeItem("edu_db_staff");
-    } catch {}
-    return [];
-  });
+  const [staff, setStaff] = useState<Staff[]>([]);
   const [admissions, setAdmissions] = useState<AdmissionApplication[]>([]);
   const [rawClasses, setRawClasses] = useState<any[]>([]);
   const [academicClasses, setAcademicClasses] = useState<AcademicClass[]>([]);
-  const [subjects, setSubjects] = useState<SubjectItem[]>(() =>
-    getStored("subjects", initialSubjects),
-  );
-  const [buses, setBuses] = useState<Bus[]>(() =>
-    getStored("buses", initialBuses),
-  );
-  const [hostelBlocks, setHostelBlocks] = useState<HostelBlock[]>(() =>
-    getStored("hostel_blocks", initialHostelBlocks),
-  );
-  const [hostelBeds, setHostelBeds] = useState<HostelBed[]>(() =>
-    getStored("hostel_beds", initialHostelBeds),
-  );
+  const [subjects, setSubjects] = useState<SubjectItem[]>([]);
+  const [buses, setBuses] = useState<Bus[]>([]);
+  const [hostelBlocks, setHostelBlocks] = useState<HostelBlock[]>([]);
+  const [hostelBeds, setHostelBeds] = useState<HostelBed[]>([]);
   const [uniforms, setUniforms] = useState<UniformItem[]>([]);
-  const [customRoles, setCustomRoles] = useState<CustomRole[]>(() =>
-    getStored("custom_roles", initialCustomRoles),
-  );
-  const [feeStructures, setFeeStructures] = useState<FeeStructure[]>(() =>
-    getStored("fee_structures", initialFeeStructures),
-  );
-  const [feePayments, setFeePayments] = useState<FeePayment[]>(() => {
-    const rawStored =
-      getStored<FeePayment[]>("fee_payments", initialFeePayments) || [];
-    const seen = new Set<string>();
-    const deduplicated = rawStored.filter((p) => {
-      if (!p) return false;
-      const key =
-        p.receiptNo && String(p.receiptNo).trim()
-          ? `REC_${String(p.receiptNo).trim()}`
-          : `ID_${String(p.id).trim()}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-
-    const versionKey = "edu_db_fee_payments_wipe_overpayment_v1006";
-    if (!localStorage.getItem(versionKey)) {
-      const cleaned = deduplicated.filter((p) => {
-        if (!p) return false;
-        if (
-          p.receiptNo === "REC-2026-2500" ||
-          p.receiptNo === "REC-2026-3209" ||
-          p.id === "2" ||
-          (p.amountPaid === 5000 &&
-            (p.studentId === "2" || p.admissionNo === "ADM-2026-2001"))
-        )
-          return false;
-        if (
-          p.studentId === "1204" ||
-          p.receiptNo === "REC-2026-3912" ||
-          p.id === "3912"
-        )
-          return false;
-        if (!p.studentName || p.studentName.startsWith("Student #"))
-          return false;
-        const notesLower = (p.notes || "").toLowerCase();
-        const recLower = (p.receiptNo || "").toLowerCase();
-        const hasAlloc =
-          p.paymentAllocation &&
-          p.paymentAllocation.some((a) =>
-            (a.feeHeadName || a.termName || "")
-              .toLowerCase()
-              .includes("uniform"),
-          );
-        const isUniformPayment =
-          notesLower.includes("uniform") ||
-          recLower.includes("uni") ||
-          hasAlloc;
-        return !isUniformPayment;
-      });
-
-      localStorage.setItem(versionKey, "true");
-      localStorage.setItem("edu_db_fee_payments", JSON.stringify(cleaned));
-      localStorage.setItem("fee_payments", JSON.stringify(cleaned));
-      return cleaned;
-    }
-    return deduplicated;
-  });
+  const [customRoles, setCustomRoles] = useState<CustomRole[]>([]);
+  const [feeStructures, setFeeStructures] = useState<FeeStructure[]>([]);
+  const [feePayments, setFeePayments] = useState<FeePayment[]>([]);
   const [attendance, setAttendance] = useState<DailyAttendance[]>([]);
   const [lastAttendancePayload, setLastAttendancePayload] = useState<any>(null);
   const [lastAttendanceResponse, setLastAttendanceResponse] =
     useState<any>(null);
-  const [exams, setExams] = useState<ExamSetup[]>(() => {
-    const stored = getStored<ExamSetup[]>("exams", initialExamSetups);
-    return !stored || stored.length === 0 ? initialExamSetups : stored;
-  });
-  const [examMarks, setExamMarks] = useState<ExamMark[]>(() => {
-    const stored = getStored("exam_marks", initialExamMarks);
-    if (!stored || stored.length === 0) {
-      localStorage.setItem(
-        "edu_db_exam_marks",
-        JSON.stringify(initialExamMarks),
-      );
-      localStorage.setItem("exam_marks", JSON.stringify(initialExamMarks));
-      return initialExamMarks;
-    }
-    return stored;
-  });
+  const [exams, setExams] = useState<ExamSetup[]>([]);
+  const [examMarks, setExamMarks] = useState<ExamMark[]>([]);
 
-  const [examSchedules, setExamSchedules] = useState<ExamSchedule[]>(() =>
-    getStored("exam_schedules", defaultExamSchedules),
-  );
-  const [questionPapers, setQuestionPapers] = useState<QuestionPaper[]>(() =>
-    getStored("question_papers", initialQuestionPapers),
-  );
+  const [examSchedules, setExamSchedules] = useState<ExamSchedule[]>([]);
+  const [questionPapers, setQuestionPapers] = useState<QuestionPaper[]>([]);
   const [meetings, setMeetings] = useState<SchoolMeeting[]>([]);
-  const [departments, setDepartments] = useState<Department[]>(() =>
-    getStored("departments", initialDepartments),
-  );
-  const [designations, setDesignations] = useState<DesignationMaster[]>(() =>
-    getStored("designations", initialDesignations),
-  );
-  const [gradeConfigurations, setGradeConfigurations] = useState<GradeConfig[]>(
-    () =>
-      getStored(
-        "edu_db_grade_configurations",
-        getStored("grade_configurations", defaultGradeConfigurations),
-      ),
-  );
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [designations, setDesignations] = useState<DesignationMaster[]>([]);
+  const [gradeConfigurations, setGradeConfigurations] = useState<GradeConfig[]>([]);
   const [processedResults, setProcessedResults] = useState<ProcessedResult[]>(
     [],
   );
   const [studentAttendance, setStudentAttendance] = useState<any[]>([]);
   const [todayStudentAttendanceSummary, setTodayStudentAttendanceSummary] =
     useState<any>(null);
-  const [coScholasticAssessments, setCoScholasticAssessments] = useState<any[]>(
-    () => getStored("co_scholastic_assessments", []),
-  );
+  const [coScholasticAssessments, setCoScholasticAssessments] = useState<any[]>([]);
 
-  const [timetable, setTimetable] = useState<TimetableSlot[]>(() =>
-    getStored("timetable", []),
-  );
-  const [homework, setHomework] = useState<Homework[]>(() => {
-    const raw = getStored("homework", initialHomework);
-    if (Array.isArray(raw)) {
-      return raw.map((hw: any) => {
-        let sec = (hw.section || "").trim();
-        let cls = (hw.className || "").trim();
-        if (cls.includes("-")) {
-          const parts = cls.split("-");
-          cls = parts[0].trim();
-          if (!sec && parts[1]) sec = parts[1].trim();
-        }
-        return {
-          ...hw,
-          className: cls || hw.className || "",
-          section: sec || hw.section || "",
-        };
-      });
-    }
-    return raw;
-  });
-  const [books, setBooks] = useState<BookItem[]>(() =>
-    getStored("books", initialBooks),
-  );
-  const [bookIssues, setBookIssues] = useState<BookIssue[]>(() =>
-    getStored("book_issues", initialBookIssues),
-  );
-  const [transportRoutes, setTransportRoutes] = useState<TransportRoute[]>(() =>
-    getStored("transport", initialTransportRoutes),
-  );
-  const [hostelRooms, setHostelRooms] = useState<HostelRoom[]>(() =>
-    getStored("hostel", initialHostelRooms),
-  );
-  const [inventory, setInventory] = useState<InventoryItem[]>(() =>
-    getStored("inventory", initialInventory),
-  );
+  const [timetable, setTimetable] = useState<TimetableSlot[]>([]);
+  const [homework, setHomework] = useState<Homework[]>([]);
+  const [books, setBooks] = useState<BookItem[]>([]);
+  const [bookIssues, setBookIssues] = useState<BookIssue[]>([]);
+  const [transportRoutes, setTransportRoutes] = useState<TransportRoute[]>([]);
+  const [hostelRooms, setHostelRooms] = useState<HostelRoom[]>([]);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [schoolEvents, setSchoolEvents] = useState<SchoolEvent[]>([]);
-
-  // Clear legacy localStorage cache for events & holidays so DB is single source of truth
-  useEffect(() => {
-    try {
-      localStorage.removeItem("holidays");
-      localStorage.removeItem("edu_db_holidays");
-      localStorage.removeItem("school_events");
-      localStorage.removeItem("edu_db_school_events");
-    } catch {}
-  }, []);
-  const [birthdays] = useState<Birthday[]>(() => {
-    const val = getStored("birthdays", initialBirthdays);
-    if (
-      val.some((b) => b.name === "Alexander Wright" && b.role === "Student")
-    ) {
-      localStorage.setItem("birthdays", JSON.stringify(initialBirthdays));
-      return initialBirthdays;
-    }
-    return val;
-  });
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() =>
-    getStored("audit_logs", initialAuditLogs),
-  );
+  const [birthdays] = useState<Birthday[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
 
   // Leave Management ERP States
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
@@ -1808,28 +1587,17 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     return mon || y;
   };
   const [payslips, setPayslips] = useState<Payslip[]>([]);
-  useEffect(() => {
-    try {
-      localStorage.removeItem("edu_db_payslips");
-    } catch {}
-  }, []);
   const [payrollConfigurations, setPayrollConfigurations] = useState<
     PayrollConfiguration[]
-  >(() => getStored("payroll_configurations", initialPayrollConfigurations));
+  >([]);
   const [payrollComponents, setPayrollComponents] = useState<
     PayrollComponent[]
-  >(() => getStored("payroll_components", initialPayrollComponents));
-  const [salaryStructures, setSalaryStructures] = useState<SalaryStructure[]>(
-    () => getStored("salary_structures", initialSalaryStructures),
-  );
+  >([]);
+  const [salaryStructures, setSalaryStructures] = useState<SalaryStructure[]>([]);
   const [employeeSalaryAssignments, setEmployeeSalaryAssignments] = useState<
     EmployeeSalaryAssignment[]
-  >(() =>
-    getStored("employee_salary_assignments", initialEmployeeSalaryAssignments),
-  );
-  const [payrollRuns, setPayrollRuns] = useState<PayrollRun[]>(() =>
-    getStored("payroll_runs", initialPayrollRuns),
-  );
+  >([]);
+  const [payrollRuns, setPayrollRuns] = useState<PayrollRun[]>([]);
 
   // Uniform ERP States (Database API driven - no mock or local storage)
   const [uniformCategories, setUniformCategories] = useState<UniformCategory[]>([]);
@@ -1839,28 +1607,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   const [studentUniformIssues, setStudentUniformIssues] = useState<StudentUniformIssue[]>([]);
   const [financeUniformConfigs, setFinanceUniformConfigs] = useState<
     FinanceUniformConfig[]
-  >(() => {
-    try {
-      const saved =
-        localStorage.getItem("edu_db_finance_uniform_configs") ||
-        localStorage.getItem("finance_uniform_configs");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const map = new Map<string, FinanceUniformConfig>();
-          (initialFinanceUniformConfigs || []).forEach((c) => map.set(c.id, c));
-          parsed.forEach((c) => {
-            if (c && c.id) {
-              map.set(c.id, c);
-            }
-          });
-          return Array.from(map.values());
-        }
-      }
-    } catch (e) {}
-
-    return initialFinanceUniformConfigs || [];
-  });
+  >([]);
 
   const deduplicateFeeHeads = (heads: FeeHead[]): FeeHead[] => {
     if (!heads || !Array.isArray(heads)) return [];
@@ -1897,15 +1644,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   // ERP Finance System States
-  const [feeHeads, setFeeHeads] = useState<FeeHead[]>(() =>
-    deduplicateFeeHeads(getStored("fee_heads", initialFeeHeads)),
-  );
+  const [feeHeads, setFeeHeads] = useState<FeeHead[]>([]);
   const [dynamicFeeStructures, setDynamicFeeStructures] = useState<
     DynamicFeeStructure[]
-  >(() => getStored("dynamic_fee_structures", initialDynamicFeeStructures));
+  >([]);
   const [studentFeeAssignments, setStudentFeeAssignments] = useState<
     StudentFeeAssignment[]
-  >(() => getStored("student_fee_assignments", initialStudentFeeAssignments));
+  >([]);
 
   const [dbAssignments, setDbAssignments] = useState<any[]>([]);
 
@@ -1964,13 +1709,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       })
       .filter(Boolean) as StudentFeeAssignment[];
     setStudentFeeAssignments(mapped);
-    try {
-      localStorage.setItem("student_fee_assignments", JSON.stringify(mapped));
-      localStorage.setItem(
-        "edu_db_student_fee_assignments",
-        JSON.stringify(mapped),
-      );
-    } catch (e) {}
   }, [dbAssignments, students, dynamicFeeStructures]);
 
   useEffect(() => {
@@ -1987,131 +1725,63 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       });
       setStudentFeeAssignments((prev) => {
         if (prev.length === 0) return prev;
-        try {
-          localStorage.setItem("student_fee_assignments", JSON.stringify([]));
-          localStorage.setItem(
-            "edu_db_student_fee_assignments",
-            JSON.stringify([]),
-          );
-        } catch (e) {}
         return [];
       });
     }
   }, [dynamicFeeStructures]);
-  const [scholarships, setScholarships] = useState<Scholarship[]>(() =>
-    getStored("scholarships", initialScholarships),
-  );
+  const [scholarships, setScholarships] = useState<Scholarship[]>([]);
   const [studentScholarships, setStudentScholarships] = useState<
     StudentScholarship[]
-  >(() => getStored("student_scholarships", initialStudentScholarships));
-  const [discounts, setDiscounts] = useState<Discount[]>(() => {
-    const versionKey = "edu_db_discounts_clean_v1";
-    if (!localStorage.getItem(versionKey)) {
-      localStorage.setItem(versionKey, "true");
-      localStorage.setItem("edu_db_discounts", JSON.stringify([]));
-      localStorage.setItem("discounts", JSON.stringify([]));
-      return [];
-    }
-    const stored = getStored("discounts", initialDiscounts);
-    return Array.isArray(stored) ? stored : [];
-  });
-  const [studentDiscounts, setStudentDiscounts] = useState<StudentDiscount[]>(
-    () => {
-      const versionKey = "edu_db_student_discounts_clean_v1";
-      if (!localStorage.getItem(versionKey)) {
-        localStorage.setItem(versionKey, "true");
-        localStorage.setItem("edu_db_student_discounts", JSON.stringify([]));
-        localStorage.setItem("student_discounts", JSON.stringify([]));
-        return [];
-      }
-      const stored = getStored("student_discounts", initialStudentDiscounts);
-      return Array.isArray(stored) ? stored : [];
-    },
-  );
-  const [fineRules, setFineRules] = useState<FineRule[]>(() =>
-    getStored("fine_rules", initialFineRules),
-  );
+  >([]);
+  const [discounts, setDiscounts] = useState<Discount[]>([]);
+  const [studentDiscounts, setStudentDiscounts] = useState<StudentDiscount[]>([]);
+  const [fineRules, setFineRules] = useState<FineRule[]>([]);
   const [erpTransportRoutes, setERPTransportRoutes] = useState<
     ERPTransportRoute[]
-  >(() => getStored("erp_transport_routes", initialERPTransportRoutes));
+  >([]);
   const [studentTransports, setStudentTransports] = useState<
     StudentTransport[]
   >([]);
-  const [hostelMasters, setHostelMasters] = useState<HostelMaster[]>(() =>
-    getStored("hostel_masters", initialHostelMasters),
-  );
-  const [studentHostels, setStudentHostels] = useState<StudentHostel[]>(() =>
-    getStored("student_hostels", initialStudentHostels),
-  );
-  const [refunds, setRefunds] = useState<Refund[]>(() =>
-    getStored("refunds", initialRefunds),
-  );
-  const [financeSettings, setFinanceSettings] = useState<FinanceSettings>(() =>
-    getStored("finance_settings", initialFinanceSettings),
-  );
+  const [hostelMasters, setHostelMasters] = useState<HostelMaster[]>([]);
+  const [studentHostels, setStudentHostels] = useState<StudentHostel[]>([]);
+  const [refunds, setRefunds] = useState<Refund[]>([]);
+  const [financeSettings, setFinanceSettings] = useState<FinanceSettings>(initialFinanceSettings);
 
   // Transport ERP System States
   const [routeMasters, setRouteMasters] = useState<RouteMaster[]>([]);
   const [pickupPoints, setPickupPoints] = useState<PickupPoint[]>([]);
-  const [vehicleMasters, setVehicleMasters] = useState<VehicleMaster[]>(() =>
-    getStored("edu_db_vehicle_masters", getStored("vehicle_masters", [])),
-  );
-  const [driverMasters, setDriverMasters] = useState<DriverMaster[]>(() =>
-    getStored("edu_db_driver_masters", getStored("driver_masters", [])),
-  );
+  const [vehicleMasters, setVehicleMasters] = useState<VehicleMaster[]>([]);
+  const [driverMasters, setDriverMasters] = useState<DriverMaster[]>([]);
   const [busAttendants, setBusAttendants] = useState<BusAttendantMaster[]>([]);
   const [vehicleAssignments, setVehicleAssignments] = useState<
     VehicleAssignment[]
-  >(() =>
-    getStored(
-      "edu_db_vehicle_assignments",
-      getStored("vehicle_assignments", []),
-    ),
-  );
+  >([]);
   const [vehicleMaintenances, setVehicleMaintenances] = useState<
     VehicleMaintenance[]
-  >(() =>
-    getStored(
-      "edu_db_vehicle_maintenances",
-      getStored("vehicle_maintenances", []),
-    ),
-  );
+  >([]);
 
   // Hostel ERP System States
-  const [roomTypeMasters, setRoomTypeMasters] = useState<RoomTypeMaster[]>(() =>
-    getStored("room_type_masters", initialRoomTypeMasters),
-  );
-  const [roomMasters, setRoomMasters] = useState<RoomMaster[]>(() =>
-    getStored("room_masters", initialRoomMasters),
-  );
+  const [roomTypeMasters, setRoomTypeMasters] = useState<RoomTypeMaster[]>([]);
+  const [roomMasters, setRoomMasters] = useState<RoomMaster[]>([]);
   const [studentHostelAssignments, setStudentHostelAssignments] = useState<
     StudentHostelAssignment[]
-  >(() =>
-    getStored("student_hostel_assignments", initialStudentHostelAssignments),
-  );
+  >([]);
   const [hostelVisitorLogs, setHostelVisitorLogs] = useState<
     HostelVisitorLog[]
-  >(() => getStored("hostel_visitor_logs", initialHostelVisitorLogs));
+  >([]);
   const [hostelAttendanceLogs, setHostelAttendanceLogs] = useState<
     HostelAttendanceLog[]
-  >(() => getStored("hostel_attendance_logs", initialHostelAttendanceLogs));
+  >([]);
 
   // Finance -> Hostel Pricing Configuration Master State
   const [financeHostelConfigs, setFinanceHostelConfigs] = useState<
     FinanceHostelConfig[]
-  >(() => getStored("finance_hostel_configs", initialFinanceHostelConfigs));
+  >([]);
 
   // Finance -> Transport Pricing Configuration Master State
   const [financeTransportConfigs, setFinanceTransportConfigs] = useState<
     FinanceTransportConfig[]
-  >(() => getStored("finance_transport_configs", initialFinanceTransportConfigs));
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("finance_transport_configs", JSON.stringify(financeTransportConfigs));
-      localStorage.setItem("edu_db_finance_transport_configs", JSON.stringify(financeTransportConfigs));
-    } catch (e) {}
-  }, [financeTransportConfigs]);
+  >([]);
 
   const MONTH_NAMES_ACADEMIC = [
     "April",
@@ -2166,167 +1836,29 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const [academicYearFeeSchedules, setAcademicYearFeeSchedules] = useState<
     AcademicYearFeeSchedule[]
-  >(() => {
-    const stored = getStored<AcademicYearFeeSchedule[]>(
-      "academic_year_fee_schedules",
-      [],
-    );
-    // Sanitize stored schedules: strip out any stale mock schedules with legacy hardcoded 04-15 dates
-    const cleanStored = Array.isArray(stored)
-      ? stored.filter(
-          (s) =>
-            s &&
-            !s.terms?.some(
-              (t) =>
-                t.dueDate?.includes("04-15") ||
-                t.dueDate?.includes("2026-04") ||
-                t.dueDate?.includes("2025-04"),
-            ),
-        )
-      : [];
-    return cleanStored;
-  });
+  >([]);
 
   // Student Fee Installments State
   const [studentFeeInstallments, setStudentFeeInstallments] = useState<
     StudentFeeInstallment[]
-  >(() => {
-    const version = localStorage.getItem(
-      "edu_db_full_ledgers_v110_dynamic_only",
-    );
-    if (!version) {
-      localStorage.setItem("edu_db_full_ledgers_v110_dynamic_only", "true");
-      localStorage.removeItem("student_fee_installments");
-      localStorage.removeItem("edu_db_student_fee_installments");
-      return [];
-    }
-    return getStored("student_fee_installments", []);
-  });
+  >([]);
 
   // Permanent Student Fee Ledger State
   const [studentFeeLedgers, setStudentFeeLedgers] = useState<
     StudentFeeLedger[]
-  >(() => {
-    const version = localStorage.getItem(
-      "edu_db_full_ledgers_v120_clean_real_db_records",
-    );
-    if (!version) {
-      localStorage.setItem(
-        "edu_db_full_ledgers_v120_clean_real_db_records",
-        "true",
-      );
-      localStorage.removeItem("student_fee_ledgers");
-      localStorage.removeItem("edu_db_student_fee_ledgers");
-      localStorage.removeItem("student_fee_installments");
-      localStorage.removeItem("edu_db_student_fee_installments");
-      localStorage.removeItem("edu_db_fee_payments");
-      localStorage.removeItem("fee_payments");
-      localStorage.removeItem("edu_db_full_ledgers_v116_no_hardcoded_dues");
-      localStorage.removeItem("edu_db_full_ledgers_v112_exact_classes");
-      localStorage.removeItem("edu_db_full_ledgers_v110_dynamic_only");
-      localStorage.removeItem("edu_db_full_ledgers_v105_realmysql");
-      localStorage.removeItem("edu_db_full_ledgers_v106_strictly_dynamic");
-      localStorage.removeItem("edu_db_full_ledgers_v107_strictly_dynamic");
-      localStorage.removeItem("edu_db_clear_extra_paid_v100");
-      return [];
-    }
-    const stored = getStored("student_fee_ledgers", initialStudentFeeLedgers);
-    return stored.map((ledger) => {
-      const sanitizedItems = ledger.feeItems.map((fi) => {
-        const isUnif =
-          fi.headName.toLowerCase().includes("uniform") ||
-          (fi.category && fi.category.toLowerCase().includes("uniform"));
-        if (isUnif) {
-          return {
-            ...fi,
-            status: "Pending" as const,
-          };
-        }
-        return fi;
-      });
-      const uniformPaid = ledger.feeItems
-        .filter(
-          (fi) =>
-            fi.headName.toLowerCase().includes("uniform") ||
-            (fi.category && fi.category.toLowerCase().includes("uniform")),
-        )
-        .reduce(
-          (sum, fi) => sum + (fi.finalAmount || fi.originalAmount || 0),
-          0,
-        );
-
-      const finalPaid = Math.min(
-        ledger.totalPayable,
-        Math.max(
-          0,
-          (ledger.paidAmount || 0) - (ledger.paidAmount > 0 ? uniformPaid : 0),
-        ),
-      );
-      const finalDue = Math.max(0, ledger.totalPayable - finalPaid);
-      return {
-        ...ledger,
-        feeItems: sanitizedItems,
-        paidAmount: finalPaid,
-        dueBalance: finalDue,
-      };
-    });
-  });
+  >([]);
 
   // Master Finance Ledger & Transactions States
   const [financeTransactions, setFinanceTransactions] = useState<
     FinanceTransaction[]
-  >(() => {
-    const rawStored =
-      getStored<FinanceTransaction[]>(
-        "finance_transactions",
-        initialFinanceTransactions,
-      ) || [];
-    const seenRefs = new Set<string>();
-    const seenIds = new Set<string>();
-    const deduped: FinanceTransaction[] = [];
-    for (const t of rawStored) {
-      if (!t) continue;
-      const ref = (t.referenceNumber || "").trim();
-      const tid = (t.transactionId || t.id || "").trim();
-      if (ref && seenRefs.has(ref)) continue;
-      if (tid && seenIds.has(tid)) continue;
-      if (ref) seenRefs.add(ref);
-      if (tid) seenIds.add(tid);
-      deduped.push(t);
-    }
-    try {
-      localStorage.setItem("finance_transactions", JSON.stringify(deduped));
-    } catch {}
-    return deduped;
-  });
+  >([]);
   const [financialAccounts, setFinancialAccounts] = useState<
     FinancialAccount[]
-  >(() =>
-    getStored(
-      "financial_accounts",
-      getStored("edu_db_financial_accounts", initialFinancialAccounts),
-    ),
-  );
+  >([]);
   const [financialCategories, setFinancialCategories] = useState<
     FinancialCategory[]
-  >(() =>
-    getStored(
-      "financial_categories",
-      getStored("edu_db_financial_categories", initialFinancialCategories),
-    ),
-  );
-  const [financialBudgets, setFinancialBudgets] = useState<FinancialBudget[]>(
-    () => {
-      const versionKey = "edu_db_financial_budgets_clean_v1";
-      if (!localStorage.getItem(versionKey)) {
-        localStorage.setItem(versionKey, "true");
-        localStorage.removeItem("edu_db_financial_budgets");
-        localStorage.removeItem("financial_budgets");
-        return [];
-      }
-      return getStored("financial_budgets", initialFinancialBudgets);
-    },
-  );
+  >([]);
+  const [financialBudgets, setFinancialBudgets] = useState<FinancialBudget[]>([]);
 
   const addAcademicYear = async (ayData: Omit<AcademicYearMaster, "id">) => {
     try {
@@ -2578,7 +2110,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   // Stale localStorage sync for staff removed to ensure 100% dynamic API data
   useEffect(() => {
     try {
-      localStorage.removeItem("edu_db_staff");
     } catch {}
   }, []);
 
@@ -2740,49 +2271,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   >([]);
 
   // Alumni ERP State - strictly populated from DB and completed students
-  const [alumniRecords, setAlumniRecords] = useState<AlumniRecord[]>(() => {
-    const stored = getStored<AlumniRecord[]>("alumni_records", []);
-    return (stored || []).filter(
-      (a) => !a.id?.startsWith("ALM-100") && !a.studentId?.startsWith("STU-ALM-")
-    );
-  });
+  const [alumniRecords, setAlumniRecords] = useState<AlumniRecord[]>([]);
 
   // Generated Certificates ERP State - synced with database
   const [generatedCertificates, setGeneratedCertificates] = useState<
     GeneratedCertificateRecord[]
-  >(() => {
-    try {
-      const saved = localStorage.getItem("edu_db_generated_certificates");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.filter(
-            (c: any) => !c.id?.includes("mock") && !c.studentName?.includes("Mock")
-          );
-        }
-      }
-    } catch {}
-    return [];
-  });
-
-  // Purge any leftover mock alumni from storage on mount
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("alumni_records");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          const cleaned = parsed.filter(
-            (a: any) => !a.id?.startsWith("ALM-100") && !a.studentId?.startsWith("STU-ALM-")
-          );
-          if (cleaned.length !== parsed.length) {
-
-            setAlumniRecords(cleaned);
-          }
-        }
-      }
-    } catch {}
-  }, []);
+  >([]);
 
   // ERP Effects
 
@@ -2982,166 +2476,82 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           return "Inactive";
         };
 
-        const deletedRouteIds = new Set<string>(
-          JSON.parse(localStorage.getItem("edu_db_deleted_route_ids") || "[]"),
-        );
-        const deletedPickupIds = new Set<string>(
-          JSON.parse(localStorage.getItem("edu_db_deleted_pickup_ids") || "[]"),
-        );
-        const deletedVehicleIds = new Set<string>(
-          JSON.parse(
-            localStorage.getItem("edu_db_deleted_vehicle_ids") || "[]",
-          ),
-        );
-        const deletedDriverIds = new Set<string>(
-          JSON.parse(localStorage.getItem("edu_db_deleted_driver_ids") || "[]"),
-        );
-        const deletedAssignmentIds = new Set<string>(
-          JSON.parse(
-            localStorage.getItem("edu_db_deleted_assignment_ids") || "[]",
-          ),
-        );
-
-        const mergeApiAndLocal = <T extends { id: string | number }>(
-          apiList: T[],
-          localKey: string,
-          deletedSet?: Set<string>,
-        ): T[] => {
-          const saved = localStorage.getItem(localKey);
-          let localList: T[] = [];
-          if (saved) {
-            try {
-              localList = JSON.parse(saved);
-            } catch (e) {
-              console.error("Error parsing local storage key " + localKey, e);
-            }
-          }
-          const merged = [...apiList];
-          if (Array.isArray(localList)) {
-            localList.forEach((localItem: any) => {
-              if (
-                localItem &&
-                localItem.id !== undefined &&
-                localItem.id !== null &&
-                !localItem.isDeleted &&
-                localItem.status !== "Deleted" &&
-                (!deletedSet || !deletedSet.has(String(localItem.id)))
-              ) {
-                if (
-                  !merged.some(
-                    (m) => m.id.toString() === localItem.id.toString(),
-                  )
-                ) {
-                  merged.push(localItem);
-                }
-              }
-            });
-          }
-          return deletedSet
-            ? merged.filter((item: any) => !deletedSet.has(String(item.id)))
-            : merged;
-        };
-
         if (routes) {
-          const mergedRoutes = routes.map((r: any) => {
-            const stored = localStorage.getItem(`route_slab_${r.id}`);
-            let updated = { ...r };
-            if (stored) {
-              try {
-                const parsed = JSON.parse(stored);
-                updated = {
-                  ...r,
-                  minDistanceKm: parsed.minDistanceKm ?? r.minDistanceKm,
-                  minBaseFare: parsed.minBaseFare ?? r.minBaseFare,
-                  ratePerKm: parsed.ratePerKm ?? r.ratePerKm,
-                  acMinBaseFare: parsed.acMinBaseFare ?? r.acMinBaseFare,
-                  acRatePerKm: parsed.acRatePerKm ?? r.acRatePerKm,
-                };
-              } catch (e) {
-                console.error(e);
-              }
-            }
-            return {
-              id: (updated.id || updated.routeId || "").toString(),
-              routeCode: updated.routeCode || "",
-              routeName: updated.routeName || "",
-              routeStart: updated.routeStart || updated.startLocation || "",
-              routeEnd: updated.routeEnd || updated.endLocation || "",
+          const validRoutes = routes
+            .map((r: any) => ({
+              id: (r.id || r.routeId || "").toString(),
+              routeCode: r.routeCode || "",
+              routeName: r.routeName || "",
+              routeStart: r.routeStart || r.startLocation || "",
+              routeEnd: r.routeEnd || r.endLocation || "",
               totalDistanceKm: Number(
-                updated.totalDistanceKm !== undefined
-                  ? updated.totalDistanceKm
-                  : updated.distanceKm !== undefined
-                    ? updated.distanceKm
+                r.totalDistanceKm !== undefined
+                  ? r.totalDistanceKm
+                  : r.distanceKm !== undefined
+                    ? r.distanceKm
                     : 0,
               ),
               estimatedTimeMinutes: Number(
-                updated.estimatedTimeMinutes !== undefined
-                  ? updated.estimatedTimeMinutes
-                  : updated.estimatedDurationMinutes !== undefined
-                    ? updated.estimatedDurationMinutes
+                r.estimatedTimeMinutes !== undefined
+                  ? r.estimatedTimeMinutes
+                  : r.estimatedDurationMinutes !== undefined
+                    ? r.estimatedDurationMinutes
                     : 0,
               ),
               minDistanceKm: Number(
-                updated.minDistanceKm !== undefined
-                  ? updated.minDistanceKm
-                  : updated.minRangeKm !== undefined
-                    ? updated.minRangeKm
-                    : updated.minRange !== undefined
-                      ? updated.minRange
+                r.minDistanceKm !== undefined
+                  ? r.minDistanceKm
+                  : r.minRangeKm !== undefined
+                    ? r.minRangeKm
+                    : r.minRange !== undefined
+                      ? r.minRange
                       : 5,
               ),
               minBaseFare: Number(
-                updated.minBaseFare !== undefined
-                  ? updated.minBaseFare
-                  : updated.nonAcBaseFare !== undefined
-                    ? updated.nonAcBaseFare
+                r.minBaseFare !== undefined
+                  ? r.minBaseFare
+                  : r.nonAcBaseFare !== undefined
+                    ? r.nonAcBaseFare
                     : 1000,
               ),
               ratePerKm: Number(
-                updated.ratePerKm !== undefined
-                  ? updated.ratePerKm
-                  : updated.nonAcRateAddlKm !== undefined
-                    ? updated.nonAcRateAddlKm
-                    : updated.nonAcRatePerKm !== undefined
-                      ? updated.nonAcRatePerKm
+                r.ratePerKm !== undefined
+                  ? r.ratePerKm
+                  : r.nonAcRateAddlKm !== undefined
+                    ? r.nonAcRateAddlKm
+                    : r.nonAcRatePerKm !== undefined
+                      ? r.nonAcRatePerKm
                       : 100,
               ),
               acMinBaseFare: Number(
-                updated.acMinBaseFare !== undefined
-                  ? updated.acMinBaseFare
-                  : updated.acBaseFare !== undefined
-                    ? updated.acBaseFare
+                r.acMinBaseFare !== undefined
+                  ? r.acMinBaseFare
+                  : r.acBaseFare !== undefined
+                    ? r.acBaseFare
                     : 1200,
               ),
               acRatePerKm: Number(
-                updated.acRatePerKm !== undefined
-                  ? updated.acRatePerKm
-                  : updated.acRateAddlKm !== undefined
-                    ? updated.acRateAddlKm
-                    : updated.acRatePerKm !== undefined
-                      ? updated.acRatePerKm
+                r.acRatePerKm !== undefined
+                  ? r.acRatePerKm
+                  : r.acRateAddlKm !== undefined
+                    ? r.acRateAddlKm
+                    : r.acRatePerKm !== undefined
+                      ? r.acRatePerKm
                       : 150,
               ),
-              description: updated.description || "",
-              status: normalizeStatus(updated.status),
-            };
-          });
-          const validRoutes = mergedRoutes.filter(
-            (r: any) =>
-              r.routeName &&
-              r.routeName.trim() !== "" &&
-              r.routeName.toUpperCase() !== "N/A" &&
-              !r.isDeleted &&
-              r.status !== "Deleted" &&
-              !deletedRouteIds.has(String(r.id)) &&
-              !deletedRouteIds.has(String(r.routeId)) &&
-              !deletedRouteIds.has(String(r.routeCode)),
-          );
+              description: r.description || "",
+              status: normalizeStatus(r.status),
+              isDeleted: r.isDeleted,
+            }))
+            .filter(
+              (r: any) =>
+                r.routeName &&
+                r.routeName.trim() !== "" &&
+                r.routeName.toUpperCase() !== "N/A" &&
+                !r.isDeleted &&
+                r.status !== "Deleted",
+            );
           setRouteMasters(validRoutes);
-          localStorage.setItem(
-            "edu_db_route_masters",
-            JSON.stringify(validRoutes),
-          );
         }
         if (points) {
           const mappedPoints = points.map((p: any) => ({
@@ -3182,15 +2592,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             status: normalizeStatus(p.status),
           }));
 
-          const deletedPickupTrack = new Set<string>(
-            JSON.parse(
-              localStorage.getItem("edu_db_deleted_pickup_ids") || "[]",
-            ),
-          );
-          const localStoredPoints: PickupPoint[] = JSON.parse(
-            localStorage.getItem("edu_db_pickup_points") || "[]",
-          );
-
           const activeRoutes = routes || routeMasters || [];
           const validRouteIds = new Set<string>(activeRoutes.map((r: any) => String(r.id || r.routeId)));
           const validRouteNames = new Set<string>(activeRoutes.map((r: any) => (r.routeName || '').trim().toLowerCase()));
@@ -3201,23 +2602,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             return (rId && validRouteIds.has(rId)) || (rName && validRouteNames.has(rName));
           };
 
-          const validMappedPoints = mappedPoints.filter(isValidRouteForPoint);
-
-          // If backend provided points, use validMappedPoints directly as source of truth
-          let finalPickupPoints: PickupPoint[];
-          if (validMappedPoints.length > 0) {
-            finalPickupPoints = validMappedPoints;
-          } else {
-            finalPickupPoints = localStoredPoints.filter(
-              (pt) => isValidRouteForPoint(pt) && !deletedPickupTrack.has(String(pt.id))
-            );
-          }
-
+          const finalPickupPoints = mappedPoints.filter(isValidRouteForPoint);
           setPickupPoints(finalPickupPoints);
-          localStorage.setItem(
-            "edu_db_pickup_points",
-            JSON.stringify(finalPickupPoints),
-          );
         }
         if (vehicles) {
           const mappedVehicles = vehicles.map((v: any) => ({
@@ -3238,33 +2624,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             isAC: v.isAC === true,
             status: normalizeStatus(v.status),
           }));
-          const localStoredVehicles: VehicleMaster[] = JSON.parse(
-            localStorage.getItem("edu_db_vehicle_masters") || "[]",
-          );
           const mergedVehiclesMap = new Map<string, VehicleMaster>();
-          localStoredVehicles.forEach((v) => {
-            if (v && v.vehicleNumber) {
-              mergedVehiclesMap.set(
-                String(v.id || v.vehicleNumber).toLowerCase(),
-                v,
-              );
-            }
-          });
           mappedVehicles.forEach((v: VehicleMaster) => {
             if (v && v.vehicleNumber) {
               const key = String(v.id || v.vehicleNumber).toLowerCase();
-              mergedVehiclesMap.set(key, {
-                ...mergedVehiclesMap.get(key),
-                ...v,
-              });
+              mergedVehiclesMap.set(key, v);
             }
           });
-          const finalVehicles = Array.from(mergedVehiclesMap.values());
-          setVehicleMasters(finalVehicles);
-          localStorage.setItem(
-            "edu_db_vehicle_masters",
-            JSON.stringify(finalVehicles),
-          );
+          setVehicleMasters(Array.from(mergedVehiclesMap.values()));
         }
         if (drivers) {
           const mappedDrivers = drivers.map((d: any) => ({
@@ -3283,10 +2650,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             experienceYears: Number(d.experienceYears || 0),
             status: normalizeStatus(d.status),
           }));
-
-          const localStoredDrivers: DriverMaster[] = JSON.parse(
-            localStorage.getItem("edu_db_driver_masters") || "[]",
-          );
 
           const uniqueDriversMap = new Map<string, DriverMaster>();
           mappedDrivers.forEach((drv: DriverMaster) => {
@@ -3307,45 +2670,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             }
           });
 
-          localStoredDrivers.forEach((localDrv: DriverMaster) => {
-            if (!localDrv) return;
-            const empKey = localDrv.employeeId?.trim().toLowerCase();
-            const nameKey = localDrv.driverName?.trim().toLowerCase();
-            const phoneKey = localDrv.mobileNumber?.trim();
-            const matchEntry = Array.from(uniqueDriversMap.entries()).find(
-              ([, existing]) =>
-                (localDrv.id && String(existing.id) === String(localDrv.id)) ||
-                (empKey &&
-                  existing.employeeId?.trim().toLowerCase() === empKey) ||
-                (nameKey &&
-                  existing.driverName?.trim().toLowerCase() === nameKey),
-            );
-            if (matchEntry) {
-              const [mKey, existing] = matchEntry;
-              uniqueDriversMap.set(mKey, {
-                ...existing,
-                ...localDrv,
-                id: existing.id || localDrv.id,
-                licenseNumber: localDrv.licenseNumber || existing.licenseNumber,
-                licenseExpiryDate:
-                  localDrv.licenseExpiryDate || existing.licenseExpiryDate,
-              });
-            } else if (empKey || nameKey || localDrv.id) {
-              const fallbackKey = empKey
-                ? `emp_${empKey}`
-                : nameKey && phoneKey
-                  ? `np_${nameKey}_${phoneKey}`
-                  : `id_${localDrv.id}`;
-              uniqueDriversMap.set(fallbackKey, localDrv);
-            }
-          });
-
-          const finalDrivers = Array.from(uniqueDriversMap.values());
-          setDriverMasters(finalDrivers);
-          localStorage.setItem(
-            "edu_db_driver_masters",
-            JSON.stringify(finalDrivers),
-          );
+          setDriverMasters(Array.from(uniqueDriversMap.values()));
         }
         let resolvedVehicleAssignments: any[] = [];
         if (assignments) {
@@ -3523,10 +2848,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
           resolvedVehicleAssignments = deduplicatedAssignments;
           setVehicleAssignments(deduplicatedAssignments);
-          localStorage.setItem(
-            "edu_db_vehicle_assignments",
-            JSON.stringify(deduplicatedAssignments),
-          );
         }
         if (maintenance) {
           const mappedMaintenance = maintenance.map((m: any) => {
@@ -3856,9 +3177,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
   useEffect(() => {
     try {
-      localStorage.removeItem("edu_db_student_attendance");
-      localStorage.removeItem("student_attendance");
-      localStorage.removeItem("sms_student_attendance");
     } catch {}
   }, []);
 
@@ -3898,10 +3216,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         const finalAssignments = Array.from(deduplicatedMap.values());
 
         setTeacherAssignments(finalAssignments);
-        localStorage.setItem(
-          "edu_db_teacher_assignments",
-          JSON.stringify(finalAssignments),
-        );
         return finalAssignments;
       }
     } catch (err) {
@@ -3961,10 +3275,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           liveAssignments = Array.from(deduplicatedMap.values());
 
           setTeacherAssignments(liveAssignments);
-          localStorage.setItem(
-            "edu_db_teacher_assignments",
-            JSON.stringify(liveAssignments),
-          );
         }
 
         if (data) {
@@ -4356,10 +3666,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
           setTimetable(mappedData);
           try {
-            localStorage.setItem(
-              "edu_db_timetable",
-              JSON.stringify(mappedData),
-            );
           } catch (e) {}
         }
       } catch (err) {
@@ -4375,20 +3681,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     name?: string,
     phone?: string,
   ): string[] => {
-    try {
-      const raw = localStorage.getItem("edu_db_admission_optional_fees");
-      if (raw) {
-        const store = JSON.parse(raw);
-        if (appId && store[appId] && Array.isArray(store[appId]))
-          return store[appId];
-        if (regNo && store[regNo] && Array.isArray(store[regNo]))
-          return store[regNo];
-        if (name && phone) {
-          const key = `${name.toLowerCase().trim()}_${phone.trim()}`;
-          if (store[key] && Array.isArray(store[key])) return store[key];
-        }
-      }
-    } catch (e) {}
+    const store = optionalFeesCacheRef.current;
+    if (appId && store[appId] && Array.isArray(store[appId]))
+      return store[appId];
+    if (regNo && store[regNo] && Array.isArray(store[regNo]))
+      return store[regNo];
+    if (name && phone) {
+      const key = `${name.toLowerCase().trim()}_${phone.trim()}`;
+      if (store[key] && Array.isArray(store[key])) return store[key];
+    }
     return [];
   };
 
@@ -4400,21 +3701,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     fees?: string[],
   ) => {
     if (!fees || !Array.isArray(fees) || fees.length === 0) return;
-    try {
-      const raw = localStorage.getItem("edu_db_admission_optional_fees");
-      let store = raw ? JSON.parse(raw) : {};
-      if (!store || typeof store !== "object") store = {};
-      if (appId) store[appId] = fees;
-      if (regNo) store[regNo] = fees;
-      if (name && phone) {
-        const key = `${name.toLowerCase().trim()}_${phone.trim()}`;
-        store[key] = fees;
-      }
-      localStorage.setItem(
-        "edu_db_admission_optional_fees",
-        JSON.stringify(store),
-      );
-    } catch (e) {}
+    const store = optionalFeesCacheRef.current;
+    if (appId) store[appId] = fees;
+    if (regNo) store[regNo] = fees;
+    if (name && phone) {
+      const key = `${name.toLowerCase().trim()}_${phone.trim()}`;
+      store[key] = fees;
+    }
   };
 
   const fetchAdmissions = useCallback(async () => {
@@ -5431,8 +4724,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         const deduplicated = Array.from(uniqueMap.values());
         setHomework(deduplicated);
         try {
-          localStorage.setItem("edu_db_homework", JSON.stringify(deduplicated));
-          localStorage.setItem("homework", JSON.stringify(deduplicated));
         } catch (e) {}
       }
     } catch (err) {
@@ -5562,10 +4853,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           );
           setGradeConfigurations(mapped);
           try {
-            localStorage.setItem(
-              "edu_db_grade_configurations",
-              JSON.stringify(mapped),
-            );
           } catch {}
         }
       } catch (err) {
@@ -6154,14 +5441,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           );
           setScholarships(mappedScholarships);
           try {
-            localStorage.setItem(
-              "edu_db_scholarships",
-              JSON.stringify(mappedScholarships),
-            );
-            localStorage.setItem(
-              "scholarships",
-              JSON.stringify(mappedScholarships),
-            );
           } catch (e) {}
         }
 
@@ -6184,14 +5463,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             }));
           setStudentScholarships(mappedStudentScholarships);
           try {
-            localStorage.setItem(
-              "edu_db_student_scholarships",
-              JSON.stringify(mappedStudentScholarships),
-            );
-            localStorage.setItem(
-              "student_scholarships",
-              JSON.stringify(mappedStudentScholarships),
-            );
           } catch (e) {}
         }
 
@@ -6212,11 +5483,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           }));
           setDiscounts(mappedDiscounts);
           try {
-            localStorage.setItem(
-              "edu_db_discounts",
-              JSON.stringify(mappedDiscounts),
-            );
-            localStorage.setItem("discounts", JSON.stringify(mappedDiscounts));
           } catch (e) {}
         }
 
@@ -6235,14 +5501,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             }));
           setStudentDiscounts(mappedStudentDiscounts);
           try {
-            localStorage.setItem(
-              "edu_db_student_discounts",
-              JSON.stringify(mappedStudentDiscounts),
-            );
-            localStorage.setItem(
-              "student_discounts",
-              JSON.stringify(mappedStudentDiscounts),
-            );
           } catch (e) {}
         }
 
@@ -6264,8 +5522,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           }));
           setFineRules(mappedFineRules);
           try {
-            localStorage.setItem("edu_db_fine_rules", JSON.stringify(mappedFineRules));
-            localStorage.setItem("fine_rules", JSON.stringify(mappedFineRules));
           } catch (e) {}
         }
 
@@ -6300,11 +5556,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         if (headsRes.status === "fulfilled") {
           setFeeHeads(cleanHeads);
           try {
-            localStorage.setItem("fee_heads", JSON.stringify(cleanHeads));
-            localStorage.setItem(
-              "edu_db_fee_heads",
-              JSON.stringify(cleanHeads),
-            );
           } catch (e) {}
         }
         if (structsRes.status === "fulfilled") {
@@ -6356,14 +5607,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
           setDynamicFeeStructures(validStructs);
           try {
-            localStorage.setItem(
-              "dynamic_fee_structures",
-              JSON.stringify(validStructs),
-            );
-            localStorage.setItem(
-              "edu_db_dynamic_fee_structures",
-              JSON.stringify(validStructs),
-            );
           } catch (e) {}
         }
         setDbAssignments(assignments);
@@ -6443,11 +5686,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             });
           });
           try {
-            localStorage.setItem("fee_payments", JSON.stringify(freshPayments));
-            localStorage.setItem(
-              "edu_db_fee_payments",
-              JSON.stringify(freshPayments),
-            );
           } catch (e) {}
         }
 
@@ -6493,14 +5731,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         if (hostelFeesRes.status === "fulfilled" && Array.isArray(hostelFees) && mappedHostelFees.length > 0) {
           setFinanceHostelConfigs(mappedHostelFees);
           try {
-            localStorage.setItem(
-              "finance_hostel_configs",
-              JSON.stringify(mappedHostelFees),
-            );
-            localStorage.setItem(
-              "edu_db_finance_hostel_configs",
-              JSON.stringify(mappedHostelFees),
-            );
           } catch (e) {}
         }
 
@@ -6527,10 +5757,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             );
             setHostelBlocks(mappedBlocks);
             try {
-              localStorage.setItem(
-                "hostel_blocks",
-                JSON.stringify(mappedBlocks),
-              );
             } catch (e) {}
           }
           if (
@@ -6548,7 +5774,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             }));
             setHostelRooms(mappedRooms);
             try {
-              localStorage.setItem("hostel", JSON.stringify(mappedRooms));
             } catch (e) {}
           }
           if (
@@ -6576,14 +5801,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
               }));
             setStudentHostelAssignments(mappedAllocs);
             try {
-              localStorage.setItem(
-                "student_hostel_assignments",
-                JSON.stringify(mappedAllocs),
-              );
-              localStorage.setItem(
-                "edu_db_student_hostel_assignments",
-                JSON.stringify(mappedAllocs),
-              );
             } catch (e) {}
           }
         } catch (e) {}
@@ -6614,14 +5831,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             });
 
             try {
-              localStorage.setItem(
-                "edu_db_finance_uniform_configs",
-                JSON.stringify(combined),
-              );
-              localStorage.setItem(
-                "finance_uniform_configs",
-                JSON.stringify(combined),
-              );
             } catch (e) {}
 
             return combined;
@@ -6652,7 +5861,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
               approvedBy:
                 apiItem.approvedBy ||
                 (apiItem.status === "Approved"
-                  ? "Dr. Eleanor Vance (Principal)"
+                  ? "Admin"
                   : "Pending Admin Review"),
               refundMode:
                 apiItem.paymentMode || apiItem.refundMode || "Bank Transfer",
@@ -7293,31 +6502,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             }
 
             setCertificateTemplates(parsedTemplates);
-            localStorage.setItem(
-              "edu_db_certificate_templates_v2",
-              JSON.stringify(parsedTemplates),
-            );
-            localStorage.setItem(
-              "edu_db_certificate_types",
-              JSON.stringify(parsedTypes),
-            );
             if (parsedSignatories.length > 0) {
-              localStorage.setItem(
-                "edu_db_certificate_signatories",
-                JSON.stringify(parsedSignatories),
-              );
             }
             if (parsedSeal) {
-              localStorage.setItem(
-                "edu_db_certificate_seal",
-                JSON.stringify(parsedSeal),
-              );
             }
             setGeneratedCertificates(parsedIssued);
-            localStorage.setItem(
-              "edu_db_generated_certificates",
-              JSON.stringify(parsedIssued),
-            );
             if (parsedAlumni.length > 0) {
               setAlumniRecords((prev) => {
                 const map = new Map<string, AlumniRecord>();
@@ -8137,7 +7326,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       const next = Array.from(map.values()).sort(
         (a, b) => new Date(b.issueDate).getTime() - new Date(a.issueDate).getTime(),
       );
-      localStorage.setItem("edu_db_generated_certificates", JSON.stringify(next));
       syncCertificatesToDb(next).catch(() => {});
       setTimeout(() => {
         try {
@@ -8151,7 +7339,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   const deleteGeneratedCertificate = async (id: string) => {
     setGeneratedCertificates((prev) => {
       const next = prev.filter((r) => r.id !== id);
-      localStorage.setItem("edu_db_generated_certificates", JSON.stringify(next));
       syncCertificatesToDb(next).catch(() => {});
       setTimeout(() => {
         try {
@@ -8175,16 +7362,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         const dbSeal = (raw.seal && typeof raw.seal === 'object') ? raw.seal : null;
 
         setGeneratedCertificates(dbIssued);
-        localStorage.setItem("edu_db_generated_certificates", JSON.stringify(dbIssued));
         setCertificateTemplates(dbTemplates);
-        localStorage.setItem("edu_db_certificate_templates_v2", JSON.stringify(dbTemplates));
-        localStorage.setItem("edu_db_certificate_types", JSON.stringify(dbTypes));
-        localStorage.setItem("edu_db_certificate_placeholders", JSON.stringify(dbPlaceholders));
         if (dbSignatories.length > 0) {
-          localStorage.setItem("edu_db_certificate_signatories", JSON.stringify(dbSignatories));
         }
         if (dbSeal) {
-          localStorage.setItem("edu_db_certificate_seal", JSON.stringify(dbSeal));
         }
         if (Array.isArray(raw.alumni)) {
           setAlumniRecords((prev) => {
@@ -8198,16 +7379,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           });
         }
       } else {
-        // Do not wipe localStorage with empty values if local storage already has valid configurations
-        const hasExisting = localStorage.getItem("edu_db_certificate_templates_v2") || localStorage.getItem("edu_db_certificate_types");
-        if (!hasExisting) {
-          setGeneratedCertificates([]);
-          localStorage.setItem("edu_db_generated_certificates", JSON.stringify([]));
-          setCertificateTemplates([]);
-          localStorage.setItem("edu_db_certificate_templates_v2", JSON.stringify([]));
-          localStorage.setItem("edu_db_certificate_types", JSON.stringify([]));
-          localStorage.setItem("edu_db_certificate_placeholders", JSON.stringify([]));
-        }
+        setGeneratedCertificates([]);
+        setCertificateTemplates([]);
       }
       try {
         window.dispatchEvent(new Event("certificates_updated"));
@@ -8234,8 +7407,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         }
         return a;
       });
-      localStorage.setItem("alumni_records", JSON.stringify(next));
-      localStorage.setItem("edu_db_alumni_records", JSON.stringify(next));
       syncCertificatesToDb(undefined, undefined, next).catch(() => {});
       return next;
     });
@@ -8315,8 +7486,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       };
       setAlumniRecords((prev) => {
         const next = [newAlumni, ...prev];
-        localStorage.setItem("alumni_records", JSON.stringify(next));
-        localStorage.setItem("edu_db_alumni_records", JSON.stringify(next));
         syncCertificatesToDb(undefined, undefined, next).catch(() => {});
         return next;
       });
@@ -8504,10 +7673,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         return cls;
       });
 
-      localStorage.setItem(
-        "edu_db_academic_classes",
-        JSON.stringify(nextClasses),
-      );
       return nextClasses;
     });
 
@@ -10965,8 +10130,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     setHostelBeds((prev) => prev.filter((b) => b.id !== id));
   };
 
-  const [periodSettings, setPeriodSettings] = useState<PeriodSetting[]>(() =>
-    getStored("period_settings", defaultPeriodSettings),
+  const [periodSettings, setPeriodSettings] = useState<PeriodSetting[]>(
+    defaultPeriodSettings,
   );
   const [teacherAssignments, setTeacherAssignments] = useState<
     TeacherAssignment[]
@@ -11210,7 +10375,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
       const updated = [...filtered, ...newPeriods];
       try {
-        localStorage.setItem("edu_db_period_settings", JSON.stringify(updated));
       } catch (e) {}
       return updated;
     });
@@ -11942,7 +11106,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           (!newPayment.receiptNo || p.receiptNo !== newPayment.receiptNo),
       );
       const next = [newPayment, ...filtered];
-      localStorage.setItem("edu_db_fee_payments", JSON.stringify(next));
       return next;
     });
 
@@ -12003,16 +11166,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     }
 
     setStudentFeeInstallments(nextInstallments);
-    localStorage.setItem(
-      "edu_db_student_fee_installments",
-      JSON.stringify(nextInstallments),
-    );
 
     setStudentFeeLedgers(nextLedgers);
-    localStorage.setItem(
-      "edu_db_student_fee_ledgers",
-      JSON.stringify(nextLedgers),
-    );
 
     // Synchronize Student Balance from updated ledgers
     const remainingTotalDue = nextLedgers
@@ -12391,8 +11546,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         return c;
       });
       try {
-        localStorage.setItem("financial_categories", JSON.stringify(next));
-        localStorage.setItem("edu_db_financial_categories", JSON.stringify(next));
       } catch (e) {}
       return next;
     });
@@ -12402,8 +11555,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     setFinancialAccounts((prev) => {
       const next = prev.filter((a) => String(a.id) !== String(id));
       try {
-        localStorage.setItem("financial_accounts", JSON.stringify(next));
-        localStorage.setItem("edu_db_financial_accounts", JSON.stringify(next));
       } catch (e) {}
       return next;
     });
@@ -12421,11 +11572,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     setFinancialCategories((prev) => {
       const next = prev.filter((c) => String(c.id) !== String(id));
       try {
-        localStorage.setItem("financial_categories", JSON.stringify(next));
-        localStorage.setItem(
-          "edu_db_financial_categories",
-          JSON.stringify(next),
-        );
       } catch (e) {}
       return next;
     });
@@ -12618,7 +11764,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       setFeeHeads((prev) => {
         const next = deduplicateFeeHeads([newHead, ...prev]);
         try {
-          localStorage.setItem("fee_heads", JSON.stringify(next));
         } catch (e) {}
         return next;
       });
@@ -12636,7 +11781,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       setFeeHeads((prev) => {
         const next = deduplicateFeeHeads([newHead, ...prev]);
         try {
-          localStorage.setItem("fee_heads", JSON.stringify(next));
         } catch (e) {}
         return next;
       });
@@ -12676,7 +11820,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         prev.map((f) => (String(f.id) === stringId ? { ...f, ...updates } : f)),
       );
       try {
-        localStorage.setItem("fee_heads", JSON.stringify(next));
       } catch (e) {}
       return next;
     });
@@ -12793,8 +11936,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     setFeeHeads((prev) => {
       const next = prev.filter((f) => String(f.id) !== stringId);
       try {
-        localStorage.setItem("fee_heads", JSON.stringify(next));
-        localStorage.setItem("edu_db_fee_heads", JSON.stringify(next));
       } catch (e) {}
       return next;
     });
@@ -12862,14 +12003,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           .filter(Boolean) as StudentFeeAssignment[];
 
         try {
-          localStorage.setItem(
-            "student_fee_assignments",
-            JSON.stringify(nextAssigns),
-          );
-          localStorage.setItem(
-            "edu_db_student_fee_assignments",
-            JSON.stringify(nextAssigns),
-          );
         } catch (e) {}
         return nextAssigns;
       });
@@ -12890,11 +12023,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       });
 
       try {
-        localStorage.setItem("dynamic_fee_structures", JSON.stringify(updated));
-        localStorage.setItem(
-          "edu_db_dynamic_fee_structures",
-          JSON.stringify(updated),
-        );
       } catch (e) {}
 
       // Persist updated fee structures to backend so changes are saved in MySQL
@@ -12936,7 +12064,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           : f,
       );
       try {
-        localStorage.setItem("fee_heads", JSON.stringify(next));
       } catch (e) {}
       return next;
     });
@@ -13113,11 +12240,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       });
       const updated = [...filtered, newDfs];
       try {
-        localStorage.setItem("dynamic_fee_structures", JSON.stringify(updated));
-        localStorage.setItem(
-          "edu_db_dynamic_fee_structures",
-          JSON.stringify(updated),
-        );
       } catch (e) {}
       return updated;
     });
@@ -13148,11 +12270,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         String(d.id) === String(id) ? updatedDfs : d,
       );
       try {
-        localStorage.setItem("dynamic_fee_structures", JSON.stringify(next));
-        localStorage.setItem(
-          "edu_db_dynamic_fee_structures",
-          JSON.stringify(next),
-        );
       } catch (e) {}
       return next;
     });
@@ -13178,14 +12295,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       const filtered = prev.filter((d) => String(d.id) !== String(id));
       remainingStructures = filtered;
       try {
-        localStorage.setItem(
-          "dynamic_fee_structures",
-          JSON.stringify(filtered),
-        );
-        localStorage.setItem(
-          "edu_db_dynamic_fee_structures",
-          JSON.stringify(filtered),
-        );
       } catch (e) {}
       return filtered;
     });
@@ -13201,14 +12310,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         return true;
       });
       try {
-        localStorage.setItem(
-          "student_fee_assignments",
-          JSON.stringify(filtered),
-        );
-        localStorage.setItem(
-          "edu_db_student_fee_assignments",
-          JSON.stringify(filtered),
-        );
       } catch (e) {}
       return filtered;
     });
@@ -14775,13 +13876,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         item.headId === "FH-TRP";
 
       if (isTransportItem) {
-        const configuredTransportPolicy =
-          (typeof window !== "undefined" &&
-            window.localStorage?.getItem("transport_fee_billing_policy")) ||
-          "Term-wise";
         if (
           isFullAnnual ||
-          configuredTransportPolicy === "One-Time" ||
           (item as any).feePlan === "Annual" ||
           (item as any).billingType === "One-time"
         ) {
@@ -15858,33 +14954,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         (activeTa as any).pickupPointName,
     );
 
-    const routesPool =
-      routeMasters && routeMasters.length > 0
-        ? routeMasters
-        : (() => {
-            try {
-              const raw =
-                localStorage.getItem("edu_db_route_masters") ||
-                localStorage.getItem("route_masters");
-              return raw ? JSON.parse(raw) : [];
-            } catch {
-              return [];
-            }
-          })();
-
-    const pointsPool =
-      pickupPoints && pickupPoints.length > 0
-        ? pickupPoints
-        : (() => {
-            try {
-              const raw =
-                localStorage.getItem("edu_db_pickup_points") ||
-                localStorage.getItem("pickup_points");
-              return raw ? JSON.parse(raw) : [];
-            } catch {
-              return [];
-            }
-          })();
+    const routesPool = routeMasters || [];
+    const pointsPool = pickupPoints || [];
 
     const rObj = routesPool.find((r: any) => {
       const rIdNorm = normalizeKey(r.id || (r as any).routeId);
@@ -19486,17 +18557,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         "RM-" + Math.floor(100 + Math.random() * 900)
       ).toString();
 
-      localStorage.setItem(
-        `route_slab_${id}`,
-        JSON.stringify({
-          minDistanceKm: r.minDistanceKm ?? 5,
-          minBaseFare: r.minBaseFare ?? 1000,
-          ratePerKm: r.ratePerKm ?? 100,
-          acMinBaseFare: (r as any).acMinBaseFare ?? 1200,
-          acRatePerKm: (r as any).acRatePerKm ?? 150,
-        }),
-      );
-
       const newRoute: RouteMaster = {
         ...r,
         ...backendData,
@@ -19521,19 +18581,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         `Added ${newRoute.routeName} (${newRoute.routeCode})`,
       );
     } catch (err) {
-      addToast("error", "API Sync Failed", "Operating in local fallback mode");
+      addToast("error", "API Sync Failed", "Unable to sync route with server");
       const id = "RM-" + Math.floor(100 + Math.random() * 900);
-
-      localStorage.setItem(
-        `route_slab_${id}`,
-        JSON.stringify({
-          minDistanceKm: r.minDistanceKm ?? 5,
-          minBaseFare: r.minBaseFare ?? 1000,
-          ratePerKm: r.ratePerKm ?? 100,
-          acMinBaseFare: (r as any).acMinBaseFare ?? 1200,
-          acRatePerKm: (r as any).acRatePerKm ?? 150,
-        }),
-      );
 
       const newRoute: RouteMaster = {
         ...r,
@@ -19606,94 +18655,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
       await TransportAPI.updateRouteApi(id, payload);
 
-      const currentStored = localStorage.getItem(`route_slab_${id}`);
-      let parsed = {
-        minDistanceKm: 5,
-        minBaseFare: 1000,
-        ratePerKm: 100,
-        acMinBaseFare: 1200,
-        acRatePerKm: 150,
-      };
-      if (currentStored) {
-        try {
-          parsed = JSON.parse(currentStored);
-        } catch {}
-      }
-      localStorage.setItem(
-        `route_slab_${id}`,
-        JSON.stringify({
-          minDistanceKm:
-            updates.minDistanceKm !== undefined
-              ? updates.minDistanceKm
-              : parsed.minDistanceKm,
-          minBaseFare:
-            updates.minBaseFare !== undefined
-              ? updates.minBaseFare
-              : parsed.minBaseFare,
-          ratePerKm:
-            updates.ratePerKm !== undefined
-              ? updates.ratePerKm
-              : parsed.ratePerKm,
-          acMinBaseFare:
-            (updates as any).acMinBaseFare !== undefined
-              ? (updates as any).acMinBaseFare
-              : parsed.acMinBaseFare,
-          acRatePerKm:
-            (updates as any).acRatePerKm !== undefined
-              ? (updates as any).acRatePerKm
-              : parsed.acRatePerKm,
-        }),
-      );
-
       setRouteMasters((prev) =>
         prev.map((r) => (r.id === id ? { ...r, ...updates } : r)),
       );
       logActivity("Updated Transport Route", `Updated Route ID ${id}`);
     } catch (err) {
-      addToast("error", "API Sync Failed", "Operating in local fallback mode");
-
-      const currentStored = localStorage.getItem(`route_slab_${id}`);
-      let parsed = {
-        minDistanceKm: 5,
-        minBaseFare: 1000,
-        ratePerKm: 100,
-        acMinBaseFare: 1200,
-        acRatePerKm: 150,
-      };
-      if (currentStored) {
-        try {
-          parsed = JSON.parse(currentStored);
-        } catch {}
-      }
-      localStorage.setItem(
-        `route_slab_${id}`,
-        JSON.stringify({
-          minDistanceKm:
-            updates.minDistanceKm !== undefined
-              ? updates.minDistanceKm
-              : parsed.minDistanceKm,
-          minBaseFare:
-            updates.minBaseFare !== undefined
-              ? updates.minBaseFare
-              : parsed.minBaseFare,
-          ratePerKm:
-            updates.ratePerKm !== undefined
-              ? updates.ratePerKm
-              : parsed.ratePerKm,
-          acMinBaseFare:
-            (updates as any).acMinBaseFare !== undefined
-              ? (updates as any).acMinBaseFare
-              : parsed.acMinBaseFare,
-          acRatePerKm:
-            (updates as any).acRatePerKm !== undefined
-              ? (updates as any).acRatePerKm
-              : parsed.acRatePerKm,
-        }),
-      );
-
-      setRouteMasters((prev) =>
-        prev.map((r) => (r.id === id ? { ...r, ...updates } : r)),
-      );
+      addToast("error", "API Sync Failed", "Failed to update transport route");
     }
   };
 
@@ -19708,19 +18675,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     const routeCode = targetRoute?.routeCode;
     const routeName = targetRoute?.routeName;
     const routeId = targetRoute?.id ? String(targetRoute.id) : cleanId;
-
-    // Immediately record in deleted track set so fetch re-hydrations won't bring it back
-    const deletedTrack = new Set<string>(
-      JSON.parse(localStorage.getItem("edu_db_deleted_route_ids") || "[]"),
-    );
-    deletedTrack.add(cleanId);
-    if (routeId) deletedTrack.add(String(routeId));
-    if (routeCode) deletedTrack.add(String(routeCode));
-    if (routeName) deletedTrack.add(String(routeName));
-    localStorage.setItem(
-      "edu_db_deleted_route_ids",
-      JSON.stringify(Array.from(deletedTrack)),
-    );
 
     try {
       // Find all pickup points belonging to this route and delete them from the backend
@@ -19787,7 +18741,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             (routeCode ? r.routeCode !== routeCode : true) &&
             (routeName ? r.routeName !== routeName : true),
         );
-        localStorage.setItem("edu_db_route_masters", JSON.stringify(next));
         return next;
       });
       setPickupPoints((prev) => {
@@ -19798,7 +18751,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             (routeCode ? p.routeName !== routeCode : true) &&
             (routeName ? p.routeName !== routeName : true),
         );
-        localStorage.setItem("edu_db_pickup_points", JSON.stringify(next));
         return next;
       });
       setVehicleAssignments((prev) => {
@@ -19808,10 +18760,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             String(a.routeId) !== cleanId &&
             (routeCode ? a.routeName !== routeCode : true) &&
             (routeName ? a.routeName !== routeName : true),
-        );
-        localStorage.setItem(
-          "edu_db_vehicle_assignments",
-          JSON.stringify(next),
         );
         return next;
       });
@@ -19949,7 +18897,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       } as any;
       setPickupPoints((prev) => {
         const next = [...prev.filter((pt) => pt.id !== newPt.id), newPt];
-        localStorage.setItem("edu_db_pickup_points", JSON.stringify(next));
         return next;
       });
       logActivity(
@@ -19971,7 +18918,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       } as any;
       setPickupPoints((prev) => {
         const next = [...prev.filter((pt) => pt.id !== newPt.id), newPt];
-        localStorage.setItem("edu_db_pickup_points", JSON.stringify(next));
         return next;
       });
     }
@@ -19983,7 +18929,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   ) => {
     setPickupPoints((prev) => {
       const next = prev.map((p) => (p.id === id ? { ...p, ...updates } : p));
-      localStorage.setItem("edu_db_pickup_points", JSON.stringify(next));
       return next;
     });
 
@@ -20058,23 +19003,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     const pName = targetPt?.pickupName;
     const rId = targetPt?.routeId;
 
-    const deletedTrack = new Set<string>(
-      JSON.parse(localStorage.getItem("edu_db_deleted_pickup_ids") || "[]"),
+    setPickupPoints((prev) =>
+      prev.filter((pt) => String(pt.id) !== cleanId && pt.id !== id),
     );
-    deletedTrack.add(cleanId);
-    if (pName && rId) deletedTrack.add((pName + "_" + rId).toLowerCase());
-    localStorage.setItem(
-      "edu_db_deleted_pickup_ids",
-      JSON.stringify(Array.from(deletedTrack)),
-    );
-
-    setPickupPoints((prev) => {
-      const next = prev.filter(
-        (pt) => String(pt.id) !== cleanId && pt.id !== id,
-      );
-      localStorage.setItem("edu_db_pickup_points", JSON.stringify(next));
-      return next;
-    });
 
     if (targetPt) {
       setStudentTransports((prev) =>
@@ -20740,10 +19671,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
               } as DriverMaster,
             ];
         try {
-          localStorage.setItem(
-            "edu_db_driver_masters",
-            JSON.stringify(finalList),
-          );
         } catch {}
         return finalList;
       };
@@ -20789,7 +19716,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             d.employeeId?.toLowerCase() !== id.toLowerCase() &&
             d.driverName?.toLowerCase() !== id.toLowerCase(),
         );
-        localStorage.setItem("edu_db_driver_masters", JSON.stringify(next));
         return next;
       });
 
@@ -21256,10 +20182,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       const nextState = deactivateConflicts(prev).map((a) =>
         a.id === id ? sanitized : a,
       );
-      localStorage.setItem(
-        "edu_db_vehicle_assignments",
-        JSON.stringify(nextState),
-      );
       return nextState;
     });
 
@@ -21462,28 +20384,16 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const getPendingLibraryFineDues = (stId: string): number => {
-    try {
-      const s = localStorage.getItem("edu_db_library_fines");
-      if (!s) return 0;
-      const fines = JSON.parse(s);
-      const stObj = students.find((st) => st.id === stId);
-      const admNo = stObj?.admissionNo || stId;
-      const stName = stObj
-        ? `${stObj.firstName} ${stObj.lastName}`.toLowerCase()
-        : "";
-
-      return fines
-        .filter(
-          (f: any) =>
-            f.paymentStatus === "Unpaid" &&
-            (f.memberId === stId ||
-              f.memberId === admNo ||
-              (stName && (f.memberName || "").toLowerCase() === stName)),
-        )
-        .reduce((sum: number, f: any) => sum + (f.fineAmount || 0), 0);
-    } catch {
-      return 0;
-    }
+    const stObj = students.find((st) => st.id === stId);
+    const admNo = stObj?.admissionNo || stId;
+    return (bookIssues || [])
+      .filter(
+        (bi: any) =>
+          (bi.studentId === stId || bi.memberId === stId || bi.memberId === admNo) &&
+          !(bi as any).finePaid &&
+          Number((bi as any).fineAmount || (bi as any).fine || 0) > 0,
+      )
+      .reduce((sum: number, bi: any) => sum + Number((bi as any).fineAmount || (bi as any).fine || 0), 0);
   };
 
   // DYNAMIC FEE CALCULATION ENGINE
@@ -22164,7 +21074,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       } else {
         next = [...prev, updatedLedger];
       }
-      localStorage.setItem("edu_db_student_fee_ledgers", JSON.stringify(next));
       return next;
     });
 
@@ -22178,10 +21087,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           ),
       );
       const next = [...other, ...(updatedLedger.installments || [])];
-      localStorage.setItem(
-        "edu_db_student_fee_installments",
-        JSON.stringify(next),
-      );
       return next;
     });
 
@@ -22270,7 +21175,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       } else {
         next = [...prev, updatedLedger];
       }
-      localStorage.setItem("edu_db_student_fee_ledgers", JSON.stringify(next));
       return next;
     });
 
@@ -22284,10 +21188,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           ),
       );
       const next = [...other, ...(updatedLedger.installments || [])];
-      localStorage.setItem(
-        "edu_db_student_fee_installments",
-        JSON.stringify(next),
-      );
       return next;
     });
 
@@ -22396,7 +21296,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       } else {
         next = [...prev, updatedLedger];
       }
-      localStorage.setItem("edu_db_student_fee_ledgers", JSON.stringify(next));
       return next;
     });
 
@@ -22410,10 +21309,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           ),
       );
       const next = [...other, ...(updatedLedger.installments || [])];
-      localStorage.setItem(
-        "edu_db_student_fee_installments",
-        JSON.stringify(next),
-      );
       return next;
     });
 
@@ -22502,7 +21397,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       } else {
         next = [...prev, updatedLedger];
       }
-      localStorage.setItem("edu_db_student_fee_ledgers", JSON.stringify(next));
       return next;
     });
 
@@ -22516,10 +21410,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           ),
       );
       const next = [...other, ...(updatedLedger.installments || [])];
-      localStorage.setItem(
-        "edu_db_student_fee_installments",
-        JSON.stringify(next),
-      );
       return next;
     });
 
@@ -23314,7 +22204,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   const saveGradeConfiguration = useCallback((grades: GradeConfig[]) => {
     setGradeConfigurations(grades);
     try {
-      localStorage.setItem("edu_db_grade_configurations", JSON.stringify(grades));
     } catch {}
     logActivity("Saved Grade Configurations", `Updated grade range settings`);
   }, [logActivity]);
@@ -23864,7 +22753,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           ),
       );
       try {
-        localStorage.setItem("edu_db_timetable", JSON.stringify(updated));
       } catch (e) {}
       return updated;
     });
@@ -23917,7 +22805,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       );
       const updated = [...filtered, ...newSlots];
       try {
-        localStorage.setItem("edu_db_timetable", JSON.stringify(updated));
       } catch (e) {}
       return updated;
     });
@@ -24017,7 +22904,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         return hIdStr !== targetIdStr && hNumStr !== numericIdStr;
       });
       try {
-        localStorage.setItem("edu_db_homework", JSON.stringify(updated));
       } catch {}
       return updated;
     });
@@ -25084,14 +23970,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       const filtered = current.filter((c) => c && c.id !== newConfig.id);
       const updated = [newConfig, ...filtered];
       try {
-        localStorage.setItem(
-          "edu_db_finance_uniform_configs",
-          JSON.stringify(updated),
-        );
-        localStorage.setItem(
-          "finance_uniform_configs",
-          JSON.stringify(updated),
-        );
       } catch (e) {}
       return updated;
     });
@@ -25133,14 +24011,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         return c;
       });
       try {
-        localStorage.setItem(
-          "edu_db_finance_uniform_configs",
-          JSON.stringify(updated),
-        );
-        localStorage.setItem(
-          "finance_uniform_configs",
-          JSON.stringify(updated),
-        );
       } catch (e) {}
       return updated;
     });
@@ -25160,14 +24030,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       const current = Array.isArray(prev) ? prev : [];
       const updated = current.filter((c) => c.id !== id);
       try {
-        localStorage.setItem(
-          "edu_db_finance_uniform_configs",
-          JSON.stringify(updated),
-        );
-        localStorage.setItem(
-          "finance_uniform_configs",
-          JSON.stringify(updated),
-        );
       } catch (e) {}
       return updated;
     });
@@ -25507,12 +24369,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
     setLeaveApplications((prev) => {
       const updated = [newApp, ...prev];
-      localStorage.setItem(
-        "edu_db_leave_applications",
-        JSON.stringify(updated),
-      );
-      localStorage.setItem("leave_applications", JSON.stringify(updated));
-      localStorage.setItem("sms_leave_applications", JSON.stringify(updated));
       return updated;
     });
   };
@@ -27011,10 +25867,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   ) => {
     setCertificateTemplates((prev) => {
       const next = prev.map((t) => (t.id === id ? { ...t, ...updates } : t));
-      localStorage.setItem(
-        "edu_db_certificate_templates",
-        JSON.stringify(next),
-      );
       return next;
     });
   };
@@ -27022,7 +25874,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   const issueTransferCertificate = (tc: TcRecord) => {
     setTcRegister((prev) => {
       const next = [tc, ...prev.filter((r) => r.studentId !== tc.studentId)];
-      localStorage.setItem("edu_db_tc_register", JSON.stringify(next));
       return next;
     });
   };
@@ -27059,7 +25910,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         }
         return r;
       });
-      localStorage.setItem("edu_db_tc_register", JSON.stringify(next));
       return next;
     });
   };
@@ -27129,7 +25979,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           );
           const updated = [...filtered, ...mappedSlots];
           try {
-            localStorage.setItem("edu_db_timetable", JSON.stringify(updated));
           } catch (e) {}
           return updated;
         });
@@ -27436,7 +26285,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         next = [newMark, ...next.filter((m) => m.id !== newMark.id)];
         successCount++;
       });
-      localStorage.setItem("edu_db_exam_marks", JSON.stringify(next));
       return next;
     });
 
@@ -27492,10 +26340,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         next = [newAssign, ...next.filter((a) => a.id !== newAssign.id)];
         successCount++;
       });
-      localStorage.setItem(
-        "edu_db_student_fee_assignments",
-        JSON.stringify(next),
-      );
       return next;
     });
 
