@@ -84,6 +84,43 @@ interface StudentHistoryPayload {
   }>;
 }
 
+function isEventOpenForStudentRegistration(
+  ev: SportsEventDto,
+  today: string,
+  studentClassLower: string,
+  registeredEventIds: Set<number>,
+  academicYearFilter?: string,
+  sportIdFilter?: string,
+): boolean {
+  const status = (ev.eventStatus || '').trim();
+  if (status === 'Completed' || status === 'Cancelled') return false;
+  if (academicYearFilter && ev.academicYear && ev.academicYear !== academicYearFilter) return false;
+  if (sportIdFilter && Number(sportIdFilter) !== ev.sportId) return false;
+  if (registeredEventIds.has(ev.eventId)) return false;
+
+  const start = ev.registrationStartDate ? String(ev.registrationStartDate).split('T')[0] : '';
+  const deadline = ev.registrationDeadline ? String(ev.registrationDeadline).split('T')[0] : '';
+  const eventDate = ev.eventDate ? String(ev.eventDate).split('T')[0] : '';
+  if (start && today < start) return false;
+  if (deadline && today > deadline) return false;
+  if (!deadline && eventDate && today > eventDate) return false;
+  if (
+    ev.participantType !== 'Team' &&
+    typeof ev.maxParticipants === 'number' &&
+    typeof ev.participantsCount === 'number' &&
+    ev.participantsCount >= ev.maxParticipants
+  ) {
+    return false;
+  }
+  const eligible = Array.isArray(ev.eligibleClasses)
+    ? ev.eligibleClasses.map((c) => c.trim().toLowerCase()).filter(Boolean)
+    : [];
+  if (eligible.length > 0 && (!studentClassLower || !eligible.includes(studentClassLower))) {
+    return false;
+  }
+  return true;
+}
+
 export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
   lookups,
   disciplines,
@@ -101,6 +138,8 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
 }) => {
   const { addToast } = useToast();
   const [items, setItems] = useState<SportsRegistrationDto[]>([]);
+  const [knownRegistrations, setKnownRegistrations] = useState<SportsRegistrationDto[]>([]);
+  const [knownRegsLoading, setKnownRegsLoading] = useState<boolean>(isStudentRole);
   const [events, setEvents] = useState<SportsEventDto[]>([]);
   const [eventsLoading, setEventsLoading] = useState(true);
   const [total, setTotal] = useState(0);
@@ -192,6 +231,22 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
     }
   }, [branch]);
 
+  const loadKnownRegistrations = useCallback(async () => {
+    if (!isStudentRole) {
+      setKnownRegsLoading(false);
+      return;
+    }
+    setKnownRegsLoading(true);
+    try {
+      const res = await fetchSportsRegistrationsApi({ branch, page: 1, pageSize: 200 });
+      setKnownRegistrations(Array.isArray(res?.data) ? res.data : []);
+    } catch {
+      setKnownRegistrations([]);
+    } finally {
+      setKnownRegsLoading(false);
+    }
+  }, [branch, isStudentRole]);
+
   useEffect(() => {
     loadData();
     const handleRegSync = () => loadData();
@@ -201,14 +256,19 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
 
   useEffect(() => {
     loadEvents();
+    loadKnownRegistrations();
     const handleEventsSync = () => loadEvents();
+    const handleKnownRegsSync = () => {
+      loadEvents();
+      loadKnownRegistrations();
+    };
     window.addEventListener('sports_events_updated', handleEventsSync);
-    window.addEventListener('sports_registrations_updated', handleEventsSync);
+    window.addEventListener('sports_registrations_updated', handleKnownRegsSync);
     return () => {
       window.removeEventListener('sports_events_updated', handleEventsSync);
-      window.removeEventListener('sports_registrations_updated', handleEventsSync);
+      window.removeEventListener('sports_registrations_updated', handleKnownRegsSync);
     };
-  }, [loadEvents]);
+  }, [loadEvents, loadKnownRegistrations]);
 
   const isSingleStudentSelfView = isStudentRole && lookups.students.length <= 1;
 
@@ -228,6 +288,19 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
     [lookups.students, form.studentId],
   );
 
+  const registeredEventIdsForTarget = useMemo(() => {
+    const targetId = selectedStudentObj?.studentId ?? (lookups.students.length === 1 ? lookups.students[0].studentId : null);
+    if (!targetId) return new Set<number>();
+    const sourceList = isStudentRole ? knownRegistrations : items;
+    const ids = new Set<number>();
+    for (const r of sourceList) {
+      if (r.studentId === targetId && r.eventId != null && r.registrationStatus !== 'Rejected') {
+        ids.add(r.eventId);
+      }
+    }
+    return ids;
+  }, [selectedStudentObj, lookups.students, isStudentRole, knownRegistrations, items]);
+
   const selectableEvents = useMemo(() => {
     const today = getLocalTodayIso();
     const targetStudent =
@@ -236,37 +309,56 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
 
     return events.filter((ev) => {
       if (editingItem?.eventId === ev.eventId) return true;
+      if (registeredEventIdsForTarget.has(ev.eventId)) return false;
+      if (isStudentRole) {
+        return isEventOpenForStudentRegistration(
+          ev,
+          today,
+          studentClass,
+          registeredEventIdsForTarget,
+          form.academicYear,
+          form.sportId,
+        );
+      }
       if (form.eventId && Number(form.eventId) === ev.eventId) return true;
       const status = (ev.eventStatus || '').trim();
       if (status === 'Completed' || status === 'Cancelled') return false;
       if (form.academicYear && ev.academicYear && ev.academicYear !== form.academicYear) return false;
       if (form.sportId && Number(form.sportId) !== ev.sportId) return false;
-
-      if (isStudentRole) {
-        const start = ev.registrationStartDate ? String(ev.registrationStartDate).split('T')[0] : '';
-        const deadline = ev.registrationDeadline ? String(ev.registrationDeadline).split('T')[0] : '';
-        const eventDate = ev.eventDate ? String(ev.eventDate).split('T')[0] : '';
-        if (start && today < start) return false;
-        if (deadline && today > deadline) return false;
-        if (!deadline && eventDate && today > eventDate) return false;
-        if (
-          ev.participantType !== 'Team' &&
-          typeof ev.maxParticipants === 'number' &&
-          typeof ev.participantsCount === 'number' &&
-          ev.participantsCount >= ev.maxParticipants
-        ) {
-          return false;
-        }
-        const eligible = Array.isArray(ev.eligibleClasses)
-          ? ev.eligibleClasses.map((c) => c.trim().toLowerCase()).filter(Boolean)
-          : [];
-        if (eligible.length > 0 && (!studentClass || !eligible.includes(studentClass))) {
-          return false;
-        }
-      }
       return true;
     });
-  }, [events, editingItem, form.eventId, form.academicYear, form.sportId, isStudentRole, selectedStudentObj, lookups.students]);
+  }, [
+    events,
+    editingItem,
+    registeredEventIdsForTarget,
+    form.eventId,
+    form.academicYear,
+    form.sportId,
+    isStudentRole,
+    selectedStudentObj,
+    lookups.students,
+  ]);
+
+  const hasAvailableEventsForSelf = useMemo(() => {
+    if (!isSingleStudentSelfView) return true;
+    const today = getLocalTodayIso();
+    const selfStudent = lookups.students[0] || null;
+    const studentClass = (selfStudent?.className || '').trim().toLowerCase();
+    const defaultAy = academicYear || lookups.academicYears[0] || '';
+    return events.some((ev) =>
+      isEventOpenForStudentRegistration(ev, today, studentClass, registeredEventIdsForTarget, defaultAy),
+    );
+  }, [isSingleStudentSelfView, lookups.students, lookups.academicYears, events, registeredEventIdsForTarget, academicYear]);
+
+  useEffect(() => {
+    if (isModalOpen && !editingItem && form.eventId && registeredEventIdsForTarget.has(Number(form.eventId))) {
+      setForm((p) => ({
+        ...p,
+        eventId: '',
+        ...(isStudentRole ? { sportId: '', assignedCoachId: '', participationCategory: '' } : {}),
+      }));
+    }
+  }, [isModalOpen, editingItem, form.eventId, registeredEventIdsForTarget, isStudentRole]);
 
   useEffect(() => {
     if (isModalOpen && !editingItem && !form.studentId && lookups.students.length === 1) {
@@ -348,11 +440,15 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
 
     if (match) {
       onClearPendingRegisterEventId?.();
+      if (isSingleStudentSelfView && registeredEventIdsForTarget.has(match.eventId)) {
+        addToast('info', 'Already Registered', `You have already registered for ${match.eventName}.`);
+        return;
+      }
       if (canRegister) {
         openAddForEvent(match);
       }
     }
-  }, [branch, canRegister, events, eventsLoading, onClearPendingRegisterEventId, openAddForEvent]);
+  }, [addToast, branch, canRegister, events, eventsLoading, isSingleStudentSelfView, onClearPendingRegisterEventId, openAddForEvent, registeredEventIdsForTarget]);
 
   useEffect(() => {
     if (pendingRegisterEventId) {
@@ -529,6 +625,7 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
       await updateRegistrationStatusApi(reg.registrationId, { status });
       addToast('success', `Registration ${status}`, `${reg.studentName} (${reg.eventName || reg.sportName}) marked ${status}.`);
       window.dispatchEvent(new CustomEvent('sports_events_updated'));
+      window.dispatchEvent(new CustomEvent('sports_registrations_updated'));
       await loadData();
       onChanged?.();
     } catch (err: any) {
@@ -582,6 +679,7 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
       await deleteSportsRegistrationApi(deletingItem.registrationId);
       addToast('info', 'Registration Cancelled', 'Student unregistered successfully.');
       window.dispatchEvent(new CustomEvent('sports_events_updated'));
+      window.dispatchEvent(new CustomEvent('sports_registrations_updated'));
       setDeletingItem(null);
       await loadData();
       onChanged?.();
@@ -634,7 +732,7 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
           </select>
         </div>
 
-        {canRegister && (
+        {canRegister && (!isSingleStudentSelfView || (!eventsLoading && !knownRegsLoading && hasAvailableEventsForSelf)) && (
           <button type="button" onClick={openAdd} className={SPORTS_UI.btnPrimary}>
             <UserPlus className="w-4 h-4" />
             <span>Register Student</span>
@@ -849,7 +947,9 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
                         className={SPORTS_UI.select}
                         required
                       >
-                        <option value="">-- Select Sports Event --</option>
+                        <option value="">
+                          {selectableEvents.length === 0 ? '-- All eligible events already registered --' : '-- Select Sports Event --'}
+                        </option>
                         {selectableEvents.map((ev) => (
                           <option key={ev.eventId} value={ev.eventId}>
                             {ev.eventName} ({ev.sportName} • {formatToDDMMYYYY(ev.eventDate)})
@@ -921,7 +1021,9 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
                         onChange={(e) => handleEventSelectChange(e.target.value)}
                         className={SPORTS_UI.select}
                       >
-                        <option value="">-- Select Sports Event --</option>
+                        <option value="">
+                          {selectableEvents.length === 0 ? '-- All eligible events already registered --' : '-- Select Sports Event --'}
+                        </option>
                         {selectableEvents.map((ev) => (
                           <option key={ev.eventId} value={ev.eventId}>
                             {ev.eventName} ({ev.sportName} • {formatToDDMMYYYY(ev.eventDate)})
@@ -1044,7 +1146,7 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
 
                 <div className={SPORTS_UI.modalFooter}>
                   <button type="button" onClick={() => setIsModalOpen(false)} className={SPORTS_UI.btnSecondary}>Cancel</button>
-                  <button type="submit" disabled={saving} className={SPORTS_UI.btnPrimary}>
+                  <button type="submit" disabled={saving || (isStudentRole && !editingItem && selectableEvents.length === 0)} className={SPORTS_UI.btnPrimary}>
                     {saving ? 'Saving...' : editingItem ? 'Update Registration' : 'Submit Registration'}
                   </button>
                 </div>

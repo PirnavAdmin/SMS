@@ -65,7 +65,7 @@ interface RegisteredStudentOption {
 export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
   lookups,
   disciplines,
-  coaches,
+  coaches: _coaches,
   academicYear,
   branch,
   canManage,
@@ -164,8 +164,10 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
     loadData();
   }, [loadData]);
 
+  const effectiveModalAcademicYear = form.academicYear || ayFilter || academicYear || lookups.academicYears[0] || '';
+
   useEffect(() => {
-    if (!isModalOpen || !form.academicYear || !form.sportId) {
+    if (!isModalOpen || !effectiveModalAcademicYear || !form.sportId) {
       setRegistrations([]);
       setRegistrationsError(null);
       setLoadingRegistrations(false);
@@ -179,7 +181,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
       try {
         const pageSize = 200;
         const baseParams = {
-          academicYear: form.academicYear,
+          academicYear: effectiveModalAcademicYear,
           sportId: Number(form.sportId),
           eventId: selectedEventId ? Number(selectedEventId) : undefined,
           branch,
@@ -217,7 +219,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
     return () => {
       active = false;
     };
-  }, [isModalOpen, form.academicYear, form.sportId, selectedEventId, branch, registrationRefreshTick]);
+  }, [isModalOpen, effectiveModalAcademicYear, form.sportId, selectedEventId, branch, registrationRefreshTick]);
 
   const selectedSport = useMemo(
     () => disciplines.find((d) => String(d.sportId) === form.sportId),
@@ -228,11 +230,11 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
     () =>
       events.filter((ev) => {
         if (ev.eventStatus === 'Cancelled') return false;
-        if (form.academicYear && ev.academicYear && ev.academicYear !== form.academicYear) return false;
+        if (effectiveModalAcademicYear && ev.academicYear && ev.academicYear !== effectiveModalAcademicYear) return false;
         if (form.sportId && String(ev.sportId) !== form.sportId) return false;
         return true;
       }),
-    [events, form.academicYear, form.sportId],
+    [events, effectiveModalAcademicYear, form.sportId],
   );
 
   const { approvedRegisteredStudents, pendingRegisteredCount } = useMemo(() => {
@@ -289,36 +291,20 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
     [disciplines],
   );
 
-  const coachOptions = useMemo(
-    () => coaches.map((c) => ({ value: String(c.coachId), label: `${c.coachName} (${c.designation})` })),
-    [coaches],
-  );
-
-  const classOptions = useMemo(
-    () => [
-      { value: 'All Classes', label: 'All Classes' },
-      ...lookups.classes.map((c) => ({ value: c.className, label: c.className })),
-    ],
-    [lookups.classes],
-  );
-
-  const sectionOptions = useMemo(() => {
-    const cls = lookups.classes.find((c) => c.className === form.classGroup);
-    const secs = cls
-      ? lookups.sections.filter((s) => s.classId === cls.classId)
-      : lookups.sections;
-    const uniqueNames = Array.from(new Set(secs.map((s) => s.sectionName)));
-    return uniqueNames.map((name) => ({ value: name, label: name }));
-  }, [lookups.classes, lookups.sections, form.classGroup]);
+  const resolvedMaxTeamSize = useMemo(() => {
+    const parsed = parseInt(form.maxTeamSize, 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    return selectedSport?.maxPlayers || editingTeam?.maxTeamSize || 15;
+  }, [form.maxTeamSize, selectedSport, editingTeam]);
 
   const openCreate = () => {
     setEditingTeam(null);
     setFormError(null);
     setForm({
       teamName: '',
-      academicYear: '',
+      academicYear: ayFilter || academicYear || lookups.academicYears[0] || '',
       sportId: '',
-      teamCategory: '',
+      teamCategory: 'Mixed',
       classGroup: '',
       section: '',
       ageCategory: '',
@@ -402,7 +388,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
     const stu = approvedRegisteredStudents.find((s) => String(s.studentId) === memberPickerId);
     if (!stu) return;
 
-    const maxAllowed = Number(form.maxTeamSize) || selectedSport?.maxPlayers || 15;
+    const maxAllowed = resolvedMaxTeamSize;
     if (membersDraft.length >= maxAllowed) {
       setFormError(`Maximum team size (${maxAllowed}) reached for this sport.`);
       return;
@@ -446,23 +432,19 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
       setFormError('Team name is required.');
       return;
     }
-    if (!form.academicYear) {
-      setFormError('Please select Academic Year.');
+    if (!effectiveModalAcademicYear) {
+      setFormError('Active Academic Year could not be resolved.');
       return;
     }
     if (!form.sportId) {
       setFormError('Please select a sport.');
       return;
     }
-    if (!form.teamCategory || !form.teamStatus) {
-      setFormError('Please select Team Category and Team Status.');
+    if (!form.teamStatus) {
+      setFormError('Please select Team Status.');
       return;
     }
-    const maxSize = parseInt(form.maxTeamSize, 10);
-    if (!Number.isFinite(maxSize) || maxSize < 1) {
-      setFormError('Please enter a valid Max Team Size (>= 1).');
-      return;
-    }
+    const maxSize = resolvedMaxTeamSize;
     if (selectedSport && maxSize > selectedSport.maxPlayers) {
       setFormError(`Team size cannot exceed ${selectedSport.maxPlayers} players defined in Sports Management for ${selectedSport.sportName}.`);
       return;
@@ -484,9 +466,9 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
     try {
       const payload = {
         teamName: form.teamName.trim(),
-        academicYear: form.academicYear,
+        academicYear: effectiveModalAcademicYear,
         sportId: Number(form.sportId),
-        teamCategory: form.teamCategory,
+        teamCategory: form.teamCategory || editingTeam?.teamCategory || 'Mixed',
         classGroup: form.classGroup.trim() || null,
         section: form.section.trim() || null,
         ageCategory: form.ageCategory.trim() || null,
@@ -816,7 +798,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className={SPORTS_UI.label}>Team Name <span className="text-rose-500">*</span></label>
                   <input
@@ -827,30 +809,6 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                     className={SPORTS_UI.input}
                     required
                   />
-                </div>
-                <div>
-                  <label className={SPORTS_UI.label}>Academic Year <span className="text-rose-500">*</span></label>
-                  <select
-                    value={form.academicYear}
-                    onChange={(e) => {
-                      const nextAy = e.target.value;
-                      setForm({ ...form, academicYear: nextAy });
-                      setMemberPickerId('');
-                      if (selectedEventId) {
-                        const ev = events.find((item) => String(item.eventId) === selectedEventId);
-                        if (ev && nextAy && ev.academicYear !== nextAy) {
-                          setSelectedEventId('');
-                        }
-                      }
-                    }}
-                    className={SPORTS_UI.select}
-                    required
-                  >
-                    <option value="">Select Academic Year</option>
-                    {lookups.academicYears.map((y) => (
-                      <option key={y} value={y}>{y}</option>
-                    ))}
-                  </select>
                 </div>
                 <div>
                   <label className={SPORTS_UI.label}>Sport <span className="text-rose-500">*</span></label>
@@ -882,74 +840,6 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                 </div>
 
                 <div>
-                  <label className={SPORTS_UI.label}>Team Category</label>
-                  <select
-                    value={form.teamCategory}
-                    onChange={(e) => setForm({ ...form, teamCategory: e.target.value as any })}
-                    className={SPORTS_UI.select}
-                    required
-                  >
-                    <option value="">Select Category</option>
-                    <option value="Boys">Boys</option>
-                    <option value="Girls">Girls</option>
-                    <option value="Mixed">Mixed</option>
-                  </select>
-                </div>
-                <div>
-                  <label className={SPORTS_UI.label}>Class Group</label>
-                  <SearchableSelect
-                    options={classOptions}
-                    value={form.classGroup}
-                    onChange={(val) => setForm({ ...form, classGroup: val })}
-                    placeholder="Select class or open"
-                    allowCustom
-                  />
-                </div>
-                <div>
-                  <label className={SPORTS_UI.label}>Section</label>
-                  <SearchableSelect
-                    options={sectionOptions}
-                    value={form.section}
-                    onChange={(val) => setForm({ ...form, section: val })}
-                    placeholder="Optional section"
-                    allowCustom
-                  />
-                </div>
-
-                <div>
-                  <label className={SPORTS_UI.label}>Age Category</label>
-                  <input
-                    type="text"
-                    value={form.ageCategory}
-                    onChange={(e) => setForm({ ...form, ageCategory: e.target.value })}
-                    placeholder="e.g., Under-14"
-                    className={SPORTS_UI.input}
-                  />
-                </div>
-                <div>
-                  <label className={SPORTS_UI.label}>Assigned Coach</label>
-                  <SearchableSelect
-                    options={coachOptions}
-                    value={form.assignedCoachId}
-                    onChange={(val) => setForm({ ...form, assignedCoachId: val })}
-                    placeholder="Select coach"
-                  />
-                </div>
-                <div>
-                  <label className={SPORTS_UI.label}>
-                    Max Team Size {selectedSport ? `(Sport max: ${selectedSport.maxPlayers})` : ''}
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={selectedSport?.maxPlayers || 60}
-                    value={form.maxTeamSize}
-                    onChange={(e) => setForm({ ...form, maxTeamSize: e.target.value })}
-                    className={SPORTS_UI.input}
-                  />
-                </div>
-
-                <div>
                   <label className={SPORTS_UI.label}>Formation Date</label>
                   <DateInput
                     value={form.formationDate}
@@ -958,7 +848,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                   />
                 </div>
                 <div>
-                  <label className={SPORTS_UI.label}>Team Status</label>
+                  <label className={SPORTS_UI.label}>Team Status <span className="text-rose-500">*</span></label>
                   <select
                     value={form.teamStatus}
                     onChange={(e) => setForm({ ...form, teamStatus: e.target.value as any })}
@@ -978,7 +868,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h4 className={SPORTS_UI.groupLabel}>
-                      Team Members ({membersDraft.length} / {form.maxTeamSize || 15})
+                      Team Members ({membersDraft.length} / {resolvedMaxTeamSize})
                     </h4>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
                       Add approved students registered for the selected sport or event and designate Captain & Vice-Captain.
@@ -1007,10 +897,10 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                       options={studentOptions}
                       value={memberPickerId}
                       onChange={setMemberPickerId}
-                      disabled={!form.academicYear || !form.sportId || loadingRegistrations || studentOptions.length === 0}
+                      disabled={!effectiveModalAcademicYear || !form.sportId || loadingRegistrations || studentOptions.length === 0}
                       placeholder={
-                        !form.academicYear || !form.sportId
-                          ? 'Select Academic Year and Sport first...'
+                        !form.sportId
+                          ? 'Select Sport first...'
                           : loadingRegistrations
                             ? 'Loading registered students...'
                             : studentOptions.length === 0
@@ -1022,14 +912,14 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                   <button
                     type="button"
                     onClick={handleAddMember}
-                    disabled={!memberPickerId || !form.academicYear || !form.sportId || loadingRegistrations}
+                    disabled={!memberPickerId || !effectiveModalAcademicYear || !form.sportId || loadingRegistrations}
                     className={SPORTS_UI.btnPrimary}
                   >
                     <UserPlus className="w-3.5 h-3.5" /> Add Player
                   </button>
                 </div>
 
-                {form.academicYear && form.sportId && (
+                {effectiveModalAcademicYear && form.sportId && (
                   <div className="text-[11px] font-medium">
                     {loadingRegistrations ? (
                       <span className="text-slate-500 dark:text-slate-400">Checking approved registrations...</span>
@@ -1037,7 +927,7 @@ export const SportsTeamsTab: React.FC<SportsTeamsTabProps> = ({
                       <span className="text-rose-600 dark:text-rose-400 font-semibold">{registrationsError}</span>
                     ) : approvedRegisteredStudents.length === 0 ? (
                       <span className="text-amber-700 dark:text-amber-400 font-semibold">
-                        No approved students registered for this {selectedEventId ? 'event' : 'sport'} in {form.academicYear}.
+                        No approved students registered for this {selectedEventId ? 'event' : 'sport'} in {effectiveModalAcademicYear}.
                         {pendingRegisteredCount > 0
                           ? ` (${pendingRegisteredCount} registration(s) pending approval in Student Registration.)`
                           : ' Register and approve students in Student Registration first.'}
