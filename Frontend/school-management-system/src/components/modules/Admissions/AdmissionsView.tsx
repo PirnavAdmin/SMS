@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { createAllocation, formatRoomNumber } from "../../../api/hostel";
 import { downloadFeeSummaryPdf } from "../../../utils/feeSummaryPdf";
 import { exportToExcel } from "../../../utils/excelExport";
@@ -535,6 +535,8 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
     status: AdmissionApplication["status"];
   } | null>(null);
   const [isStatusUpdateLoading, setIsStatusUpdateLoading] = useState(false);
+  const statusUpdateLockRef = useRef(false);
+  const autoEnrollLockRef = useRef(false);
   const [resendingEmailAppId, setResendingEmailAppId] = useState<number | string | null>(null);
 
   const [payFeeAppModal, setPayFeeAppModal] = useState<{
@@ -550,7 +552,8 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
   const [isProcessingAppFee, setIsProcessingAppFee] = useState<boolean>(false);
 
   const handleCollectAndAutoEnroll = async () => {
-    if (!payFeeAppModal || isProcessingAppFee) return;
+    if (!payFeeAppModal || isProcessingAppFee || autoEnrollLockRef.current) return;
+    autoEnrollLockRef.current = true;
     setIsProcessingAppFee(true);
     try {
       const { app, outstandingAmount } = payFeeAppModal;
@@ -587,7 +590,7 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
       if (addFeePayment) {
         addFeePayment(paymentPayload);
       }
-      FinanceAPI.createFeePaymentApi(paymentPayload).catch(() => {});
+      await FinanceAPI.createFeePaymentApi(paymentPayload).catch(() => {});
 
       if (updateAdmission) {
         await updateAdmission(app.id, {
@@ -600,6 +603,14 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
 
       // Auto-enroll student immediately!
       const newAdmNo = await updateAdmissionStatus(app.id, "Enrolled");
+      if (!newAdmNo) {
+        await Promise.all([
+          fetchAdmissions?.().catch(() => {}),
+          fetchStudents?.().catch(() => {}),
+        ]);
+        setPayFeeAppModal(null);
+        return;
+      }
 
       addToast(
         "success",
@@ -619,6 +630,7 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
       console.error("Payment & Auto-Enroll error:", err);
       addToast("error", "Action Failed", err?.message || "Failed to process payment and enroll.");
     } finally {
+      autoEnrollLockRef.current = false;
       setIsProcessingAppFee(false);
     }
   };
@@ -6256,14 +6268,11 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                   >
                     <td className="md:sticky md:left-0 md:z-10 md:w-[172px] md:min-w-[172px] md:max-w-[172px] bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 py-3 px-4 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap transition-colors">
                       <span className="text-sky-700 dark:text-sky-400 font-extrabold block">
-                        {(app as any).admissionNo ||
-                          (app.applicationNo && !app.applicationNo.startsWith("REG-")
-                            ? app.applicationNo
-                            : (app as any).admissionNo || "—")}
+                        {(app as any).admissionNo || app.applicationNo || "—"}
                       </span>
-                      {(app.status?.toLowerCase() === 'enrolled' || app.status?.toLowerCase() === 'admitted' || app.status?.toLowerCase() === 'active') && Boolean(((app as any).studentId || (app as any).rollNo || (app as any).registrationNo || '').replace(/^REG-.*$/i, '')) && (
+                      {(app.status?.toLowerCase() === 'enrolled' || app.status?.toLowerCase() === 'admitted' || app.status?.toLowerCase() === 'active') && Boolean((app as any).studentId || (app as any).rollNo || (app as any).registrationNo) && (
                         <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium block mt-0.5">
-                          Student ID: {((app as any).studentId || (app as any).rollNo || (app as any).registrationNo || '').replace(/^REG-.*$/i, '')}
+                          Student ID: {(app as any).studentId || (app as any).rollNo || (app as any).registrationNo}
                         </span>
                       )}
                     </td>
@@ -6961,7 +6970,7 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
             : "Reject Application"
         }
         onConfirm={async () => {
-          if (confirmingApp && confirmingApp.app) {
+          if (confirmingApp && confirmingApp.app && !statusUpdateLockRef.current) {
             if (confirmingApp.status === "Enrolled") {
               const eligibility = getAppEnrollmentEligibility(confirmingApp.app);
               if (!eligibility.isEligible) {
@@ -6974,6 +6983,7 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                 return;
               }
             }
+            statusUpdateLockRef.current = true;
             setIsStatusUpdateLoading(true);
             try {
               const studentId = await updateAdmissionStatus(
@@ -6981,6 +6991,8 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                 confirmingApp.status,
               );
               if (confirmingApp.status === "Enrolled" && !studentId) {
+                await fetchAdmissions?.().catch(() => {});
+                setConfirmingApp(null);
                 return;
               }
               if (confirmingApp.status === "Enrolled") {
@@ -7020,7 +7032,9 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                 "Action Failed",
                 err.message || "Failed to update application status."
               );
+              setConfirmingApp(null);
             } finally {
+              statusUpdateLockRef.current = false;
               setIsStatusUpdateLoading(false);
             }
           }

@@ -8538,21 +8538,21 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   // Admission CRUD
-  const inFlightAdmissionSubmissions = new Set<string>();
-  const inFlightStatusUpdates = new Set<string>();
+  const inFlightAdmissionSubmissionsRef = useRef<Set<string>>(new Set());
+  const inFlightStatusUpdatesRef = useRef<Set<string>>(new Set());
 
   const addAdmission = async (
     appData: Omit<AdmissionApplication, "id" | "applicationNo">,
     options?: { silent?: boolean },
   ) => {
     const signature = `${(appData.applicantName || "").toLowerCase().trim()}_${(appData.phone || "").trim()}_${(appData.appliedClass || "").toLowerCase().trim()}`;
-    if (signature.length > 5 && inFlightAdmissionSubmissions.has(signature)) {
+    if (signature.length > 5 && inFlightAdmissionSubmissionsRef.current.has(signature)) {
       console.warn(
         `[addAdmission] Duplicate submission blocked for signature: ${signature}`,
       );
       return null;
     }
-    if (signature.length > 5) inFlightAdmissionSubmissions.add(signature);
+    if (signature.length > 5) inFlightAdmissionSubmissionsRef.current.add(signature);
 
     try {
       if (appData.dob) {
@@ -8566,7 +8566,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           academicClasses,
         });
         if (!ageRes.isValid) {
-          inFlightAdmissionSubmissions.delete(signature);
+          inFlightAdmissionSubmissionsRef.current.delete(signature);
           throw new Error(ageRes.message || "Age eligibility check failed.");
         }
       }
@@ -8628,17 +8628,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         ? Number(String(matchedClass.id).replace(/\D/g, ""))
         : 1;
 
-      let maxRegSeq = 1000;
-      admissions.forEach((a) => {
-        const regStr = a.registrationNo || a.applicationNo || "";
-        if (regStr.toUpperCase().startsWith("REG-")) {
-          const m = regStr.match(/\d+/);
-          if (m) {
-            const num = parseInt(m[0], 10);
-            if (!isNaN(num) && num > maxRegSeq) maxRegSeq = num;
-          }
-        }
-      });
       const customProvidedRegNo =
         (appData as any).registrationNo || (appData as any).applicationNo;
       const generatedRegNo = customProvidedRegNo
@@ -8723,7 +8712,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
       const resolvedStatus = appData.status || json?.data?.status || "Pending";
       const assignedRegNo =
-        json?.data?.registrationNo || generatedRegNo || `REG-${maxRegSeq + 1}`;
+        json?.data?.registrationNo || generatedRegNo || "";
       const assignedAdmNo =
         json?.data?.admissionNo ||
         json?.data?.admissionNumber ||
@@ -8732,13 +8721,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       const effectiveAppNo =
         assignedAdmNo ||
         assignedRegNo ||
-        "ADM-" + Date.now();
+        String(json?.data?.applicationId || json?.data?.id || "");
 
       const createdApp: AdmissionApplication = {
         id:
           json?.data?.applicationId?.toString() ||
           json?.data?.id?.toString() ||
-          "ADM-" + Date.now(),
+          String(Date.now()),
         applicationNo: effectiveAppNo,
         registrationNo: assignedRegNo,
         admissionNo: assignedAdmNo,
@@ -8941,7 +8930,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } finally {
       setTimeout(() => {
         if (signature.length > 5)
-          inFlightAdmissionSubmissions.delete(signature);
+          inFlightAdmissionSubmissionsRef.current.delete(signature);
       }, 3000);
     }
   };
@@ -9300,16 +9289,17 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       console.warn(
         `[updateAdmissionStatus] Application ${id} is already enrolled.`,
       );
-      return null;
+      return matchedSt?.id || String(id);
     }
 
-    if (inFlightStatusUpdates.has(id)) {
+    const flightKey = String(id).trim();
+    if (inFlightStatusUpdatesRef.current.has(flightKey)) {
       console.warn(
         `[updateAdmissionStatus] Status update already in progress for application ${id}`,
       );
       return null;
     }
-    inFlightStatusUpdates.add(id);
+    inFlightStatusUpdatesRef.current.add(flightKey);
 
     const appIdParam = app.id || id || (app as any).registrationNo || app.applicationNo;
 
@@ -9564,7 +9554,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           const newStudent = addStudent(
             {
               admissionNo: resolvedAdmissionNo,
-              rollNo: resolvedRegistrationNo && !resolvedRegistrationNo.startsWith("REG-") ? resolvedRegistrationNo : "",
+              rollNo: resolvedRegistrationNo || "",
               firstName: (() => {
                 const parts = (app.applicantName || "").trim().split(" ");
                 return app.firstName || parts[0] || "";
@@ -9835,6 +9825,23 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         return null;
       }
     } catch (err: any) {
+      const msgLower = String(err?.message || "").toLowerCase();
+      if (status === "Enrolled" && msgLower.includes("already enrolled")) {
+        setAdmissions((prev) =>
+          prev.map((a) =>
+            String(a.id).trim() === flightKey
+              ? { ...a, status: "Enrolled" }
+              : a,
+          ),
+        );
+        try {
+          await Promise.all([
+            fetchAdmissions(),
+            fetchStudents ? fetchStudents(true) : Promise.resolve(),
+          ]);
+        } catch {}
+        return matchedSt?.id || String(id);
+      }
       console.error("[updateAdmissionStatus] Status update failed:", err);
       addToast(
         "error",
@@ -9844,7 +9851,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       return null;
     } finally {
       setTimeout(() => {
-        inFlightStatusUpdates.delete(id);
+        inFlightStatusUpdatesRef.current.delete(flightKey);
       }, 500);
     }
     return null;
