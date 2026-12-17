@@ -3,7 +3,6 @@ import { Camera, Heart, MapPin, Phone, User } from 'lucide-react';
 import {
   StaffIdCardConfig,
   StudentIdCardConfig,
-  buildDeterministicQrMatrix,
   formatReadableCardDate,
 } from '../../utils/idCardTemplates';
 import { resolveMediaUrl } from '../../utils/mediaUtils';
@@ -166,60 +165,6 @@ export function buildNormalizedStaffCardData(params: {
     photoUrl: rawAvatar ? resolveMediaUrl(rawAvatar) : '',
   };
 }
-
-export const IdBarcodeSvg: React.FC<{ value: string; className?: string }> = ({
-  value,
-  className = 'h-7 w-32 text-slate-900',
-}) => {
-  const clean = (value || 'ID').toUpperCase();
-  const bars: React.ReactNode[] = [];
-  let x = 2;
-  for (let i = 0; i < clean.length; i++) {
-    const c = clean.charCodeAt(i);
-    const w1 = (c % 3) + 1;
-    const w2 = ((c >> 1) % 2) + 1;
-    bars.push(<rect key={`a-${i}`} x={x} y="0" width={w1} height="24" fill="currentColor" />);
-    x += w1 + 1.5;
-    bars.push(<rect key={`b-${i}`} x={x} y="0" width={w2} height="24" fill="currentColor" />);
-    x += w2 + 2;
-  }
-  return (
-    <div className="flex flex-col items-center">
-      <svg viewBox={`0 0 ${Math.max(x + 2, 120)} 24`} className={className}>
-        {bars}
-      </svg>
-      <span className="font-mono text-[7.5px] tracking-widest text-slate-600 font-bold mt-0.5 print:text-black">
-        {clean}
-      </span>
-    </div>
-  );
-};
-
-export const IdQrCodeSvg: React.FC<{ value: string; size?: number; color?: string }> = ({
-  value,
-  size = 44,
-  color = '#0f172a',
-}) => {
-  const matrix = React.useMemo(() => buildDeterministicQrMatrix(value), [value]);
-  const n = matrix.length;
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox={`0 0 ${n} ${n}`}
-      className="bg-white p-0.5 rounded-sm shrink-0 print:bg-white"
-      shapeRendering="crispEdges"
-      aria-label={`QR Code for ${value}`}
-    >
-      <rect width={n} height={n} fill="#ffffff" />
-      {matrix.map((row, r) =>
-        row.map((on, c) =>
-          on ? <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill={color} /> : null
-        )
-      )}
-    </svg>
-  );
-};
 
 const SchoolLogoBadge: React.FC<{
   logoUrl?: string;
@@ -411,7 +356,6 @@ export const StudentIdCardRenderer: React.FC<StudentIdCardRendererProps> = ({
   // TEMPLATE 1: MODERN LANDSCAPE WAVE
   if (config.templateId === 'landscape-wave') {
     const waveGradient = `linear-gradient(125deg, ${config.accentColor} 0%, ${config.secondaryColor} 52%, ${config.primaryColor} 100%)`;
-    const hasBottomCode = Boolean((config.showBarcode && student.studentId) || config.showQrCode);
 
     if (side === 'front') {
       return (
@@ -490,61 +434,34 @@ export const StudentIdCardRenderer: React.FC<StudentIdCardRendererProps> = ({
 
             <div className="relative z-20 flex items-center justify-center gap-6 max-w-full">
               {/* Left Column */}
-              {(config.showPhoto || hasBottomCode) && (
-                <div
-                  className={`flex flex-col items-center shrink-0 ${
-                    config.showBarcode && config.showQrCode ? '-mt-4 w-28' : hasBottomCode ? '-mt-2 w-28' : 'w-28'
-                  }`}
-                >
-                  {config.showPhoto && (
-                    <div className="relative group">
-                      <div
-                        className={`${
-                          hasBottomCode ? 'w-[88px] h-[88px]' : 'w-[108px] h-[108px]'
-                        } rounded-full overflow-hidden bg-slate-100 shadow-lg flex items-center justify-center`}
-                        style={{ border: `4px solid ${config.primaryColor}` }}
-                      >
-                        {student.photoUrl ? (
-                          <img
-                            src={student.photoUrl}
-                            alt={student.fullName}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex flex-col items-center justify-center text-slate-400">
-                            <User className={hasBottomCode ? 'w-8 h-8' : 'w-10 h-10'} />
-                            <span className="text-[8.5px] font-bold">No Photo</span>
-                          </div>
-                        )}
-                      </div>
-                      {onPhotoUpload && (
-                        <label className="absolute inset-0 rounded-full bg-slate-950/60 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white cursor-pointer transition-opacity text-[9px] font-bold gap-0.5">
-                          <Camera className="w-4 h-4" />
-                          <span>Upload</span>
-                          <input type="file" accept="image/*" onChange={onPhotoUpload} className="hidden" />
-                        </label>
+              {config.showPhoto && (
+                <div className="flex flex-col items-center shrink-0 w-28">
+                  <div className="relative group">
+                    <div
+                      className="w-[108px] h-[108px] rounded-full overflow-hidden bg-slate-100 shadow-lg flex items-center justify-center"
+                      style={{ border: `4px solid ${config.primaryColor}` }}
+                    >
+                      {student.photoUrl ? (
+                        <img
+                          src={student.photoUrl}
+                          alt={student.fullName}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center justify-center text-slate-400">
+                          <User className="w-10 h-10" />
+                          <span className="text-[8.5px] font-bold">No Photo</span>
+                        </div>
                       )}
                     </div>
-                  )}
-
-                  {config.showBarcode && student.studentId && (
-                    <div className="mt-1.5 bg-white/90 px-1.5 py-0.5 rounded">
-                      <IdBarcodeSvg
-                        value={student.studentId}
-                        className="h-5 w-28 text-slate-900"
-                      />
-                    </div>
-                  )}
-
-                  {config.showQrCode && (
-                    <div className="mt-1 p-0.5 bg-white rounded border border-slate-200">
-                      <IdQrCodeSvg
-                        value={`STU:${student.studentId}|${student.fullName}|${schoolName}`}
-                        size={32}
-                        color={config.secondaryColor}
-                      />
-                    </div>
-                  )}
+                    {onPhotoUpload && (
+                      <label className="absolute inset-0 rounded-full bg-slate-950/60 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white cursor-pointer transition-opacity text-[9px] font-bold gap-0.5">
+                        <Camera className="w-4 h-4" />
+                        <span>Upload</span>
+                        <input type="file" accept="image/*" onChange={onPhotoUpload} className="hidden" />
+                      </label>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -1024,14 +941,8 @@ export const StudentIdCardRenderer: React.FC<StudentIdCardRendererProps> = ({
           );
         })()}
 
-        {/* Bottom Optional Barcode & Curved Footer Banner */}
+        {/* Curved Footer Banner */}
         <div className="relative pt-1">
-          {config.showBarcode && student.studentId && (
-            <div className="px-4 pb-1 flex justify-center">
-              <IdBarcodeSvg value={student.studentId} className="h-4 w-24 text-slate-800" />
-            </div>
-          )}
-
           <div className="relative h-[50px] w-full overflow-hidden flex items-end justify-center pb-2.5">
             <svg viewBox="0 0 310 50" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
               <path
@@ -1219,30 +1130,17 @@ export const StudentIdCardRenderer: React.FC<StudentIdCardRendererProps> = ({
           </div>
         </div>
 
-        {/* QR Code + Authorized Signature Row */}
-        {(config.showQrCode || config.showSignature) && (
-          <div className="px-6 pb-1.5 flex items-end justify-between gap-3">
-            {config.showQrCode ? (
-              <div className="p-1 bg-white rounded-md border border-slate-200/80 shadow-2xs shrink-0">
-                <IdQrCodeSvg
-                  value={`STU:${student.studentId}|${student.fullName}|${schoolName}`}
-                  size={50}
-                  color={waveEnd}
-                />
-              </div>
-            ) : (
-              <div />
-            )}
-            {config.showSignature && (
-              <CompactSignatureBlock
-                signatureImageUrl={config.signatureImageUrl}
-                principalName={school?.principalName}
-                showPrincipalName={config.showPrincipalName}
-                label={config.signatoryLabel || 'AUTHORIZED SIGNATURE'}
-                color={waveStart}
-                align="center"
-              />
-            )}
+        {/* Authorized Signature Row */}
+        {config.showSignature && (
+          <div className="px-6 pb-1.5 flex items-end justify-center">
+            <CompactSignatureBlock
+              signatureImageUrl={config.signatureImageUrl}
+              principalName={school?.principalName}
+              showPrincipalName={config.showPrincipalName}
+              label={config.signatoryLabel || 'AUTHORIZED SIGNATURE'}
+              color={waveStart}
+              align="center"
+            />
           </div>
         )}
 
@@ -1303,7 +1201,6 @@ export const StaffIdCardRenderer: React.FC<StaffIdCardRendererProps> = ({
     school?.website ||
     school?.email ||
     (school?.phone ? `Ph: ${school.phone}` : schoolName);
-  const qrPayload = `EMP:${staff.employeeId}|${staff.fullName}|${staff.department}|${schoolName}`;
 
   const renderStaffBackBodyAndFooter = (accentHex: string, footerStyle: React.CSSProperties, footerHeightClass: string) => (
     <>
@@ -1495,23 +1392,6 @@ export const StaffIdCardRenderer: React.FC<StaffIdCardRendererProps> = ({
           </div>
 
           <div className="shrink-0">
-            {(config.showQrCode || (config.showBarcode && staff.employeeId)) && (
-              <div className="px-4 pb-1.5 flex items-end justify-between gap-2">
-                {config.showQrCode ? (
-                  <div className="p-1 bg-white rounded-md shadow-xs border border-slate-100">
-                    <IdQrCodeSvg value={qrPayload} size={40} color={config.primaryColor} />
-                  </div>
-                ) : (
-                  <div />
-                )}
-                {config.showBarcode && staff.employeeId && (
-                  <div className="bg-white/90 px-1.5 py-0.5 rounded">
-                    <IdBarcodeSvg value={staff.employeeId} className="h-5 w-24 text-slate-900" />
-                  </div>
-                )}
-              </div>
-            )}
-
             <div
               className="h-[34px] w-full border-t-[3px] flex items-center justify-center px-4 text-white"
               style={{ backgroundColor: config.primaryColor, borderTopColor: config.secondaryColor }}
@@ -1675,12 +1555,6 @@ export const StaffIdCardRenderer: React.FC<StaffIdCardRendererProps> = ({
         })()}
 
         <div className="shrink-0">
-          {config.showBarcode && staff.employeeId && (
-            <div className="px-4 pb-1.5 flex justify-center">
-              <IdBarcodeSvg value={staff.employeeId} className="h-4 w-24 text-slate-800" />
-            </div>
-          )}
-
           {/* Straight Bottom Footer Banner */}
           <div
             className="h-[42px] w-full border-t-[3px] flex items-center justify-center px-4 text-white"

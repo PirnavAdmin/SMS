@@ -387,11 +387,8 @@ export const LandingExperience: React.FC<LandingExperienceProps> = ({
       <section id="subscriptions" className="relative scroll-mt-16" style={{ contain: 'layout style paint' }}>
         {belowFoldReady && (
           <Suspense fallback={null}>
-            <SubscriptionsShowcase
-              onSelectPlan={() => onLoginClick()}
-              onPreloadLogin={onPreloadLogin}
-              isNavigatingToLogin={isNavigatingToLogin}
-            />
+            {/* Plan button login navigation intentionally kept on hold */}
+            <SubscriptionsShowcase />
           </Suspense>
         )}
       </section>

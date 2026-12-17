@@ -1626,7 +1626,7 @@ const MainLayout: React.FC = () => {
   const { hasMobileSubRow } = getHeaderContextPermissions(role, user?.role);
 
   return (
-    <div className="min-h-screen bg-brand-50 dark:bg-brand-950 text-slate-900 dark:text-slate-100 font-sans overflow-x-hidden">
+    <div className="min-h-screen bg-brand-50 dark:bg-brand-950 text-slate-900 dark:text-slate-100 font-sans overflow-x-clip">
       <Suspense fallback={<LoadingSpinner fullScreen text="Loading..." />}>
         <Sidebar
           activeModule={activeModule}

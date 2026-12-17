@@ -477,9 +477,9 @@ export const IdCardSettingsTab: React.FC = () => {
       </div>
 
       {/* Designer Workspace */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(360px,420px)_minmax(0,1fr)] gap-5 items-start">
         {/* Left Controls */}
-        <div className="xl:col-span-5 space-y-4">
+        <div className="space-y-4 min-w-0">
           <fieldset
             disabled={!isEditing}
             className={`space-y-4 min-w-0 border-0 p-0 m-0 transition-opacity ${
@@ -636,7 +636,7 @@ export const IdCardSettingsTab: React.FC = () => {
                       Corporate Geometric Wave
                     </p>
                     <p className="text-[10px] text-slate-500 mt-0.5">
-                      Executive chevron wave, role pill, table & QR code
+                      Executive chevron wave, role pill &amp; details table
                     </p>
                   </button>
 
@@ -844,8 +844,6 @@ export const IdCardSettingsTab: React.FC = () => {
                 {(
                   [
                     ['showPhoto', 'Student Photo'],
-                    ['showBarcode', 'Barcode'],
-                    ['showQrCode', 'QR Verification'],
                     ['showAcademicYear', 'Academic Session'],
                     ['showClassSection', 'Class & Section'],
                     ['showRollNo', 'Roll Number'],
@@ -944,8 +942,6 @@ export const IdCardSettingsTab: React.FC = () => {
                     ['showJoiningDate', 'Date of Joining'],
                     ['showPhone', 'Contact Phone'],
                     ['showEmail', 'Email Address'],
-                    ['showQrCode', 'QR Verification'],
-                    ['showBarcode', 'Barcode'],
                     ['showSignature', 'Signature Block'],
                     ['showPrincipalName', 'Principal Name Text'],
                   ] as const
@@ -967,8 +963,8 @@ export const IdCardSettingsTab: React.FC = () => {
         </div>
 
         {/* Right Live Preview Canvas (100% Real DB Records) */}
-        <div className="xl:col-span-7 p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+        <div className="min-w-0 xl:sticky xl:top-20 xl:max-h-[calc(100vh-5.75rem)] xl:flex xl:flex-col p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 dark:border-slate-800 pb-2.5">
             <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
               <Eye className="w-4 h-4 text-sky-600" />
               {activeEntity === 'student' ? 'Student ID Card Preview' : 'Staff ID Card Preview'}
@@ -1041,7 +1037,7 @@ export const IdCardSettingsTab: React.FC = () => {
             </div>
           </div>
 
-          <div className="p-4 sm:p-6 rounded-2xl bg-slate-100/80 dark:bg-slate-950/60 border border-dashed border-slate-300 dark:border-slate-700 flex flex-wrap items-start justify-center gap-6">
+          <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 rounded-2xl bg-slate-100/80 dark:bg-slate-950/60 border border-dashed border-slate-300 dark:border-slate-700 flex flex-wrap items-start justify-center gap-4">
             {activeEntity === 'student' ? (
               previewStudent ? (
                 <>

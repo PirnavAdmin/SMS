@@ -14,7 +14,7 @@ import {
 import { PackagePlan, fetchPackagesApi } from '../../../../../api/superadmin';
 
 interface SubscriptionsShowcaseProps {
-  onSelectPlan: () => void;
+  onSelectPlan?: () => void;
   onPreloadLogin?: () => void;
   isNavigatingToLogin?: boolean;
 }
@@ -206,10 +206,10 @@ export const SubscriptionsShowcase: React.FC<SubscriptionsShowcaseProps> = memo(
                       useCarousel
                         ? 'w-[88%] sm:w-[calc((100%-1.25rem)/2)] lg:w-[calc((100%-2.5rem)/3)] shrink-0 snap-start'
                         : ''
-                    } relative flex flex-col justify-between rounded-2xl bg-white p-4 sm:p-5 transition-all duration-300 hover:-translate-y-0.5 ${
+                    } group relative flex flex-col justify-between rounded-2xl border-2 bg-white p-4 sm:p-5 transition-all duration-300 hover:-translate-y-1 ${
                       pkg.isPopular
-                        ? 'border-2 border-[#087bae] shadow-[0_10px_28px_rgba(8,123,174,0.13)] ring-2 ring-[#18bcef]/15'
-                        : 'border border-[#dceaf2] shadow-[0_4px_16px_rgba(15,23,42,0.05)] hover:border-[#087bae]/40 hover:shadow-[0_10px_24px_rgba(15,23,42,0.08)]'
+                        ? 'border-[#087bae] shadow-[0_10px_28px_rgba(8,123,174,0.13)] ring-2 ring-[#18bcef]/15 hover:ring-[#18bcef]/30 hover:shadow-[0_14px_34px_rgba(8,123,174,0.22)]'
+                        : 'border-[#dceaf2] shadow-[0_4px_16px_rgba(15,23,42,0.05)] hover:border-[#087bae] hover:ring-2 hover:ring-[#18bcef]/20 hover:shadow-[0_12px_30px_rgba(8,123,174,0.16)]'
                     }`}
                   >
                     <div>
@@ -289,23 +289,21 @@ export const SubscriptionsShowcase: React.FC<SubscriptionsShowcaseProps> = memo(
                         type="button"
                         disabled={isNavigatingToLogin}
                         onMouseEnter={() => onPreloadLogin?.()}
-                        onClick={onSelectPlan}
-                        className={`inline-flex min-h-[38px] w-full items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-[transform,background-color,border-color,box-shadow,filter,opacity] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-80 cursor-pointer ${
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onSelectPlan?.();
+                        }}
+                        className={`inline-flex min-h-[38px] w-full items-center justify-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-all duration-200 ease-out group-hover:-translate-y-0.5 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-80 cursor-pointer ${
                           pkg.isPopular
-                            ? 'text-white shadow-[0_4px_12px_rgba(8,123,174,0.26)] hover:shadow-[0_8px_18px_rgba(8,123,174,0.34)] hover:brightness-105'
-                            : 'border border-[#d9e7f0] bg-[#e5f5fc] text-[#087bae] hover:border-[#b7dcf0] hover:bg-[#d7effa]'
+                            ? 'border-transparent bg-gradient-to-br from-[#087bae] to-[#18bcef] text-white shadow-[0_4px_12px_rgba(8,123,174,0.26)] group-hover:shadow-[0_8px_20px_rgba(8,123,174,0.36)] group-hover:brightness-105'
+                            : 'border-[#d9e7f0] bg-[#e5f5fc] text-[#087bae] group-hover:border-transparent group-hover:bg-gradient-to-br group-hover:from-[#087bae] group-hover:to-[#18bcef] group-hover:text-white group-hover:shadow-[0_8px_18px_rgba(8,123,174,0.3)]'
                         }`}
-                        style={
-                          pkg.isPopular
-                            ? { background: 'linear-gradient(135deg, #087bae 0%, #18bcef 100%)' }
-                            : undefined
-                        }
                       >
                         <span>Choose {pkg.name}</span>
                         {isNavigatingToLogin ? (
                           <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current/35 border-t-current" />
                         ) : (
-                          <ArrowRight className="h-3.5 w-3.5" />
+                          <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
                         )}
                       </button>
                     </div>

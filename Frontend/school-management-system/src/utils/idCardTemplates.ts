@@ -11,8 +11,6 @@ export interface StudentIdCardConfig {
   accentColor: string;
   showAcademicYear: boolean;
   showPhoto: boolean;
-  showBarcode: boolean;
-  showQrCode: boolean;
   showClassSection: boolean;
   showRollNo: boolean;
   showDob: boolean;
@@ -45,8 +43,6 @@ export interface StaffIdCardConfig {
   showJoiningDate: boolean;
   showPhone: boolean;
   showEmail: boolean;
-  showQrCode: boolean;
-  showBarcode: boolean;
   showEmergencyContact: boolean;
   showBloodGroup: boolean;
   showValidTill: boolean;
@@ -74,8 +70,6 @@ export const DEFAULT_STUDENT_ID_CARD_CONFIG: StudentIdCardConfig = {
   accentColor: '#14b8a6',
   showAcademicYear: true,
   showPhoto: true,
-  showBarcode: true,
-  showQrCode: false,
   showClassSection: true,
   showRollNo: true,
   showDob: true,
@@ -108,8 +102,6 @@ export const DEFAULT_STAFF_ID_CARD_CONFIG: StaffIdCardConfig = {
   showJoiningDate: true,
   showPhone: true,
   showEmail: true,
-  showQrCode: true,
-  showBarcode: false,
   showEmergencyContact: true,
   showBloodGroup: true,
   showValidTill: true,
@@ -177,65 +169,6 @@ export async function saveGlobalIdCardConfig(config: GlobalIdCardConfig): Promis
   inMemoryIdCardConfig = merged;
   window.dispatchEvent(new CustomEvent(GLOBAL_ID_CARD_UPDATED_EVENT, { detail: merged }));
   return merged;
-}
-
-/**
- * Generates a deterministic 21x21 QR-style boolean matrix from any string payload
- * (with three corner finder patterns and deterministic data modules).
- */
-export function buildDeterministicQrMatrix(payload: string): boolean[][] {
-  const size = 21;
-  const grid: boolean[][] = Array.from({ length: size }, () => Array(size).fill(false));
-  const reserved: boolean[][] = Array.from({ length: size }, () => Array(size).fill(false));
-
-  const placeFinder = (startRow: number, startCol: number) => {
-    for (let r = -1; r <= 7; r++) {
-      for (let c = -1; c <= 7; c++) {
-        const rr = startRow + r;
-        const cc = startCol + c;
-        if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
-        reserved[rr][cc] = true;
-        if (r === -1 || r === 7 || c === -1 || c === 7) {
-          grid[rr][cc] = false;
-        } else if (r === 0 || r === 6 || c === 0 || c === 6) {
-          grid[rr][cc] = true;
-        } else if (r >= 2 && r <= 4 && c >= 2 && c <= 4) {
-          grid[rr][cc] = true;
-        } else {
-          grid[rr][cc] = false;
-        }
-      }
-    }
-  };
-
-  placeFinder(0, 0);
-  placeFinder(0, size - 7);
-  placeFinder(size - 7, 0);
-
-  for (let i = 8; i < size - 8; i++) {
-    reserved[6][i] = true;
-    reserved[i][6] = true;
-    grid[6][i] = i % 2 === 0;
-    grid[i][6] = i % 2 === 0;
-  }
-
-  let seed = 2166136261;
-  const input = payload || 'SMS-ID';
-  for (let i = 0; i < input.length; i++) {
-    seed ^= input.charCodeAt(i);
-    seed = Math.imul(seed, 16777619);
-  }
-
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (reserved[r][c]) continue;
-      seed ^= (r * 31 + c * 17 + 13) & 0xff;
-      seed = Math.imul(seed, 16777619);
-      grid[r][c] = ((seed >>> 15) & 1) === 1;
-    }
-  }
-
-  return grid;
 }
 
 export function formatReadableCardDate(dateStr?: string, style: 'long' | 'dmy' = 'dmy'): string {
