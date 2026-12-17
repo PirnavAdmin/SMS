@@ -2810,7 +2810,73 @@ namespace SMS.Api.Controllers.Sports
             var createdEventDto = MapEventToDto(entity);
             createdEventDto.SportName = sportName;
             createdEventDto.AssignedCoachName = coachName;
+            await PublishSportsEventNotificationAsync(entity, sportName, dto.EligibleClasses);
             return Ok(new { success = true, data = createdEventDto, message = "Sports event scheduled." });
+        }
+
+        private async Task PublishSportsEventNotificationAsync(SportsEvent entity, string sportName, List<string>? eligibleClasses)
+        {
+            if (string.Equals(entity.EventStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(entity.EventStatus, "Completed", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var eligibleList = (eligibleClasses ?? new List<string>())
+                .Select(c => c.Trim())
+                .Where(c => !string.IsNullOrEmpty(c))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var targetClassesText = eligibleList.Count > 0 ? string.Join(", ", eligibleList) : null;
+            var eligibleSet = eligibleList.Select(c => c.ToLowerInvariant()).ToHashSet();
+
+            var studentQuery = _context.Students.AsNoTracking().Where(s => !s.IsDeleted);
+            if (!string.IsNullOrWhiteSpace(entity.BranchName))
+            {
+                studentQuery = studentQuery.Where(s => s.Branch == null || s.Branch.BranchName == entity.BranchName);
+            }
+
+            int eligibleStudentCount;
+            if (eligibleSet.Count > 0)
+            {
+                var studentClassNames = await studentQuery
+                    .Include(s => s.ClassGrade)
+                    .Select(s => s.ClassGrade != null ? s.ClassGrade.ClassName : string.Empty)
+                    .ToListAsync();
+                eligibleStudentCount = studentClassNames.Count(cn => !string.IsNullOrWhiteSpace(cn) && eligibleSet.Contains(cn.Trim().ToLowerInvariant()));
+            }
+            else
+            {
+                eligibleStudentCount = await studentQuery.CountAsync();
+            }
+
+            var timeWindow = !string.IsNullOrWhiteSpace(entity.StartTime)
+                ? $" ({entity.StartTime}{(!string.IsNullOrWhiteSpace(entity.EndTime) ? $" - {entity.EndTime}" : string.Empty)})"
+                : string.Empty;
+            var eligibilityText = !string.IsNullOrWhiteSpace(targetClassesText)
+                ? $" Eligible Classes: {targetClassesText}."
+                : " Open to all classes.";
+            var regDeadlineText = entity.RegistrationDeadline.HasValue
+                ? $" Register by {entity.RegistrationDeadline.Value:dd-MM-yyyy}."
+                : " Registrations are open.";
+            var content = $"{(string.IsNullOrWhiteSpace(sportName) ? "Sports" : sportName)} ({entity.ParticipantType}) on {entity.EventDate:dd-MM-yyyy}{timeWindow} at {entity.Venue}.{eligibilityText}{regDeadlineText}";
+
+            _context.Circulars.Add(new Circular
+            {
+                Title = $"Sports Event: {entity.EventName}",
+                Category = "SPORTS",
+                Content = content,
+                TargetAudience = "Student",
+                TargetClass = targetClassesText,
+                CreatedDate = entity.EventDate.Date >= DateTime.UtcNow.Date ? entity.EventDate : DateTime.UtcNow,
+                Author = string.IsNullOrWhiteSpace(entity.CreatedBy) ? "Sports Department" : entity.CreatedBy,
+                DeliveredCount = eligibleStudentCount,
+                PushDelivered = true,
+                SmsSent = false,
+                EmailSent = false
+            });
+            await _context.SaveChangesAsync();
         }
 
         [HttpPut("events/{id:int}")]

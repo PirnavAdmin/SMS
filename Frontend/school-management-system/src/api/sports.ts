@@ -180,7 +180,7 @@ export interface SportsEventDto {
   eventCode: string;
   eventName: string;
   academicYear: string;
-  eventType: 'Sports Day' | 'Tournament' | 'Competition';
+  eventType: string;
   sportId: number;
   sportName: string;
   competitionLevel: 'Intra-School' | 'Inter-School' | 'District' | 'State' | 'National';

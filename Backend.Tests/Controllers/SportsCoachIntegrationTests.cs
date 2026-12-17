@@ -15,6 +15,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Moq.Protected;
+using SMS.Api.Controllers;
 using SMS.Api.Controllers.Sports;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
@@ -1186,6 +1187,98 @@ namespace Backend.Tests.Controllers
             using var eventRegsDoc = JsonDocument.Parse(JsonSerializer.Serialize(eventRegsOk.Value, CamelJson));
             Assert.Equal(2, eventRegsDoc.RootElement.GetProperty("data").GetArrayLength());
             Assert.Equal(0, await db.SportsEventParticipants.CountAsync(p => p.EventId == teamEvent.EventId && !p.IsDeleted));
+        }
+
+        [Fact]
+        public async Task CreateEvent_NotifiesEligibleClassStudentsOnly()
+        {
+            using var db = CreateDbContext();
+            var (_, _, _, _, _, football, cls1, cls2) = await SeedAsync(db);
+            var adminController = CreateAdminController(db);
+
+            db.Students.AddRange(
+                new Student { StudentId = 8001, AdmissionNumber = "ADM-8001", RollNumber = "01", StudentName = "Eligible Stu", ClassId = cls1.ClassId, Email = "stu8001@school.edu", IsDeleted = false },
+                new Student { StudentId = 8002, AdmissionNumber = "ADM-8002", RollNumber = "02", StudentName = "Ineligible Stu", ClassId = cls2.ClassId, Email = "stu8002@school.edu", IsDeleted = false }
+            );
+            await db.SaveChangesAsync();
+
+            var createOk = Assert.IsType<OkObjectResult>(await adminController.CreateEvent(new UpsertSportsEventDto
+            {
+                EventName = "MPL Cup",
+                AcademicYear = "2026-27",
+                EventType = "Tournament",
+                SportId = football.SportId,
+                CompetitionLevel = "Intra-School",
+                ParticipantType = "Team",
+                EventDate = DateTime.UtcNow.AddDays(7),
+                StartTime = "09:00",
+                EndTime = "13:00",
+                Venue = "Main Ground",
+                EligibleClasses = new List<string> { cls1.ClassName },
+                GenderCategory = "Both",
+                MaxParticipants = 4,
+                RegistrationDeadline = DateTime.UtcNow.AddDays(4),
+                EventStatus = "Upcoming"
+            }));
+            Assert.NotNull(createOk.Value);
+
+            var openOk = Assert.IsType<OkObjectResult>(await adminController.CreateEvent(new UpsertSportsEventDto
+            {
+                EventName = "Annual Fun Run",
+                AcademicYear = "2026-27",
+                EventType = "Sports Day",
+                SportId = football.SportId,
+                CompetitionLevel = "Intra-School",
+                ParticipantType = "Individual",
+                EventDate = DateTime.UtcNow.AddDays(12),
+                Venue = "Track",
+                EligibleClasses = new List<string>(),
+                GenderCategory = "Both",
+                MaxParticipants = 100,
+                EventStatus = "Upcoming"
+            }));
+            Assert.NotNull(openOk.Value);
+
+            var circulars = await db.Circulars.OrderBy(c => c.CircularId).ToListAsync();
+            Assert.Equal(2, circulars.Count);
+            Assert.Equal("Sports Event: MPL Cup", circulars[0].Title);
+            Assert.Equal("SPORTS", circulars[0].Category);
+            Assert.Equal("Student", circulars[0].TargetAudience);
+            Assert.Equal(cls1.ClassName, circulars[0].TargetClass);
+            Assert.Equal(1, circulars[0].DeliveredCount);
+
+            CommunicationController BuildStudentCommController(int userId, int studentId, string email)
+            {
+                var pMock = new Mock<IParentService>();
+                pMock.Setup(p => p.GetStudentIdForUserAsync(userId)).ReturnsAsync(studentId);
+                return new CommunicationController(db, pMock.Object)
+                {
+                    ControllerContext = new ControllerContext
+                    {
+                        HttpContext = new DefaultHttpContext
+                        {
+                            User = new ClaimsPrincipal(new ClaimsIdentity(new[]
+                            {
+                                new Claim("id", userId.ToString()),
+                                new Claim(ClaimTypes.Email, email),
+                                new Claim(ClaimTypes.Role, "Student")
+                            }, "TestAuth"))
+                        }
+                    }
+                };
+            }
+
+            var eligibleStudentComm = BuildStudentCommController(8001, 8001, "stu8001@school.edu");
+            var eligibleNotifOk = Assert.IsType<OkObjectResult>(await eligibleStudentComm.GetBroadcastNotifications(null, null));
+            using var eligibleDoc = JsonDocument.Parse(JsonSerializer.Serialize(eligibleNotifOk.Value, CamelJson));
+            Assert.Equal(2, eligibleDoc.RootElement.GetProperty("data").GetArrayLength());
+
+            var ineligibleStudentComm = BuildStudentCommController(8002, 8002, "stu8002@school.edu");
+            var ineligibleNotifOk = Assert.IsType<OkObjectResult>(await ineligibleStudentComm.GetBroadcastNotifications(null, null));
+            using var ineligibleDoc = JsonDocument.Parse(JsonSerializer.Serialize(ineligibleNotifOk.Value, CamelJson));
+            var ineligibleData = ineligibleDoc.RootElement.GetProperty("data");
+            Assert.Equal(1, ineligibleData.GetArrayLength());
+            Assert.Equal("Sports Event: Annual Fun Run", ineligibleData[0].GetProperty("title").GetString());
         }
     }
 }

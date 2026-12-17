@@ -3191,6 +3191,7 @@ EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEF
         EnsureColumnExists("homeworks", "CreatedAt", "datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)");
 
         EnsureColumnExists("users", "SchoolId", "int NULL");
+        EnsureColumnExists("circulars", "TargetClass", "varchar(500) NULL");
 
         var staffTables = new[] { "staff" };
         foreach (var tbl in staffTables)

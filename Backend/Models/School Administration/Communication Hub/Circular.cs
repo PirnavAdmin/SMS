@@ -18,6 +18,8 @@ public class Circular
 
     public string TargetAudience { get; set; } = "ALL";
 
+    public string? TargetClass { get; set; }
+
     public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
 
     public string Author { get; set; } = "School Administration";

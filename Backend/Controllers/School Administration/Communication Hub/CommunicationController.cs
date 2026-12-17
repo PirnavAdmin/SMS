@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
+using SMS.Api.Services.Interfaces.Parent;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -21,12 +22,111 @@ using System.Threading.Tasks;
 public class CommunicationController : ControllerBase
 {
     private readonly AppDbContext _context;
+    private readonly IParentService? _parentService;
     private static bool _readTableEnsured = false;
     private static readonly object _readTableLock = new();
 
-    public CommunicationController(AppDbContext context)
+    public CommunicationController(AppDbContext context, IParentService? parentService = null)
     {
         _context = context;
+        _parentService = parentService;
+    }
+
+    private async Task<HashSet<string>?> ResolveStudentAndParentAllowedClassesAsync()
+    {
+        var role = (User.FindFirst(ClaimTypes.Role)?.Value
+            ?? User.FindFirst("role")?.Value
+            ?? Request.Headers["X-User-Role"].FirstOrDefault()
+            ?? Request.Headers["User-Role"].FirstOrDefault()
+            ?? string.Empty).Trim();
+
+        var isStudent = role.Equals("Student", StringComparison.OrdinalIgnoreCase);
+        var isParent = role.Equals("Parent", StringComparison.OrdinalIgnoreCase)
+            || role.Equals("Parent / Guardian", StringComparison.OrdinalIgnoreCase);
+
+        if (!isStudent && !isParent) return null;
+
+        var studentIds = new HashSet<int>();
+        var userIdStr = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? User.FindFirst("sub")?.Value
+            ?? User.FindFirst("id")?.Value
+            ?? User.FindFirst("UserId")?.Value;
+
+        if (int.TryParse(userIdStr, out var uid) && uid > 0)
+        {
+            if (isStudent)
+            {
+                if (_parentService != null)
+                {
+                    var sid = await _parentService.GetStudentIdForUserAsync(uid);
+                    if (sid.HasValue && sid.Value > 0) studentIds.Add(sid.Value);
+                }
+
+                if (studentIds.Count == 0)
+                {
+                    var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == uid);
+                    if (user != null)
+                    {
+                        var matchedStu = await _context.Students.AsNoTracking()
+                            .Where(s => !s.IsDeleted &&
+                                ((!string.IsNullOrEmpty(user.Email) && s.Email == user.Email) ||
+                                 (!string.IsNullOrEmpty(user.FullName) && s.StudentName == user.FullName)))
+                            .Select(s => s.StudentId)
+                            .ToListAsync();
+                        foreach (var sid in matchedStu) studentIds.Add(sid);
+                    }
+                }
+            }
+            else if (isParent)
+            {
+                if (_parentService != null)
+                {
+                    var children = await _parentService.GetChildrenByUserIdAsync(uid);
+                    foreach (var child in children)
+                    {
+                        if (child.StudentId > 0) studentIds.Add(child.StudentId);
+                    }
+                }
+
+                if (studentIds.Count == 0)
+                {
+                    var mappedIds = await _context.ParentStudentMappings.AsNoTracking()
+                        .Where(m => m.ParentUserId == uid && m.Status != "Inactive")
+                        .Select(m => m.StudentId)
+                        .ToListAsync();
+                    foreach (var sid in mappedIds) studentIds.Add(sid);
+                }
+            }
+        }
+
+        if (studentIds.Count == 0 && isStudent)
+        {
+            var email = (User.FindFirst(ClaimTypes.Email)?.Value ?? User.FindFirst("email")?.Value ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(email))
+            {
+                var matchedStu = await _context.Students.AsNoTracking()
+                    .Where(s => !s.IsDeleted && s.Email == email)
+                    .Select(s => s.StudentId)
+                    .ToListAsync();
+                foreach (var sid in matchedStu) studentIds.Add(sid);
+            }
+        }
+
+        var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (studentIds.Count > 0)
+        {
+            var classNames = await _context.Students.AsNoTracking()
+                .Where(s => !s.IsDeleted && studentIds.Contains(s.StudentId))
+                .Select(s => s.ClassGrade != null ? s.ClassGrade.ClassName : string.Empty)
+                .ToListAsync();
+            foreach (var cn in classNames)
+            {
+                var trimmed = cn?.Trim();
+                if (!string.IsNullOrEmpty(trimmed)) allowed.Add(trimmed);
+            }
+        }
+
+        return allowed;
     }
 
     private void EnsureReadTableCreated()
@@ -228,11 +328,29 @@ public class CommunicationController : ControllerBase
             query = query.Where(c => c.Title.ToLower().Contains(s) || (c.Content != null && c.Content.ToLower().Contains(s)));
         }
 
+        var allowedClasses = await ResolveStudentAndParentAllowedClassesAsync();
         var list = await query.OrderByDescending(c => c.IsPinned).ThenByDescending(c => c.CreatedDate).ToListAsync();
+
+        if (allowedClasses != null)
+        {
+            list = list.Where(c =>
+            {
+                if (string.IsNullOrWhiteSpace(c.TargetClass) || c.TargetClass.Trim().Equals("ALL", StringComparison.OrdinalIgnoreCase))
+                    return true;
+                var targets = c.TargetClass.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                return targets.Length == 0 || targets.Any(allowedClasses.Contains);
+            }).ToList();
+        }
 
         // Deduplicate any repeated circular items
         var dtos = list
-            .GroupBy(c => new { Title = (c.Title ?? "").Trim().ToLower(), Date = c.CreatedDate.Date, Target = (c.TargetAudience ?? "").Trim().ToLower() })
+            .GroupBy(c => new
+            {
+                Title = (c.Title ?? "").Trim().ToLower(),
+                Date = c.CreatedDate.Date,
+                Target = (c.TargetAudience ?? "").Trim().ToLower(),
+                TargetClass = (c.TargetClass ?? "").Trim().ToLower()
+            })
             .Select(g => g.First())
             .Select(c => new CircularDto
             {
@@ -241,6 +359,7 @@ public class CommunicationController : ControllerBase
                 Category = c.Category,
                 Content = c.Content,
                 TargetAudience = c.TargetAudience,
+                TargetClass = c.TargetClass,
                 CreatedDate = c.CreatedDate.ToString("yyyy-MM-dd"),
                 Author = c.Author,
                 DeliveredCount = c.DeliveredCount,
@@ -267,6 +386,7 @@ public class CommunicationController : ControllerBase
             Category = c.Category,
             Content = c.Content,
             TargetAudience = c.TargetAudience,
+            TargetClass = c.TargetClass,
             CreatedDate = c.CreatedDate.ToString("yyyy-MM-dd"),
             Author = c.Author,
             DeliveredCount = c.DeliveredCount,
@@ -294,6 +414,7 @@ public class CommunicationController : ControllerBase
             Category = !string.IsNullOrWhiteSpace(dto.Category) ? dto.Category.Trim().ToUpper() : "GENERAL",
             Content = dto.Content.Trim(),
             TargetAudience = !string.IsNullOrWhiteSpace(dto.TargetAudience) ? dto.TargetAudience.Trim().ToUpper() : "ALL",
+            TargetClass = !string.IsNullOrWhiteSpace(dto.TargetClass) ? dto.TargetClass.Trim() : null,
             CreatedDate = DateTime.TryParse(dto.CreatedDate, out var dt) ? dt : DateTime.UtcNow,
             Author = dto.Author ?? string.Empty,
             DeliveredCount = dto.DeliveredCount,

@@ -91,6 +91,9 @@ public class CircularDto
         set { if (!string.IsNullOrWhiteSpace(value)) _targetAudience = value; }
     }
 
+    [JsonPropertyName("targetClass")]
+    public string? TargetClass { get; set; }
+
     [JsonPropertyName("createdDate")]
     public string CreatedDate
     {

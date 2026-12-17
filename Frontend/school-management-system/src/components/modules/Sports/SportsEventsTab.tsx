@@ -121,7 +121,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
   const [form, setForm] = useState({
     eventName: '',
     academicYear: '',
-    eventType: '' as '' | 'Sports Day' | 'Tournament' | 'Competition',
+    eventType: '',
     sportId: '',
     competitionLevel: '' as '' | 'Intra-School' | 'Inter-School' | 'District' | 'State' | 'National',
     participantType: '' as '' | 'Individual' | 'Team',
@@ -311,8 +311,12 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       setFormError('Please select Academic Year.');
       return;
     }
-    if (!form.eventType || !form.competitionLevel || !form.participantType || !form.eventStatus) {
-      setFormError('Please select Event Type, Event Format (Individual / Team), Competition Level, and Event Status.');
+    if (!form.eventType.trim() || !form.competitionLevel || !form.participantType || !form.eventStatus) {
+      setFormError('Please select or enter Event Type, Event Format (Individual / Team), Competition Level, and Event Status.');
+      return;
+    }
+    if (form.eventType.trim().length > 40) {
+      setFormError('Event Type must be 40 characters or fewer.');
       return;
     }
     if (!form.sportId) {
@@ -353,7 +357,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       const payload = {
         eventName: form.eventName.trim(),
         academicYear: form.academicYear,
-        eventType: form.eventType,
+        eventType: form.eventType.trim(),
         sportId: Number(form.sportId),
         competitionLevel: form.competitionLevel,
         participantType: form.participantType,
@@ -382,6 +386,8 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
       } else {
         await createSportsEventApi(payload);
         addToast('Sports event created.', 'success');
+        window.dispatchEvent(new CustomEvent('circulars_updated'));
+        window.dispatchEvent(new CustomEvent('notifications_updated'));
       }
       window.dispatchEvent(new CustomEvent('sports_events_updated'));
       setIsModalOpen(false);
@@ -1263,10 +1269,14 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
                 <div className="md:col-span-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div>
                     <label className={SPORTS_UI.label}>Event Type</label>
-                    <select value={form.eventType} onChange={(e) => setForm({ ...form, eventType: e.target.value as any })} className={SPORTS_UI.select} required>
-                      <option value="">Select Event Type</option>
-                      {EVENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-                    </select>
+                    <SearchableSelect
+                      options={[...EVENT_TYPES]}
+                      value={form.eventType}
+                      onChange={(val) => setForm({ ...form, eventType: val })}
+                      placeholder="Select or type event type"
+                      searchPlaceholder="Search or type custom event type..."
+                      allowCustom
+                    />
                   </div>
                   <div>
                     <label className={SPORTS_UI.label}>Event Format <span className="text-rose-500">*</span></label>

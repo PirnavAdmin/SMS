@@ -505,6 +505,25 @@ export const Header: React.FC<HeaderProps> = ({
 
   const userNotifications = useMemo(() => {
     const userRole = (role || user?.role || '').toLowerCase().trim();
+    const isStudentLogin = userRole.includes('student');
+    const userEmailLower = (user?.email || '').trim().toLowerCase();
+    const userNameLower = (user?.name || (user as any)?.username || '').trim().toLowerCase();
+    const matchedStudent = isStudentLogin
+      ? (students || []).find(s =>
+          (userEmailLower && (s as any).email?.trim().toLowerCase() === userEmailLower) ||
+          (userNameLower && (
+            (s as any).admissionNumber?.trim().toLowerCase() === userNameLower ||
+            (s as any).name?.trim().toLowerCase() === userNameLower ||
+            (s as any).studentName?.trim().toLowerCase() === userNameLower
+          ))
+        )
+      : null;
+    const studentClassLower = (
+      (user as any)?.className ||
+      (matchedStudent as any)?.className ||
+      ''
+    ).trim().toLowerCase();
+
     const todayStr = (() => {
       const d = new Date();
       const y = d.getFullYear();
@@ -519,14 +538,26 @@ export const Header: React.FC<HeaderProps> = ({
       if (item.date && item.date < todayStr) {
         return false;
       }
-      return isAnnouncementAudienceMatch(item.targetAudience, item.category, userRole);
+      if (!isAnnouncementAudienceMatch(item.targetAudience, item.category, userRole)) {
+        return false;
+      }
+      if (isStudentLogin && studentClassLower && item.targetClass && item.targetClass.trim().toUpperCase() !== 'ALL') {
+        const targetClasses = item.targetClass
+          .split(',')
+          .map(c => c.trim().toLowerCase())
+          .filter(Boolean);
+        if (targetClasses.length > 0 && !targetClasses.includes(studentClassLower)) {
+          return false;
+        }
+      }
+      return true;
     });
 
     const seen = new Set<string>();
     const deduplicated: typeof filtered = [];
     filtered.forEach(item => {
       const keyById = String(item.id);
-      const keyByContent = `${(item.title || '').trim().toLowerCase()}_${item.date}_${(item.targetAudience || '').trim().toLowerCase()}`;
+      const keyByContent = `${(item.title || '').trim().toLowerCase()}_${item.date}_${(item.targetAudience || '').trim().toLowerCase()}_${(item.targetClass || '').trim().toLowerCase()}`;
       if (!seen.has(keyById) && !seen.has(keyByContent)) {
         seen.add(keyById);
         seen.add(keyByContent);
@@ -535,7 +566,7 @@ export const Header: React.FC<HeaderProps> = ({
     });
 
     return deduplicated;
-  }, [announcements, role, user]);
+  }, [announcements, role, user, students]);
 
   const [chatUnreadCount, setChatUnreadCount] = useState<number>(0);
   const [unreadChatSenders, setUnreadChatSenders] = useState<UnreadChatMessageSummary[]>([]);
