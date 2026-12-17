@@ -18,6 +18,7 @@ interface StatCardProps {
   allowFlip?: boolean;
   flipDetails?: StatDetailItem[];
   flipContent?: React.ReactNode;
+  compact?: boolean;
 }
 
 export const StatCard: React.FC<StatCardProps> = ({
@@ -32,6 +33,7 @@ export const StatCard: React.FC<StatCardProps> = ({
   allowFlip = false,
   flipDetails,
   flipContent,
+  compact = false,
 }) => {
   const [isFlipped, setIsFlipped] = useState(false);
   const canFlip = allowFlip || !!flipDetails || !!flipContent;
@@ -81,33 +83,37 @@ export const StatCard: React.FC<StatCardProps> = ({
   return (
     <div className={`flip-perspective select-none ${canFlip ? 'min-h-[148px]' : ''}`}>
       <div
-        className={`flip-card-inner relative rounded-3xl transition-transform duration-500 ${
+        className={`flip-card-inner relative transition-transform duration-500 ${
+          compact ? 'rounded-2xl' : 'rounded-3xl'
+        } ${
           isFlipped ? 'is-flipped' : ''
         }`}
       >
         {/* FRONT FACE */}
         <div
-          className={`glass-card border-primary-interactive hover-tilt p-5 rounded-3xl flex flex-col justify-between relative overflow-hidden group ${
+          className={`glass-card border-primary-interactive hover-tilt flex flex-col justify-between relative overflow-hidden group ${
+            compact ? 'p-3.5 rounded-2xl' : 'p-5 rounded-3xl'
+          } ${
             onClick || canFlip ? 'cursor-pointer' : ''
           }`}
           onClick={handleCardClick}
         >
           {/* Subtle ambient specular corner glow */}
           <div
-            className={`absolute -top-12 -right-12 w-32 h-32 rounded-full bg-gradient-to-br ${scheme.glow} blur-2xl opacity-60 pointer-events-none group-hover:scale-125 transition-transform duration-500`}
+            className={`absolute -top-12 -right-12 ${compact ? 'w-24 h-24' : 'w-32 h-32'} rounded-full bg-gradient-to-br ${scheme.glow} blur-2xl opacity-60 pointer-events-none group-hover:scale-125 transition-transform duration-500`}
           />
 
-          <div className="flex items-start justify-between relative z-10">
-            <div>
-              <p className="text-[11px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-400">
+          <div className="flex items-start justify-between gap-2 relative z-10">
+            <div className="min-w-0">
+              <p className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-black uppercase tracking-wider text-slate-400 dark:text-slate-400 truncate`}>
                 {title}
               </p>
-              <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-1.5 tracking-tight">
+              <h3 className={`${compact ? 'text-xl sm:text-2xl mt-0.5' : 'text-2xl sm:text-3xl mt-1.5'} font-extrabold text-slate-900 dark:text-white tracking-tight`}>
                 {value}
               </h3>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               {/* Optional 3D Flip Quick Button */}
               {canFlip && (
                 <button
@@ -122,9 +128,9 @@ export const StatCard: React.FC<StatCardProps> = ({
 
               {/* iPhone Glass Icon Squircle */}
               <div
-                className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 backdrop-blur-md shadow-xs transition-all duration-300 group-hover:scale-110 group-hover:rotate-2 ${scheme.tile}`}
+                className={`${compact ? 'w-9 h-9 rounded-xl' : 'w-11 h-11 rounded-2xl'} border flex items-center justify-center shrink-0 backdrop-blur-md shadow-xs transition-all duration-300 group-hover:scale-110 group-hover:rotate-2 ${scheme.tile}`}
               >
-                <Icon className="w-5 h-5 stroke-[2.2]" />
+                <Icon className={`${compact ? 'w-4 h-4' : 'w-5 h-5'} stroke-[2.2]`} />
               </div>
             </div>
           </div>

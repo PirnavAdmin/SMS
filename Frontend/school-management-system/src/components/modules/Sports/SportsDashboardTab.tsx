@@ -127,7 +127,7 @@ export const SportsDashboardTab: React.FC<SportsDashboardTabProps> = ({
   return (
     <div className="space-y-5 animate-in fade-in">
       {/* 8 Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {kpiCards.map((card) => (
           <StatCard
             key={card.label}
@@ -135,6 +135,7 @@ export const SportsDashboardTab: React.FC<SportsDashboardTabProps> = ({
             value={card.value}
             icon={card.icon}
             color={card.color}
+            compact
             onClick={() => onNavigateTab(card.tab)}
           />
         ))}

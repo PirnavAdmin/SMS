@@ -528,7 +528,20 @@ namespace SMS.Api.Models.Sports
 
         [Required]
         [MaxLength(30)]
-        public string SessionType { get; set; } = "Practice"; // Practice / Training / Competition
+        public string SessionType { get; set; } = "Practice"; // Practice / Training / Competition / Sports Day / Tournament
+
+        [MaxLength(150)]
+        public string? SessionTitle { get; set; }
+
+        public bool IsTemporary { get; set; } = true;
+
+        public DateTime? EffectiveFrom { get; set; }
+
+        public DateTime? EffectiveTo { get; set; }
+
+        public int? EventId { get; set; }
+        [ForeignKey(nameof(EventId))]
+        public SportsEvent? Event { get; set; }
 
         public int MaxStudents { get; set; } = 30;
 

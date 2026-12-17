@@ -95,10 +95,8 @@ export const SportsAttendanceTab: React.FC<SportsAttendanceTabProps> = ({
     academicYear || lookups.academicYears[0] || "",
   );
   const [selDate, setSelDate] = useState(getLocalTodayIso());
-  const [selSportId, setSelSportId] = useState(
-    disciplines[0] ? String(disciplines[0].sportId) : "",
-  );
-  const [sessionType, setSessionType] = useState("Practice");
+  const [selSportId, setSelSportId] = useState("");
+  const [sessionType, setSessionType] = useState("");
   const [selTimetableId, setSelTimetableId] = useState("");
   const [selEventId, setSelEventId] = useState("");
   const [selCoachId, setSelCoachId] = useState("");
@@ -127,16 +125,10 @@ export const SportsAttendanceTab: React.FC<SportsAttendanceTabProps> = ({
   }, [academicYear, lookups.academicYears, selAy]);
 
   useEffect(() => {
-    if (!selSportId && disciplines.length > 0) {
-      setSelSportId(String(disciplines[0].sportId));
-    }
-  }, [disciplines, selSportId]);
-
-  useEffect(() => {
     const loadDropdowns = async () => {
       try {
         const [ttRes, evRes] = await Promise.all([
-          fetchSportsTimetableApi({ academicYear: selAy, branch }),
+          fetchSportsTimetableApi({ academicYear: selAy, branch, includeAcademic: false }),
           fetchSportsEventsApi({
             academicYear: selAy,
             branch,
@@ -154,7 +146,11 @@ export const SportsAttendanceTab: React.FC<SportsAttendanceTabProps> = ({
   }, [selAy, branch]);
 
   const loadRoster = useCallback(async () => {
-    if (!selSportId || !selDate) return;
+    if (!selSportId || !selDate) {
+      setRoster([]);
+      setHistoryRecords([]);
+      return;
+    }
     setLoadingRoster(true);
     try {
       const [regRes, existingRes] = await Promise.all([
@@ -283,6 +279,10 @@ export const SportsAttendanceTab: React.FC<SportsAttendanceTabProps> = ({
     if (saving) return;
     if (!selSportId) {
       addToast("Please select a sport.", "warning");
+      return;
+    }
+    if (!sessionType) {
+      addToast("Please select a session type.", "warning");
       return;
     }
     if (sessionType === "Competition" && !selEventId && events.length > 0) {
@@ -414,9 +414,14 @@ export const SportsAttendanceTab: React.FC<SportsAttendanceTabProps> = ({
           <label className={SPORTS_UI.filterLabel}>Sport</label>
           <select
             value={selSportId}
-            onChange={(e) => setSelSportId(e.target.value)}
+            onChange={(e) => {
+              setSelSportId(e.target.value);
+              setSelTimetableId("");
+              setSelEventId("");
+            }}
             className={SPORTS_UI.select}
           >
+            <option value="">Select Sport</option>
             {disciplines.map((d) => (
               <option key={d.sportId} value={d.sportId}>
                 {d.sportName}
@@ -428,9 +433,18 @@ export const SportsAttendanceTab: React.FC<SportsAttendanceTabProps> = ({
           <label className={SPORTS_UI.filterLabel}>Session Type</label>
           <select
             value={sessionType}
-            onChange={(e) => setSessionType(e.target.value)}
+            onChange={(e) => {
+              const nextType = e.target.value;
+              setSessionType(nextType);
+              if (nextType === "Competition") {
+                setSelTimetableId("");
+              } else {
+                setSelEventId("");
+              }
+            }}
             className={SPORTS_UI.select}
           >
+            <option value="">Select Session Type</option>
             <option value="Practice">Practice</option>
             <option value="Training">Training</option>
             <option value="Competition">Competition</option>
@@ -446,7 +460,7 @@ export const SportsAttendanceTab: React.FC<SportsAttendanceTabProps> = ({
               onChange={(e) => setSelEventId(e.target.value)}
               className={SPORTS_UI.select}
             >
-              <option value="">-- Select Event --</option>
+              <option value="">Select Event</option>
               {events
                 .filter(
                   (ev) => !selSportId || String(ev.sportId) === selSportId,
@@ -463,7 +477,7 @@ export const SportsAttendanceTab: React.FC<SportsAttendanceTabProps> = ({
               onChange={(e) => setSelTimetableId(e.target.value)}
               className={SPORTS_UI.select}
             >
-              <option value="">Optional Slot</option>
+              <option value="">Select Slot</option>
               {timetables
                 .filter((t) => !selSportId || String(t.sportId) === selSportId)
                 .map((t) => (
@@ -481,7 +495,7 @@ export const SportsAttendanceTab: React.FC<SportsAttendanceTabProps> = ({
             onChange={(e) => setSelCoachId(e.target.value)}
             className={SPORTS_UI.select}
           >
-            <option value="">Optional Coach</option>
+            <option value="">Select Coach</option>
             {coaches.map((c) => (
               <option key={c.coachId} value={c.coachId}>
                 {c.coachName}
@@ -499,7 +513,7 @@ export const SportsAttendanceTab: React.FC<SportsAttendanceTabProps> = ({
             }}
             className={SPORTS_UI.select}
           >
-            <option value="All">All Classes</option>
+            <option value="All">Select Class</option>
             {lookups.classes.map((c) => (
               <option key={c.classId} value={c.className}>
                 {c.className}
@@ -514,7 +528,7 @@ export const SportsAttendanceTab: React.FC<SportsAttendanceTabProps> = ({
             onChange={(e) => setSelSection(e.target.value)}
             className={SPORTS_UI.select}
           >
-            <option value="All">All Sections</option>
+            <option value="All">Select Section</option>
             {sectionOptions.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -600,6 +614,10 @@ export const SportsAttendanceTab: React.FC<SportsAttendanceTabProps> = ({
 
           {loadingRoster ? (
             <LoadingSpinner text="Loading approved sports registrants..." />
+          ) : !selSportId ? (
+            <div className="p-10 text-center text-xs text-slate-500 dark:text-slate-400 font-medium">
+              Select a <strong className="text-slate-800 dark:text-white">Sport</strong> above to load approved registered students for attendance.
+            </div>
           ) : roster.length === 0 ? (
             <div className="p-10 text-center text-xs text-slate-500 dark:text-slate-400 font-medium">
               No students have an{" "}
@@ -733,8 +751,9 @@ export const SportsAttendanceTab: React.FC<SportsAttendanceTabProps> = ({
         <div className={SPORTS_UI.tableWrapper}>
           {historyRecords.length === 0 ? (
             <div className="p-10 text-center text-xs text-slate-400 font-medium">
-              No saved attendance records for {formatToDDMMYYYY(selDate)} (
-              {sessionType}).
+              {!selSportId
+                ? "Select a Sport above to view saved attendance records."
+                : `No saved attendance records for ${formatToDDMMYYYY(selDate)}${sessionType ? ` (${sessionType})` : ""}.`}
             </div>
           ) : (
             <div className="overflow-x-auto">

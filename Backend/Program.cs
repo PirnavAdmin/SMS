@@ -2336,6 +2336,11 @@ using (var scope = app.Services.CreateScope())
                 `EndTime` varchar(20) NOT NULL,
                 `GroundVenue` varchar(150) NOT NULL,
                 `SessionType` varchar(30) NOT NULL DEFAULT 'Practice',
+                `SessionTitle` varchar(150) NULL,
+                `IsTemporary` tinyint(1) NOT NULL DEFAULT 1,
+                `EffectiveFrom` datetime(6) NULL,
+                `EffectiveTo` datetime(6) NULL,
+                `EventId` int NULL,
                 `MaxStudents` int NOT NULL DEFAULT 30,
                 `Remarks` longtext NULL,
                 `Status` varchar(20) NOT NULL DEFAULT 'Active',
@@ -2907,6 +2912,11 @@ using (var scope = app.Services.CreateScope())
 EnsureColumnExists("sports_events", "ParticipantType", "VARCHAR(20) NOT NULL DEFAULT 'Individual'");
         EnsureColumnExists("sports_events", "WinnerName", "VARCHAR(150) NULL");
         EnsureColumnExists("sports_events", "RunnerUpName", "VARCHAR(150) NULL");
+        EnsureColumnExists("sports_timetables", "SessionTitle", "VARCHAR(150) NULL");
+        EnsureColumnExists("sports_timetables", "IsTemporary", "tinyint(1) NOT NULL DEFAULT 1");
+        EnsureColumnExists("sports_timetables", "EffectiveFrom", "datetime(6) NULL");
+        EnsureColumnExists("sports_timetables", "EffectiveTo", "datetime(6) NULL");
+        EnsureColumnExists("sports_timetables", "EventId", "int NULL");
         EnsureColumnExists("sports_equipments", "LostQuantity", "int NOT NULL DEFAULT 0");
         EnsureColumnExists("sports_equipment_transactions", "LostQuantity", "int NOT NULL DEFAULT 0");
 

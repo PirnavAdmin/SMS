@@ -242,10 +242,20 @@ export interface SportsTimetableDto {
   startTime: string;
   endTime: string;
   groundVenue: string;
-  sessionType: 'Practice' | 'Training' | 'Competition';
+  sessionType: 'Academic Period' | 'Sports Day' | 'Tournament' | 'Practice' | 'Training' | 'Competition' | string;
+  sessionTitle?: string;
+  isTemporary?: boolean;
+  effectiveFrom?: string;
+  effectiveTo?: string;
+  eventId?: number;
+  eventName?: string;
+  source?: 'Academic' | 'Temporary' | string;
+  isReadOnly?: boolean;
+  periodName?: string;
+  subjectName?: string;
   maxStudents: number;
   remarks?: string;
-  status: 'Active' | 'Inactive';
+  status: 'Active' | 'Inactive' | 'Draft' | 'Published' | string;
   branchName?: string;
 }
 

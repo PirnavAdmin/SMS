@@ -305,6 +305,68 @@ namespace SMS.Api.Controllers.Sports
             return trimmed.Length <= maxLength ? trimmed : trimmed.Substring(0, maxLength);
         }
 
+        private static readonly System.Text.RegularExpressions.Regex SportsSubjectWordRegex =
+            new(@"\b(physical\s+education|phys\.?\s*ed\.?|sports?|p\.?\s*e\.?|p\.?\s*t\.?|games?|athletics|yoga|swimming)\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static int GetDaySortIndex(string? dayOfWeek) => (dayOfWeek ?? "").Trim().ToLowerInvariant() switch
+        {
+            "monday" => 1,
+            "tuesday" => 2,
+            "wednesday" => 3,
+            "thursday" => 4,
+            "friday" => 5,
+            "saturday" => 6,
+            "sunday" => 7,
+            _ => 99
+        };
+
+        private static bool DateRangesOverlap(DateTime? aFrom, DateTime? aTo, DateTime? bFrom, DateTime? bTo)
+        {
+            if (!aFrom.HasValue && !aTo.HasValue) return true;
+            if (!bFrom.HasValue && !bTo.HasValue) return true;
+
+            var aStart = (aFrom ?? aTo)!.Value.Date;
+            var aEnd = (aTo ?? aFrom)!.Value.Date;
+            var bStart = (bFrom ?? bTo)!.Value.Date;
+            var bEnd = (bTo ?? bFrom)!.Value.Date;
+
+            return aStart <= bEnd && aEnd >= bStart;
+        }
+
+        private async Task<string?> FindTimetableConflictMessageAsync(UpsertTimetableDto dto, string? resolvedBranch, int? excludeTimetableId = null)
+        {
+            var existingSameDay = await _context.SportsTimetables.AsNoTracking()
+                .Where(t => !t.IsDeleted
+                    && (!excludeTimetableId.HasValue || t.TimetableId != excludeTimetableId.Value)
+                    && t.Status == "Active"
+                    && t.AcademicYear == dto.AcademicYear.Trim()
+                    && t.DayOfWeek == dto.DayOfWeek
+                    && (resolvedBranch == null || t.BranchName == null || t.BranchName == resolvedBranch))
+                .ToListAsync();
+
+            var newFrom = dto.IsTemporary ? dto.EffectiveFrom : null;
+            var newTo = dto.IsTemporary ? (dto.EffectiveTo ?? dto.EffectiveFrom) : null;
+
+            foreach (var slot in existingSameDay)
+            {
+                var slotFrom = slot.IsTemporary ? slot.EffectiveFrom : null;
+                var slotTo = slot.IsTemporary ? (slot.EffectiveTo ?? slot.EffectiveFrom) : null;
+                if (!DateRangesOverlap(newFrom, newTo, slotFrom, slotTo)) continue;
+                if (!TimesOverlap(dto.StartTime, dto.EndTime, slot.StartTime, slot.EndTime)) continue;
+
+                if (dto.CoachId.HasValue && slot.CoachId == dto.CoachId)
+                    return $"Schedule conflict: Coach already assigned on {dto.DayOfWeek} ({slot.StartTime} - {slot.EndTime}).";
+                if (!string.IsNullOrWhiteSpace(dto.GroundVenue) && slot.GroundVenue.Equals(dto.GroundVenue.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return $"Venue conflict: {dto.GroundVenue} is already booked on {dto.DayOfWeek} ({slot.StartTime} - {slot.EndTime}).";
+                if (!string.IsNullOrWhiteSpace(dto.ClassName) && string.Equals(slot.ClassName, dto.ClassName.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                    (string.IsNullOrWhiteSpace(dto.SectionName) || string.IsNullOrWhiteSpace(slot.SectionName) || string.Equals(slot.SectionName, dto.SectionName.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    return $"Class schedule conflict: {dto.ClassName} {dto.SectionName ?? ""} already has a sports session on {dto.DayOfWeek} ({slot.StartTime} - {slot.EndTime}).".Trim();
+            }
+
+            return null;
+        }
+
         private static bool IsSportsOrPeDepartment(string? departmentName, string? departmentCode = null)
         {
             var code = (departmentCode ?? string.Empty).Trim();
@@ -424,7 +486,9 @@ namespace SMS.Api.Controllers.Sports
             EventId = r.EventId,
             EventCode = r.Event?.EventCode,
             EventName = r.Event?.EventName,
-            EventMaxParticipants = r.Event?.MaxParticipants,
+            EventMaxParticipants = r.Event != null && string.Equals(r.Event.ParticipantType, "Team", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : r.Event?.MaxParticipants,
             EventApprovedCount = eventApprovedCount,
             RegistrationDate = r.RegistrationDate,
             ParticipationCategory = r.ParticipationCategory,
@@ -552,6 +616,14 @@ namespace SMS.Api.Controllers.Sports
             EndTime = t.EndTime,
             GroundVenue = t.GroundVenue,
             SessionType = t.SessionType,
+            SessionTitle = t.SessionTitle,
+            IsTemporary = t.IsTemporary,
+            EffectiveFrom = t.EffectiveFrom,
+            EffectiveTo = t.EffectiveTo,
+            EventId = t.EventId,
+            EventName = t.Event?.EventName,
+            Source = "Temporary",
+            IsReadOnly = false,
             MaxStudents = t.MaxStudents,
             Remarks = t.Remarks,
             Status = t.Status,
@@ -736,7 +808,9 @@ namespace SMS.Api.Controllers.Sports
                 EventId = r.EventId,
                 EventCode = ev?.EventCode,
                 EventName = ev?.EventName,
-                EventMaxParticipants = ev?.MaxParticipants,
+                EventMaxParticipants = ev != null && string.Equals(ev.ParticipantType, "Team", StringComparison.OrdinalIgnoreCase)
+                    ? null
+                    : ev?.MaxParticipants,
                 EventApprovedCount = eventApprovedCount,
                 RegistrationDate = r.RegistrationDate,
                 ParticipationCategory = r.ParticipationCategory,
@@ -2074,9 +2148,6 @@ namespace SMS.Api.Controllers.Sports
             if (student == null)
                 return (false, "Selected student does not exist.", null);
 
-            if (string.Equals(evt.ParticipantType, "Team", StringComparison.OrdinalIgnoreCase))
-                return (false, $"{evt.EventName} is configured as a Team event. Manage team fixtures instead.", student);
-
             if (evt.EventStatus == "Completed" || evt.EventStatus == "Cancelled")
                 return (false, $"Cannot register participants when event status is {evt.EventStatus}.", student);
 
@@ -2105,6 +2176,11 @@ namespace SMS.Api.Controllers.Sports
 
         private async Task SyncEventParticipantStatusAsync(SportsRegistration reg, SportsEvent evt, string? matchRound = null)
         {
+            if (string.Equals(evt.ParticipantType, "Team", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
             var existingParticipants = await _context.SportsEventParticipants
                 .Where(p => !p.IsDeleted && p.EventId == evt.EventId && p.StudentId == reg.StudentId)
                 .ToListAsync();
@@ -2162,9 +2238,12 @@ namespace SMS.Api.Controllers.Sports
                     !r.IsDeleted && r.StudentId == dto.StudentId && r.EventId == dto.EventId.Value && r.RegistrationStatus != "Rejected");
                 if (duplicateEventReg) return Conflict(new { success = false, message = $"{student.StudentName} is already registered for {linkedEvent.EventName}." });
 
-                var approvedCount = await GetEventApprovedParticipantCountAsync(linkedEvent.EventId);
-                if (approvedCount >= linkedEvent.MaxParticipants)
-                    return BadRequest(new { success = false, message = $"Maximum participant limit ({linkedEvent.MaxParticipants}) for {linkedEvent.EventName} has already been reached." });
+                if (!string.Equals(linkedEvent.ParticipantType, "Team", StringComparison.OrdinalIgnoreCase))
+                {
+                    var approvedCount = await GetEventApprovedParticipantCountAsync(linkedEvent.EventId);
+                    if (approvedCount >= linkedEvent.MaxParticipants)
+                        return BadRequest(new { success = false, message = $"Maximum participant limit ({linkedEvent.MaxParticipants}) for {linkedEvent.EventName} has already been reached." });
+                }
             }
             else
             {
@@ -2246,7 +2325,7 @@ namespace SMS.Api.Controllers.Sports
                 if (duplicate) return Conflict(new { success = false, message = "Duplicate registration exists for this student, sport, and academic year." });
             }
 
-            if (linkedEvent != null && IsAdminOrCoach() && dto.RegistrationStatus == "Approved")
+            if (linkedEvent != null && !string.Equals(linkedEvent.ParticipantType, "Team", StringComparison.OrdinalIgnoreCase) && IsAdminOrCoach() && dto.RegistrationStatus == "Approved")
             {
                 var existingApproved = await GetEventApprovedParticipantCountAsync(linkedEvent.EventId, excludeStudentId: dto.StudentId);
                 if (existingApproved >= linkedEvent.MaxParticipants)
@@ -2310,7 +2389,7 @@ namespace SMS.Api.Controllers.Sports
             if (entity.EventId.HasValue)
             {
                 linkedEvent = await _context.SportsEvents.FirstOrDefaultAsync(e => e.EventId == entity.EventId.Value && !e.IsDeleted);
-                if (linkedEvent != null && dto.Status == "Approved")
+                if (linkedEvent != null && !string.Equals(linkedEvent.ParticipantType, "Team", StringComparison.OrdinalIgnoreCase) && dto.Status == "Approved")
                 {
                     var existingApprovedCount = await GetEventApprovedParticipantCountAsync(linkedEvent.EventId, excludeStudentId: entity.StudentId);
                     if (existingApprovedCount >= linkedEvent.MaxParticipants)
@@ -2890,9 +2969,12 @@ namespace SMS.Api.Controllers.Sports
                 if (!eligibleOk || student == null)
                     return BadRequest(new { success = false, message = errMsg ?? "Student is not eligible for this event." });
 
-                var approvedCount = await GetEventApprovedParticipantCountAsync(eventId);
-                if (approvedCount >= evt.MaxParticipants)
-                    return BadRequest(new { success = false, message = $"Event has reached its maximum limit of {evt.MaxParticipants} approved participant(s)." });
+                if (!string.Equals(evt.ParticipantType, "Team", StringComparison.OrdinalIgnoreCase))
+                {
+                    var approvedCount = await GetEventApprovedParticipantCountAsync(eventId);
+                    if (approvedCount >= evt.MaxParticipants)
+                        return BadRequest(new { success = false, message = $"Event has reached its maximum limit of {evt.MaxParticipants} approved participant(s)." });
+                }
 
                 if (evt.Participants.Any(p => p.StudentId == dto.StudentId.Value))
                     return Conflict(new { success = false, message = "Student is already registered and approved for this event." });
@@ -3245,26 +3327,171 @@ namespace SMS.Api.Controllers.Sports
             [FromQuery] int? sportId = null,
             [FromQuery] int? coachId = null,
             [FromQuery] string? className = null,
+            [FromQuery] string? sectionName = null,
             [FromQuery] string? dayOfWeek = null,
-            [FromQuery] string? branch = null)
+            [FromQuery] string? sessionType = null,
+            [FromQuery] string? source = null,
+            [FromQuery] string? branch = null,
+            [FromQuery] bool includeAcademic = false)
         {
             var ay = ResolveAcademicYear(academicYear);
             var br = ResolveBranch(branch);
+            var normalizedSource = (source ?? string.Empty).Trim();
 
-            var query = _context.SportsTimetables.AsNoTracking()
-                .Include(t => t.Sport)
-                .Include(t => t.Coach)
-                .Where(t => !t.IsDeleted);
+            var combined = new List<SportsTimetableDto>();
 
-            if (ay != null) query = query.Where(t => t.AcademicYear == ay);
-            if (br != null) query = query.Where(t => t.BranchName == null || t.BranchName == br);
-            if (sportId.HasValue) query = query.Where(t => t.SportId == sportId.Value);
-            if (coachId.HasValue) query = query.Where(t => t.CoachId == coachId.Value);
-            if (!string.IsNullOrWhiteSpace(className) && className != "All") query = query.Where(t => t.ClassName == className);
-            if (!string.IsNullOrWhiteSpace(dayOfWeek) && dayOfWeek != "All") query = query.Where(t => t.DayOfWeek == dayOfWeek);
+            if (!string.Equals(normalizedSource, "Academic", StringComparison.OrdinalIgnoreCase))
+            {
+                var query = _context.SportsTimetables.AsNoTracking()
+                    .Include(t => t.Sport)
+                    .Include(t => t.Coach)
+                    .Include(t => t.Event)
+                    .Where(t => !t.IsDeleted);
 
-            var list = await query.OrderBy(t => t.DayOfWeek).ThenBy(t => t.StartTime).ToListAsync();
-            var data = list.Select(MapTimetableToDto).ToList();
+                if (ay != null) query = query.Where(t => t.AcademicYear == ay);
+                if (br != null) query = query.Where(t => t.BranchName == null || t.BranchName == br);
+                if (sportId.HasValue) query = query.Where(t => t.SportId == sportId.Value);
+                if (coachId.HasValue) query = query.Where(t => t.CoachId == coachId.Value);
+                if (!string.IsNullOrWhiteSpace(className) && className != "All") query = query.Where(t => t.ClassName == className);
+                if (!string.IsNullOrWhiteSpace(sectionName) && sectionName != "All") query = query.Where(t => t.SectionName == sectionName);
+                if (!string.IsNullOrWhiteSpace(dayOfWeek) && dayOfWeek != "All") query = query.Where(t => t.DayOfWeek == dayOfWeek);
+                if (!string.IsNullOrWhiteSpace(sessionType) && sessionType != "All") query = query.Where(t => t.SessionType == sessionType);
+
+                var list = await query.ToListAsync();
+                combined.AddRange(list.Select(MapTimetableToDto));
+            }
+
+            if (includeAcademic && !string.Equals(normalizedSource, "Temporary", StringComparison.OrdinalIgnoreCase) &&
+                (string.IsNullOrWhiteSpace(sessionType) || sessionType == "All" || string.Equals(sessionType, "Academic Period", StringComparison.OrdinalIgnoreCase)))
+            {
+                var acadQuery = _context.TimetableSlots.AsNoTracking()
+                    .Include(s => s.Header).ThenInclude(h => h!.ClassGrade)
+                    .Include(s => s.Header).ThenInclude(h => h!.ClassSection)
+                    .Include(s => s.Subject).ThenInclude(sub => sub!.Department)
+                    .Include(s => s.Period)
+                    .Include(s => s.Teacher)
+                    .Where(s => s.Header != null);
+
+                if (ay != null) acadQuery = acadQuery.Where(s => s.Header!.AcademicYear == ay);
+                if (!string.IsNullOrWhiteSpace(dayOfWeek) && dayOfWeek != "All") acadQuery = acadQuery.Where(s => s.DayOfWeek == dayOfWeek);
+
+                var rawSlots = await acadQuery.ToListAsync();
+                if (rawSlots.Count > 0)
+                {
+                    var sportsList = await _context.Sports.AsNoTracking().Where(sp => !sp.IsDeleted).ToListAsync();
+                    var targetSportName = sportId.HasValue
+                        ? sportsList.FirstOrDefault(sp => sp.SportId == sportId.Value)?.SportName
+                        : null;
+
+                    var coachesList = await _context.CoachAssignments.AsNoTracking()
+                        .Where(c => !c.IsDeleted && c.StaffId.HasValue)
+                        .ToListAsync();
+                    var coachByStaffId = coachesList
+                        .GroupBy(c => c.StaffId!.Value)
+                        .ToDictionary(g => g.Key, g => g.First());
+
+                    foreach (var slot in rawSlots)
+                    {
+                        var header = slot.Header;
+                        if (header == null) continue;
+                        if (br != null && !StaffMatchesBranch(header.BranchName, br)) continue;
+
+                        var slotClassName = header.ClassGrade?.ClassName ?? string.Empty;
+                        var slotSectionName = header.ClassSection?.SectionName ?? string.Empty;
+                        if (!string.IsNullOrWhiteSpace(className) && className != "All" &&
+                            !string.Equals(slotClassName, className.Trim(), StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        if (!string.IsNullOrWhiteSpace(sectionName) && sectionName != "All" &&
+                            !string.Equals(slotSectionName, sectionName.Trim(), StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        var subjName = slot.Subject?.SubjectName?.Trim() ?? string.Empty;
+                        var subjCode = slot.Subject?.SubjectCode?.Trim() ?? string.Empty;
+                        var deptName = slot.Subject?.Department?.DepartmentName?.Trim() ?? string.Empty;
+                        var deptCode = slot.Subject?.Department?.DepartmentCode?.Trim() ?? string.Empty;
+                        var periodName = slot.Period?.PeriodName?.Trim() ?? string.Empty;
+                        var periodType = slot.Period?.PeriodType?.Trim() ?? string.Empty;
+
+                        var matchedSport = sportsList.FirstOrDefault(sp =>
+                            !string.IsNullOrWhiteSpace(subjName) &&
+                            (string.Equals(sp.SportName, subjName, StringComparison.OrdinalIgnoreCase) ||
+                             (!string.IsNullOrWhiteSpace(subjCode) && string.Equals(sp.SportCode, subjCode, StringComparison.OrdinalIgnoreCase)) ||
+                             subjName.Contains(sp.SportName, StringComparison.OrdinalIgnoreCase)));
+
+                        var isSportsSlot =
+                            matchedSport != null ||
+                            IsSportsOrPeDepartment(deptName, deptCode) ||
+                            IsSportsOrPeDepartment(subjName, subjCode) ||
+                            (!string.IsNullOrWhiteSpace(subjName) && SportsSubjectWordRegex.IsMatch(subjName)) ||
+                            IsSportsOrPeDepartment(periodName, null) ||
+                            IsSportsOrPeDepartment(periodType, null) ||
+                            (!string.IsNullOrWhiteSpace(periodName) && SportsSubjectWordRegex.IsMatch(periodName)) ||
+                            (!string.IsNullOrWhiteSpace(periodType) && SportsSubjectWordRegex.IsMatch(periodType));
+
+                        if (!isSportsSlot) continue;
+
+                        if (sportId.HasValue)
+                        {
+                            var matchesSportFilter =
+                                (matchedSport != null && matchedSport.SportId == sportId.Value) ||
+                                (!string.IsNullOrWhiteSpace(targetSportName) && !string.IsNullOrWhiteSpace(subjName) &&
+                                 subjName.Contains(targetSportName, StringComparison.OrdinalIgnoreCase));
+                            if (!matchesSportFilter) continue;
+                        }
+
+                        coachByStaffId.TryGetValue(slot.TeacherId, out var matchedCoach);
+                        if (coachId.HasValue && (matchedCoach == null || matchedCoach.CoachId != coachId.Value))
+                            continue;
+
+                        var teacherName = matchedCoach?.CoachName
+                            ?? (slot.Teacher != null
+                                ? (!string.IsNullOrWhiteSpace(slot.Teacher.DisplayName)
+                                    ? slot.Teacher.DisplayName.Trim()
+                                    : $"{slot.Teacher.FirstName ?? ""} {slot.Teacher.LastName ?? ""}".Trim())
+                                : null);
+
+                        var startFormatted = DateTime.Today.Add(slot.StartTime).ToString("hh:mm tt", CultureInfo.InvariantCulture);
+                        var endFormatted = DateTime.Today.Add(slot.EndTime).ToString("hh:mm tt", CultureInfo.InvariantCulture);
+
+                        combined.Add(new SportsTimetableDto
+                        {
+                            TimetableId = -slot.SlotId,
+                            TimetableCode = !string.IsNullOrWhiteSpace(periodName) ? periodName : $"ACAD-{slot.SlotId}",
+                            AcademicYear = header.AcademicYear,
+                            SportId = matchedSport?.SportId ?? 0,
+                            SportName = !string.IsNullOrWhiteSpace(subjName) ? subjName : (!string.IsNullOrWhiteSpace(periodName) ? periodName : "Sports / PE"),
+                            ClassId = header.ClassId,
+                            ClassName = slotClassName,
+                            SectionId = header.SectionId,
+                            SectionName = slotSectionName,
+                            CoachId = matchedCoach?.CoachId,
+                            CoachName = string.IsNullOrWhiteSpace(teacherName) ? null : teacherName,
+                            DayOfWeek = slot.DayOfWeek,
+                            StartTime = startFormatted,
+                            EndTime = endFormatted,
+                            GroundVenue = !string.IsNullOrWhiteSpace(slot.RoomNo)
+                                ? slot.RoomNo.Trim()
+                                : (!string.IsNullOrWhiteSpace(header.ClassSection?.RoomNo) ? header.ClassSection!.RoomNo! : "Sports Ground"),
+                            SessionType = "Academic Period",
+                            SessionTitle = !string.IsNullOrWhiteSpace(periodName) ? periodName : null,
+                            IsTemporary = false,
+                            Source = "Academic",
+                            IsReadOnly = true,
+                            PeriodName = periodName,
+                            SubjectName = subjName,
+                            MaxStudents = 0,
+                            Remarks = "Synced from Academic Management Timetable",
+                            Status = string.Equals(header.Status, "Published", StringComparison.OrdinalIgnoreCase) ? "Active" : header.Status,
+                            BranchName = header.BranchName
+                        });
+                    }
+                }
+            }
+
+            var data = combined
+                .OrderBy(t => GetDaySortIndex(t.DayOfWeek))
+                .ThenBy(t => ParseTimeToMinutes(t.StartTime))
+                .ToList();
 
             return Ok(new { success = true, data });
         }
@@ -3280,22 +3507,16 @@ namespace SMS.Api.Controllers.Sports
             if (sMin < 0 || eMin <= sMin)
                 return BadRequest(new { success = false, message = "End Time must be strictly after Start Time." });
 
-            var br = ResolveBranch(dto.BranchName);
-            var existingSameDay = await _context.SportsTimetables.AsNoTracking()
-                .Where(t => !t.IsDeleted && t.Status == "Active" && t.AcademicYear == dto.AcademicYear.Trim() && t.DayOfWeek == dto.DayOfWeek && (br == null || t.BranchName == null || t.BranchName == br))
-                .ToListAsync();
+            if (dto.IsTemporary && dto.EffectiveFrom.HasValue && dto.EffectiveTo.HasValue && dto.EffectiveTo.Value.Date < dto.EffectiveFrom.Value.Date)
+                return BadRequest(new { success = false, message = "Effective To date cannot be earlier than Effective From date." });
 
-            foreach (var slot in existingSameDay)
-            {
-                if (!TimesOverlap(dto.StartTime, dto.EndTime, slot.StartTime, slot.EndTime)) continue;
-                if (dto.CoachId.HasValue && slot.CoachId == dto.CoachId)
-                    return Conflict(new { success = false, message = $"Schedule conflict: Coach already assigned on {dto.DayOfWeek} ({slot.StartTime} - {slot.EndTime})." });
-                if (!string.IsNullOrWhiteSpace(dto.GroundVenue) && slot.GroundVenue.Equals(dto.GroundVenue.Trim(), StringComparison.OrdinalIgnoreCase))
-                    return Conflict(new { success = false, message = $"Venue conflict: {dto.GroundVenue} is already booked on {dto.DayOfWeek} ({slot.StartTime} - {slot.EndTime})." });
-                if (!string.IsNullOrWhiteSpace(dto.ClassName) && string.Equals(slot.ClassName, dto.ClassName.Trim(), StringComparison.OrdinalIgnoreCase) &&
-                    (string.IsNullOrWhiteSpace(dto.SectionName) || string.IsNullOrWhiteSpace(slot.SectionName) || string.Equals(slot.SectionName, dto.SectionName.Trim(), StringComparison.OrdinalIgnoreCase)))
-                    return Conflict(new { success = false, message = $"Class schedule conflict: {dto.ClassName} {dto.SectionName ?? ""} already has a sports session on {dto.DayOfWeek} ({slot.StartTime} - {slot.EndTime}).".Trim() });
-            }
+            var br = ResolveBranch(dto.BranchName);
+            var conflictMsg = await FindTimetableConflictMessageAsync(dto, br);
+            if (conflictMsg != null)
+                return Conflict(new { success = false, message = conflictMsg });
+
+            var effectiveFrom = dto.IsTemporary ? dto.EffectiveFrom?.Date : null;
+            var effectiveTo = dto.IsTemporary ? (dto.EffectiveTo?.Date ?? effectiveFrom) : null;
 
             var entity = new SportsTimetable
             {
@@ -3312,6 +3533,11 @@ namespace SMS.Api.Controllers.Sports
                 EndTime = dto.EndTime.Trim(),
                 GroundVenue = dto.GroundVenue.Trim(),
                 SessionType = dto.SessionType,
+                SessionTitle = dto.SessionTitle?.Trim(),
+                IsTemporary = dto.IsTemporary,
+                EffectiveFrom = effectiveFrom,
+                EffectiveTo = effectiveTo,
+                EventId = dto.EventId,
                 MaxStudents = Math.Max(1, dto.MaxStudents),
                 Remarks = dto.Remarks?.Trim(),
                 Status = dto.Status,
@@ -3325,6 +3551,9 @@ namespace SMS.Api.Controllers.Sports
             slotDto.SportName = await _context.Sports.AsNoTracking().Where(s => s.SportId == entity.SportId).Select(s => s.SportName).FirstOrDefaultAsync() ?? "";
             slotDto.CoachName = entity.CoachId.HasValue
                 ? await _context.CoachAssignments.AsNoTracking().Where(c => c.CoachId == entity.CoachId.Value).Select(c => c.CoachName).FirstOrDefaultAsync()
+                : null;
+            slotDto.EventName = entity.EventId.HasValue
+                ? await _context.SportsEvents.AsNoTracking().Where(e => e.EventId == entity.EventId.Value).Select(e => e.EventName).FirstOrDefaultAsync()
                 : null;
             return Ok(new { success = true, data = slotDto, message = "Timetable slot created." });
         }
@@ -3341,22 +3570,16 @@ namespace SMS.Api.Controllers.Sports
             if (sMin < 0 || eMin <= sMin)
                 return BadRequest(new { success = false, message = "End Time must be strictly after Start Time." });
 
-            var br = ResolveBranch(dto.BranchName) ?? entity.BranchName;
-            var existingSameDay = await _context.SportsTimetables.AsNoTracking()
-                .Where(t => !t.IsDeleted && t.TimetableId != id && t.Status == "Active" && t.AcademicYear == dto.AcademicYear.Trim() && t.DayOfWeek == dto.DayOfWeek && (br == null || t.BranchName == null || t.BranchName == br))
-                .ToListAsync();
+            if (dto.IsTemporary && dto.EffectiveFrom.HasValue && dto.EffectiveTo.HasValue && dto.EffectiveTo.Value.Date < dto.EffectiveFrom.Value.Date)
+                return BadRequest(new { success = false, message = "Effective To date cannot be earlier than Effective From date." });
 
-            foreach (var slot in existingSameDay)
-            {
-                if (!TimesOverlap(dto.StartTime, dto.EndTime, slot.StartTime, slot.EndTime)) continue;
-                if (dto.CoachId.HasValue && slot.CoachId == dto.CoachId)
-                    return Conflict(new { success = false, message = $"Coach conflict on {dto.DayOfWeek} ({slot.StartTime} - {slot.EndTime})." });
-                if (!string.IsNullOrWhiteSpace(dto.GroundVenue) && slot.GroundVenue.Equals(dto.GroundVenue.Trim(), StringComparison.OrdinalIgnoreCase))
-                    return Conflict(new { success = false, message = $"Venue conflict at {dto.GroundVenue} on {dto.DayOfWeek} ({slot.StartTime} - {slot.EndTime})." });
-                if (!string.IsNullOrWhiteSpace(dto.ClassName) && string.Equals(slot.ClassName, dto.ClassName.Trim(), StringComparison.OrdinalIgnoreCase) &&
-                    (string.IsNullOrWhiteSpace(dto.SectionName) || string.IsNullOrWhiteSpace(slot.SectionName) || string.Equals(slot.SectionName, dto.SectionName.Trim(), StringComparison.OrdinalIgnoreCase)))
-                    return Conflict(new { success = false, message = $"Class schedule conflict: {dto.ClassName} {dto.SectionName ?? ""} already has a session on {dto.DayOfWeek} ({slot.StartTime} - {slot.EndTime}).".Trim() });
-            }
+            var br = ResolveBranch(dto.BranchName) ?? entity.BranchName;
+            var conflictMsg = await FindTimetableConflictMessageAsync(dto, br, id);
+            if (conflictMsg != null)
+                return Conflict(new { success = false, message = conflictMsg });
+
+            var effectiveFrom = dto.IsTemporary ? dto.EffectiveFrom?.Date : null;
+            var effectiveTo = dto.IsTemporary ? (dto.EffectiveTo?.Date ?? effectiveFrom) : null;
 
             entity.AcademicYear = dto.AcademicYear.Trim();
             entity.SportId = dto.SportId;
@@ -3370,6 +3593,11 @@ namespace SMS.Api.Controllers.Sports
             entity.EndTime = dto.EndTime.Trim();
             entity.GroundVenue = dto.GroundVenue.Trim();
             entity.SessionType = dto.SessionType;
+            entity.SessionTitle = dto.SessionTitle?.Trim();
+            entity.IsTemporary = dto.IsTemporary;
+            entity.EffectiveFrom = effectiveFrom;
+            entity.EffectiveTo = effectiveTo;
+            entity.EventId = dto.EventId;
             entity.MaxStudents = Math.Max(1, dto.MaxStudents);
             entity.Remarks = dto.Remarks?.Trim();
             entity.Status = dto.Status;
@@ -3467,7 +3695,8 @@ namespace SMS.Api.Controllers.Sports
         [HttpPost("attendance/bulk")]
         public async Task<IActionResult> SaveBulkAttendance([FromBody] BulkSportsAttendanceDto dto)
         {
-            if (!await IsTeacherAssignedToSportsAsync(dto.SportId, dto.ClassName, dto.TimetableId))
+            var normalizedTimetableId = dto.TimetableId.HasValue && dto.TimetableId.Value > 0 ? dto.TimetableId : null;
+            if (!await IsTeacherAssignedToSportsAsync(dto.SportId, dto.ClassName, normalizedTimetableId))
                 return Forbid();
             if (!ModelState.IsValid || dto.Entries.Count == 0)
                 return BadRequest(new { success = false, message = "At least one student attendance entry is required." });
@@ -3504,7 +3733,7 @@ namespace SMS.Api.Controllers.Sports
                         && a.AttendanceDate.Date == targetDate
                         && a.SportId == dto.SportId
                         && a.SessionType == dto.SessionType
-                        && a.TimetableId == dto.TimetableId
+                        && a.TimetableId == normalizedTimetableId
                         && a.EventId == dto.EventId
                         && distinctStudentIds.Contains(a.StudentId))
                     .ToListAsync();
@@ -3530,7 +3759,7 @@ namespace SMS.Api.Controllers.Sports
                             AttendanceDate = targetDate,
                             SportId = dto.SportId,
                             SessionType = dto.SessionType,
-                            TimetableId = dto.TimetableId,
+                            TimetableId = normalizedTimetableId,
                             EventId = dto.EventId,
                             CoachId = dto.CoachId,
                             ClassName = dto.ClassName,
@@ -4290,7 +4519,7 @@ namespace SMS.Api.Controllers.Sports
                 StudentId = dto.StudentId,
                 SportId = dto.SportId,
                 EventId = dto.EventId,
-                TimetableId = dto.TimetableId,
+                TimetableId = dto.TimetableId.HasValue && dto.TimetableId.Value > 0 ? dto.TimetableId : null,
                 IncidentDateTime = dto.IncidentDateTime ?? DateTime.UtcNow,
                 InjuryDescription = dto.InjuryDescription.Trim(),
                 InjuryType = dto.InjuryType,
@@ -4367,7 +4596,7 @@ namespace SMS.Api.Controllers.Sports
             entity.StudentId = dto.StudentId;
             entity.SportId = dto.SportId;
             entity.EventId = dto.EventId;
-            entity.TimetableId = dto.TimetableId;
+            entity.TimetableId = dto.TimetableId.HasValue && dto.TimetableId.Value > 0 ? dto.TimetableId : null;
             if (dto.IncidentDateTime.HasValue) entity.IncidentDateTime = dto.IncidentDateTime.Value;
             entity.InjuryDescription = dto.InjuryDescription.Trim();
             entity.InjuryType = dto.InjuryType;

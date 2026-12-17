@@ -237,7 +237,6 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
     return events.filter((ev) => {
       if (editingItem?.eventId === ev.eventId) return true;
       if (form.eventId && Number(form.eventId) === ev.eventId) return true;
-      if (ev.participantType === 'Team') return false;
       const status = (ev.eventStatus || '').trim();
       if (status === 'Completed' || status === 'Cancelled') return false;
       if (form.academicYear && ev.academicYear && ev.academicYear !== form.academicYear) return false;
@@ -251,6 +250,7 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
         if (deadline && today > deadline) return false;
         if (!deadline && eventDate && today > eventDate) return false;
         if (
+          ev.participantType !== 'Team' &&
           typeof ev.maxParticipants === 'number' &&
           typeof ev.participantsCount === 'number' &&
           ev.participantsCount >= ev.maxParticipants
@@ -278,11 +278,11 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
     setEditingItem(null);
     setFormError(null);
     setForm({
-      academicYear: '',
+      academicYear: isStudentRole ? (academicYear || lookups.academicYears[0] || '') : '',
       studentId: lookups.students.length === 1 ? String(lookups.students[0].studentId) : '',
       sportId: '',
       eventId: '',
-      registrationDate: '',
+      registrationDate: isStudentRole ? getLocalTodayIso() : '',
       participationCategory: '',
       skillLevel: '',
       previousExperience: '',
@@ -300,7 +300,7 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
       remarks: '',
     });
     setIsModalOpen(true);
-  }, [lookups.students]);
+  }, [academicYear, isStudentRole, lookups.academicYears, lookups.students]);
 
   const openAddForEvent = useCallback((ev: SportsEventDto) => {
     setEditingItem(null);
@@ -421,7 +421,11 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
   const handleEventSelectChange = (eventIdStr: string) => {
     const selectedEv = events.find((ev) => String(ev.eventId) === eventIdStr);
     if (!selectedEv) {
-      setForm((p) => ({ ...p, eventId: '' }));
+      setForm((p) => ({
+        ...p,
+        eventId: '',
+        ...(isStudentRole ? { sportId: '', assignedCoachId: '', participationCategory: '' } : {}),
+      }));
       return;
     }
     setForm((p) => ({
@@ -430,7 +434,9 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
       academicYear: selectedEv.academicYear || p.academicYear,
       sportId: String(selectedEv.sportId),
       participationCategory: selectedEv.eventName || p.participationCategory,
-      assignedCoachId: p.assignedCoachId || (selectedEv.assignedCoachId ? String(selectedEv.assignedCoachId) : ''),
+      assignedCoachId: isStudentRole
+        ? (selectedEv.assignedCoachId ? String(selectedEv.assignedCoachId) : '')
+        : (p.assignedCoachId || (selectedEv.assignedCoachId ? String(selectedEv.assignedCoachId) : '')),
     }));
   };
 
@@ -439,11 +445,20 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
     if (saving) return;
     const effectiveStudentId =
       form.studentId || (lookups.students.length === 1 ? String(lookups.students[0].studentId) : '');
-    if (!form.academicYear || !effectiveStudentId || !form.sportId) {
+    const selectedEv = form.eventId ? events.find((ev) => String(ev.eventId) === form.eventId) : undefined;
+    const effectiveAcademicYear = form.academicYear || selectedEv?.academicYear || academicYear || lookups.academicYears[0] || '';
+    const effectiveSportId = form.sportId || (selectedEv ? String(selectedEv.sportId) : '');
+    if (isStudentRole && !form.eventId) {
+      setFormError('Please select a Sports Event.');
+      return;
+    }
+    if (!effectiveAcademicYear || !effectiveStudentId || !effectiveSportId) {
       setFormError(
         isSingleStudentSelfView
-          ? 'Please select Academic Year and Sport.'
-          : 'Please select Academic Year, Student, and Sport.',
+          ? 'Unable to resolve active Academic Year or Sports Event.'
+          : isStudentRole
+            ? 'Please select Student and Sports Event.'
+            : 'Please select Academic Year, Student, and Sport.',
       );
       return;
     }
@@ -455,11 +470,11 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
     setFormError(null);
     try {
       const payload = {
-        academicYear: form.academicYear,
+        academicYear: effectiveAcademicYear,
         studentId: Number(effectiveStudentId),
-        sportId: Number(form.sportId),
+        sportId: Number(effectiveSportId),
         eventId: form.eventId ? Number(form.eventId) : undefined,
-        registrationDate: form.registrationDate || undefined,
+        registrationDate: form.registrationDate || (isStudentRole ? getLocalTodayIso() : undefined),
         participationCategory: form.participationCategory,
         skillLevel: form.skillLevel,
         previousExperience: form.previousExperience,
@@ -822,62 +837,100 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
               <form onSubmit={handleSubmit} className={SPORTS_UI.modalBody}>
                 {formError && <div className={SPORTS_UI.formError}>{formError}</div>}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label className={SPORTS_UI.label}>Academic Year <span className="text-rose-500 font-bold ml-0.5">*</span></label>
-                    <select
-                      value={form.academicYear}
-                      onChange={(e) => {
-                        const nextAy = e.target.value;
-                        setForm((p) => {
-                          const currentEv = p.eventId ? events.find((ev) => String(ev.eventId) === p.eventId) : undefined;
-                          const keepEv = !currentEv || !nextAy || currentEv.academicYear === nextAy;
-                          return { ...p, academicYear: nextAy, eventId: keepEv ? p.eventId : '' };
-                        });
-                      }}
-                      className={SPORTS_UI.select}
-                      required
-                    >
-                      <option value="">Select Academic Year</option>
-                      {lookups.academicYears.map((y) => <option key={y} value={y}>{y}</option>)}
-                    </select>
+                {isStudentRole ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className={SPORTS_UI.label}>
+                        Sports Event <span className="text-rose-500 font-bold ml-0.5">*</span>
+                      </label>
+                      <select
+                        value={form.eventId}
+                        onChange={(e) => handleEventSelectChange(e.target.value)}
+                        className={SPORTS_UI.select}
+                        required
+                      >
+                        <option value="">-- Select Sports Event --</option>
+                        {selectableEvents.map((ev) => (
+                          <option key={ev.eventId} value={ev.eventId}>
+                            {ev.eventName} ({ev.sportName} • {formatToDDMMYYYY(ev.eventDate)})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className={SPORTS_UI.label}>Skill Level <span className="text-rose-500 font-bold ml-0.5">*</span></label>
+                      <select value={form.skillLevel} onChange={(e) => setForm((p) => ({ ...p, skillLevel: e.target.value as any }))} className={SPORTS_UI.select} required>
+                        <option value="">Select Skill Level</option>
+                        <option value="Beginner">Beginner</option>
+                        <option value="Intermediate">Intermediate</option>
+                        <option value="Advanced">Advanced</option>
+                      </select>
+                    </div>
                   </div>
-                  <div>
-                    <label className={SPORTS_UI.label}>Sport <span className="text-rose-500 font-bold ml-0.5">*</span></label>
-                    <select
-                      value={form.sportId}
-                      onChange={(e) => {
-                        const nextSportId = e.target.value;
-                        setForm((p) => {
-                          const currentEv = p.eventId ? events.find((ev) => String(ev.eventId) === p.eventId) : undefined;
-                          const keepEv = !currentEv || !nextSportId || String(currentEv.sportId) === nextSportId;
-                          return { ...p, sportId: nextSportId, eventId: keepEv ? p.eventId : '' };
-                        });
-                      }}
-                      className={SPORTS_UI.select}
-                      required
-                    >
-                      <option value="">-- Select Sport --</option>
-                      {disciplines.filter((d) => d.status === 'Active').map((d) => <option key={d.sportId} value={d.sportId}>{d.sportName}</option>)}
-                    </select>
-                  </div>
-                </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className={SPORTS_UI.label}>Academic Year <span className="text-rose-500 font-bold ml-0.5">*</span></label>
+                        <select
+                          value={form.academicYear}
+                          onChange={(e) => {
+                            const nextAy = e.target.value;
+                            setForm((p) => {
+                              const currentEv = p.eventId ? events.find((ev) => String(ev.eventId) === p.eventId) : undefined;
+                              const keepEv = !currentEv || !nextAy || currentEv.academicYear === nextAy;
+                              return {
+                                ...p,
+                                academicYear: nextAy,
+                                eventId: keepEv ? p.eventId : '',
+                              };
+                            });
+                          }}
+                          className={SPORTS_UI.select}
+                          required
+                        >
+                          <option value="">Select Academic Year</option>
+                          {lookups.academicYears.map((y) => <option key={y} value={y}>{y}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className={SPORTS_UI.label}>Sport <span className="text-rose-500 font-bold ml-0.5">*</span></label>
+                        <select
+                          value={form.sportId}
+                          onChange={(e) => {
+                            const nextSportId = e.target.value;
+                            setForm((p) => {
+                              const currentEv = p.eventId ? events.find((ev) => String(ev.eventId) === p.eventId) : undefined;
+                              const keepEv = !currentEv || !nextSportId || String(currentEv.sportId) === nextSportId;
+                              return { ...p, sportId: nextSportId, eventId: keepEv ? p.eventId : '' };
+                            });
+                          }}
+                          className={SPORTS_UI.select}
+                          required
+                        >
+                          <option value="">-- Select Sport --</option>
+                          {disciplines.filter((d) => d.status === 'Active').map((d) => <option key={d.sportId} value={d.sportId}>{d.sportName}</option>)}
+                        </select>
+                      </div>
+                    </div>
 
-                <div>
-                  <label className={SPORTS_UI.label}>Sports Event</label>
-                  <select
-                    value={form.eventId}
-                    onChange={(e) => handleEventSelectChange(e.target.value)}
-                    className={SPORTS_UI.select}
-                  >
-                    <option value="">-- Select Sports Event --</option>
-                    {selectableEvents.map((ev) => (
-                      <option key={ev.eventId} value={ev.eventId}>
-                        {ev.eventName} ({ev.sportName} • {formatToDDMMYYYY(ev.eventDate)})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                    <div>
+                      <label className={SPORTS_UI.label}>Sports Event</label>
+                      <select
+                        value={form.eventId}
+                        onChange={(e) => handleEventSelectChange(e.target.value)}
+                        className={SPORTS_UI.select}
+                      >
+                        <option value="">-- Select Sports Event --</option>
+                        {selectableEvents.map((ev) => (
+                          <option key={ev.eventId} value={ev.eventId}>
+                            {ev.eventName} ({ev.sportName} • {formatToDDMMYYYY(ev.eventDate)})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </>
+                )}
 
                 {!isSingleStudentSelfView && (
                   <div>
@@ -901,28 +954,30 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                  <div>
-                    <label className={SPORTS_UI.label}>Registration Date</label>
-                    <DateInput value={form.registrationDate} onChange={(e) => setForm((p) => ({ ...p, registrationDate: e.target.value }))} className={`${SPORTS_UI.input} font-mono`} />
+                {!isStudentRole && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                      <label className={SPORTS_UI.label}>Registration Date</label>
+                      <DateInput value={form.registrationDate} onChange={(e) => setForm((p) => ({ ...p, registrationDate: e.target.value }))} className={`${SPORTS_UI.input} font-mono`} />
+                    </div>
+                    <div>
+                      <label className={SPORTS_UI.label}>Skill Level</label>
+                      <select value={form.skillLevel} onChange={(e) => setForm((p) => ({ ...p, skillLevel: e.target.value as any }))} className={SPORTS_UI.select} required>
+                        <option value="">Select Skill Level</option>
+                        <option value="Beginner">Beginner</option>
+                        <option value="Intermediate">Intermediate</option>
+                        <option value="Advanced">Advanced</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className={SPORTS_UI.label}>Assigned Coach</label>
+                      <select value={form.assignedCoachId} onChange={(e) => setForm((p) => ({ ...p, assignedCoachId: e.target.value }))} className={SPORTS_UI.select}>
+                        <option value="">Select Coach</option>
+                        {coaches.filter((c) => c.status === 'Active').map((c) => <option key={c.coachId} value={c.coachId}>{c.coachName}</option>)}
+                      </select>
+                    </div>
                   </div>
-                  <div>
-                    <label className={SPORTS_UI.label}>Skill Level</label>
-                    <select value={form.skillLevel} onChange={(e) => setForm((p) => ({ ...p, skillLevel: e.target.value as any }))} className={SPORTS_UI.select} required>
-                      <option value="">Select Skill Level</option>
-                      <option value="Beginner">Beginner</option>
-                      <option value="Intermediate">Intermediate</option>
-                      <option value="Advanced">Advanced</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className={SPORTS_UI.label}>Assigned Coach</label>
-                    <select value={form.assignedCoachId} onChange={(e) => setForm((p) => ({ ...p, assignedCoachId: e.target.value }))} className={SPORTS_UI.select}>
-                      <option value="">Select Coach</option>
-                      {coaches.filter((c) => c.status === 'Active').map((c) => <option key={c.coachId} value={c.coachId}>{c.coachName}</option>)}
-                    </select>
-                  </div>
-                </div>
+                )}
 
                 {/* Medical & Safety Section */}
                 {canViewMedical && (
@@ -930,7 +985,7 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
                     <div className={`${SPORTS_UI.groupLabel} flex items-center gap-1.5 text-slate-700 dark:text-slate-200`}>
                       <FileCheck className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" /> Medical & Safety Information
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className={SPORTS_UI.label}>Medical Fitness Status</label>
                         <select value={form.medicalFitnessStatus} onChange={(e) => setForm((p) => ({ ...p, medicalFitnessStatus: e.target.value }))} className={SPORTS_UI.select}>
@@ -943,10 +998,6 @@ export const SportsRegistrationTab: React.FC<SportsRegistrationTabProps> = ({
                       <div>
                         <label className={SPORTS_UI.label}>Fitness Assessment Date</label>
                         <DateInput value={form.fitnessAssessmentDate} onChange={(e) => setForm((p) => ({ ...p, fitnessAssessmentDate: e.target.value }))} className={`${SPORTS_UI.input} font-mono`} />
-                      </div>
-                      <div>
-                        <label className={SPORTS_UI.label}>Emergency Contact</label>
-                        <input type="text" value={form.emergencyContact} onChange={(e) => setForm((p) => ({ ...p, emergencyContact: e.target.value }))} placeholder="Guardian name & phone" className={SPORTS_UI.input} />
                       </div>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">

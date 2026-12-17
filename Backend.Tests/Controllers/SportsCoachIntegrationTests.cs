@@ -1014,5 +1014,178 @@ namespace Backend.Tests.Controllers
             Assert.Equal(1, eventData.GetArrayLength());
             Assert.Equal(6001, eventData[0].GetProperty("studentId").GetInt32());
         }
+
+        [Fact]
+        public async Task GetTimetable_FetchesAcademicSportsSlotsAndSupportsTemporarySchedules()
+        {
+            using var db = CreateDbContext();
+            var (sportsStaff, _, _, mathStaff, cricket, _, cls1, cls2) = await SeedAsync(db);
+            var adminController = CreateAdminController(db);
+
+            var secA = new ClassSection { SectionId = 101, ClassId = cls1.ClassId, SectionName = "A", RoomNo = "Room 101" };
+            var secB = new ClassSection { SectionId = 102, ClassId = cls2.ClassId, SectionName = "B", RoomNo = "Room 102" };
+            db.ClassSections.AddRange(secA, secB);
+
+            var peSubject = new Subject { SubjectId = 301, SubjectCode = "PE-101", SubjectName = "Physical Education", DepartmentId = 1 };
+            var mathSubject = new Subject { SubjectId = 302, SubjectCode = "MAT-101", SubjectName = "Mathematics", DepartmentId = 3 };
+            db.Subjects.AddRange(peSubject, mathSubject);
+
+            var p1 = new PeriodSetting { PeriodId = 401, PeriodName = "Period 1", StartTime = new TimeSpan(9, 0, 0), EndTime = new TimeSpan(9, 45, 0), PeriodType = "Teaching", DisplayOrder = 1, IsActive = true };
+            var p2 = new PeriodSetting { PeriodId = 402, PeriodName = "Period 2", StartTime = new TimeSpan(10, 0, 0), EndTime = new TimeSpan(10, 45, 0), PeriodType = "Teaching", DisplayOrder = 2, IsActive = true };
+            db.PeriodSettings.AddRange(p1, p2);
+
+            var h1 = new TimetableHeader { HeaderId = 501, AcademicYear = "2026-27", BranchName = "", ClassId = cls1.ClassId, SectionId = secA.SectionId, Status = "Published" };
+            var h2 = new TimetableHeader { HeaderId = 502, AcademicYear = "2026-27", BranchName = "", ClassId = cls2.ClassId, SectionId = secB.SectionId, Status = "Published" };
+            db.TimetableHeaders.AddRange(h1, h2);
+
+            db.TimetableSlots.AddRange(
+                new TimetableSlot { SlotId = 601, HeaderId = h1.HeaderId, PeriodId = p1.PeriodId, DayOfWeek = "Monday", StartTime = p1.StartTime, EndTime = p1.EndTime, SubjectId = peSubject.SubjectId, TeacherId = sportsStaff.StaffId, RoomNo = "Main Ground" },
+                new TimetableSlot { SlotId = 602, HeaderId = h2.HeaderId, PeriodId = p2.PeriodId, DayOfWeek = "Tuesday", StartTime = p2.StartTime, EndTime = p2.EndTime, SubjectId = mathSubject.SubjectId, TeacherId = mathStaff.StaffId, RoomNo = "Room 102" }
+            );
+            await db.SaveChangesAsync();
+
+            // Create two temporary schedules on different Mondays (Sports Day & Tournament) -> should NOT conflict
+            Assert.IsType<OkObjectResult>(await adminController.CreateTimetable(new UpsertTimetableDto
+            {
+                AcademicYear = "2026-27",
+                SportId = cricket.SportId,
+                ClassId = cls1.ClassId,
+                ClassName = cls1.ClassName,
+                DayOfWeek = "Monday",
+                StartTime = "09:00 AM",
+                EndTime = "11:00 AM",
+                GroundVenue = "Cricket Oval",
+                SessionType = "Sports Day",
+                SessionTitle = "Annual Sports Day",
+                IsTemporary = true,
+                EffectiveFrom = new DateTime(2026, 12, 14),
+                EffectiveTo = new DateTime(2026, 12, 14),
+                Status = "Active"
+            }));
+
+            Assert.IsType<OkObjectResult>(await adminController.CreateTimetable(new UpsertTimetableDto
+            {
+                AcademicYear = "2026-27",
+                SportId = cricket.SportId,
+                ClassId = cls1.ClassId,
+                ClassName = cls1.ClassName,
+                DayOfWeek = "Monday",
+                StartTime = "09:00 AM",
+                EndTime = "11:00 AM",
+                GroundVenue = "Cricket Oval",
+                SessionType = "Tournament",
+                SessionTitle = "Inter-School Cricket",
+                IsTemporary = true,
+                EffectiveFrom = new DateTime(2026, 12, 21),
+                EffectiveTo = new DateTime(2026, 12, 22),
+                Status = "Active"
+            }));
+
+            // Fetch combined (Academic PE slot + 2 Temporary slots; Math slot must be excluded)
+            var allOk = Assert.IsType<OkObjectResult>(await adminController.GetTimetable(academicYear: "2026-27", includeAcademic: true));
+            using var allDoc = JsonDocument.Parse(JsonSerializer.Serialize(allOk.Value, CamelJson));
+            var allData = allDoc.RootElement.GetProperty("data");
+            Assert.Equal(3, allData.GetArrayLength());
+
+            // Source = Academic -> only the Physical Education slot
+            var acadOk = Assert.IsType<OkObjectResult>(await adminController.GetTimetable(academicYear: "2026-27", source: "Academic", includeAcademic: true));
+            using var acadDoc = JsonDocument.Parse(JsonSerializer.Serialize(acadOk.Value, CamelJson));
+            var acadData = acadDoc.RootElement.GetProperty("data");
+            Assert.Equal(1, acadData.GetArrayLength());
+            Assert.Equal("Physical Education", acadData[0].GetProperty("sportName").GetString());
+            Assert.True(acadData[0].GetProperty("isReadOnly").GetBoolean());
+
+            // Source = Temporary & SessionType = Sports Day
+            var tempOk = Assert.IsType<OkObjectResult>(await adminController.GetTimetable(academicYear: "2026-27", source: "Temporary", sessionType: "Sports Day"));
+            using var tempDoc = JsonDocument.Parse(JsonSerializer.Serialize(tempOk.Value, CamelJson));
+            var tempData = tempDoc.RootElement.GetProperty("data");
+            Assert.Equal(1, tempData.GetArrayLength());
+            Assert.Equal("Annual Sports Day", tempData[0].GetProperty("sessionTitle").GetString());
+        }
+
+        [Fact]
+        public async Task TeamEvent_AllowsEligibleStudentsToRegisterAndBeApproved()
+        {
+            using var db = CreateDbContext();
+            var (_, _, _, _, _, football, cls1, _) = await SeedAsync(db);
+            var adminController = CreateAdminController(db);
+
+            db.Students.AddRange(
+                new Student { StudentId = 7001, AdmissionNumber = "ADM-7001", RollNumber = "01", StudentName = "Player One", ClassId = cls1.ClassId, Email = "p1@school.edu", IsDeleted = false },
+                new Student { StudentId = 7002, AdmissionNumber = "ADM-7002", RollNumber = "02", StudentName = "Player Two", ClassId = cls1.ClassId, Email = "p2@school.edu", IsDeleted = false }
+            );
+            var teamEvent = new SportsEvent
+            {
+                EventCode = "SEVT-7001",
+                EventName = "MPL",
+                AcademicYear = "2026-27",
+                EventType = "Sports Day",
+                SportId = football.SportId,
+                CompetitionLevel = "Intra-School",
+                ParticipantType = "Team",
+                EventDate = DateTime.UtcNow.AddDays(10),
+                RegistrationDeadline = DateTime.UtcNow.AddDays(5),
+                Venue = "Cricket Ground",
+                MaxParticipants = 1, // Max 1 team — must NOT cap individual student registrations
+                EligibleClassesJson = "[\"Class 8\"]",
+                EventStatus = "Upcoming"
+            };
+            db.SportsEvents.Add(teamEvent);
+            await db.SaveChangesAsync();
+
+            SportsController BuildStudentController(int userId, int studentId, string name)
+            {
+                var pMock = new Mock<IParentService>();
+                pMock.Setup(p => p.GetStudentIdForUserAsync(userId)).ReturnsAsync(studentId);
+                return new SportsController(db, pMock.Object)
+                {
+                    ControllerContext = new ControllerContext
+                    {
+                        HttpContext = new DefaultHttpContext
+                        {
+                            User = new ClaimsPrincipal(new ClaimsIdentity(new[]
+                            {
+                                new Claim("id", userId.ToString()),
+                                new Claim(ClaimTypes.Name, name),
+                                new Claim(ClaimTypes.Role, "Student")
+                            }, "TestAuth"))
+                        }
+                    }
+                };
+            }
+
+            var s1Controller = BuildStudentController(7001, 7001, "Player One");
+            var s2Controller = BuildStudentController(7002, 7002, "Player Two");
+
+            Assert.IsType<OkObjectResult>(await s1Controller.CreateRegistration(new UpsertRegistrationDto
+            {
+                AcademicYear = "2026-27",
+                StudentId = 7001,
+                SportId = football.SportId,
+                EventId = teamEvent.EventId,
+                SkillLevel = "Intermediate"
+            }));
+            Assert.IsType<OkObjectResult>(await s2Controller.CreateRegistration(new UpsertRegistrationDto
+            {
+                AcademicYear = "2026-27",
+                StudentId = 7002,
+                SportId = football.SportId,
+                EventId = teamEvent.EventId,
+                SkillLevel = "Advanced"
+            }));
+
+            var regs = await db.SportsRegistrations.Where(r => r.EventId == teamEvent.EventId).ToListAsync();
+            Assert.Equal(2, regs.Count);
+
+            foreach (var r in regs)
+            {
+                Assert.IsType<OkObjectResult>(await adminController.UpdateRegistrationStatus(r.RegistrationId, new UpdateRegistrationStatusDto { Status = "Approved" }));
+            }
+
+            var eventRegsOk = Assert.IsType<OkObjectResult>(await adminController.GetRegistrations(academicYear: "2026-27", eventId: teamEvent.EventId, status: "Approved"));
+            using var eventRegsDoc = JsonDocument.Parse(JsonSerializer.Serialize(eventRegsOk.Value, CamelJson));
+            Assert.Equal(2, eventRegsDoc.RootElement.GetProperty("data").GetArrayLength());
+            Assert.Equal(0, await db.SportsEventParticipants.CountAsync(p => p.EventId == teamEvent.EventId && !p.IsDeleted));
+        }
     }
 }

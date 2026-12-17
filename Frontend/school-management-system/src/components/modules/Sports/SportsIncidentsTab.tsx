@@ -108,7 +108,7 @@ export const SportsIncidentsTab: React.FC<SportsIncidentsTabProps> = ({
           pageSize,
         }),
         fetchSportsEventsApi({ academicYear: academicYear || '', branch, page: 1, pageSize: 100 }),
-        fetchSportsTimetableApi({ academicYear: academicYear || '', branch }),
+        fetchSportsTimetableApi({ academicYear: academicYear || '', branch, includeAcademic: false }),
       ]);
       setItems(Array.isArray(incRes?.data) ? incRes.data : []);
       setTotal(Number(incRes?.total || 0));

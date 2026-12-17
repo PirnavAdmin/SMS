@@ -370,6 +370,16 @@ namespace SMS.Api.Dtos.Sports
         public string EndTime { get; set; } = string.Empty;
         public string GroundVenue { get; set; } = string.Empty;
         public string SessionType { get; set; } = "Practice";
+        public string? SessionTitle { get; set; }
+        public bool IsTemporary { get; set; } = true;
+        public DateTime? EffectiveFrom { get; set; }
+        public DateTime? EffectiveTo { get; set; }
+        public int? EventId { get; set; }
+        public string? EventName { get; set; }
+        public string Source { get; set; } = "Temporary"; // Temporary | Academic
+        public bool IsReadOnly { get; set; }
+        public string? PeriodName { get; set; }
+        public string? SubjectName { get; set; }
         public int MaxStudents { get; set; }
         public string? Remarks { get; set; }
         public string Status { get; set; } = "Active";
@@ -396,6 +406,12 @@ namespace SMS.Api.Dtos.Sports
         [Required]
         public string GroundVenue { get; set; } = string.Empty;
         public string SessionType { get; set; } = "Practice";
+        [MaxLength(150)]
+        public string? SessionTitle { get; set; }
+        public bool IsTemporary { get; set; } = true;
+        public DateTime? EffectiveFrom { get; set; }
+        public DateTime? EffectiveTo { get; set; }
+        public int? EventId { get; set; }
         public int MaxStudents { get; set; } = 30;
         public string? Remarks { get; set; }
         public string Status { get; set; } = "Active";
