@@ -5185,8 +5185,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           const eventsList = Array.isArray(eventsRes?.data)
             ? eventsRes.data
             : [];
-          const scopedStudents = Array.isArray(lookupsRes?.data?.students)
-            ? lookupsRes.data.students
+          const scopedStudents = Array.isArray(lookupsRes?.students)
+            ? lookupsRes.students
             : [];
           const studentClasses = new Set<string>();
           scopedStudents.forEach((s: any) => {
