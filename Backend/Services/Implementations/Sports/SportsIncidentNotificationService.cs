@@ -104,7 +104,7 @@ namespace SMS.Api.Services.Implementations.Sports
             var schoolName = await _context.Schools.AsNoTracking()
                 .OrderBy(sc => sc.SchoolId)
                 .Select(sc => sc.SchoolName)
-                .FirstOrDefaultAsync() ?? "Pirnav Schools";
+                .FirstOrDefaultAsync() ?? "School";
 
             // Resolve only the injured student's active parent/guardian mappings
             var parentMappings = await _context.ParentStudentMappings.AsNoTracking()

@@ -1368,7 +1368,7 @@ export const SportsEventsTab: React.FC<SportsEventsTabProps> = ({
 
               <div>
                 <label className={SPORTS_UI.label}>Participating Schools (Comma-separated for Inter-School)</label>
-                <input type="text" value={form.participatingSchoolsText} onChange={(e) => setForm({ ...form, participatingSchoolsText: e.target.value })} placeholder="e.g. Pirnav High, Delhi Public School, Oakridge International" className={SPORTS_UI.input} />
+                <input type="text" value={form.participatingSchoolsText} onChange={(e) => setForm({ ...form, participatingSchoolsText: e.target.value })} placeholder="Enter participating schools (comma-separated)" className={SPORTS_UI.input} />
               </div>
 
               <div>

@@ -546,6 +546,11 @@ import {
   fetchAuditLogsApi,
   createAuditLogApi,
 } from "../api/settings";
+import {
+  fetchSportsEventsApi,
+  fetchSportsLookupsApi,
+  getLocalTodayIso,
+} from "../api/sports";
 
 export interface AcademicClass {
   id: string;
@@ -5131,9 +5136,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       const rawItems = Array.isArray(response)
         ? response
         : response?.data?.items || response?.data || [];
+      const mapped: Announcement[] = [];
       if (Array.isArray(rawItems)) {
         const seen = new Set<string>();
-        const mapped: Announcement[] = [];
         rawItems.forEach((item: any) => {
           const id = String(
             item.id || item.circularId || `ANC-${item.title || Math.random()}`,
@@ -5163,12 +5168,119 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             });
           }
         });
-        setAnnouncements(mapped);
       }
+
+      const normalizedRole = String(role || user?.role || "")
+        .toLowerCase()
+        .trim();
+      if (
+        normalizedRole.includes("student") ||
+        normalizedRole.includes("parent")
+      ) {
+        try {
+          const [eventsRes, lookupsRes] = await Promise.all([
+            fetchSportsEventsApi({ page: 1, pageSize: 100 }),
+            fetchSportsLookupsApi(),
+          ]);
+          const eventsList = Array.isArray(eventsRes?.data)
+            ? eventsRes.data
+            : [];
+          const scopedStudents = Array.isArray(lookupsRes?.data?.students)
+            ? lookupsRes.data.students
+            : [];
+          const studentClasses = new Set<string>();
+          scopedStudents.forEach((s: any) => {
+            const cn = String(s?.className || "")
+              .trim()
+              .toLowerCase();
+            if (cn) studentClasses.add(cn);
+          });
+          if (studentClasses.size === 0 && (user as any)?.className) {
+            studentClasses.add(
+              String((user as any).className)
+                .trim()
+                .toLowerCase(),
+            );
+          }
+
+          const todayStr = getLocalTodayIso();
+          const existingSportsTitles = new Set(
+            mapped
+              .filter((a) => a.category === "SPORTS")
+              .map((a) => a.title.trim().toLowerCase()),
+          );
+          const formatDmy = (iso: string) => {
+            const parts = iso.split("-");
+            return parts.length === 3
+              ? `${parts[2]}-${parts[1]}-${parts[0]}`
+              : iso;
+          };
+
+          eventsList.forEach((ev: any) => {
+            const status = String(ev?.eventStatus || "").trim();
+            if (status === "Completed" || status === "Cancelled") return;
+            const evDateIso = ev?.eventDate
+              ? String(ev.eventDate).split("T")[0]
+              : "";
+            if (!evDateIso || evDateIso < todayStr) return;
+
+            const eligibleList = Array.isArray(ev?.eligibleClasses)
+              ? ev.eligibleClasses
+                  .map((c: any) => String(c || "").trim())
+                  .filter(Boolean)
+              : [];
+            if (eligibleList.length > 0) {
+              const isEligible =
+                studentClasses.size > 0 &&
+                eligibleList.some((c: string) =>
+                  studentClasses.has(c.toLowerCase()),
+                );
+              if (!isEligible) return;
+            }
+
+            const notifTitle = `Sports Event: ${ev.eventName}`;
+            if (existingSportsTitles.has(notifTitle.toLowerCase())) return;
+            existingSportsTitles.add(notifTitle.toLowerCase());
+
+            const timeWindow = ev?.startTime
+              ? ` (${ev.startTime}${ev.endTime ? ` - ${ev.endTime}` : ""})`
+              : "";
+            const eligibilityText =
+              eligibleList.length > 0
+                ? ` Eligible Classes: ${eligibleList.join(", ")}.`
+                : " Open to all classes.";
+            const regDeadlineIso = ev?.registrationDeadline
+              ? String(ev.registrationDeadline).split("T")[0]
+              : "";
+            const regText = regDeadlineIso
+              ? ` Register by ${formatDmy(regDeadlineIso)}.`
+              : " Registrations are open.";
+            const content = `${ev.sportName || "Sports"} (${ev.participantType || "Individual"}) on ${formatDmy(evDateIso)}${timeWindow} at ${ev.venue}.${eligibilityText}${regText}`;
+
+            mapped.push({
+              id: `sports-event-${ev.eventId}`,
+              title: notifTitle,
+              content,
+              targetAudience: "Student",
+              date: evDateIso,
+              author: ev.assignedCoachName || "Sports Department",
+              category: "SPORTS",
+              targetClass: eligibleList.join(", "),
+              targetSection: "",
+              branch: ev.branchName || "",
+              academicYear: ev.academicYear || "",
+            });
+          });
+        } catch {
+          // Ignore transient sports lookup failures so general notifications still render
+        }
+      }
+
+      setAnnouncements(mapped);
     } catch (err) {
       console.warn("Failed to fetch announcements from API", err);
     }
-  }, [isAuthenticated, token]);
+  }, [isAuthenticated, token, role, user?.role, (user as any)?.className]);
 
   useEffect(() => {
     if (!isAuthenticated || !token) return;
@@ -5181,6 +5293,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       handleAnnouncementsUpdated,
     );
     window.addEventListener("circulars_updated", handleAnnouncementsUpdated);
+    window.addEventListener(
+      "notifications_updated",
+      handleAnnouncementsUpdated,
+    );
+    window.addEventListener(
+      "sports_events_updated",
+      handleAnnouncementsUpdated,
+    );
     const interval = setInterval(() => {
       if (isAuthenticated && token) fetchAnnouncementsData();
     }, 30000);
@@ -5191,6 +5311,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       );
       window.removeEventListener(
         "circulars_updated",
+        handleAnnouncementsUpdated,
+      );
+      window.removeEventListener(
+        "notifications_updated",
+        handleAnnouncementsUpdated,
+      );
+      window.removeEventListener(
+        "sports_events_updated",
         handleAnnouncementsUpdated,
       );
       clearInterval(interval);

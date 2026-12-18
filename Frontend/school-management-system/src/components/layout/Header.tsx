@@ -1117,7 +1117,10 @@ export const Header: React.FC<HeaderProps> = ({
                             markSingleAsRead(ann.id);
                             if (onNavigate) {
                               setShowNotifMenu(false);
-                              onNavigate('communication');
+                              const isSportsEventNotif =
+                                String(ann.id).startsWith('sports-event-') ||
+                                (ann.category === 'SPORTS' && (ann.title || '').startsWith('Sports Event:'));
+                              onNavigate(isSportsEventNotif ? 'sports-events' : 'communication');
                             }
                           }}
                           className={`px-2.5 py-2 rounded-xl border transition-all cursor-pointer ${
