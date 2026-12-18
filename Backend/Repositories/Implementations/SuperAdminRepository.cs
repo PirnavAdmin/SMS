@@ -236,7 +236,8 @@ public class SuperAdminRepository : ISuperAdminRepository
 
     public async Task<Role?> GetRoleByNameAsync(string roleName)
     {
-        return await _context.Roles.FirstOrDefaultAsync(r => r.RoleName == roleName);
+        return await _context.Roles.FirstOrDefaultAsync(r => r.RoleName == roleName)
+            ?? await _context.Roles.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.RoleName == roleName);
     }
 
     public async Task AddAdminAsync(Admin admin)

@@ -381,8 +381,19 @@ public class SuperAdminService : ISuperAdminService
         }
 
         // 2. Create School Admin Entity
-        var adminRole = await _saRepository.GetRoleByNameAsync("Admin")
-            ?? throw new AppException("Role 'Admin' not configured in DB.", HttpStatusCode.InternalServerError);
+        var adminRole = await _saRepository.GetRoleByNameAsync("Admin");
+        if (adminRole == null && _dbContext != null)
+        {
+            adminRole = new Role
+            {
+                RoleName = "Admin",
+                Description = "School Administrator"
+            };
+            await _dbContext.Roles.AddAsync(adminRole);
+            await _dbContext.SaveChangesAsync();
+        }
+        if (adminRole == null)
+            throw new AppException("Role 'Admin' not configured in DB.", HttpStatusCode.InternalServerError);
 
         var adminFullName = !string.IsNullOrWhiteSpace(dto.PrincipalName)
             ? dto.PrincipalName.Trim()
