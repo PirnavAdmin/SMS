@@ -812,7 +812,7 @@ public class SuperAdminService : ISuperAdminService
         admin.FullName = dto.FullName.Trim();
         admin.Email = dto.Email.Trim().ToLower();
         admin.MobileNumber = dto.MobileNumber.Trim();
-        
+
         if (dto.AssignedSchoolId.HasValue)
         {
             var school = await _saRepository.GetSchoolByIdAsync(dto.AssignedSchoolId.Value)
@@ -973,7 +973,7 @@ public class SuperAdminService : ISuperAdminService
     private SchoolResponseDto MapToSchoolResponseDto(School school, List<Admin> admins)
     {
         int adminsCount = admins.Count(a => a.SchoolId == school.SchoolId);
-        
+
         return new SchoolResponseDto
         {
             SchoolId = school.SchoolId,

@@ -318,7 +318,7 @@ public class SuperAdminRepository : ISuperAdminRepository
     public async Task<List<KeyValuePair<string, int>>> GetSchoolGrowthMonthlyAsync()
     {
         var schools = await _context.Schools.IgnoreQueryFilters().AsNoTracking().ToListAsync();
-        
+
         // Group by month and year in memory to avoid translation failures
         return schools
             .GroupBy(s => s.CreatedAt.ToString("MMM yyyy"))
