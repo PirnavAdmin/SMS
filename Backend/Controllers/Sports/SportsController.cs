@@ -4117,7 +4117,7 @@ namespace SMS.Api.Controllers.Sports
                     SportId = dto.SportId,
                     CompetitionLevel = dto.CompetitionLevel,
                     CompetitionCategory = dto.CompetitionCategory?.Trim(),
-                    ParticipantType = dto.ParticipantType,
+                    ParticipantType = dto.ParticipantType ?? expectedParticipantType,
                     StudentId = dto.ParticipantType == "Individual" ? dto.StudentId : null,
                     TeamId = dto.ParticipantType == "Team" ? dto.TeamId : null,
                     MatchRound = dto.MatchRound?.Trim(),

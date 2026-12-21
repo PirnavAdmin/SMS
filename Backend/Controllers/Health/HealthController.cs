@@ -441,7 +441,7 @@ public class HealthController : ControllerBase
         var classIds = students.Select(s => s.ClassId).Distinct().ToList();
         var sectionIds = students.Select(s => s.SectionId).Distinct().ToList();
         var classNames = classIds.Count > 0
-            ? await _db.Classes.AsNoTracking().Where(c => classIds.Contains(c.ClassId)).ToDictionaryAsync(c => c.ClassId, c => c.ClassName)
+            ? await _db.Classes.AsNoTracking().Where(c => classIds.Contains(c.ClassId)).ToDictionaryAsync(c => c.ClassId, c => c.ClassName ?? string.Empty)
             : new Dictionary<int, string>();
         var sectionNames = sectionIds.Count > 0
             ? await _db.ClassSections.AsNoTracking().Where(sec => sectionIds.Contains(sec.SectionId)).ToDictionaryAsync(sec => sec.SectionId, sec => sec.SectionName)
@@ -2408,7 +2408,7 @@ public class HealthController : ControllerBase
             SenderName = senderName,
             SenderRole = senderRole,
             ReceiverId = parentMapping.ParentUser.UserId.ToString(),
-            ReceiverName = parentMapping.ParentUser.FullName,
+            ReceiverName = string.IsNullOrWhiteSpace(parentMapping.ParentUser.FullName) ? "Parent / Guardian" : parentMapping.ParentUser.FullName,
             ReceiverRole = "Parent",
             MessageText = msgText,
             AttachmentUrl = dto.AttachmentUrl,
@@ -2466,7 +2466,7 @@ public class HealthController : ControllerBase
             SenderName = GetUserName(),
             SenderRole = GetUserRole(),
             ReceiverId = parentMapping.ParentUser.UserId.ToString(),
-            ReceiverName = parentMapping.ParentUser.FullName,
+            ReceiverName = string.IsNullOrWhiteSpace(parentMapping.ParentUser.FullName) ? "Parent / Guardian" : parentMapping.ParentUser.FullName,
             ReceiverRole = "Parent",
             MessageText = $"[Infirmary {callType.ToUpperInvariant()} Call - {visit.VisitCode}] Please join the medical call.",
             CallType = callType,
@@ -3135,7 +3135,7 @@ public class HealthController : ControllerBase
             .Select(u => new
             {
                 UserId = (int?)u.UserId,
-                FullName = u.FullName,
+                FullName = u.FullName ?? string.Empty,
                 Email = u.Email,
                 Phone = u.MobileNumber,
                 Designation = "Doctor"
@@ -3399,7 +3399,7 @@ public class HealthController : ControllerBase
         if (doctorUser == null)
         {
             var dn = appt.AssignedDoctor.ToLowerInvariant();
-            doctorUser = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Role == "Doctor" && u.FullName.ToLower().Contains(dn));
+            doctorUser = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Role == "Doctor" && u.FullName != null && u.FullName.ToLower().Contains(dn));
         }
 
         Staff? doctorStaff = null;

@@ -28,19 +28,22 @@ public class SuperAdminService : ISuperAdminService
     private readonly IConfiguration _config;
     private readonly TenantStoreDbContext? _tenantStore;
     private readonly IEmailNotificationService? _emailService;
+    private readonly AppDbContext? _dbContext;
 
     public SuperAdminService(
         ISuperAdminRepository saRepository,
         IUserRepository userRepository,
         IConfiguration config,
         TenantStoreDbContext? tenantStore = null,
-        IEmailNotificationService? emailService = null)
+        IEmailNotificationService? emailService = null,
+        AppDbContext? dbContext = null)
     {
         _saRepository = saRepository;
         _userRepository = userRepository;
         _config = config;
         _tenantStore = tenantStore;
         _emailService = emailService;
+        _dbContext = dbContext;
     }
 
     // --- Authentication & Super Admin Account Management ---

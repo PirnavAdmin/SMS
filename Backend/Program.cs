@@ -587,23 +587,23 @@ using (var scope = app.Services.CreateScope())
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
                 ");
 
-                var masterSchemaAdditions = new (string Table, string Column, string Definition)[]
+                var masterSchemaAdditions = new (string Table, string Column, string AlterSql)[]
                 {
-                    ("app_tenants", "ApplicationType", "varchar(30) NOT NULL DEFAULT 'SMS'"),
-                    ("app_tenants", "DatabaseName", "varchar(64) NULL"),
-                    ("app_tenants", "ConnectionConfigRef", "varchar(64) NOT NULL DEFAULT 'DefaultTenantServer'"),
-                    ("app_tenants", "ProvisioningStatus", "varchar(30) NOT NULL DEFAULT 'Completed'"),
-                    ("app_tenants", "SchemaVersion", "varchar(120) NULL"),
-                    ("app_tenants", "FailureStage", "varchar(64) NULL"),
-                    ("app_tenants", "FailureMessage", "varchar(500) NULL"),
-                    ("app_tenants", "RetryCount", "int NOT NULL DEFAULT 0"),
-                    ("schools", "ApplicationType", "varchar(30) NOT NULL DEFAULT 'SMS'"),
-                    ("Schools", "ApplicationType", "varchar(30) NOT NULL DEFAULT 'SMS'")
+                    ("app_tenants", "ApplicationType", "ALTER TABLE `app_tenants` ADD COLUMN `ApplicationType` varchar(30) NOT NULL DEFAULT 'SMS';"),
+                    ("app_tenants", "DatabaseName", "ALTER TABLE `app_tenants` ADD COLUMN `DatabaseName` varchar(64) NULL;"),
+                    ("app_tenants", "ConnectionConfigRef", "ALTER TABLE `app_tenants` ADD COLUMN `ConnectionConfigRef` varchar(64) NOT NULL DEFAULT 'DefaultTenantServer';"),
+                    ("app_tenants", "ProvisioningStatus", "ALTER TABLE `app_tenants` ADD COLUMN `ProvisioningStatus` varchar(30) NOT NULL DEFAULT 'Completed';"),
+                    ("app_tenants", "SchemaVersion", "ALTER TABLE `app_tenants` ADD COLUMN `SchemaVersion` varchar(120) NULL;"),
+                    ("app_tenants", "FailureStage", "ALTER TABLE `app_tenants` ADD COLUMN `FailureStage` varchar(64) NULL;"),
+                    ("app_tenants", "FailureMessage", "ALTER TABLE `app_tenants` ADD COLUMN `FailureMessage` varchar(500) NULL;"),
+                    ("app_tenants", "RetryCount", "ALTER TABLE `app_tenants` ADD COLUMN `RetryCount` int NOT NULL DEFAULT 0;"),
+                    ("schools", "ApplicationType", "ALTER TABLE `schools` ADD COLUMN `ApplicationType` varchar(30) NOT NULL DEFAULT 'SMS';"),
+                    ("Schools", "ApplicationType", "ALTER TABLE `Schools` ADD COLUMN `ApplicationType` varchar(30) NOT NULL DEFAULT 'SMS';")
                 };
                 var masterConn = tenantStore.Database.GetDbConnection();
                 if (masterConn.State != System.Data.ConnectionState.Open)
                     masterConn.Open();
-                foreach (var (table, column, definition) in masterSchemaAdditions)
+                foreach (var (table, column, alterSql) in masterSchemaAdditions)
                 {
                     try
                     {
@@ -618,7 +618,7 @@ using (var scope = app.Services.CreateScope())
                         if (rdr.Read() && Convert.ToInt32(rdr.GetValue(0)) > 0 && Convert.ToInt32(rdr.GetValue(1)) == 0)
                         {
                             rdr.Close();
-                            tenantStore.Database.ExecuteSqlRaw($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition};");
+                            tenantStore.Database.ExecuteSqlRaw(alterSql);
                         }
                     }
                     catch { }

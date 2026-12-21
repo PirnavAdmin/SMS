@@ -69,16 +69,16 @@ public class ChatController : ControllerBase
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
 
                 // Upgrade existing direct_chat_messages table if new columns are missing
-                var alterColumns = new (string Column, string Definition)[]
+                var alterColumns = new (string Column, string AlterSql)[]
                 {
-                    ("is_pinned", "tinyint(1) NOT NULL DEFAULT 0"),
-                    ("is_starred", "tinyint(1) NOT NULL DEFAULT 0"),
-                    ("reactions_json", "text NULL")
+                    ("is_pinned", "ALTER TABLE `direct_chat_messages` ADD COLUMN `is_pinned` tinyint(1) NOT NULL DEFAULT 0;"),
+                    ("is_starred", "ALTER TABLE `direct_chat_messages` ADD COLUMN `is_starred` tinyint(1) NOT NULL DEFAULT 0;"),
+                    ("reactions_json", "ALTER TABLE `direct_chat_messages` ADD COLUMN `reactions_json` text NULL;")
                 };
                 var chatConn = _context.Database.GetDbConnection();
                 if (chatConn.State != System.Data.ConnectionState.Open)
                     chatConn.Open();
-                foreach (var (colName, colDef) in alterColumns)
+                foreach (var (colName, alterSql) in alterColumns)
                 {
                     try
                     {
@@ -88,7 +88,7 @@ public class ChatController : ControllerBase
                         var exists = Convert.ToInt32(checkCmd.ExecuteScalar()) > 0;
                         if (!exists)
                         {
-                            _context.Database.ExecuteSqlRaw($"ALTER TABLE `direct_chat_messages` ADD COLUMN `{colName}` {colDef};");
+                            _context.Database.ExecuteSqlRaw(alterSql);
                         }
                     }
                     catch { }
@@ -1513,8 +1513,9 @@ public class ChatController : ControllerBase
         {
             var singleUrl = child["Urls"];
             var urlArray = child.GetSection("Urls").GetChildren()
-                .Select(c => c.Value)
-                .Where(v => !string.IsNullOrWhiteSpace(v))
+                .Select(c => c.Value?.Trim())
+                .Where(v => !string.IsNullOrEmpty(v))
+                .OfType<string>()
                 .ToList();
 
             var urls = !string.IsNullOrWhiteSpace(singleUrl)
