@@ -64,6 +64,21 @@ namespace SMS.Api.Dtos
         [JsonPropertyName("boardType")]
         public string? BoardType { get; set; }
 
+        [JsonPropertyName("schoolStartTime")]
+        public string? SchoolStartTime { get; set; }
+
+        [JsonPropertyName("schoolEndTime")]
+        public string? SchoolEndTime { get; set; }
+
+        [JsonPropertyName("staffCheckInTime")]
+        public string? StaffCheckInTime { get; set; }
+
+        [JsonPropertyName("staffCheckOutTime")]
+        public string? StaffCheckOutTime { get; set; }
+
+        [JsonPropertyName("staffGracePeriodMinutes")]
+        public int? StaffGracePeriodMinutes { get; set; }
+
         [JsonPropertyName("idSequences")]
         public object? IdSequences { get; set; }
 

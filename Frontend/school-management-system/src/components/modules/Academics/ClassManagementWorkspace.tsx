@@ -104,11 +104,67 @@ const formatTeacherDisplayName = (name?: string): string => {
   return formatTitleCase(cleaned);
 };
 
+const normalizeTeacherName = (name?: string): string => {
+  if (!name || typeof name !== 'string') return '';
+  return name
+    .replace(/\s*\([^)]*(?:tch|emp|stf|id|\d)[^)]*\)/gi, '')
+    .replace(/\s*\([^)]*\)$/, '')
+    .replace(/^(dr|mr|mrs|ms|prof|shri|smt)\.?\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+};
+
+const isMeaningfulTeacherValue = (val?: unknown): val is string => {
+  if (val == null) return false;
+  const s = String(val).trim().toLowerCase();
+  return Boolean(s && s !== 'unassigned' && s !== 'not assigned' && s !== 'none' && s !== 'null' && s !== 'undefined' && s !== '-');
+};
+
+const matchesTeacherRef = (teacher: any, refId?: unknown, refName?: unknown): boolean => {
+  if (!teacher) return false;
+  const teacherIds = new Set<string>();
+  if (teacher.id != null && String(teacher.id).trim()) {
+    teacherIds.add(String(teacher.id).trim().toLowerCase());
+  }
+  if (teacher.empId != null && String(teacher.empId).trim()) {
+    teacherIds.add(String(teacher.empId).trim().toLowerCase());
+  }
+
+  if (isMeaningfulTeacherValue(refId)) {
+    const cleanRefId = String(refId).trim().toLowerCase();
+    if (teacherIds.has(cleanRefId)) return true;
+  }
+
+  if (isMeaningfulTeacherValue(refName)) {
+    const rawRefName = String(refName).trim();
+    // Direct ID match if refName itself holds an ID/EMP code
+    if (teacherIds.has(rawRefName.toLowerCase())) return true;
+    // Parenthesized EMP code / ID inside name, e.g. "Chari Pandit (TCH-2026-0001)"
+    const parenMatches = rawRefName.match(/\(([^)]+)\)/g);
+    if (parenMatches) {
+      for (const m of parenMatches) {
+        const inner = m.slice(1, -1).trim().toLowerCase();
+        if (inner && teacherIds.has(inner)) return true;
+      }
+    }
+    const normRef = normalizeTeacherName(rawRefName);
+    const teacherNames = [
+      normalizeTeacherName(teacher.name),
+      normalizeTeacherName(`${teacher.firstName || ''} ${teacher.lastName || ''}`)
+    ].filter(Boolean);
+    if (normRef && teacherNames.includes(normRef)) return true;
+  }
+
+  return false;
+};
+
 interface TeacherSearchDropdownProps {
   value?: string;
   onChange: (teacherId: string) => void;
   teachers: any[];
   placeholder?: string;
+  emptyMessage?: string;
   alignRight?: boolean;
   className?: string;
 }
@@ -118,6 +174,7 @@ const TeacherSearchDropdown: React.FC<TeacherSearchDropdownProps> = ({
   onChange,
   teachers,
   placeholder = 'Unassigned',
+  emptyMessage = 'No teaching staff found.',
   alignRight = false,
   className = ''
 }) => {
@@ -127,21 +184,7 @@ const TeacherSearchDropdown: React.FC<TeacherSearchDropdownProps> = ({
 
   const selectedTeacher = useMemo(() => {
     if (!value) return null;
-    const valStr = String(value).trim().toLowerCase();
-    return teachers.find(t => {
-      const tId = String(t.id || '').trim().toLowerCase();
-      const tFullName = (t.name || `${t.firstName || ''} ${t.lastName || ''}`).trim().toLowerCase();
-      const tFirst = (t.firstName || '').trim().toLowerCase();
-      const tLast = (t.lastName || '').trim().toLowerCase();
-      const tEmp = (t.empId || '').trim().toLowerCase();
-      return (
-        tId === valStr ||
-        tFullName === valStr ||
-        (tEmp && (tEmp === valStr || valStr.includes(tEmp))) ||
-        (tFirst.length > 2 && valStr.includes(tFirst)) ||
-        (tLast.length > 2 && valStr.includes(tLast))
-      );
-    });
+    return teachers.find(t => matchesTeacherRef(t, value, value)) || null;
   }, [teachers, value]);
 
   useEffect(() => {
@@ -290,8 +333,8 @@ const TeacherSearchDropdown: React.FC<TeacherSearchDropdownProps> = ({
             })}
 
             {filteredTeachers.length === 0 && (
-              <div className="py-4 text-center text-xs text-slate-400 font-bold">
-                No teaching staff found.
+              <div className="py-4 px-2 text-center text-xs text-slate-400 font-bold">
+                {search.trim() ? 'No matching teachers found.' : emptyMessage}
               </div>
             )}
           </div>
@@ -1662,17 +1705,109 @@ export const ClassManagementWorkspace: React.FC<ClassManagementWorkspaceProps> =
     }
   };
 
+  // Strict check: returns the other class/section where this teacher is already assigned as Class Teacher (or null)
+  const getClassTeacherConflict = (
+    teacher: any,
+    targetClass: AcademicClass | undefined,
+    targetSection: string
+  ): { className: string; section: string } | null => {
+    if (!teacher || !targetClass || !targetSection) return null;
+
+    const targetYear = (targetClass as any).academicYear || selectedAcademicYear || defaultAcademicYear || '';
+    const targetBranch = (targetClass as any).branch || defaultCampus || '';
+    const targetSecNorm = normalizeSectionLetter(targetSection).toLowerCase();
+
+    const isSameSlot = (clsName?: string, sec?: string, clsId?: string): boolean => {
+      const sameClass = (clsId && targetClass.id && String(clsId) === String(targetClass.id)) ||
+        (Boolean(clsName) && isNameEquivalent(clsName || '', targetClass.name || ''));
+      if (!sameClass) return false;
+      const cleanKey = normalizeSectionLetter(sec || '')
+        .replace(new RegExp(`^${(targetClass.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[-/]?\\s*`, 'i'), '')
+        .trim()
+        .toLowerCase();
+      return cleanKey === targetSecNorm;
+    };
+
+    // 1. Check active teacherAssignments with Class Teacher role
+    for (const ta of teacherAssignments || []) {
+      const roleLower = (ta.role || '').toLowerCase();
+      const isCT = roleLower.includes('class') || (ta as any).isClassTeacher === true;
+      const isActive = (ta.status || 'Active').toLowerCase() === 'active';
+      if (!isCT || !isActive) continue;
+      if (!isYearMatch((ta as any).academicYear, targetYear) || !isBranchMatch((ta as any).branch, targetBranch)) continue;
+      if (isSameSlot(ta.className, ta.section, (ta as any).classId)) continue;
+      if (matchesTeacherRef(teacher, ta.teacherId, ta.teacherName)) {
+        return {
+          className: ta.className,
+          section: normalizeSectionLetter(ta.section) || ta.section
+        };
+      }
+    }
+
+    // 2. Check academicClasses sectionTeachers map & section objects across all non-archived classes
+    for (const cls of academicClasses || []) {
+      if (!cls) continue;
+      if ((cls.status || 'Active').toLowerCase() === 'archived') continue;
+      if (!isYearMatch((cls as any).academicYear, targetYear) || !isBranchMatch((cls as any).branch, targetBranch)) continue;
+
+      const secTeachers: Record<string, any> = (cls as any).sectionTeachers || {};
+      for (const [secKey, ctVal] of Object.entries(secTeachers)) {
+        if (!isMeaningfulTeacherValue(ctVal)) continue;
+        if (isSameSlot(cls.name, secKey, cls.id)) continue;
+        if (matchesTeacherRef(teacher, ctVal, ctVal)) {
+          return {
+            className: cls.name,
+            section: normalizeSectionLetter(secKey) || secKey
+          };
+        }
+      }
+
+      if (Array.isArray(cls.sections)) {
+        for (const secObj of cls.sections as any[]) {
+          if (!secObj || typeof secObj !== 'object') continue;
+          const secName = secObj.sectionName || secObj.name || '';
+          const ctId = secObj.classTeacherId;
+          const ctName = secObj.classTeacherName;
+          if (!isMeaningfulTeacherValue(ctId) && !isMeaningfulTeacherValue(ctName)) continue;
+          if (isSameSlot(cls.name, secName, cls.id)) continue;
+          if (matchesTeacherRef(teacher, ctId, ctName)) {
+            return {
+              className: cls.name,
+              section: normalizeSectionLetter(secName) || secName
+            };
+          }
+        }
+      }
+    }
+
+    return null;
+  };
+
   // -------------------------------------------------------------
   // TEACHER ASSIGNMENT HANDLERS
   // -------------------------------------------------------------
   const handleAssignClassTeacher = async (teacherId: string) => {
     if (!activeClass || !activeWorkspaceSection) return;
     const details = (activeClass as any).sectionTeachers || {};
+    const cleanSec = normalizeSectionLetter(activeWorkspaceSection);
+
+    const findCurrentSectionCTAssignments = () =>
+      (teacherAssignments || []).filter(ta => {
+        const roleLower = (ta.role || '').toLowerCase();
+        const isCT = roleLower.includes('class') || (ta as any).isClassTeacher === true;
+        if (!isCT) return false;
+        return (
+          isNameEquivalent(ta.className || '', activeClass.name || '') &&
+          normalizeSectionLetter(ta.section || '').toLowerCase() === cleanSec.toLowerCase()
+        );
+      });
 
     if (!teacherId) {
       const updatedTeachers = {
         ...details,
-        [activeWorkspaceSection]: ''
+        [activeWorkspaceSection]: '',
+        [cleanSec]: '',
+        [`Section ${cleanSec}`]: ''
       };
       try {
         await assignTeacherApi(activeClass.id, activeWorkspaceSection, {
@@ -1680,7 +1815,11 @@ export const ClassManagementWorkspace: React.FC<ClassManagementWorkspaceProps> =
           role: "Class Teacher"
         });
         await updateAcademicClass(activeClass.id, { sectionTeachers: updatedTeachers } as any);
-        addToast('error', 'Class teacher removed');
+        // Remove stale Class Teacher assignment entries for this section from local state
+        findCurrentSectionCTAssignments().forEach(ta => {
+          if (ta.id) deleteTeacherAssignment(ta.id);
+        });
+        addToast('info', 'Class Teacher Removed', `Unassigned Class Teacher from ${activeClass.name} - Section ${cleanSec}.`);
       } catch (err: any) {
         console.error('Failed to unassign class teacher:', err);
         addToast('error', 'Error', err.message || 'Failed to unassign class teacher.');
@@ -1688,32 +1827,24 @@ export const ClassManagementWorkspace: React.FC<ClassManagementWorkspaceProps> =
       return;
     }
 
-    const t = teachersList.find(s => s.id === teacherId);
-    if (!t) return;
-    const teacherFullName = formatTeacherDisplayName(t.name || `${t.firstName || ''} ${t.lastName || ''}`);
-
-    // Verify if teacher is already assigned as Class Teacher in any other class or section
-    let assignedConflict: { className: string; section: string } | null = null;
-    (teacherAssignments || []).forEach(ta => {
-      if ((ta.role || '').toLowerCase().includes('class') && (ta.status || 'Active').toLowerCase() === 'active') {
-        const norm = (str?: string) => (str || '').toLowerCase().replace(/\s+/g, '').replace(/class/gi, '').replace(/section/gi, '');
-        const isCurrent = norm(ta.className) === norm(activeClass.name) && norm(ta.section) === norm(activeWorkspaceSection);
-        if (!isCurrent) {
-          const taId = String(ta.teacherId || '');
-          const tId = String(teacherId || '');
-          const matchName = ta.teacherName && teacherFullName && (ta.teacherName.toLowerCase().trim() === teacherFullName.toLowerCase().trim());
-          if ((tId && taId === tId) || matchName) {
-            assignedConflict = { className: ta.className, section: ta.section };
-          }
-        }
-      }
-    });
-
-    if (assignedConflict) {
-      addToast('warning', 'Already Assigned', `${teacherFullName} is already assigned as Class Teacher for ${(assignedConflict as any).className} Section ${(assignedConflict as any).section}.`);
+    const t = teachersList.find(s => String(s.id) === String(teacherId) || (s.empId && String(s.empId) === String(teacherId)));
+    if (!t) {
+      addToast('error', 'Invalid Teacher', 'Selected teacher could not be found. Please refresh and try again.');
       return;
     }
-    const cleanSec = activeWorkspaceSection.replace(/^Section\s*/i, '').trim();
+    const teacherFullName = formatTeacherDisplayName(t.name || `${t.firstName || ''} ${t.lastName || ''}`);
+
+    // Strict validation: block if teacher is already Class Teacher for ANY other class or section
+    const assignedConflict = getClassTeacherConflict(t, activeClass, activeWorkspaceSection);
+    if (assignedConflict) {
+      addToast(
+        'error',
+        'Already Assigned as Class Teacher',
+        `${teacherFullName} is already assigned as Class Teacher for ${assignedConflict.className} - Section ${assignedConflict.section}. A teacher can only be Class Teacher for one class/section.`
+      );
+      return;
+    }
+
     const updatedTeachers = {
       ...details,
       [activeWorkspaceSection]: teacherFullName,
@@ -1743,6 +1874,35 @@ export const ClassManagementWorkspace: React.FC<ClassManagementWorkspaceProps> =
         ...(matchedSubject ? { subject_name: matchedSubject } : {})
       });
       await updateAcademicClass(activeClass.id, { sectionTeachers: updatedTeachers } as any);
+
+      // Keep local teacherAssignments Class Teacher role entry in sync immediately
+      const existingCTEntries = findCurrentSectionCTAssignments();
+      if (existingCTEntries.length > 0) {
+        updateTeacherAssignment(existingCTEntries[0].id, {
+          teacherId: t.id,
+          teacherName: teacherFullName,
+          className: activeClass.name,
+          section: cleanSec,
+          role: 'Class Teacher',
+          status: 'Active'
+        } as any);
+        existingCTEntries.slice(1).forEach(extra => {
+          if (extra.id) deleteTeacherAssignment(extra.id);
+        });
+      } else {
+        addTeacherAssignment({
+          academicYear: (activeClass as any).academicYear || selectedAcademicYear || defaultAcademicYear || '',
+          branch: (activeClass as any).branch || defaultCampus,
+          className: activeClass.name,
+          section: cleanSec,
+          subject: '',
+          teacherId: t.id,
+          teacherName: teacherFullName,
+          role: 'Class Teacher',
+          status: 'Active'
+        } as any);
+      }
+
       await fetchAcademicClasses();
 
       // Auto-assign subject if class teacher is assigned and has a teaching subject
@@ -2636,57 +2796,44 @@ export const ClassManagementWorkspace: React.FC<ClassManagementWorkspaceProps> =
 
                 {/* COCKPIT TAB: TEACHERS ASSIGNMENT */}
                 {classWorkspaceTab === 'teachers' && (() => {
-                  const normSec = (s: string) => (s || '').replace(/^Section\s*/i, '').trim().toLowerCase();
-
-                  // Real-time map of all teachers already assigned as Class Teacher elsewhere
-                  const assignedClassTeacherInfo = new Map<string, { className: string; section: string }>();
-                  (teacherAssignments || []).forEach(ta => {
-                    if ((ta.role || '').toLowerCase().includes('class') && (ta.status || 'Active').toLowerCase() === 'active') {
-                      const isCurrent = (ta.className === activeClass.name || ta.className?.toLowerCase().replace(/class/gi, '').trim() === activeClass.name?.toLowerCase().replace(/class/gi, '').trim()) &&
-                                        normSec(ta.section) === normSec(activeWorkspaceSection);
-                      if (!isCurrent) {
-                        if (ta.teacherId) assignedClassTeacherInfo.set(String(ta.teacherId).toLowerCase(), { className: ta.className, section: ta.section });
-                        if (ta.teacherName) assignedClassTeacherInfo.set(ta.teacherName.trim().toLowerCase(), { className: ta.className, section: ta.section });
-                      }
-                    }
-                  });
-
                   const secTeachersMap = (activeClass as any).sectionTeachers || {};
-                  const cleanActiveSec = activeWorkspaceSection.replace(/^Section\s*/i, '').trim();
-                  const currentSectionClassTeacherName = secTeachersMap[activeWorkspaceSection] || secTeachersMap[cleanActiveSec] || secTeachersMap[`Section ${cleanActiveSec}`];
+                  const cleanActiveSec = normalizeSectionLetter(activeWorkspaceSection);
+                  const currentSectionClassTeacherName =
+                    secTeachersMap[activeWorkspaceSection] ||
+                    secTeachersMap[cleanActiveSec] ||
+                    secTeachersMap[`Section ${cleanActiveSec}`];
 
                   const selectedClassTeacher = teachersList.find(t => {
-                    const fullName = (t.name || `${t.firstName} ${t.lastName}`).trim();
-                    const empCode = t.empId || t.id;
-                    if (!currentSectionClassTeacherName) return false;
-                    
-                    const cleanName = currentSectionClassTeacherName.trim().toLowerCase();
-                    if (fullName.toLowerCase() === cleanName) return true;
-                    if (String(t.id).toLowerCase() === cleanName) return true;
-                    if (isNameEquivalent(fullName, currentSectionClassTeacherName)) return true;
-                    if (empCode && (cleanName.includes(String(empCode).toLowerCase()) || String(empCode).toLowerCase() === cleanName)) return true;
-                    if (cleanName.startsWith(fullName.toLowerCase())) return true;
-                    if (fullName.toLowerCase().startsWith(cleanName)) return true;
-                    if (fullName.toLowerCase().includes(cleanName) || cleanName.includes(fullName.toLowerCase())) return true;
+                    if (isMeaningfulTeacherValue(currentSectionClassTeacherName)) {
+                      return matchesTeacherRef(t, currentSectionClassTeacherName, currentSectionClassTeacherName);
+                    }
                     return false;
                   }) || teachersList.find(t => {
-                    return teacherAssignments.some(ta => 
-                      (ta.className === activeClass.name || ta.className?.toLowerCase().replace(/class/gi, '').trim() === activeClass.name?.toLowerCase().replace(/class/gi, '').trim()) &&
-                      normSec(ta.section) === normSec(activeWorkspaceSection) &&
-                      ta.role === 'Class Teacher' &&
-                      (String(ta.teacherId) === String(t.id) || (ta.teacherName && (t.name || `${t.firstName} ${t.lastName}`).toLowerCase() === ta.teacherName.toLowerCase()))
-                    );
+                    return teacherAssignments.some(ta => {
+                      const roleLower = (ta.role || '').toLowerCase();
+                      const isCT = roleLower.includes('class') || (ta as any).isClassTeacher === true;
+                      return (
+                        isCT &&
+                        (ta.status || 'Active').toLowerCase() === 'active' &&
+                        isNameEquivalent(ta.className || '', activeClass.name || '') &&
+                        normalizeSectionLetter(ta.section || '').toLowerCase() === cleanActiveSec.toLowerCase() &&
+                        matchesTeacherRef(t, ta.teacherId, ta.teacherName)
+                      );
+                    });
                   });
 
-                  // Available teachers for Class Teacher selection in the active section
+                  // Always keep the currently assigned teacher for this section visible in the trigger/dropdown;
+                  // strictly exclude teachers assigned as Class Teacher in any other class or section.
                   const availableClassTeachers = teachersList.filter(t => {
-                    if (selectedClassTeacher && (t.id === selectedClassTeacher.id || (t.empId && t.empId === selectedClassTeacher.empId))) {
+                    if (selectedClassTeacher && String(t.id) === String(selectedClassTeacher.id)) {
                       return true;
                     }
-                    const tName = (t.name || `${t.firstName} ${t.lastName}`).trim().toLowerCase();
-                    const tIdStr = t.id != null ? String(t.id).toLowerCase() : '';
-                    return (!tIdStr || !assignedClassTeacherInfo.has(tIdStr)) && !assignedClassTeacherInfo.has(tName);
+                    return !getClassTeacherConflict(t, activeClass, activeWorkspaceSection);
                   });
+
+                  const selectedClassTeacherConflict = selectedClassTeacher
+                    ? getClassTeacherConflict(selectedClassTeacher, activeClass, activeWorkspaceSection)
+                    : null;
                   const mappedSubjectsForClass = (activeClass.subjects || []).map((subName: string, index: number) => {
                     const master = subjects.find(s => s.name.toLowerCase() === subName.toLowerCase());
                     return master || {
@@ -2738,11 +2885,17 @@ export const ClassManagementWorkspace: React.FC<ClassManagementWorkspaceProps> =
                             <div className="space-y-2">
                               <label className="block text-xs text-slate-500 font-bold">Class Teacher Selection</label>
                               <TeacherSearchDropdown
-                                value={selectedClassTeacher?.id || ''}
+                                value={selectedClassTeacher?.id || (isMeaningfulTeacherValue(currentSectionClassTeacherName) ? formatTeacherDisplayName(currentSectionClassTeacherName) : '')}
                                 onChange={handleAssignClassTeacher}
                                 teachers={availableClassTeachers}
                                 placeholder="Select Class Teacher..."
+                                emptyMessage="All eligible teachers are already assigned as Class Teacher."
                               />
+                              {selectedClassTeacherConflict && (
+                                <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[10.5px] font-bold text-amber-800 dark:text-amber-300 leading-snug">
+                                  Also assigned as Class Teacher for {selectedClassTeacherConflict.className} - Section {selectedClassTeacherConflict.section}. Please unassign from one section.
+                                </div>
+                              )}
                             </div>
 
                             {/* Designation & Subject */}
@@ -2768,7 +2921,7 @@ export const ClassManagementWorkspace: React.FC<ClassManagementWorkspaceProps> =
                                   </div>
                                   <div className="flex items-start justify-between gap-3">
                                     <span className="text-slate-400 shrink-0">Subject:</span>
-                                    <span className="text-slate-900 dark:text-white font-extrabold text-right truncate max-w-[160px]" title={displaySubjects}>
+                                    <span className="text-slate-900 dark:text-white font-extrabold text-right break-words min-w-0 leading-snug">
                                       {displaySubjects}
                                     </span>
                                   </div>

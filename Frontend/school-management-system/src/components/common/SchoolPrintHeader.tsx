@@ -79,31 +79,38 @@ export const SchoolPrintHeader: React.FC<SchoolPrintHeaderProps> = ({
           </h1>
           {tagline && (
             <p
-              style={{ fontSize: '11px', fontWeight: 'bold', color: '#0284c7', fontStyle: 'italic', margin: '2px 0 0 0' }}
+              style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--primary-color, #0284c7)', fontStyle: 'italic', margin: '2px 0 0 0' }}
               className={`${compact ? 'text-[10.5px] sm:text-[11px]' : 'text-xs sm:text-[12.5px]'} font-bold text-sky-700 dark:text-sky-400 italic text-center`}
             >
               {tagline}
             </p>
           )}
-          <p
-            style={{ fontSize: '10px', fontWeight: 500, color: '#475569', margin: '3px 0 0 0' }}
-            className={`${compact ? 'text-[9.5px] sm:text-[10px]' : 'text-[10.5px] sm:text-[11px]'} font-medium text-slate-600 dark:text-slate-300 text-center max-w-2xl mx-auto leading-tight`}
-          >
-            {address}
-          </p>
+          {address && (
+            <p
+              style={{ fontSize: '10px', fontWeight: 500, color: '#475569', margin: '3px 0 0 0' }}
+              className={`${compact ? 'text-[9.5px] sm:text-[10px]' : 'text-[10.5px] sm:text-[11px]'} font-medium text-slate-600 dark:text-slate-300 text-center max-w-2xl mx-auto leading-tight`}
+            >
+              {address}
+            </p>
+          )}
           <div
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '9px', color: '#64748b', marginTop: '4px', flexWrap: 'wrap' }}
-            className={`flex items-center justify-center gap-2.5 ${compact ? 'text-[9px] sm:text-[9.5px]' : 'text-[9.5px] sm:text-[10.5px]'} font-semibold text-slate-500 dark:text-slate-400 flex-wrap text-center pt-0.5`}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontSize: '9px', color: '#64748b', marginTop: '4px', flexWrap: 'wrap' }}
+            className={`flex items-center justify-center gap-2 ${compact ? 'text-[9px] sm:text-[9.5px]' : 'text-[9.5px] sm:text-[10.5px]'} font-semibold text-slate-500 dark:text-slate-400 flex-wrap text-center pt-0.5`}
           >
-            <span>Ph: {phone}</span>
-            <span>•</span>
-            <span>Email: {email}</span>
-            <span>•</span>
-            <span>Web: {website}</span>
-            <span>•</span>
-            <span>Board: {schoolProfile?.boardType || 'CBSE'}</span>
-            <span>•</span>
-            <span>Acad. Year: {academicYear || '2026-27'}</span>
+            {[
+              phone ? `Ph: ${phone}` : null,
+              email ? `Email: ${email}` : null,
+              website ? `Web: ${website}` : null,
+              `Board: ${schoolProfile?.boardType || 'CBSE'}`,
+              `Acad. Year: ${academicYear || '2026-27'}`
+            ]
+              .filter(Boolean)
+              .map((item, idx) => (
+                <React.Fragment key={idx}>
+                  {idx > 0 && <span>•</span>}
+                  <span>{item}</span>
+                </React.Fragment>
+              ))}
           </div>
         </div>
 

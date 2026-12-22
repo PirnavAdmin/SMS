@@ -85,6 +85,11 @@ namespace SMS.Api.Repositories.Implementations.Settings
             if (settings.LogoUrl != null) existing.LogoUrl = settings.LogoUrl;
             if (!string.IsNullOrWhiteSpace(settings.LogoFormat)) existing.LogoFormat = settings.LogoFormat;
             if (settings.BoardType != null) existing.BoardType = settings.BoardType;
+            if (!string.IsNullOrWhiteSpace(settings.SchoolStartTime)) existing.SchoolStartTime = settings.SchoolStartTime;
+            if (!string.IsNullOrWhiteSpace(settings.SchoolEndTime)) existing.SchoolEndTime = settings.SchoolEndTime;
+            if (!string.IsNullOrWhiteSpace(settings.StaffCheckInTime)) existing.StaffCheckInTime = settings.StaffCheckInTime;
+            if (!string.IsNullOrWhiteSpace(settings.StaffCheckOutTime)) existing.StaffCheckOutTime = settings.StaffCheckOutTime;
+            if (settings.StaffGracePeriodMinutes.HasValue) existing.StaffGracePeriodMinutes = settings.StaffGracePeriodMinutes;
             if (settings.CampusesJson != null) existing.CampusesJson = settings.CampusesJson;
             if (settings.CertificateTemplatesJson != null) existing.CertificateTemplatesJson = settings.CertificateTemplatesJson;
             if (settings.IdCardTemplatesJson != null) existing.IdCardTemplatesJson = settings.IdCardTemplatesJson;

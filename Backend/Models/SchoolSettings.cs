@@ -53,6 +53,20 @@ namespace SMS.Api.Models
         [MaxLength(100)]
         public string? BoardType { get; set; } = null;
 
+        [MaxLength(20)]
+        public string? SchoolStartTime { get; set; } = null;
+
+        [MaxLength(20)]
+        public string? SchoolEndTime { get; set; } = null;
+
+        [MaxLength(20)]
+        public string? StaffCheckInTime { get; set; } = null;
+
+        [MaxLength(20)]
+        public string? StaffCheckOutTime { get; set; } = null;
+
+        public int? StaffGracePeriodMinutes { get; set; } = null;
+
         public string? ThemeSettingsJson { get; set; } = null;
 
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

@@ -163,27 +163,42 @@ export const AutoTimetableGeneratorModal: React.FC<AutoTimetableGeneratorModalPr
     }
   }, [initialAcademicYear, selectedAcademicYear, academicYears]);
 
-  // Daily School Timing Inputs (dynamic, defaults synced to School Profile settings)
-  const [schoolStartTime, setSchoolStartTime] = useState(schoolProfile?.schoolStartTime || '08:30 AM');
-  const [schoolEndTime, setSchoolEndTime] = useState(schoolProfile?.schoolEndTime || '03:30 PM');
+  // Daily School Timing Inputs (always synced from Settings -> School Branding Profile)
+  const [schoolStartTime, setSchoolStartTime] = useState(
+    time24To12(schoolProfile?.schoolStartTime || '08:30 AM')
+  );
+  const [schoolEndTime, setSchoolEndTime] = useState(
+    time24To12(schoolProfile?.schoolEndTime || '03:30 PM')
+  );
   const [periodDurationMinutes, setPeriodDurationMinutes] = useState<number | string>(45);
 
   // Dynamic Breaks List (with Add, Edit, Delete options)
   const [breaks, setBreaks] = useState<BreakItem[]>([]);
   const [hasInitializedTimings, setHasInitializedTimings] = useState(false);
 
+  // Reset initialization flag when modal closes so next open always syncs fresh settings
   useEffect(() => {
-    if (hasInitializedTimings) return;
+    if (!isOpen) {
+      setHasInitializedTimings(false);
+      return;
+    }
+    if (schoolProfile?.schoolStartTime) {
+      setSchoolStartTime(time24To12(schoolProfile.schoolStartTime));
+    }
+    if (schoolProfile?.schoolEndTime) {
+      setSchoolEndTime(time24To12(schoolProfile.schoolEndTime));
+    }
+  }, [isOpen, schoolProfile?.schoolStartTime, schoolProfile?.schoolEndTime]);
+
+  useEffect(() => {
+    if (!isOpen || hasInitializedTimings) return;
     const active = (periodSettings || [])
       .filter(p => p.status === 'Active' && (!p.className || p.className === 'Master' || p.className === 'All'))
       .sort((a, b) => (a.sequence || 0) - (b.sequence || 0));
 
     if (active.length > 0) {
-      const first = active[0];
-      const last = active[active.length - 1];
-      if (first?.startTime) setSchoolStartTime(first.startTime);
-      if (last?.endTime) setSchoolEndTime(last.endTime);
-
+      // Do NOT override schoolStartTime / schoolEndTime from old periodSettings —
+      // those always come from Settings -> School Branding Profile.
       const firstTeaching = active.find(p => !p.isBreak && p.periodType === 'Teaching');
       if (firstTeaching) {
         if (firstTeaching.durationMinutes && Number(firstTeaching.durationMinutes) > 0) {
@@ -219,7 +234,7 @@ export const AutoTimetableGeneratorModal: React.FC<AutoTimetableGeneratorModalPr
       setBreaks(extractedBreaks);
       setHasInitializedTimings(true);
     }
-  }, [periodSettings, hasInitializedTimings]);
+  }, [isOpen, periodSettings, hasInitializedTimings]);
 
   // Editing / adding break state
   const [editingBreakId, setEditingBreakId] = useState<string | null>(null);

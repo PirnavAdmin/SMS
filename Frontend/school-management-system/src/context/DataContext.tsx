@@ -6398,6 +6398,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         principalName: nextProfile.principalName,
         logoUrl: nextProfile.logoUrl || "",
         boardType: nextProfile.boardType ?? "",
+        schoolStartTime: nextProfile.schoolStartTime,
+        schoolEndTime: nextProfile.schoolEndTime,
+        staffCheckInTime: nextProfile.staffCheckInTime,
+        staffCheckOutTime: nextProfile.staffCheckOutTime,
+        staffGracePeriodMinutes: nextProfile.staffGracePeriodMinutes,
       }).catch((err) => {
         console.warn("Failed to save school settings to backend API:", err);
       });
@@ -6575,6 +6580,26 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
                 ? data.boardType
                 : "",
             logoUrl: effectiveLogo,
+            schoolStartTime:
+              data.schoolStartTime !== undefined && data.schoolStartTime !== null && String(data.schoolStartTime).trim() !== ""
+                ? data.schoolStartTime
+                : currentProfile.schoolStartTime || initialSchoolProfile.schoolStartTime,
+            schoolEndTime:
+              data.schoolEndTime !== undefined && data.schoolEndTime !== null && String(data.schoolEndTime).trim() !== ""
+                ? data.schoolEndTime
+                : currentProfile.schoolEndTime || initialSchoolProfile.schoolEndTime,
+            staffCheckInTime:
+              data.staffCheckInTime !== undefined && data.staffCheckInTime !== null && String(data.staffCheckInTime).trim() !== ""
+                ? data.staffCheckInTime
+                : currentProfile.staffCheckInTime || initialSchoolProfile.staffCheckInTime,
+            staffCheckOutTime:
+              data.staffCheckOutTime !== undefined && data.staffCheckOutTime !== null && String(data.staffCheckOutTime).trim() !== ""
+                ? data.staffCheckOutTime
+                : currentProfile.staffCheckOutTime || initialSchoolProfile.staffCheckOutTime,
+            staffGracePeriodMinutes:
+              data.staffGracePeriodMinutes !== undefined && data.staffGracePeriodMinutes !== null && !Number.isNaN(Number(data.staffGracePeriodMinutes))
+                ? Number(data.staffGracePeriodMinutes)
+                : currentProfile.staffGracePeriodMinutes ?? initialSchoolProfile.staffGracePeriodMinutes,
           };
 
           setSchoolProfile((prev) => {
@@ -6588,7 +6613,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
               base.website === next.website &&
               base.principalName === next.principalName &&
               base.boardType === next.boardType &&
-              base.logoUrl === next.logoUrl;
+              base.logoUrl === next.logoUrl &&
+              base.schoolStartTime === next.schoolStartTime &&
+              base.schoolEndTime === next.schoolEndTime &&
+              base.staffCheckInTime === next.staffCheckInTime &&
+              base.staffCheckOutTime === next.staffCheckOutTime &&
+              base.staffGracePeriodMinutes === next.staffGracePeriodMinutes;
             if (isSame) return prev;
             return next;
           });

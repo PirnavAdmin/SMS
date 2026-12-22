@@ -990,6 +990,52 @@ using (var scope = app.Services.CreateScope())
                         System.Console.WriteLine("[Database Schema Upgrade] Added column `BoardType` to `SchoolSettings`.");
                     }
 
+                    // Upgrade SchoolSettings table to add SchoolStartTime & SchoolEndTime columns if not exists
+                    cmd.CommandText = $"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = '{dbName}' AND TABLE_NAME = 'SchoolSettings' AND COLUMN_NAME = 'SchoolStartTime';";
+                    var schoolStartExists = System.Convert.ToInt32(cmd.ExecuteScalar());
+                    if (schoolStartExists == 0)
+                    {
+                        cmd.CommandText = "ALTER TABLE `SchoolSettings` ADD COLUMN `SchoolStartTime` varchar(20) NULL;";
+                        cmd.ExecuteNonQuery();
+                        System.Console.WriteLine("[Database Schema Upgrade] Added column `SchoolStartTime` to `SchoolSettings`.");
+                    }
+
+                    cmd.CommandText = $"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = '{dbName}' AND TABLE_NAME = 'SchoolSettings' AND COLUMN_NAME = 'SchoolEndTime';";
+                    var schoolEndExists = System.Convert.ToInt32(cmd.ExecuteScalar());
+                    if (schoolEndExists == 0)
+                    {
+                        cmd.CommandText = "ALTER TABLE `SchoolSettings` ADD COLUMN `SchoolEndTime` varchar(20) NULL;";
+                        cmd.ExecuteNonQuery();
+                        System.Console.WriteLine("[Database Schema Upgrade] Added column `SchoolEndTime` to `SchoolSettings`.");
+                    }
+
+                    cmd.CommandText = $"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = '{dbName}' AND TABLE_NAME = 'SchoolSettings' AND COLUMN_NAME = 'StaffCheckInTime';";
+                    var staffCheckInExists = System.Convert.ToInt32(cmd.ExecuteScalar());
+                    if (staffCheckInExists == 0)
+                    {
+                        cmd.CommandText = "ALTER TABLE `SchoolSettings` ADD COLUMN `StaffCheckInTime` varchar(20) NULL;";
+                        cmd.ExecuteNonQuery();
+                        System.Console.WriteLine("[Database Schema Upgrade] Added column `StaffCheckInTime` to `SchoolSettings`.");
+                    }
+
+                    cmd.CommandText = $"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = '{dbName}' AND TABLE_NAME = 'SchoolSettings' AND COLUMN_NAME = 'StaffCheckOutTime';";
+                    var staffCheckOutExists = System.Convert.ToInt32(cmd.ExecuteScalar());
+                    if (staffCheckOutExists == 0)
+                    {
+                        cmd.CommandText = "ALTER TABLE `SchoolSettings` ADD COLUMN `StaffCheckOutTime` varchar(20) NULL;";
+                        cmd.ExecuteNonQuery();
+                        System.Console.WriteLine("[Database Schema Upgrade] Added column `StaffCheckOutTime` to `SchoolSettings`.");
+                    }
+
+                    cmd.CommandText = $"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = '{dbName}' AND TABLE_NAME = 'SchoolSettings' AND COLUMN_NAME = 'StaffGracePeriodMinutes';";
+                    var staffGraceExists = System.Convert.ToInt32(cmd.ExecuteScalar());
+                    if (staffGraceExists == 0)
+                    {
+                        cmd.CommandText = "ALTER TABLE `SchoolSettings` ADD COLUMN `StaffGracePeriodMinutes` int NULL;";
+                        cmd.ExecuteNonQuery();
+                        System.Console.WriteLine("[Database Schema Upgrade] Added column `StaffGracePeriodMinutes` to `SchoolSettings`.");
+                    }
+
                     // Upgrade SchoolSettings table to add UserProfileJson column if not exists
                     cmd.CommandText = $"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = '{dbName}' AND TABLE_NAME = 'SchoolSettings' AND COLUMN_NAME = 'UserProfileJson';";
                     var userProfExists = System.Convert.ToInt32(cmd.ExecuteScalar());

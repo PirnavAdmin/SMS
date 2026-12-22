@@ -23,6 +23,24 @@ import { compareClassesAscending } from '../../../utils/classSorter';
 
 type TimetableTab = 'period-settings' | 'class-timetable' | 'teacher-timetable' | 'teacher-substitution';
 
+const parseSortable = (ts: any) => {
+  if (!ts || typeof ts !== 'string') return 9999;
+  const match12 = ts.match(/(\d+):(\d+)\s*(AM|PM)/i);
+  if (match12) {
+    let [_, h, m, p] = match12;
+    let hr = parseInt(h, 10);
+    if (p.toUpperCase() === 'PM' && hr !== 12) hr += 12;
+    if (p.toUpperCase() === 'AM' && hr === 12) hr = 0;
+    return hr * 60 + parseInt(m, 10);
+  }
+  const match24 = ts.match(/(\d+):(\d+)/);
+  if (match24) {
+    let [_, h, m] = match24;
+    return parseInt(h, 10) * 60 + parseInt(m, 10);
+  }
+  return 9999;
+};
+
 export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> = ({ onNavigate }) => {
   const {
     timetable = [], addTimetableSlot, updateTimetableSlot, deleteTimetableSlot, clearClassTimetable, publishClassTimetable, loadTimetableForClassSection,
@@ -40,9 +58,9 @@ export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> 
     fetchSubjects();
     fetchPeriods();
     if (fetchTimetables) {
-      fetchTimetables();
+      fetchTimetables(true);
     }
-  }, []);
+  }, [selectedAcademicYear]);
 
   const [activeTab, setActiveTab] = useState<TimetableTab>('period-settings');
   const [academicYear, setAcademicYear] = useState(selectedAcademicYear || (academicYears && academicYears[0]?.academicYear) || '');
@@ -117,18 +135,18 @@ export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> 
       };
     }
 
-    const rawName = user?.name || 'Faculty Member';
-    const nameParts = rawName.split(' ');
-    const fallbackDept = (user as any)?.department || 'General';
+    const rawName = user?.name || '';
+    const nameParts = rawName.trim().split(/\s+/).filter(Boolean);
+    const fallbackDept = (user as any)?.department || '';
     return {
-      id: user?.id || (user as any)?.empId || 'STF-001',
-      empId: (user as any)?.empId || user?.id || 'STF-001',
-      firstName: nameParts[0] || 'Faculty',
-      lastName: nameParts.slice(1).join(' ') || 'Member',
+      id: user?.id || (user as any)?.empId || '',
+      empId: (user as any)?.empId || '',
+      firstName: nameParts[0] || '',
+      lastName: nameParts.slice(1).join(' ') || '',
       assignedClasses: [],
-      assignedSubjects: [fallbackDept],
+      assignedSubjects: fallbackDept ? [fallbackDept] : [],
       department: fallbackDept,
-      designation: 'Teacher'
+      designation: (user as any)?.designation || ''
     };
   }, [user, staff, teacherAssignments]);
 
@@ -149,54 +167,105 @@ export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> 
   const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const todayDay = daysOfWeek[new Date().getDay()] as any;
 
-  // Retrieve today's schedule for this teacher dynamically from Admin Timetable & Assignments
-  const teacherTodaysSchedule = useMemo(() => {
-    const tFirstName = (teacher.firstName || '').toLowerCase().trim();
-    const tLastName = (teacher.lastName || '').toLowerCase().trim();
-    const tFullName = `${teacher.firstName || ''} ${teacher.lastName || ''}`.toLowerCase().trim();
+  // Strict dynamic matching helper: ensures a timetable slot truly belongs to the logged-in teacher
+  const normalizeSlotTime = (s?: string) => (s || '').replace(/\s+/g, '').toLowerCase();
+
+  const normalizeNameStrict = (s?: string) =>
+    (s || '')
+      .replace(/\s*\([^)]*(?:tch|emp|stf|id|\d)[^)]*\)/gi, '')
+      .replace(/\s*\([^)]*\)$/, '')
+      .replace(/^(dr|mr|mrs|ms|prof|shri|smt)\.?\s+/i, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+
+  const doesSlotBelongToTeacher = (t: TimetableSlot): boolean => {
+    if (!t) return false;
     const norm = (str?: string) => (str || '').toLowerCase().replace(/\s+/g, '').replace(/class/gi, '').replace(/section/gi, '');
 
-    const mainSub = (teacher.assignedSubjects && teacher.assignedSubjects[0]) || teacher.department || (teacher as any)?.primarySubject || 'General';
-
-    // 1. Direct timetable slots matching logged-in teacher (considering dynamically assigned teacher)
-    const directSlots = (timetable || []).filter(t => {
-      if (!t) return false;
-      const mappedTa = (teacherAssignments || []).find((ta: any) =>
-        norm(ta.className) === norm(t.className) &&
-        norm(ta.section) === norm(t.section) &&
-        norm(ta.subject) === norm(t.subject)
-      );
-      const effectiveTeacher = (mappedTa?.teacherName || t.teacherName || '').toLowerCase().trim();
-      if (!effectiveTeacher) return false;
-
-      const matchesTeacher = (tFullName && effectiveTeacher === tFullName) ||
-        (tFirstName.length > 2 && effectiveTeacher.includes(tFirstName)) || 
-        (tLastName.length > 2 && effectiveTeacher.includes(tLastName)) || 
-        (t.teacherId && (String(t.teacherId) === String(teacher.id) || String(t.teacherId) === String((teacher as any).empId)));
-      
-      const matchesDay = !t.day || t.day === 'All' || t.day.toLowerCase() === todayDay.toLowerCase();
-      return matchesTeacher && matchesDay;
-    });
-
-    if (directSlots.length > 0) {
-      return directSlots
-        .map(s => {
-          const mappedTa = (teacherAssignments || []).find((ta: any) =>
-            norm(ta.className) === norm(s.className) &&
-            norm(ta.section) === norm(s.section) &&
-            norm(ta.subject) === norm(s.subject)
-          );
-          return {
-            ...s,
-            teacherName: mappedTa?.teacherName || s.teacherName,
-            subject: s.subject || mainSub
-          };
-        })
-        .sort((a, b) => (a.timeSlot || '').localeCompare(b.timeSlot || ''));
+    // Academic year filter when both values are set
+    const activeYear = (selectedAcademicYear || academicYear || '').trim();
+    if (activeYear && activeYear !== 'All' && activeYear !== 'All Years' && t.academicYear) {
+      const cleanActive = activeYear.replace(/[\u2013\u2014]/g, '-').replace(/[^0-9]/g, '').slice(0, 4);
+      const cleanSlot = String(t.academicYear).replace(/[\u2013\u2014]/g, '-').replace(/[^0-9]/g, '').slice(0, 4);
+      if (cleanActive && cleanSlot && cleanActive !== cleanSlot) return false;
     }
 
-    return [];
-  }, [timetable, teacher, todayDay, teacherAssignments]);
+    // Branch filter when both values are set
+    const activeBranch = (selectedBranch || '').trim();
+    if (activeBranch && activeBranch !== 'All' && activeBranch !== 'All Branches' && activeBranch !== 'All Campuses' && t.branch) {
+      const b1 = activeBranch.toLowerCase();
+      const b2 = String(t.branch).toLowerCase().trim();
+      if (b1 && b2 && b1 !== b2 && !b1.includes(b2) && !b2.includes(b1)) return false;
+    }
+
+    const mappedTa = (teacherAssignments || []).find((ta: any) =>
+      norm(ta.className) === norm(t.className) &&
+      norm(ta.section) === norm(t.section) &&
+      norm(ta.subject) === norm(t.subject)
+    );
+
+    const teacherIds = new Set<string>();
+    if (teacher.id != null && String(teacher.id).trim()) teacherIds.add(String(teacher.id).trim().toLowerCase());
+    if ((teacher as any).empId != null && String((teacher as any).empId).trim()) teacherIds.add(String((teacher as any).empId).trim().toLowerCase());
+
+    const effectiveTeacherId = mappedTa?.teacherId ?? t.teacherId;
+    if (effectiveTeacherId != null && String(effectiveTeacherId).trim()) {
+      if (teacherIds.has(String(effectiveTeacherId).trim().toLowerCase())) return true;
+    }
+
+    const rawEffectiveName = String(mappedTa?.teacherName || t.teacherName || '').trim();
+    if (!rawEffectiveName) return false;
+
+    // Check parenthesized ID/EMP code inside teacherName
+    const parenMatches = rawEffectiveName.match(/\(([^)]+)\)/g);
+    if (parenMatches) {
+      for (const m of parenMatches) {
+        const inner = m.slice(1, -1).trim().toLowerCase();
+        if (inner && teacherIds.has(inner)) return true;
+      }
+    }
+
+    const effectiveNormName = normalizeNameStrict(rawEffectiveName);
+    const teacherNormNames = [
+      normalizeNameStrict((teacher as any).name),
+      normalizeNameStrict(`${teacher.firstName || ''} ${teacher.lastName || ''}`)
+    ].filter(Boolean);
+
+    return Boolean(effectiveNormName && teacherNormNames.includes(effectiveNormName));
+  };
+
+  // All real timetable slots assigned to the logged-in teacher (dynamic from admin API)
+  const teacherAllDynamicSlots = useMemo(() => {
+    return (timetable || []).filter(doesSlotBelongToTeacher);
+  }, [timetable, teacher, teacherAssignments, selectedAcademicYear, academicYear, selectedBranch]);
+
+  // Retrieve today's schedule for this teacher dynamically from Admin Timetable & Assignments
+  const teacherTodaysSchedule = useMemo(() => {
+    const norm = (str?: string) => (str || '').toLowerCase().replace(/\s+/g, '').replace(/class/gi, '').replace(/section/gi, '');
+
+    const directSlots = teacherAllDynamicSlots.filter(t =>
+      !t.day || t.day === 'All' || t.day.toLowerCase() === todayDay.toLowerCase()
+    );
+
+    return directSlots
+      .map(s => {
+        const mappedTa = (teacherAssignments || []).find((ta: any) =>
+          norm(ta.className) === norm(s.className) &&
+          norm(ta.section) === norm(s.section) &&
+          norm(ta.subject) === norm(s.subject)
+        );
+        return {
+          ...s,
+          teacherName: mappedTa?.teacherName || s.teacherName || ''
+        };
+      })
+      .sort((a, b) => {
+        const startA = parseSortable((a.timeSlot || '').split('-')[0] || a.startTime || '');
+        const startB = parseSortable((b.timeSlot || '').split('-')[0] || b.startTime || '');
+        return startA - startB;
+      });
+  }, [teacherAllDynamicSlots, todayDay, teacherAssignments]);
 
   // Helper: parse timeSlot to relative status (Current / Upcoming / Completed)
   const getPeriodStatus = (timeSlot: string) => {
@@ -240,17 +309,27 @@ export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> 
     const loadSubstitutions = async () => {
       try {
         const tName = `${teacher.firstName || ''} ${teacher.lastName || ''}`.trim();
-        const res: any = await fetchTeacherSubstitutionsApi(tName, teacher.id);
-        if (isMounted && res && res.success && Array.isArray(res.data) && res.data.length > 0) {
-          setApiSubstitutions(res.data);
+        const res: any = await fetchTeacherSubstitutionsApi(
+          todayStr,
+          teacher.id || undefined,
+          tName || undefined,
+          selectedAcademicYear,
+          selectedBranch
+        );
+        if (isMounted) {
+          if (res && res.success && Array.isArray(res.data)) {
+            setApiSubstitutions(res.data);
+          } else {
+            setApiSubstitutions([]);
+          }
         }
       } catch {
-        /* Ignored - fallback to dynamic calculation */
+        if (isMounted) setApiSubstitutions([]);
       }
     };
     loadSubstitutions();
     return () => { isMounted = false; };
-  }, [teacher.id, teacher.firstName, teacher.lastName]);
+  }, [todayStr, teacher.id, teacher.firstName, teacher.lastName, selectedAcademicYear, selectedBranch]);
 
   const substitutionSchedule = useMemo(() => {
     return apiSubstitutions;
@@ -297,44 +376,48 @@ export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> 
   }, [teacherTodaysSchedule, substitutionSchedule, periodSettings]);
 
   const handleOpenLessonPlan = (subject: string) => {
-    const cleanSub = subject || 'General Academic';
+    const cleanSub = (subject || '').trim();
+    const masterSub = (subjects || []).find(
+      s => s.name?.toLowerCase().trim() === cleanSub.toLowerCase()
+    );
     setSelectedLessonPlan({
-      subject: cleanSub,
-      topic: `${cleanSub} Curriculum & Lesson Delivery`,
-      objective: `Engage students in learning core objectives and syllabus competencies for ${cleanSub}.`,
-      materials: `${cleanSub} textbook, reference notes, interactive display.`,
-      steps: [
-        `Introduction and review of previous concept (10 mins)`,
-        `Explanation of core lesson topics in ${cleanSub} (15 mins)`,
-        `Guided class exercises and interactive discussion (15 mins)`,
-        `Review, assessment checks, and homework assignment (5 mins)`
-      ],
-      status: 'Active'
+      subject: cleanSub || '—',
+      code: masterSub?.code || '',
+      department: masterSub?.department || ''
     });
     setShowLessonPlanModal(true);
   };
 
   const handleOpenClassInfo = (classSec: string, subject: string, room: string) => {
     const cleanCls = classSec.split('-')[0].replace(/^Class\s*/i, '').trim();
-    const cleanSec = classSec.split('-')[1] || 'A';
-    
+    const cleanSec = (classSec.split('-')[1] || '').replace(/^Section\s*/i, '').trim();
+
     const count = (students || []).filter((s: any) => {
       const sCls = (s.className || '').replace(/^Class\s*/i, '').trim();
-      const sSec = (s.section || 'A').trim();
-      return sCls === cleanCls && sSec.toLowerCase() === cleanSec.toLowerCase();
+      const sSec = (s.section || '').replace(/^Section\s*/i, '').trim();
+      return sCls.toLowerCase() === cleanCls.toLowerCase() && sSec.toLowerCase() === cleanSec.toLowerCase();
     }).length;
 
     const assignedCT = (teacherAssignments || []).find((ta: any) => {
       const taCls = (ta.className || '').replace(/^Class\s*/i, '').trim();
-      return taCls === cleanCls && ta.role === 'Class Teacher';
+      const taSec = (ta.section || '').replace(/^Section\s*/i, '').trim();
+      const isCT = (ta.role || '').toLowerCase().includes('class') || ta.isClassTeacher === true;
+      return isCT && taCls.toLowerCase() === cleanCls.toLowerCase() && taSec.toLowerCase() === cleanSec.toLowerCase();
     });
+
+    const clsObj = (academicClasses || []).find(c =>
+      (c.name || '').replace(/^Class\s*/i, '').trim().toLowerCase() === cleanCls.toLowerCase()
+    );
+    const secCTMap = (clsObj as any)?.sectionTeachers || {};
+    const secCTName = secCTMap[cleanSec] || secCTMap[`Section ${cleanSec}`] || secCTMap[cleanSec.toUpperCase()] || '';
+    const displayRoomVal = getDisplayRoom(room, cleanCls, cleanSec);
 
     setSelectedClassInfo({
       className: classSec.startsWith('Class ') ? classSec : `Class ${classSec}`,
-      subject: subject || '',
-      room: room || '',
+      subject: subject || '—',
+      room: displayRoomVal || 'Not Assigned',
       studentStrength: count,
-      classTeacher: assignedCT ? assignedCT.teacherName : teacherFullName
+      classTeacher: assignedCT?.teacherName || secCTName || 'Not Assigned'
     });
     setShowClassInfoModal(true);
   };
@@ -461,24 +544,6 @@ export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> 
       setBulkSelectedClasses(remaining);
     }
   }, [isBulkAssignModalOpen, periodSettings, academicClasses]);
-
-  const parseSortable = (ts: any) => {
-    if (!ts || typeof ts !== 'string') return 9999;
-    const match12 = ts.match(/(\d+):(\d+)\s*(AM|PM)/i);
-    if (match12) {
-      let [_, h, m, p] = match12;
-      let hr = parseInt(h, 10);
-      if (p.toUpperCase() === 'PM' && hr !== 12) hr += 12;
-      if (p.toUpperCase() === 'AM' && hr === 12) hr = 0;
-      return hr * 60 + parseInt(m, 10);
-    }
-    const match24 = ts.match(/(\d+):(\d+)/);
-    if (match24) {
-      let [_, h, m] = match24;
-      return parseInt(h, 10) * 60 + parseInt(m, 10);
-    }
-    return 9999;
-  };
 
   // Master periods with strict chronological sequence and non-overlapping timeline integrity
   const masterPeriods = useMemo(() => {
@@ -716,13 +781,7 @@ export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> 
       return trimmedSlot;
     }
 
-    // 3. Dynamic room formatting from class name & section (e.g. Class 5 Sec A -> Room 5-A)
-    if (targetClass && targetSection) {
-      const cleanClass = targetClass.replace(/class/gi, '').trim();
-      return `Room ${cleanClass}-${targetSection}`;
-    }
-
-    return 'No Classroom Assigned';
+    return 'Not Assigned';
   };
 
   const runValidationEngine = (testSlot: Partial<TimetableSlot>, currentId?: string): string[] => {
@@ -1040,7 +1099,7 @@ export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> 
       return parseSortable(a.startTime) - parseSortable(b.startTime);
     });
 
-    // Build strict non-overlapping period timeline
+    // Build strict non-overlapping period timeline from admin period settings
     const activePeriods: PeriodSetting[] = [];
     sortedPeriods.forEach(p => {
       if (!p.startTime || !p.endTime) return;
@@ -1048,7 +1107,6 @@ export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> 
       const pEnd = parseSortable(p.endTime);
       if (pStart >= 9999 || pEnd >= 9999 || pStart >= pEnd) return;
 
-      // Check overlap with already selected periods
       const hasOverlap = activePeriods.some(ex => {
         const exStart = parseSortable(ex.startTime);
         const exEnd = parseSortable(ex.endTime);
@@ -1061,11 +1119,172 @@ export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> 
     });
 
     activePeriods.sort((a, b) => parseSortable(a.startTime) - parseSortable(b.startTime));
-    const weeklyTimeSlots = activePeriods.map(p => `${p.startTime} - ${p.endTime}`);
+
+    // Merge master active period slots WITH any additional real time slots from the teacher's admin-assigned timetable
+    const slotKeySet = new Set<string>();
+    const weeklyTimeSlots: string[] = [];
+
+    activePeriods.forEach(p => {
+      const label = `${p.startTime} - ${p.endTime}`;
+      const key = normalizeSlotTime(label);
+      if (key && !slotKeySet.has(key)) {
+        slotKeySet.add(key);
+        weeklyTimeSlots.push(label);
+      }
+    });
+
+    teacherAllDynamicSlots.forEach(t => {
+      const rawSlot = (t.timeSlot || (t.startTime && t.endTime ? `${t.startTime} - ${t.endTime}` : '')).trim();
+      const key = normalizeSlotTime(rawSlot);
+      if (key && !slotKeySet.has(key)) {
+        slotKeySet.add(key);
+        weeklyTimeSlots.push(rawSlot);
+      }
+    });
+
+    weeklyTimeSlots.sort((a, b) => {
+      const startA = parseSortable(a.split('-')[0] || '');
+      const startB = parseSortable(b.split('-')[0] || '');
+      return startA - startB;
+    });
+
+    const findTeacherSlotsForDay = (slot: string, day: string) => {
+      const targetKey = normalizeSlotTime(slot);
+      return teacherAllDynamicSlots.filter(t => {
+        if (t.day && t.day !== 'All' && t.day.toLowerCase() !== day.toLowerCase()) return false;
+        const slotStr = (t.timeSlot || (t.startTime && t.endTime ? `${t.startTime} - ${t.endTime}` : '')).trim();
+        return normalizeSlotTime(slotStr) === targetKey;
+      });
+    };
+
+    const totalWeeklyTeachingPeriods = weeklyTimeSlots.reduce((sum, slot) => {
+      const ps = activePeriods.find(p => normalizeSlotTime(`${p.startTime} - ${p.endTime}`) === normalizeSlotTime(slot));
+      if (ps?.periodType === 'Break' || ps?.periodType === 'Lunch') return sum;
+      return sum + weeklyDays.reduce((daySum, day) => daySum + findTeacherSlotsForDay(slot, day).length, 0);
+    }, 0);
+
+    const printedDateStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 
     return (
-      <div className="space-y-6 animate-in fade-in duration-300 text-xs pb-12">
-        <div className="glass-card py-4 px-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
+      <div id="teacher-timetable-printable" className="space-y-6 animate-in fade-in duration-300 text-xs pb-12 print:space-y-4 print:pb-0 print:bg-white print:text-slate-900">
+        <style>{`
+          @media print {
+            #teacher-timetable-printable,
+            #teacher-timetable-printable * {
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            #teacher-timetable-printable {
+              width: 100% !important;
+              max-width: 100% !important;
+              padding: 8px 10px !important;
+              margin: 0 !important;
+              background: #ffffff !important;
+              color: #0f172a !important;
+            }
+            #teacher-timetable-printable table {
+              width: 100% !important;
+              border-collapse: collapse !important;
+              table-layout: fixed !important;
+            }
+            #teacher-timetable-printable th {
+              background-color: #f1f5f9 !important;
+              color: #0f172a !important;
+              border: 1px solid #334155 !important;
+              padding: 7px 6px !important;
+              font-size: 9.5px !important;
+              font-weight: 800 !important;
+              text-align: center !important;
+              text-transform: uppercase !important;
+              letter-spacing: 0.04em !important;
+            }
+            #teacher-timetable-printable th:first-child {
+              width: 19% !important;
+              text-align: left !important;
+              padding-left: 8px !important;
+            }
+            #teacher-timetable-printable td {
+              border: 1px solid #64748b !important;
+              padding: 7px 5px !important;
+              vertical-align: middle !important;
+              color: #0f172a !important;
+              word-wrap: break-word !important;
+              white-space: normal !important;
+            }
+            #teacher-timetable-printable tr.print-break-row td {
+              background-color: #f8fafc !important;
+              color: #475569 !important;
+              font-size: 9.5px !important;
+              padding: 5px 6px !important;
+            }
+            #teacher-timetable-printable .print-slot-box {
+              background: transparent !important;
+              border: none !important;
+              box-shadow: none !important;
+              padding: 0 !important;
+              margin: 0 !important;
+              width: 100% !important;
+              text-align: center !important;
+            }
+          }
+        `}</style>
+
+        {/* Official Print-Only Institutional Header (matches Progress Card) */}
+        <div className="hidden print:block">
+          <SchoolPrintHeader
+            compact
+            showAlways
+            academicYear={academicYear}
+          />
+          <div className="text-center -mt-1 mb-3">
+            <span
+              style={{ backgroundColor: '#0f172a', color: '#ffffff' }}
+              className="inline-block px-4 py-1 rounded-full text-[10px] font-black tracking-widest uppercase"
+            >
+              {viewMode === 'week' ? 'TEACHER WEEKLY TIMETABLE' : "TEACHER DAILY TIMETABLE"}
+            </span>
+          </div>
+
+          {/* Teacher Metadata Strip (Progress Card Info Box Style) */}
+          <div
+            style={{ border: '1px solid #334155', backgroundColor: '#f8fafc' }}
+            className="grid grid-cols-3 gap-x-4 gap-y-2 rounded-lg p-2.5 text-[10.5px] mb-3"
+          >
+            <div>
+              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 block">Teacher Name</span>
+              <span className="font-extrabold text-slate-900 capitalize">{teacherFullName}</span>
+            </div>
+            <div>
+              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 block">Employee ID</span>
+              <span className="font-extrabold font-mono text-slate-900">{(teacher as any).empId || teacher.id || '—'}</span>
+            </div>
+            <div>
+              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 block">Department</span>
+              <span className="font-extrabold text-slate-900">{teacher.department || 'General'}</span>
+            </div>
+            <div>
+              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 block">Designation</span>
+              <span className="font-extrabold text-slate-900">{(teacher as any).designation || 'Teacher'}</span>
+            </div>
+            <div>
+              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 block">
+                {viewMode === 'week' ? 'Weekly Teaching Load' : "Today's Periods"}
+              </span>
+              <span className="font-extrabold text-slate-900">
+                {viewMode === 'week'
+                  ? `${totalWeeklyTeachingPeriods} Period${totalWeeklyTeachingPeriods !== 1 ? 's' : ''}`
+                  : `${teacherTodaysSchedule.length} Period${teacherTodaysSchedule.length !== 1 ? 's' : ''}`}
+              </span>
+            </div>
+            <div>
+              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 block">Date Issued</span>
+              <span className="font-extrabold text-slate-900">{printedDateStr}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Screen Header */}
+        <div className="no-print glass-card py-4 px-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
           <div className="space-y-1">
             <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white flex items-center gap-2">
               <Clock className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0" />
@@ -1160,10 +1379,15 @@ export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> 
                               </span>
                             </td>
                             <td className="py-3.5 px-4 text-center">
-                              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-900/40 rounded-xl text-[11px] font-extrabold font-mono text-amber-800 dark:text-amber-300 shadow-2xs">
-                                <Building2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                                Room {getDisplayRoom(slot.roomNo, slot.className, slot.section).replace(/^Room\s*/i, '')}
-                              </span>
+                              {(() => {
+                                const displayRoom = getDisplayRoom(slot.roomNo, slot.className, slot.section);
+                                return (
+                                  <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-900/40 rounded-xl text-[11px] font-extrabold font-mono text-amber-800 dark:text-amber-300 shadow-2xs">
+                                    <Building2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                                    {displayRoom && displayRoom !== 'Not Assigned' ? displayRoom : 'Not Assigned'}
+                                  </span>
+                                );
+                              })()}
                             </td>
                             <td className="py-3.5 px-4 text-center">
                               <div className="flex items-center justify-center gap-2">
@@ -1308,8 +1532,8 @@ export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> 
         )}
 
         {viewMode === 'week' && (
-          <div className="glass-card p-6 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 bg-white dark:bg-slate-900 space-y-4 shadow-sm">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800/80 pb-4">
+          <div className="glass-card p-6 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 bg-white dark:bg-slate-900 space-y-4 shadow-sm print:p-0 print:border-0 print:rounded-none print:shadow-none print:space-y-0">
+            <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800/80 pb-4">
               <div className="space-y-0.5">
                 <h3 className="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2">
                   <Calendar className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0" /> Weekly Timetable
@@ -1326,80 +1550,67 @@ export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> 
               </div>
             </div>
 
-            <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
+            <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs print:border-0 print:rounded-none print:shadow-none print:overflow-visible">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 font-extrabold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800 text-[11px]">
-                    <th className="py-3.5 px-4 min-w-[140px]">Period & Time</th>
+                    <th className="py-3.5 px-4 min-w-[140px] print:min-w-0">Period & Time</th>
                     {weeklyDays.map(d => (
-                      <th key={d} className="py-3.5 px-3 text-center min-w-[110px]">{d}</th>
+                      <th key={d} className="py-3.5 px-3 text-center min-w-[110px] print:min-w-0">{d}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium">
                   {weeklyTimeSlots.map((slot) => {
-                    const matchingPeriodSetting = activePeriods.find(p => `${p.startTime} - ${p.endTime}` === slot);
+                    const matchingPeriodSetting = activePeriods.find(p => normalizeSlotTime(`${p.startTime} - ${p.endTime}`) === normalizeSlotTime(slot));
                     const isBreakSlot = matchingPeriodSetting?.periodType === 'Break' || matchingPeriodSetting?.periodType === 'Lunch';
-                    if (isBreakSlot) {
+                    const hasSlotInBreak = isBreakSlot && weeklyDays.some(day => findTeacherSlotsForDay(slot, day).length > 0);
+                    if (isBreakSlot && !hasSlotInBreak) {
                       return (
-                        <tr key={slot} className="bg-amber-50/40 dark:bg-amber-950/20 text-amber-800 dark:text-amber-300 font-extrabold">
-                          <td className="py-3 px-4 font-mono text-xs">{slot}</td>
-                          <td colSpan={weeklyDays.length} className="py-3 px-4 text-center tracking-widest text-xs font-black">
-                            ☕ {matchingPeriodSetting?.periodName || 'Break'}
+                        <tr key={slot} className="print-break-row bg-amber-50/40 dark:bg-amber-950/20 text-amber-800 dark:text-amber-300 font-extrabold">
+                          <td className="py-3 px-4 font-mono text-xs print:text-[9.5px] print:whitespace-nowrap">{slot}</td>
+                          <td colSpan={weeklyDays.length} className="py-3 px-4 text-center tracking-widest text-xs font-black uppercase">
+                            <span className="print:hidden">☕ </span>{matchingPeriodSetting?.periodName || 'Break'}
                           </td>
                         </tr>
                       );
                     }
                     return (
                       <tr key={slot} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
-                        <td className="py-3.5 px-4 font-mono font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap text-xs">
+                        <td className="py-3.5 px-4 font-mono font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap text-xs print:text-[9.5px]">
                           {slot}
                         </td>
                         {weeklyDays.map(day => {
-                          const directMatch = timetable.find(t => {
-                            if (!t || (t.day && t.day !== 'All' && t.day.toLowerCase() !== day.toLowerCase())) return false;
-                            
-                            const tSlot = (t.timeSlot || '').trim().toLowerCase();
-                            const targetSlot = slot.trim().toLowerCase();
-                            if (tSlot !== targetSlot && !tSlot.includes(targetSlot) && !targetSlot.includes(tSlot)) return false;
-
-                            const norm = (str?: string) => (str || '').toLowerCase().replace(/\s+/g, '').replace(/class/gi, '').replace(/section/gi, '');
-                            const mappedTa = (teacherAssignments || []).find((ta: any) =>
-                              norm(ta.className) === norm(t.className) &&
-                              norm(ta.section) === norm(t.section) &&
-                              norm(ta.subject) === norm(t.subject)
-                            );
-
-                            const entryTeacher = (mappedTa?.teacherName || t.teacherName || '').toLowerCase().trim();
-                            const tFirstName = (teacher.firstName || '').toLowerCase().trim();
-                            const tLastName = (teacher.lastName || '').toLowerCase().trim();
-                            const tFullName = `${teacher.firstName || ''} ${teacher.lastName || ''}`.toLowerCase().trim();
-
-                            return (tFullName && entryTeacher === tFullName) || 
-                              (tFirstName.length > 2 && entryTeacher.includes(tFirstName)) ||
-                              (tLastName.length > 2 && entryTeacher.includes(tLastName)) ||
-                              (t.teacherId && (String(t.teacherId) === String(teacher.id) || String(t.teacherId) === String((teacher as any).empId)));
-                          });
-
-                          const match = directMatch;
+                          const matches = findTeacherSlotsForDay(slot, day);
 
                           return (
                             <td key={day} className="py-3 px-2 text-center align-middle">
-                              {match ? (
-                                <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800 border space-y-0.5 text-left mx-auto w-28 shadow-xs border-slate-100 dark:border-slate-700/50">
-                                   {(() => {
-                                      const subName = match.subject || '';
-                                      const globalSub = subjects.find(s => s.name.toLowerCase().trim() === subName.toLowerCase().trim());
-                                      const codeStr = globalSub?.code ? ` (${globalSub.code.toLowerCase()})` : '';
-                                      return (
-                                        <p className="font-extrabold text-[11px] text-slate-900 dark:text-white truncate">
-                                          {subName}{codeStr}
-                                        </p>
-                                      );
-                                    })()}
-                                  <p className="text-[9.5px] font-bold text-sky-650 dark:text-sky-400 truncate">Cl. {match.className.replace(/^Class\s*/i, '')}-{match.section}</p>
+                              {matches.length > 0 ? (
+                                <div className="space-y-1">
+                                  {matches.map((match, mIdx) => (
+                                    <div key={match.id || mIdx} className="print-slot-box p-2 rounded-xl bg-slate-50 dark:bg-slate-800 border space-y-0.5 text-left mx-auto w-28 shadow-xs border-slate-100 dark:border-slate-700/50">
+                                      {(() => {
+                                        const subName = match.subject || '';
+                                        const globalSub = subjects.find(s => s.name.toLowerCase().trim() === subName.toLowerCase().trim());
+                                        const codeStr = globalSub?.code ? ` (${globalSub.code.toUpperCase()})` : '';
+                                        return (
+                                          <p className="font-extrabold text-[11px] text-slate-900 dark:text-white truncate print:whitespace-normal print:overflow-visible print:text-[10px] print:leading-snug">
+                                            {subName}{codeStr}
+                                          </p>
+                                        );
+                                      })()}
+                                      <p className="text-[9.5px] font-bold text-sky-600 dark:text-sky-400 truncate print:whitespace-normal print:overflow-visible print:text-[9px] print:text-slate-600 print:mt-0.5">
+                                        Class {match.className.replace(/^Class\s*/i, '')}-{match.section}
+                                      </p>
+                                    </div>
+                                  ))}
                                 </div>
-                              ) : <span className="text-[10px] text-slate-400 italic font-bold">Free</span>}
+                              ) : (
+                                <span className="text-[10px] text-slate-400 italic font-bold print:font-normal print:text-[9px]">
+                                  <span className="print:hidden">Free</span>
+                                  <span className="hidden print:inline">—</span>
+                                </span>
+                              )}
                             </td>
                           );
                         })}
@@ -1412,6 +1623,25 @@ export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> 
           </div>
         )}
 
+        {/* Print-Only Signature Footer (matches Progress Card official document style) */}
+        <div className="hidden print:flex items-end justify-between gap-8 pt-10 px-2 mt-6">
+          <div className="flex-1 text-center">
+            <div style={{ borderTop: '1px solid #475569' }} className="pt-1.5 text-[10px] font-bold text-slate-700 uppercase tracking-wider">
+              Teacher's Signature
+            </div>
+          </div>
+          <div className="flex-1 text-center">
+            <div style={{ borderTop: '1px solid #475569' }} className="pt-1.5 text-[10px] font-bold text-slate-700 uppercase tracking-wider">
+              Academic Coordinator
+            </div>
+          </div>
+          <div className="flex-1 text-center">
+            <div style={{ borderTop: '1px solid #475569' }} className="pt-1.5 text-[10px] font-bold text-slate-700 uppercase tracking-wider">
+              Principal's Signature
+            </div>
+          </div>
+        </div>
+
         {showLessonPlanModal && selectedLessonPlan && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4">
@@ -1420,12 +1650,27 @@ export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> 
                 <button onClick={() => setShowLessonPlanModal(false)} className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">✕</button>
               </div>
               <div className="space-y-3.5 text-xs text-slate-700 dark:text-slate-300">
-                <p className="text-sm font-extrabold text-slate-900 dark:text-white">{selectedLessonPlan.subject} &bull; {selectedLessonPlan.topic}</p>
-                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">{selectedLessonPlan.objective}</p>
-                <div className="space-y-1">
-                  <p className="font-bold uppercase text-[10px] text-slate-400">Steps</p>
-                  <ul className="list-decimal pl-4 space-y-1">{selectedLessonPlan.steps.map((s: string, i: number) => <li key={i}>{s}</li>)}</ul>
+                <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200/70 dark:border-slate-700/50 space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="font-bold text-slate-500 dark:text-slate-400">Subject:</span>
+                    <span className="font-black text-slate-900 dark:text-white">{selectedLessonPlan.subject}</span>
+                  </div>
+                  {selectedLessonPlan.code && (
+                    <div className="flex justify-between items-center">
+                      <span className="font-bold text-slate-500 dark:text-slate-400">Subject Code:</span>
+                      <span className="font-mono font-bold text-sky-600 dark:text-sky-400">{selectedLessonPlan.code}</span>
+                    </div>
+                  )}
+                  {selectedLessonPlan.department && (
+                    <div className="flex justify-between items-center">
+                      <span className="font-bold text-slate-500 dark:text-slate-400">Department:</span>
+                      <span className="font-bold text-slate-800 dark:text-slate-200">{selectedLessonPlan.department}</span>
+                    </div>
+                  )}
                 </div>
+                <p className="text-center text-xs text-slate-500 dark:text-slate-400 py-2">
+                  No lesson plan has been uploaded for this subject yet.
+                </p>
               </div>
               <button onClick={() => setShowLessonPlanModal(false)} className="w-full py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-xl font-bold transition-colors">Close</button>
             </div>
@@ -2403,13 +2648,29 @@ export const TimetableView: React.FC<{ onNavigate?: (module: string) => void }> 
                 );
 
                 // Dynamically populate timeline from active branch periods
-                const masterSchoolTimeline = (activeBranchPeriods && activeBranchPeriods.length > 0)
+                const baseTimeline = (activeBranchPeriods && activeBranchPeriods.length > 0)
                   ? activeBranchPeriods.map(p => ({
                       name: p.periodName,
                       slot: `${p.startTime} - ${p.endTime}`,
                       type: p.periodType || (p.isBreak ? 'Break' : 'Teaching')
                     }))
                   : [];
+                const seenTimelineKeys = new Set(baseTimeline.map(p => normalizeSlotTime(p.slot)));
+                (teacherAllSlots || []).forEach(s => {
+                  const slotStr = (s.timeSlot || (s.startTime && s.endTime ? `${s.startTime} - ${s.endTime}` : '')).trim();
+                  const key = normalizeSlotTime(slotStr);
+                  if (key && !seenTimelineKeys.has(key)) {
+                    seenTimelineKeys.add(key);
+                    baseTimeline.push({
+                      name: s.periodNumber ? `Period ${s.periodNumber}` : 'Period',
+                      slot: slotStr,
+                      type: 'Teaching'
+                    });
+                  }
+                });
+                const masterSchoolTimeline = baseTimeline.sort(
+                  (a, b) => parseSortable((a.slot || '').split('-')[0]) - parseSortable((b.slot || '').split('-')[0])
+                );
 
                 if (teacherAllSlots.length === 0) {
                   return (

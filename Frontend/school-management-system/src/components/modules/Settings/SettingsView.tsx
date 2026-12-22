@@ -1253,6 +1253,11 @@ export const SettingsView: React.FC = () => {
         principalName: trimmedProfile.principalName,
         boardType: trimmedProfile.boardType,
         logoUrl: trimmedProfile.logoUrl,
+        schoolStartTime: trimmedProfile.schoolStartTime,
+        schoolEndTime: trimmedProfile.schoolEndTime,
+        staffCheckInTime: trimmedProfile.staffCheckInTime,
+        staffCheckOutTime: trimmedProfile.staffCheckOutTime,
+        staffGracePeriodMinutes: trimmedProfile.staffGracePeriodMinutes,
       });
 
       // 2. Update React application context state & local form

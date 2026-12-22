@@ -36,7 +36,7 @@ export const Header: React.FC<HeaderProps> = ({
   onNavigate,
 }) => {
   const { user, role, setRole, selectedBranch, setSelectedBranch, selectedAcademicYear, setSelectedAcademicYear, logout } = useAuth();
-  const { isDarkMode, toggleDarkMode } = useTheme();
+  const { isDarkMode, toggleDarkMode, primary } = useTheme();
   const [showThemeCustomizer, setShowThemeCustomizer] = useState(false);
   const { staff = [], announcements, students, admissions, academicClasses, dynamicFeeStructures, routeMasters, hostelMasters, driverMasters = [], busAttendants = [], vehicleAssignments = [], academicYears, branches = [], fetchBranches, fetchAnnouncements } = useData();
 
@@ -1193,12 +1193,12 @@ export const Header: React.FC<HeaderProps> = ({
               className="flex items-center gap-1.5 sm:gap-2.5 py-1 px-1.5 sm:px-2.5 rounded-2xl btn-glass-pill transition-all cursor-pointer active:scale-95"
             >
               <img
-                key={user?.avatar || currentStaff?.avatar || 'avatar'}
-                src={resolveMediaUrl(user?.avatar || currentStaff?.avatar) || getInitialsAvatar(displayName, user?.email)}
+                key={user?.avatar || currentStaff?.avatar || `avatar-${primary}`}
+                src={resolveMediaUrl(user?.avatar || currentStaff?.avatar) || getInitialsAvatar(displayName, user?.email, primary)}
                 alt=""
                 onError={(e) => {
                   const target = e.target as HTMLImageElement;
-                  const fallback = getInitialsAvatar(displayName, user?.email);
+                  const fallback = getInitialsAvatar(displayName, user?.email, primary);
                   if (target.src !== fallback) {
                     target.src = fallback;
                   }

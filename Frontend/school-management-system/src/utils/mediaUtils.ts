@@ -1,7 +1,7 @@
 /**
  * Generates a dynamic SVG avatar with user initials.
  */
-export const getInitialsAvatar = (name?: string, email?: string): string => {
+export const getInitialsAvatar = (name?: string, email?: string, bgColor?: string): string => {
   let initials = '';
   if (name && name.trim()) {
     const parts = name.trim().split(/\s+/);
@@ -16,7 +16,13 @@ export const getInitialsAvatar = (name?: string, email?: string): string => {
   }
   if (!initials) initials = 'U';
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="100%" height="100%" fill="#0284c7" rx="64"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="50" font-weight="700" fill="#ffffff">${initials}</text></svg>`;
+  let fillColor = (bgColor || '').trim();
+  if (!fillColor && typeof window !== 'undefined' && typeof document !== 'undefined') {
+    fillColor = getComputedStyle(document.documentElement).getPropertyValue('--primary-color').trim();
+  }
+  if (!fillColor) fillColor = '#0284c7';
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="100%" height="100%" fill="${fillColor}" rx="64"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="50" font-weight="700" fill="#ffffff">${initials}</text></svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 };
 
