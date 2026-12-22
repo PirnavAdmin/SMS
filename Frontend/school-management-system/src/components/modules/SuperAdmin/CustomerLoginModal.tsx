@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
-  X, KeyRound, Copy, Check, Eye, EyeOff, Shield, Mail, Phone,
-  Building2, UserCheck, AlertCircle, CheckCircle2, Download, Sparkles, RefreshCw
+  X, KeyRound, Copy, Check, Eye, EyeOff, Mail, Phone,
+  Building2, UserCheck, AlertCircle, CheckCircle2, Download, Sparkles,
+  Lock, Globe, FileText, ChevronDown
 } from 'lucide-react';
 import {
   SchoolItem,
@@ -11,6 +12,16 @@ import {
   resetAdminPasswordApi
 } from '../../../api/superadmin';
 import { useToast } from '../../../context/ToastContext';
+
+const getInitials = (fullName: string): string => {
+  const cleaned = fullName
+    .replace(/^(dr|mr|mrs|ms|prof|shri|smt)\.?\s+/i, '')
+    .trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'A';
+  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+  return (parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase();
+};
 
 interface CustomerLoginModalProps {
   isOpen: boolean;
@@ -30,6 +41,7 @@ export const CustomerLoginModal: React.FC<CustomerLoginModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [admin, setAdmin] = useState<AdminItem | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
 
   // Mode: 'view' | 'create' | 'reset'
   const [mode, setMode] = useState<'view' | 'create' | 'reset'>('view');
@@ -242,6 +254,17 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
     }
   };
 
+  const handleCopyField = async (value: string, fieldKey: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(fieldKey);
+      addToast('success', `${label} Copied`, value);
+      setTimeout(() => setCopiedField(prev => (prev === fieldKey ? null : prev)), 2000);
+    } catch {
+      addToast('info', 'Copy Failed', `Please copy the ${label.toLowerCase()} manually.`);
+    }
+  };
+
   const handleDownloadSlip = () => {
     const blob = new Blob([customerAccessSlipText], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -256,149 +279,266 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-        
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/60">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center font-bold">
+        <div className="flex items-center justify-between gap-4 px-6 py-4 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200/70 dark:border-sky-800/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
               <KeyRound className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <span>Customer Login Access</span>
-                <span className="px-2 py-0.5 text-[10px] font-black uppercase rounded bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 border border-sky-500/20">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-[15px] font-bold text-slate-900 dark:text-white tracking-tight leading-tight">
+                  Customer Login Access
+                </h2>
+                <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-md bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/60 whitespace-nowrap">
                   {school.schoolCode}
                 </span>
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-xs">
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
                 {school.schoolName}
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-xl btn-glass-secondary flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+            aria-label="Close modal"
+            className="no-glass w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Content Body */}
-        <div className="p-6 max-h-[75vh] overflow-y-auto space-y-5">
+        <div className="p-6 max-h-[75vh] overflow-y-auto space-y-4">
+
+          {/* Loading State */}
+          {loading && !admin && mode === 'view' && (
+            <div className="py-10 flex flex-col items-center justify-center gap-2.5 text-slate-500 dark:text-slate-400">
+              <div className="w-6 h-6 rounded-full border-2 border-slate-200 dark:border-slate-700 border-t-sky-600 animate-spin" />
+              <span className="text-xs font-medium">Loading administrator access...</span>
+            </div>
+          )}
 
           {/* Mode 1: VIEW EXISTING CUSTOMER CREDENTIALS */}
           {mode === 'view' && admin && (
             <div className="space-y-4">
-              
+
               {/* Customer Account Summary Card */}
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-3">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200/60 dark:border-slate-700/60">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-sky-600 text-white font-bold flex items-center justify-center text-sm shadow-sm">
-                      {admin.fullName.charAt(0)}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 overflow-hidden">
+                {/* Profile Row */}
+                <div className="px-4 py-3.5 bg-white dark:bg-slate-800/80 border-b border-slate-200/80 dark:border-slate-700/70 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-sky-600 text-white font-bold text-sm flex items-center justify-center shrink-0">
+                      {getInitials(admin.fullName)}
                     </div>
-                    <div>
-                      <p className="font-bold text-sm text-slate-900 dark:text-white">{admin.fullName}</p>
-                      <p className="text-xs text-slate-500">School Administrator</p>
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm text-slate-900 dark:text-white truncate leading-tight">
+                        {admin.fullName}
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        School Administrator
+                      </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-500/20">
-                    <CheckCircle2 className="w-3 h-3" /> Active Access
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/60 shrink-0 whitespace-nowrap">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Active Access
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <span className="text-slate-400 block text-[11px]">Customer Login Email</span>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200 font-mono break-all">{admin.email}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[11px]">Phone / Mobile</span>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">{admin.mobileNumber || 'Not specified'}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[11px]">School Code / Tenant</span>
-                    <span className="font-semibold text-sky-600 font-mono">{school.schoolCode}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[11px]">Portal Login URL</span>
-                    <span className="font-semibold text-slate-600 dark:text-slate-400 font-mono truncate block" title={loginPortalUrl}>
-                      {loginPortalUrl}
+                {/* Credentials Details Grid */}
+                <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3.5">
+                  <div className="min-w-0">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                      <Mail className="w-3 h-3" />
+                      Login Email
                     </span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate" title={admin.email}>
+                        {admin.email}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyField(admin.email, 'email', 'Email')}
+                        aria-label="Copy login email"
+                        className="no-glass p-1 rounded-md text-slate-400 hover:text-sky-600 hover:bg-sky-50 dark:hover:text-sky-400 dark:hover:bg-sky-950/50 transition-colors cursor-pointer shrink-0"
+                      >
+                        {copiedField === 'email' ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="min-w-0">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                      <Phone className="w-3 h-3" />
+                      Phone / Mobile
+                    </span>
+                    <p className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                      {admin.mobileNumber || 'Not specified'}
+                    </p>
+                  </div>
+
+                  <div className="min-w-0">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                      <Building2 className="w-3 h-3" />
+                      School Code / Tenant
+                    </span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[13px] font-semibold text-sky-700 dark:text-sky-400 font-mono truncate">
+                        {school.schoolCode}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyField(school.schoolCode, 'code', 'School Code')}
+                        aria-label="Copy school code"
+                        className="no-glass p-1 rounded-md text-slate-400 hover:text-sky-600 hover:bg-sky-50 dark:hover:text-sky-400 dark:hover:bg-sky-950/50 transition-colors cursor-pointer shrink-0"
+                      >
+                        {copiedField === 'code' ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-2 min-w-0 pt-1">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                      <Globe className="w-3 h-3" />
+                      Portal Login URL
+                    </span>
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700/80">
+                      <span
+                        className="text-xs font-mono text-slate-700 dark:text-slate-300 truncate select-all"
+                        title={loginPortalUrl}
+                      >
+                        {loginPortalUrl}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyField(loginPortalUrl, 'url', 'Portal URL')}
+                        aria-label="Copy portal login URL"
+                        className="no-glass inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-sky-600 hover:bg-sky-50 dark:hover:text-sky-400 dark:hover:bg-sky-950/50 transition-colors cursor-pointer shrink-0"
+                      >
+                        {copiedField === 'url' ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            <span className="text-emerald-600">Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </div>
+              </div>
 
-                {activePassword ? (
-                  <div className="mt-2 p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 block">
-                        New Password Set & Ready
+              {/* Password Status Banner */}
+              {activePassword ? (
+                <div className="p-3.5 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200/90 dark:border-emerald-800/60 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                      <KeyRound className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 block">
+                        Temporary password ready for handover
                       </span>
-                      <span className="text-sm font-mono font-black text-emerald-900 dark:text-emerald-100">
+                      <span className="text-sm font-mono font-bold text-emerald-950 dark:text-emerald-100 select-all">
                         {activePassword}
                       </span>
                     </div>
-                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">Ready to share</span>
                   </div>
-                ) : (
-                  <div className="mt-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 block">
-                        Password Saved Securely
-                      </span>
-                      <span className="text-[11px] text-amber-900 dark:text-amber-200">
-                        Password was encrypted upon creation. Use the <strong>Reset Password</strong> action below to set a temporary password for handover.
-                      </span>
-                    </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyField(activePassword, 'password', 'Password')}
+                    className="no-glass inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-white dark:bg-emerald-950 border border-emerald-200 dark:border-emerald-800 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/70 transition-colors cursor-pointer shrink-0"
+                  >
+                    {copiedField === 'password' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedField === 'password' ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="p-3.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-amber-100/80 dark:bg-amber-900/50 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <Lock className="w-4 h-4" />
                   </div>
-                )}
-              </div>
+                  <div className="text-xs leading-relaxed">
+                    <p className="font-semibold text-amber-900 dark:text-amber-200">
+                      Password saved securely
+                    </p>
+                    <p className="text-amber-800/90 dark:text-amber-300/90 mt-0.5">
+                      Encrypted upon creation and cannot be viewed. Use <strong className="font-semibold text-amber-950 dark:text-amber-100">Reset Password</strong> below to set a temporary password for handover.
+                    </p>
+                  </div>
+                </div>
+              )}
 
-              {/* Handover Actions Box */}
-              <div className="flex flex-wrap items-center gap-2.5">
+              {/* Handover Actions Row — Uniform height, radius, and border system */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <button
                   type="button"
                   onClick={handleCopyAccessSlip}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl btn-glass-primary font-bold text-xs shadow-md shadow-sky-500/20 active:scale-95 transition-all"
+                  className={`no-glass h-10 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-sm transition-colors cursor-pointer ${
+                    copied
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      : 'bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white'
+                  }`}
                 >
-                  {copied ? <Check className="w-4 h-4 text-emerald-200" /> : <Copy className="w-4 h-4" />}
-                  <span>{copied ? 'Credentials Copied!' : 'Copy Customer Access'}</span>
+                  {copied ? <Check className="w-4 h-4 shrink-0" /> : <Copy className="w-4 h-4 shrink-0" />}
+                  <span>{copied ? 'Access Copied!' : 'Copy Access'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleDownloadSlip}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-2xl btn-glass-secondary text-slate-700 dark:text-slate-200 font-bold text-xs hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all"
-                  title="Download .txt access card"
+                  aria-label="Download access slip as a text file"
+                  className="no-glass h-10 px-3.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/70 active:bg-slate-100 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-xs transition-colors cursor-pointer"
                 >
-                  <Download className="w-4 h-4" />
+                  <Download className="w-4 h-4 shrink-0 text-slate-500 dark:text-slate-400" />
                   <span>Download Slip</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setMode('reset')}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-2xl btn-glass-secondary text-sky-600 dark:text-sky-400 font-bold text-xs hover:bg-sky-50 dark:hover:bg-sky-950/40 active:scale-95 transition-all"
+                  className="no-glass h-10 px-3.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/70 active:bg-slate-100 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-xs transition-colors cursor-pointer"
                 >
-                  <KeyRound className="w-4 h-4" />
+                  <KeyRound className="w-4 h-4 shrink-0 text-slate-500 dark:text-slate-400" />
                   <span>Reset Password</span>
                 </button>
               </div>
 
-              {/* Shareable Preview - Distinct & Collapsible to prevent repetition */}
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              {/* Shareable Preview - Collapsible */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setShowSlipDetails(!showSlipDetails)}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 transition-colors"
+                  className="no-glass w-full px-4 py-3 bg-slate-50/70 dark:bg-slate-800/50 hover:bg-slate-100/80 dark:hover:bg-slate-800 flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
                 >
-                  <span>Customer Handover Slip Preview</span>
-                  <span className="text-xs text-sky-600 dark:text-sky-400 font-semibold">
-                    {showSlipDetails ? 'Collapse ▲' : 'View Text Slip ▼'}
+                  <span className="inline-flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-slate-400" />
+                    <span>Handover Slip Preview</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-sky-600 dark:text-sky-400 font-medium">
+                    <span>{showSlipDetails ? 'Hide preview' : 'View text slip'}</span>
+                    <ChevronDown
+                      className={`w-4 h-4 transition-transform duration-200 ${showSlipDetails ? 'rotate-180' : ''}`}
+                    />
                   </span>
                 </button>
                 {showSlipDetails && (
-                  <pre className="p-3 bg-slate-900 text-slate-200 text-[11px] font-mono whitespace-pre-wrap overflow-x-auto max-h-48 border-t border-slate-800 select-all leading-relaxed">
+                  <pre className="p-4 bg-slate-950 text-slate-200 text-[11px] font-mono whitespace-pre-wrap overflow-x-auto max-h-48 border-t border-slate-800 select-all leading-relaxed">
                     {customerAccessSlipText}
                   </pre>
                 )}
@@ -409,13 +549,15 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
           {/* Mode 2: PROVISION NEW CUSTOMER LOGIN (When no admin exists yet) */}
           {mode === 'create' && (
             <form onSubmit={handleCreateAdmin} className="space-y-4">
-              <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/60 flex items-start gap-3">
-                <UserCheck className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                <div className="text-xs">
-                  <p className="font-bold text-amber-900 dark:text-amber-200">
+              <div className="p-3.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-amber-100/80 dark:bg-amber-900/50 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <UserCheck className="w-4 h-4" />
+                </div>
+                <div className="text-xs leading-relaxed">
+                  <p className="font-semibold text-amber-900 dark:text-amber-200">
                     Create Administrator Account for {school.schoolName}
                   </p>
-                  <p className="text-amber-700 dark:text-amber-400 mt-0.5">
+                  <p className="text-amber-800/90 dark:text-amber-300/90 mt-0.5">
                     Generate initial login access for the school principal or client. These credentials will allow them to manage their school portal.
                   </p>
                 </div>
@@ -431,7 +573,7 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
               <div className="space-y-3 text-xs">
                 {/* Full Name */}
                 <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                     Customer Admin Full Name <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -439,14 +581,14 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
                     value={createForm.fullName}
                     onChange={e => setCreateForm({ ...createForm, fullName: e.target.value })}
                     placeholder="e.g. Dr. Johnathan Doe"
-                    className={`w-full px-3 py-2 bg-white dark:bg-slate-800 border ${createErrors.fullName ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'} rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 dark:text-white`}
+                    className={`w-full h-10 px-3 bg-white dark:bg-slate-800 border ${createErrors.fullName ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'} rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 dark:text-white transition-colors`}
                   />
                   {createErrors.fullName && <p className="text-[11px] text-rose-500 mt-1">{createErrors.fullName}</p>}
                 </div>
 
                 {/* Email Address */}
                 <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                     Admin Login Email (Username) <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -454,14 +596,14 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
                     value={createForm.email}
                     onChange={e => setCreateForm({ ...createForm, email: e.target.value })}
                     placeholder="e.g. principal@greenwood.edu"
-                    className={`w-full px-3 py-2 bg-white dark:bg-slate-800 border ${createErrors.email ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'} rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 dark:text-white`}
+                    className={`w-full h-10 px-3 bg-white dark:bg-slate-800 border ${createErrors.email ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'} rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 dark:text-white transition-colors`}
                   />
                   {createErrors.email && <p className="text-[11px] text-rose-500 mt-1">{createErrors.email}</p>}
                 </div>
 
                 {/* Mobile Number */}
                 <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                     Mobile / Phone Number <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -474,21 +616,21 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
                       }
                     }}
                     placeholder="10-digit mobile number (e.g. 9876543210)"
-                    className={`w-full px-3 py-2 bg-white dark:bg-slate-800 border ${createErrors.mobileNumber ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'} rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 dark:text-white`}
+                    className={`w-full h-10 px-3 bg-white dark:bg-slate-800 border ${createErrors.mobileNumber ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'} rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 dark:text-white transition-colors`}
                   />
                   {createErrors.mobileNumber && <p className="text-[11px] text-rose-500 mt-1">{createErrors.mobileNumber}</p>}
                 </div>
 
                 {/* Password with Auto-generator */}
                 <div>
-                  <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center justify-between mb-1.5">
                     <label className="font-semibold text-slate-700 dark:text-slate-300">
                       Temporary Password <span className="text-rose-500">*</span>
                     </label>
                     <button
                       type="button"
                       onClick={() => handleGeneratePassword('create')}
-                      className="text-[11px] font-bold text-sky-600 hover:text-sky-700 inline-flex items-center gap-1 cursor-pointer"
+                      className="no-glass text-[11px] font-semibold text-sky-600 hover:text-sky-700 dark:text-sky-400 inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Sparkles className="w-3 h-3" />
                       <span>Generate Secure</span>
@@ -500,12 +642,13 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
                       value={createForm.password}
                       onChange={e => setCreateForm({ ...createForm, password: e.target.value })}
                       placeholder="Min 6 characters"
-                      className={`w-full px-3 py-2 pr-10 bg-white dark:bg-slate-800 border ${createErrors.password ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'} rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 dark:text-white font-mono`}
+                      className={`w-full h-10 px-3 pr-10 bg-white dark:bg-slate-800 border ${createErrors.password ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'} rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 dark:text-white font-mono transition-colors`}
                     />
                     <button
                       type="button"
                       onClick={() => setShowCreatePassword(!showCreatePassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      aria-label={showCreatePassword ? 'Hide password' : 'Show password'}
+                      className="no-glass absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer"
                     >
                       {showCreatePassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -515,7 +658,7 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
 
                 {/* Confirm Password */}
                 <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                     Confirm Password <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -523,18 +666,18 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
                     value={createForm.confirmPassword}
                     onChange={e => setCreateForm({ ...createForm, confirmPassword: e.target.value })}
                     placeholder="Repeat password"
-                    className={`w-full px-3 py-2 bg-white dark:bg-slate-800 border ${createErrors.confirmPassword ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'} rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 dark:text-white font-mono`}
+                    className={`w-full h-10 px-3 bg-white dark:bg-slate-800 border ${createErrors.confirmPassword ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'} rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 dark:text-white font-mono transition-colors`}
                   />
                   {createErrors.confirmPassword && <p className="text-[11px] text-rose-500 mt-1">{createErrors.confirmPassword}</p>}
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-200/80 dark:border-slate-800">
                 {admin && (
                   <button
                     type="button"
                     onClick={() => setMode('view')}
-                    className="px-4 py-2 text-xs font-semibold btn-glass-secondary rounded-xl"
+                    className="no-glass h-10 px-4 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/70 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -542,7 +685,7 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
                 <button
                   type="submit"
                   disabled={loading}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl btn-glass-primary font-bold text-xs shadow-md shadow-sky-500/20 active:scale-95 transition-all"
+                  className="no-glass h-10 px-5 rounded-xl bg-sky-600 hover:bg-sky-700 active:bg-sky-800 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
                 >
                   <KeyRound className="w-4 h-4" />
                   <span>{loading ? 'Creating Account...' : 'Create & Handover Access'}</span>
@@ -554,13 +697,18 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
           {/* Mode 3: RESET EXISTING PASSWORD */}
           {mode === 'reset' && admin && (
             <form onSubmit={handleResetPassword} className="space-y-4">
-              <div className="p-3.5 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900/60">
-                <p className="font-bold text-xs text-sky-900 dark:text-sky-200">
-                  Reset Password for {admin.fullName}
-                </p>
-                <p className="text-[11px] text-sky-700 dark:text-sky-300 mt-0.5">
-                  Update customer login credentials so they can regain immediate access to their portal.
-                </p>
+              <div className="p-3.5 rounded-xl bg-sky-50/90 dark:bg-sky-950/35 border border-sky-200/80 dark:border-sky-800/60 flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-sky-100/80 dark:bg-sky-900/50 text-sky-700 dark:text-sky-400 flex items-center justify-center shrink-0">
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <div className="text-xs leading-relaxed">
+                  <p className="font-semibold text-sky-900 dark:text-sky-200">
+                    Reset Password for {admin.fullName}
+                  </p>
+                  <p className="text-sky-800/90 dark:text-sky-300/90 mt-0.5">
+                    Update customer login credentials so they can regain immediate access to their portal.
+                  </p>
+                </div>
               </div>
 
               {resetError && (
@@ -572,15 +720,15 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
 
               <div className="space-y-3 text-xs">
                 <div>
-                  <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center justify-between mb-1.5">
                     <label className="font-semibold text-slate-700 dark:text-slate-300">New Password</label>
                     <button
                       type="button"
                       onClick={() => handleGeneratePassword('reset')}
-                      className="text-[11px] font-bold text-sky-600 hover:text-sky-700 inline-flex items-center gap-1 cursor-pointer"
+                      className="no-glass text-[11px] font-semibold text-sky-600 hover:text-sky-700 dark:text-sky-400 inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Sparkles className="w-3 h-3" />
-                      <span>Generate</span>
+                      <span>Generate Secure</span>
                     </button>
                   </div>
                   <div className="relative">
@@ -589,14 +737,14 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
                       value={resetPassword}
                       onChange={e => setResetPassword(e.target.value)}
                       placeholder="Min 6 characters"
-                      className="w-full px-3 py-2 pr-10 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 dark:text-white font-mono"
+                      className="w-full h-10 px-3 pr-10 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 dark:text-white font-mono transition-colors"
                     />
                     <button
                       type="button"
                       onClick={() => setShowResetPassword(!showResetPassword)}
                       title={showResetPassword ? "Hide password" : "Show password"}
                       aria-label={showResetPassword ? "Hide password" : "Show password"}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      className="no-glass absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer"
                     >
                       {showResetPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -604,21 +752,21 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Confirm New Password</label>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Confirm New Password</label>
                   <div className="relative">
                     <input
                       type={showConfirmResetPassword ? 'text' : 'password'}
                       value={confirmResetPassword}
                       onChange={e => setConfirmResetPassword(e.target.value)}
                       placeholder="Repeat new password"
-                      className="w-full px-3 py-2 pr-10 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 dark:text-white font-mono"
+                      className="w-full h-10 px-3 pr-10 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 dark:text-white font-mono transition-colors"
                     />
                     <button
                       type="button"
                       onClick={() => setShowConfirmResetPassword(!showConfirmResetPassword)}
                       title={showConfirmResetPassword ? "Hide password" : "Show password"}
                       aria-label={showConfirmResetPassword ? "Hide password" : "Show password"}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      className="no-glass absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer"
                     >
                       {showConfirmResetPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -626,18 +774,18 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-200/80 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setMode('view')}
-                  className="px-4 py-2 text-xs font-semibold btn-glass-secondary rounded-xl cursor-pointer"
+                  className="no-glass h-10 px-4 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/70 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs transition-colors cursor-pointer"
                 >
                   Back
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl btn-glass-primary font-bold text-xs shadow-md shadow-sky-500/20 active:scale-95 transition-all cursor-pointer"
+                  className="no-glass h-10 px-5 rounded-xl bg-sky-600 hover:bg-sky-700 active:bg-sky-800 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
                   <span>{loading ? 'Updating...' : 'Save New Password'}</span>
@@ -650,11 +798,17 @@ LOGIN INSTRUCTIONS FOR THE CUSTOMER:
 
         {/* Modal Footer - Only displayed in 'view' mode to avoid duplicate Close actions on form screens */}
         {mode === 'view' && (
-          <div className="px-6 py-3.5 bg-slate-50/60 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
-            <span>School Tenant ID: #{school.schoolId}</span>
+          <div className="px-6 py-3.5 bg-slate-50/70 dark:bg-slate-800/40 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <span>
+              School Tenant ID:{' '}
+              <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
+                #{school.schoolId}
+              </span>
+            </span>
             <button
+              type="button"
               onClick={onClose}
-              className="px-4 py-1.5 rounded-xl btn-glass-secondary font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-200 transition-colors cursor-pointer"
+              className="no-glass h-9 px-4 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/70 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs transition-colors cursor-pointer"
             >
               Close
             </button>

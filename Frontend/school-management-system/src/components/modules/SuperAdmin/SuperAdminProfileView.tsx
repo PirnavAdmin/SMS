@@ -592,7 +592,7 @@ export const SuperAdminProfileView: React.FC<SuperAdminProfileViewProps> = ({ on
       </div>
 
       {/* Hero Identity Banner */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-700 p-4 sm:p-5 text-white shadow-lg">
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-sky-700 via-sky-500 to-sky-400 p-4 sm:p-5 text-white shadow-lg">
         <div className="relative z-10 flex flex-col md:flex-row items-center md:items-start justify-between gap-4">
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-3.5 text-center sm:text-left">
             {/* Monogram Badge */}

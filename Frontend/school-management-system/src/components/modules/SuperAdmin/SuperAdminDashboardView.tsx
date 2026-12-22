@@ -219,7 +219,14 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
       }
     });
 
-    const palette = ['#087bae', '#18bcef', '#f59e0b', '#10b981', '#8b5cf6', '#ec4899'];
+    const palette = [
+      'var(--primary-color)',
+      'var(--color-sky-400)',
+      'var(--secondary-color)',
+      '#10b981',
+      '#8b5cf6',
+      '#ec4899',
+    ];
     let runningAngle = 0;
 
     const items = packages.map((p, idx) => {
@@ -325,9 +332,9 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
   return (
     <div className="space-y-3.5 animate-in fade-in duration-300 pb-8">
       {/* Full-Width Top Welcome Banner */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#087bae] via-[#0284c7] to-[#18bcef] p-3.5 sm:p-4 text-white shadow-md shadow-sky-900/10">
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-sky-700 via-sky-500 to-sky-400 p-3.5 sm:p-4 text-white shadow-md shadow-sky-900/15">
         <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-white/15 blur-2xl" />
-        <div className="pointer-events-none absolute right-36 -bottom-14 h-32 w-32 rounded-full bg-cyan-300/20 blur-2xl" />
+        <div className="pointer-events-none absolute right-36 -bottom-14 h-32 w-32 rounded-full bg-sky-200/25 blur-2xl" />
 
         <div className="relative z-10 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="space-y-1">
@@ -353,7 +360,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
             <button
               type="button"
               onClick={() => onNavigate('superadmin-schools')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-[#087bae] shadow-sm transition-all hover:bg-sky-50 active:scale-95 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-sky-700 shadow-sm transition-all hover:bg-sky-50 active:scale-95 cursor-pointer"
             >
               <Building2 className="h-3.5 w-3.5" />
               <span>Schools</span>
@@ -399,7 +406,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
                 Total Schools
               </p>
             </div>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-[#087bae] transition-transform group-hover:scale-105 dark:bg-sky-950/50 dark:text-sky-400">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600 transition-transform group-hover:scale-105 dark:bg-sky-950/50 dark:text-sky-400">
               <Building2 className="h-4 w-4" />
             </div>
           </div>
@@ -426,10 +433,10 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
         </div>
 
         {/* Card 3: Total Subscribers */}
-        <div className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3 sm:p-3.5 shadow-sm transition-all hover:border-indigo-400/50 hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
+        <div className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3 sm:p-3.5 shadow-sm transition-all hover:border-sky-400/50 hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-start justify-between gap-2.5">
             <div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+              <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
                 Students + Staff
               </span>
               <h2 className="mt-1.5 text-xl font-black tracking-tight text-slate-900 dark:text-white sm:text-2xl">
@@ -439,7 +446,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
                 Total Subscribers
               </p>
             </div>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 transition-transform group-hover:scale-105 dark:bg-indigo-950/50 dark:text-indigo-400">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600 transition-transform group-hover:scale-105 dark:bg-sky-950/50 dark:text-sky-400">
               <Users className="h-4 w-4" />
             </div>
           </div>
@@ -489,7 +496,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
               >
                 <span
                   className={`text-[10px] font-bold transition-colors ${
-                    bar.count > 0 ? 'text-[#087bae]' : 'text-slate-300 dark:text-slate-600'
+                    bar.count > 0 ? 'text-sky-600 dark:text-sky-400' : 'text-slate-300 dark:text-slate-600'
                   }`}
                 >
                   {bar.count}
@@ -497,7 +504,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
                 <div className="flex h-full w-full items-end justify-center">
                   {bar.count > 0 ? (
                     <div
-                      className="w-full max-w-[26px] rounded-t-lg bg-gradient-to-t from-[#087bae] to-[#18bcef] shadow-sm transition-all duration-300 group-hover:brightness-110"
+                      className="w-full max-w-[26px] rounded-t-lg bg-gradient-to-t from-sky-700 to-sky-400 shadow-sm transition-all duration-300 group-hover:brightness-110"
                       style={{ height: `${bar.height}%` }}
                     />
                   ) : (
@@ -554,7 +561,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
                 <div className="flex h-full w-full items-end justify-center">
                   {bar.count > 0 ? (
                     <div
-                      className="w-full max-w-[20px] rounded-t-md bg-gradient-to-t from-[#087bae] to-[#18bcef] transition-all duration-300 group-hover:brightness-110"
+                      className="w-full max-w-[20px] rounded-t-md bg-gradient-to-t from-sky-700 to-sky-400 transition-all duration-300 group-hover:brightness-110"
                       style={{ height: `${bar.height}%` }}
                     />
                   ) : (
@@ -568,7 +575,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
 
           <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
             <span className="inline-flex items-center gap-1.5">
-              <TrendingUp className="h-3.5 w-3.5 text-[#087bae]" />
+              <TrendingUp className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
               <span>Monthly Tenant Onboarding</span>
             </span>
             <span className="font-semibold text-slate-700 dark:text-slate-300">
@@ -673,7 +680,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
             <button
               type="button"
               onClick={() => onNavigate('superadmin-transactions')}
-              className="text-xs font-semibold text-[#087bae] hover:underline cursor-pointer"
+              className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
             >
               View All
             </button>
@@ -688,7 +695,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
               dynamicTransactions.map((tx) => (
                 <div key={tx.id} className="flex items-center justify-between gap-2.5 py-2">
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-xs font-bold text-[#087bae] dark:bg-sky-950/50 dark:text-sky-400">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-xs font-bold text-sky-600 dark:bg-sky-950/50 dark:text-sky-400">
                       {tx.schoolName.charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0">
@@ -719,7 +726,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
             <button
               type="button"
               onClick={() => onNavigate('superadmin-schools')}
-              className="text-xs font-semibold text-[#087bae] hover:underline cursor-pointer"
+              className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
             >
               View All
             </button>
@@ -781,12 +788,12 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
                     <p className="text-[10.5px] text-slate-400">
                       {exp.id} &bull; {exp.date}
                     </p>
-                    <p className="truncate text-[10.5px] font-medium text-[#087bae]">{exp.plan}</p>
+                    <p className="truncate text-[10.5px] font-medium text-sky-600 dark:text-sky-400">{exp.plan}</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleSendReminder(exp.name)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-500/30 bg-sky-50/70 px-2.5 py-1.5 text-[11px] font-bold text-[#087bae] transition-colors hover:bg-[#087bae] hover:text-white cursor-pointer dark:bg-sky-950/40 dark:text-sky-300"
+                    className="no-glass inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-500/30 bg-sky-50/70 px-2.5 py-1.5 text-[11px] font-bold text-sky-700 transition-colors hover:bg-sky-600 hover:text-white cursor-pointer dark:bg-sky-950/40 dark:text-sky-300 dark:hover:bg-sky-600"
                   >
                     <Bell className="h-3 w-3" />
                     <span>Remind</span>
@@ -805,7 +812,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
       >
         <div className="mb-3 flex flex-col gap-2.5 border-b border-slate-100 pb-3 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-[#087bae] dark:bg-sky-950/50 dark:text-sky-400">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-950/50 dark:text-sky-400">
               <CalendarCheck className="h-4 w-4" />
             </div>
             <div>
@@ -833,9 +840,9 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
                     setDemoStatusFilter(status);
                     setDemoPage(1);
                   }}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`no-glass rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
                     demoStatusFilter === status
-                      ? 'bg-[#087bae] text-white shadow-xs'
+                      ? 'bg-sky-600 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                   }`}
                 >
@@ -846,7 +853,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
             <button
               type="button"
               onClick={() => onNavigate('superadmin-tickets')}
-              className="rounded-xl border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-[#087bae] hover:bg-sky-50 dark:border-slate-700 dark:text-sky-400 dark:hover:bg-slate-800 cursor-pointer"
+              className="rounded-xl border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-sky-600 hover:bg-sky-50 dark:border-slate-700 dark:text-sky-400 dark:hover:bg-slate-800 cursor-pointer"
             >
               Open in Tickets
             </button>
@@ -895,7 +902,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
                         key={demo.id}
                         className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                       >
-                        <td className="py-2.5 px-3 text-center font-mono font-bold text-[#087bae] dark:text-sky-400 whitespace-nowrap">
+                        <td className="py-2.5 px-3 text-center font-mono font-bold text-sky-600 dark:text-sky-400 whitespace-nowrap">
                           {demo.referenceNo}
                         </td>
                         <td className="py-2.5 px-3 text-center">
@@ -1020,7 +1027,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
           >
             <div className="flex items-start justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
               <div>
-                <span className="font-mono text-xs font-bold text-[#087bae] dark:text-sky-400">
+                <span className="font-mono text-xs font-bold text-sky-600 dark:text-sky-400">
                   {selectedDemo.referenceNo}
                 </span>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -1055,7 +1062,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
               <a
                 href={`mailto:${selectedDemo.email}?subject=${encodeURIComponent(`Your Pirnav SMS Live Demo (${selectedDemo.referenceNo})`)}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-[#087bae] hover:bg-sky-50 dark:border-slate-700 dark:text-sky-400 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-sky-600 hover:bg-sky-50 dark:border-slate-700 dark:text-sky-400 dark:hover:bg-slate-800"
               >
                 <Mail className="h-3.5 w-3.5" />
                 <span>Email Requester</span>
@@ -1065,7 +1072,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
                   <button
                     type="button"
                     onClick={() => handleUpdateDemoStatus(selectedDemo, 'In Progress')}
-                    className="rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-bold text-[#087bae] hover:bg-sky-100 cursor-pointer dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
+                    className="rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-700 hover:bg-sky-100 cursor-pointer dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
                   >
                     Mark In Progress
                   </button>
@@ -1074,7 +1081,7 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
                   <button
                     type="button"
                     onClick={() => handleUpdateDemoStatus(selectedDemo, 'Resolved')}
-                    className="rounded-xl bg-[#087bae] px-4 py-2 text-xs font-bold text-white hover:bg-[#076996] cursor-pointer"
+                    className="rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white hover:bg-sky-700 cursor-pointer"
                   >
                     Mark Resolved
                   </button>

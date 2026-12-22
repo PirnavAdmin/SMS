@@ -48,9 +48,8 @@ export const SuperAdminMetricsView: React.FC = () => {
             <span>&gt;</span>
             <span className="font-semibold text-slate-800 dark:text-slate-200">Tenant Usage Metrics</span>
           </div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <span>Tenant Multi-School Usage Metrics</span>
-            <span className="px-2 py-0.5 text-xs font-black bg-rose-600 text-white rounded-md">LIVE</span>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+            Tenant Multi-School Usage Metrics
           </h1>
         </div>
 
@@ -74,7 +73,7 @@ export const SuperAdminMetricsView: React.FC = () => {
                 {stats?.studentsCount ?? schools.reduce((a, b) => a + (b.studentsCount || 0), 0)}
               </h3>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
               <GraduationCap className="w-5 h-5" />
             </div>
           </div>
@@ -102,7 +101,7 @@ export const SuperAdminMetricsView: React.FC = () => {
                 {stats?.staffCount ?? schools.reduce((a, b) => a + (b.staffCount || 0), 0)}
               </h3>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-600 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
               <Briefcase className="w-5 h-5" />
             </div>
           </div>
@@ -178,7 +177,7 @@ export const SuperAdminMetricsView: React.FC = () => {
                       </div>
                     </td>
                     <td className="p-3 text-center font-mono text-slate-500">{s.schoolCode}</td>
-                    <td className="p-3 text-center font-bold text-blue-600">{s.studentsCount}</td>
+                    <td className="p-3 text-center font-bold text-sky-600 dark:text-sky-400">{s.studentsCount}</td>
                     <td className="p-3 text-center font-bold text-emerald-600">{s.teachersCount}</td>
                     <td className="p-3 text-center font-medium">{s.staffCount}</td>
                     <td className="p-3 text-center font-medium">{s.adminsCount}</td>

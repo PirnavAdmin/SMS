@@ -264,7 +264,7 @@ export const SuperAdminTicketsView: React.FC = () => {
                         <div className="flex items-center justify-center">
                           <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                             t.status === 'Resolved' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60' :
-                            t.status === 'In Progress' ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60' :
+                            t.status === 'In Progress' ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300' :
                             'bg-amber-50 text-amber-700 dark:bg-amber-950/60'
                           }`}>
                             {t.status}
