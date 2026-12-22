@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -30,6 +32,14 @@ namespace SMS.Api.Services.Implementations
         private readonly AppDbContext _masterDb;
         private readonly ITenantConnectionResolver _connectionResolver;
         private readonly ILogger<MySqlTenantDatabaseProvisioner> _logger;
+
+        public static string BuildAdvisoryLockName(string databaseName)
+        {
+            var canonical = databaseName.Trim().ToLowerInvariant();
+            var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
+            var hex = Convert.ToHexString(hashBytes).ToLowerInvariant();
+            return $"sms_prov_{hex[..55]}";
+        }
 
         public MySqlTenantDatabaseProvisioner(
             TenantStoreDbContext tenantStore,

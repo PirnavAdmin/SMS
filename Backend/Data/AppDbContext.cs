@@ -43,6 +43,13 @@ namespace SMS.Api.Data
             TenantMismatchMode = TenantMismatchMode.Ignore;
         }
 
+        protected AppDbContext(AppTenantInfo tenantInfo, DbContextOptions options)
+            : base((ITenantInfo?)tenantInfo, options)
+        {
+            TenantNotSetMode = TenantNotSetMode.Overwrite;
+            TenantMismatchMode = TenantMismatchMode.Ignore;
+        }
+
         protected virtual bool IncludeRbacInModel => true;
 
         public override int SaveChanges(bool acceptAllChangesOnSuccess)

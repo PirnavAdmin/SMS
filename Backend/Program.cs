@@ -69,6 +69,8 @@ else
 }
 
 builder.Services.AddSingleton<ITenantConnectionResolver, TenantConnectionResolver>();
+builder.Services.AddSingleton<ITenantSchemaReadinessValidator, TenantSchemaReadinessValidator>();
+builder.Services.AddScoped<SMS.Api.Services.Interfaces.IProductionMigrationService, SMS.Api.Services.Implementations.ProductionMigrationService>();
 builder.Services.AddSingleton<ITenantProvisioningQueue, TenantProvisioningQueue>();
 builder.Services.AddScoped<ITenantDatabaseProvisioner, MySqlTenantDatabaseProvisioner>();
 builder.Services.AddHostedService<TenantProvisioningWorker>();
@@ -449,6 +451,44 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 var app = builder.Build();
+
+var migrateArg = args.FirstOrDefault(a =>
+    string.Equals(a, "--migrate-validate", StringComparison.OrdinalIgnoreCase) ||
+    string.Equals(a, "--migrate-plan", StringComparison.OrdinalIgnoreCase) ||
+    string.Equals(a, "--migrate-apply", StringComparison.OrdinalIgnoreCase));
+
+if (!string.IsNullOrEmpty(migrateArg))
+{
+    var mode = migrateArg.ToLowerInvariant() switch
+    {
+        "--migrate-plan" => SMS.Api.Services.Interfaces.MigrationExecutionMode.Plan,
+        "--migrate-apply" => SMS.Api.Services.Interfaces.MigrationExecutionMode.Apply,
+        _ => SMS.Api.Services.Interfaces.MigrationExecutionMode.Validate
+    };
+    var targetDbArg = args.FirstOrDefault(a => a.StartsWith("--target-db=", StringComparison.OrdinalIgnoreCase))?.Substring("--target-db=".Length);
+    var jsonOutput = args.Any(a => string.Equals(a, "--json", StringComparison.OrdinalIgnoreCase));
+
+    using var cliScope = app.Services.CreateScope();
+    var migrationSvc = cliScope.ServiceProvider.GetRequiredService<SMS.Api.Services.Interfaces.IProductionMigrationService>();
+    var cliResult = await migrationSvc.ExecuteAsync(mode, targetDbArg);
+
+    if (jsonOutput)
+    {
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(cliResult, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+    }
+    else
+    {
+        Console.WriteLine($"[MigrationCLI] {cliResult.Summary}");
+        Console.WriteLine($"  Master ({cliResult.MasterResult.DatabaseName}): Reachable={cliResult.MasterResult.Reachable}, Ready={cliResult.MasterResult.IsSchemaReady}, Err={cliResult.MasterResult.ErrorMessage}");
+        foreach (var t in cliResult.TenantResults)
+        {
+            Console.WriteLine($"  TenantDb ({t.DatabaseName}): Reachable={t.Reachable}, Ready={t.IsSchemaReady}, Applied={t.AppliedOperationsCount}, SkippedApproval={t.SkippedApprovalRequiredCount}, Err={t.ErrorMessage}");
+        }
+    }
+
+    Environment.ExitCode = cliResult.OverallSuccess ? 0 : 1;
+    return;
+}
 
 // =========================================================
 // 5. MIDDLEWARE PIPELINE
