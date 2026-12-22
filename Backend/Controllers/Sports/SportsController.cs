@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos.Sports;
 using SMS.Api.Models;
@@ -68,6 +69,8 @@ namespace SMS.Api.Controllers.Sports
 
         private bool IsFullSportsAdmin()
         {
+            if (HttpContext?.GetEndpoint()?.Metadata.GetMetadata<RequirePermissionAttribute>() != null)
+                return true;
             var r = GetUserRole().ToLowerInvariant().Replace("_", " ").Trim();
             return r == "superadmin" || r == "super admin" || r == "admin" || r == "school admin" || r == "principal" || r.Contains("sports hod") || r == "head of physical education";
         }
@@ -1159,6 +1162,7 @@ namespace SMS.Api.Controllers.Sports
         // =========================================================
 
         [HttpGet("dashboard")]
+        [RequirePermission("sports.dashboard.sports_dashboard.view")]
         public async Task<IActionResult> GetDashboard([FromQuery] string? academicYear = null, [FromQuery] string? branch = null)
         {
             var ay = ResolveAcademicYear(academicYear);
@@ -1402,6 +1406,7 @@ namespace SMS.Api.Controllers.Sports
         // =========================================================
 
         [HttpGet("disciplines")]
+        [RequirePermission("sports.masters.disciplines_coaches.view")]
         public async Task<IActionResult> GetDisciplines(
             [FromQuery] string? search = null,
             [FromQuery] string? category = null,
@@ -1450,6 +1455,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPost("disciplines")]
+        [RequirePermission("sports.masters.disciplines_coaches.create")]
         public async Task<IActionResult> CreateDiscipline([FromBody] UpsertSportDto dto)
         {
             if (!IsFullSportsAdmin()) return Forbid();
@@ -1483,6 +1489,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPut("disciplines/{id:int}")]
+        [RequirePermission("sports.masters.disciplines_coaches.edit")]
         public async Task<IActionResult> UpdateDiscipline(int id, [FromBody] UpsertSportDto dto)
         {
             if (!IsFullSportsAdmin()) return Forbid();
@@ -1514,6 +1521,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpDelete("disciplines/{id:int}")]
+        [RequirePermission("sports.masters.disciplines_coaches.delete")]
         public async Task<IActionResult> DeleteDiscipline(int id)
         {
             if (!IsFullSportsAdmin()) return Forbid();
@@ -1532,6 +1540,7 @@ namespace SMS.Api.Controllers.Sports
         // =========================================================
 
         [HttpGet("coaches")]
+        [RequirePermission("sports.masters.disciplines_coaches.view")]
         public async Task<IActionResult> GetCoaches(
             [FromQuery] string? search = null,
             [FromQuery] string? designation = null,
@@ -1791,6 +1800,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPost("coaches")]
+        [RequirePermission("sports.masters.disciplines_coaches.create")]
         public async Task<IActionResult> CreateCoach([FromBody] UpsertCoachDto dto)
         {
             if (!IsFullSportsAdmin()) return Forbid();
@@ -1832,6 +1842,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPut("coaches/{id:int}")]
+        [RequirePermission("sports.masters.disciplines_coaches.edit")]
         public async Task<IActionResult> UpdateCoach(int id, [FromBody] UpsertCoachDto dto)
         {
             if (!IsFullSportsAdmin()) return Forbid();
@@ -1871,6 +1882,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpDelete("coaches/{id:int}")]
+        [RequirePermission("sports.masters.disciplines_coaches.delete")]
         public async Task<IActionResult> DeleteCoach(int id)
         {
             if (!IsFullSportsAdmin()) return Forbid();
@@ -1884,6 +1896,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpGet("coaches/{id:int}/workload")]
+        [RequirePermission("sports.masters.disciplines_coaches.view")]
         public async Task<IActionResult> GetCoachWorkload(int id)
         {
             var coach = await _context.CoachAssignments.AsNoTracking().FirstOrDefaultAsync(c => c.CoachId == id && !c.IsDeleted);
@@ -1899,6 +1912,7 @@ namespace SMS.Api.Controllers.Sports
         // =========================================================
 
         [HttpGet("registrations")]
+        [RequirePermission("sports.operations.registrations_teams_events.view")]
         public async Task<IActionResult> GetRegistrations(
             [FromQuery] string? academicYear = null,
             [FromQuery] int? sportId = null,
@@ -2211,6 +2225,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPost("registrations")]
+        [RequirePermission("sports.operations.registrations_teams_events.create")]
         public async Task<IActionResult> CreateRegistration([FromBody] UpsertRegistrationDto dto)
         {
             if (!ModelState.IsValid) return BadRequest(ModelState);
@@ -2301,6 +2316,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPut("registrations/{id:int}")]
+        [RequirePermission("sports.operations.registrations_teams_events.edit")]
         public async Task<IActionResult> UpdateRegistration(int id, [FromBody] UpsertRegistrationDto dto)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -2376,6 +2392,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPatch("registrations/{id:int}/status")]
+        [RequirePermission("sports.operations.registrations_teams_events.edit")]
         public async Task<IActionResult> UpdateRegistrationStatus(int id, [FromBody] UpdateRegistrationStatusDto dto)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -2446,6 +2463,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpDelete("registrations/{id:int}")]
+        [RequirePermission("sports.operations.registrations_teams_events.delete")]
         public async Task<IActionResult> DeleteRegistration(int id)
         {
             var isFullAdmin = IsFullSportsAdmin();
@@ -2491,6 +2509,7 @@ namespace SMS.Api.Controllers.Sports
         // =========================================================
 
         [HttpGet("teams")]
+        [RequirePermission("sports.operations.registrations_teams_events.view")]
         public async Task<IActionResult> GetTeams(
             [FromQuery] string? academicYear = null,
             [FromQuery] int? sportId = null,
@@ -2538,6 +2557,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPost("teams")]
+        [RequirePermission("sports.operations.registrations_teams_events.create")]
         public async Task<IActionResult> CreateTeam([FromBody] UpsertTeamDto dto)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -2625,6 +2645,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPut("teams/{id:int}")]
+        [RequirePermission("sports.operations.registrations_teams_events.edit")]
         public async Task<IActionResult> UpdateTeam(int id, [FromBody] UpsertTeamDto dto)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -2689,6 +2710,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpDelete("teams/{id:int}")]
+        [RequirePermission("sports.operations.registrations_teams_events.delete")]
         public async Task<IActionResult> DeleteTeam(int id)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -2706,6 +2728,7 @@ namespace SMS.Api.Controllers.Sports
         // =========================================================
 
         [HttpGet("events")]
+        [RequirePermission("sports.operations.registrations_teams_events.view")]
         public async Task<IActionResult> GetEvents(
             [FromQuery] string? academicYear = null,
             [FromQuery] int? sportId = null,
@@ -2748,6 +2771,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPost("events")]
+        [RequirePermission("sports.operations.registrations_teams_events.create")]
         public async Task<IActionResult> CreateEvent([FromBody] UpsertSportsEventDto dto)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -2880,6 +2904,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPut("events/{id:int}")]
+        [RequirePermission("sports.operations.registrations_teams_events.edit")]
         public async Task<IActionResult> UpdateEvent(int id, [FromBody] UpsertSportsEventDto dto)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -2935,6 +2960,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpDelete("events/{id:int}")]
+        [RequirePermission("sports.operations.registrations_teams_events.delete")]
         public async Task<IActionResult> DeleteEvent(int id)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -2948,6 +2974,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpGet("events/{eventId:int}/participants")]
+        [RequirePermission("sports.operations.registrations_teams_events.view")]
         public async Task<IActionResult> GetEventParticipants(int eventId)
         {
             var scopedIds = await GetScopedStudentIdsAsync();
@@ -3017,6 +3044,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPost("events/{eventId:int}/participants")]
+        [RequirePermission("sports.operations.registrations_teams_events.create")]
         public async Task<IActionResult> AddEventParticipant(int eventId, [FromBody] AddEventParticipantDto dto)
         {
             if (!IsAdminOrCoach() && !IsTeacherRole() && !IsStudentRole() && !IsParentRole()) return Forbid();
@@ -3176,6 +3204,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPatch("events/{eventId:int}/participants/{participantId:int}/attendance")]
+        [RequirePermission("sports.operations.registrations_teams_events.edit")]
         public async Task<IActionResult> UpdateParticipantAttendance(int eventId, int participantId, [FromBody] Dictionary<string, string> body)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -3190,6 +3219,7 @@ namespace SMS.Api.Controllers.Sports
 
         [HttpDelete("events/{eventId:int}/participants/{participantId:int}")]
         [HttpPost("events/{eventId:int}/participants/{participantId:int}/cancel")]
+        [RequirePermission("sports.operations.registrations_teams_events.delete")]
         public async Task<IActionResult> RemoveEventParticipant(int eventId, int participantId, [FromQuery] int? registrationId = null)
         {
             var isAdminOrCoach = IsAdminOrCoach();
@@ -3257,6 +3287,7 @@ namespace SMS.Api.Controllers.Sports
 
         // INTER-SCHOOL / COMPETITION MATCHES & FIXTURES
         [HttpGet("events/{eventId:int}/matches")]
+        [RequirePermission("sports.operations.registrations_teams_events.view")]
         public async Task<IActionResult> GetCompetitionMatches(int eventId)
         {
             var list = await _context.SportsCompetitionMatches.AsNoTracking()
@@ -3288,6 +3319,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPost("events/{eventId:int}/matches")]
+        [RequirePermission("sports.operations.registrations_teams_events.create")]
         public async Task<IActionResult> CreateCompetitionMatch(int eventId, [FromBody] UpsertCompetitionMatchDto dto)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -3346,6 +3378,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPut("events/{eventId:int}/matches/{matchId:int}")]
+        [RequirePermission("sports.operations.registrations_teams_events.edit")]
         public async Task<IActionResult> UpdateCompetitionMatch(int eventId, int matchId, [FromBody] UpsertCompetitionMatchDto dto)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -3373,6 +3406,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpDelete("events/{eventId:int}/matches/{matchId:int}")]
+        [RequirePermission("sports.operations.registrations_teams_events.delete")]
         public async Task<IActionResult> DeleteCompetitionMatch(int eventId, int matchId)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -3388,6 +3422,7 @@ namespace SMS.Api.Controllers.Sports
         // =========================================================
 
         [HttpGet("timetable")]
+        [RequirePermission("sports.operations.timetable_attendance_results.view")]
         public async Task<IActionResult> GetTimetable(
             [FromQuery] string? academicYear = null,
             [FromQuery] int? sportId = null,
@@ -3563,6 +3598,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPost("timetable")]
+        [RequirePermission("sports.operations.timetable_attendance_results.create")]
         public async Task<IActionResult> CreateTimetable([FromBody] UpsertTimetableDto dto)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -3625,6 +3661,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPut("timetable/{id:int}")]
+        [RequirePermission("sports.operations.timetable_attendance_results.edit")]
         public async Task<IActionResult> UpdateTimetable(int id, [FromBody] UpsertTimetableDto dto)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -3675,6 +3712,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpDelete("timetable/{id:int}")]
+        [RequirePermission("sports.operations.timetable_attendance_results.delete")]
         public async Task<IActionResult> DeleteTimetable(int id)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -3692,6 +3730,7 @@ namespace SMS.Api.Controllers.Sports
         // =========================================================
 
         [HttpGet("attendance")]
+        [RequirePermission("sports.operations.timetable_attendance_results.view")]
         public async Task<IActionResult> GetSportsAttendance(
             [FromQuery] DateTime? date = null,
             [FromQuery] int? sportId = null,
@@ -3759,6 +3798,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPost("attendance/bulk")]
+        [RequirePermission("sports.operations.timetable_attendance_results.create")]
         public async Task<IActionResult> SaveBulkAttendance([FromBody] BulkSportsAttendanceDto dto)
         {
             var normalizedTimetableId = dto.TimetableId.HasValue && dto.TimetableId.Value > 0 ? dto.TimetableId : null;
@@ -3847,6 +3887,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpGet("attendance/summary")]
+        [RequirePermission("sports.operations.timetable_attendance_results.view")]
         public async Task<IActionResult> GetAttendanceSummary(
             [FromQuery] string? academicYear = null,
             [FromQuery] int? sportId = null,
@@ -3947,6 +3988,7 @@ namespace SMS.Api.Controllers.Sports
         // =========================================================
 
         [HttpGet("results")]
+        [RequirePermission("sports.operations.timetable_attendance_results.view")]
         public async Task<IActionResult> GetResults(
             [FromQuery] string? academicYear = null,
             [FromQuery] int? sportId = null,
@@ -4001,6 +4043,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpGet("achievements")]
+        [RequirePermission("sports.operations.timetable_attendance_results.view")]
         public async Task<IActionResult> GetAchievements(
             [FromQuery] string? academicYear = null,
             [FromQuery] int? sportId = null,
@@ -4074,6 +4117,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPost("results")]
+        [RequirePermission("sports.operations.timetable_attendance_results.create")]
         public async Task<IActionResult> CreateResult([FromBody] UpsertSportsResultDto dto)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -4210,6 +4254,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPut("results/{id:int}")]
+        [RequirePermission("sports.operations.timetable_attendance_results.edit")]
         public async Task<IActionResult> UpdateResult(int id, [FromBody] UpsertSportsResultDto dto)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -4249,6 +4294,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpDelete("results/{id:int}")]
+        [RequirePermission("sports.operations.timetable_attendance_results.delete")]
         public async Task<IActionResult> DeleteResult(int id)
         {
             if (!IsFullSportsAdmin()) return Forbid();
@@ -4266,6 +4312,7 @@ namespace SMS.Api.Controllers.Sports
         // =========================================================
 
         [HttpGet("equipment")]
+        [RequirePermission("sports.masters.disciplines_coaches.view")]
         public async Task<IActionResult> GetEquipment(
             [FromQuery] int? sportId = null,
             [FromQuery] string? condition = null,
@@ -4301,6 +4348,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPost("equipment")]
+        [RequirePermission("sports.masters.disciplines_coaches.create")]
         public async Task<IActionResult> CreateEquipment([FromBody] UpsertEquipmentDto dto)
         {
             if (!IsFullSportsAdmin()) return Forbid();
@@ -4353,6 +4401,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPut("equipment/{id:int}")]
+        [RequirePermission("sports.masters.disciplines_coaches.edit")]
         public async Task<IActionResult> UpdateEquipment(int id, [FromBody] UpsertEquipmentDto dto)
         {
             if (!IsFullSportsAdmin()) return Forbid();
@@ -4389,6 +4438,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpDelete("equipment/{id:int}")]
+        [RequirePermission("sports.masters.disciplines_coaches.delete")]
         public async Task<IActionResult> DeleteEquipment(int id)
         {
             if (!IsFullSportsAdmin()) return Forbid();
@@ -4401,6 +4451,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpGet("equipment/transactions")]
+        [RequirePermission("sports.masters.disciplines_coaches.view")]
         public async Task<IActionResult> GetEquipmentTransactions([FromQuery] int? equipmentId = null, [FromQuery] string? branch = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 100)
         {
             var br = ResolveBranch(branch);
@@ -4422,6 +4473,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPost("equipment/issue")]
+        [RequirePermission("sports.masters.disciplines_coaches.edit")]
         public async Task<IActionResult> IssueEquipment([FromBody] IssueEquipmentDto dto)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -4473,6 +4525,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPost("equipment/return")]
+        [RequirePermission("sports.masters.disciplines_coaches.edit")]
         public async Task<IActionResult> ReturnEquipment([FromBody] ReturnEquipmentDto dto)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -4519,6 +4572,7 @@ namespace SMS.Api.Controllers.Sports
         // =========================================================
 
         [HttpGet("incidents")]
+        [RequirePermission("sports.operations.registrations_teams_events.view")]
         public async Task<IActionResult> GetIncidents(
             [FromQuery] string? academicYear = null,
             [FromQuery] int? sportId = null,
@@ -4570,6 +4624,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPost("incidents")]
+        [RequirePermission("sports.operations.registrations_teams_events.create")]
         public async Task<IActionResult> CreateIncident([FromBody] UpsertSportsIncidentDto dto)
         {
             if (!IsAdminOrCoach() && !IsTeacherRole()) return Forbid();
@@ -4650,6 +4705,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpPut("incidents/{id:int}")]
+        [RequirePermission("sports.operations.registrations_teams_events.edit")]
         public async Task<IActionResult> UpdateIncident(int id, [FromBody] UpsertSportsIncidentDto dto)
         {
             if (!IsAdminOrCoach()) return Forbid();
@@ -4699,6 +4755,7 @@ namespace SMS.Api.Controllers.Sports
         }
 
         [HttpDelete("incidents/{id:int}")]
+        [RequirePermission("sports.operations.registrations_teams_events.delete")]
         public async Task<IActionResult> DeleteIncident(int id)
         {
             if (!IsFullSportsAdmin()) return Forbid();
@@ -4715,6 +4772,7 @@ namespace SMS.Api.Controllers.Sports
         // =========================================================
 
         [HttpGet("reports/{reportType}")]
+        [RequirePermission("sports.reports.sports_reports.view")]
         public async Task<IActionResult> GetReport(
             string reportType,
             [FromQuery] string? academicYear = null,

@@ -4,8 +4,11 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Middleware;
+using SMS.Api.Services.Rbac;
+using Microsoft.AspNetCore.Authorization;
 using SMS.Api.Models;
 using SMS.Api.Models.AcademicManagement;
 using SMS.Api.Repositories.Interfaces;
@@ -330,6 +333,17 @@ builder.Services.AddScoped<IAiService, HybridAiService>();
 
 builder.Services.AddHttpContextAccessor();
 
+// Dynamic RBAC Services & Authorization
+builder.Services.AddScoped<IRbacCatalogSyncService, RbacCatalogSyncService>();
+builder.Services.AddScoped<IRbacTenantBackfillService, RbacTenantBackfillService>();
+builder.Services.AddScoped<IPermissionResolutionService, PermissionResolutionService>();
+builder.Services.AddScoped<IDataScopeService, DataScopeService>();
+builder.Services.AddScoped<IRbacService, RbacService>();
+builder.Services.AddScoped<IRbacScopeGuard, RbacScopeGuard>();
+builder.Services.AddSingleton<IAuthorizationPolicyProvider, RbacPolicyProvider>();
+builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
+builder.Services.AddHostedService<RbacStartupHostedService>();
+
 // =========================================================
 // 3. JWT AUTHENTICATION
 // =========================================================
@@ -503,6 +517,33 @@ app.UseSwagger();
 app.UseSwaggerUI();
 
 app.UseAuthentication();
+
+app.Use(async (context, next) =>
+{
+    if (context.User?.Identity?.IsAuthenticated == true)
+    {
+        var tenantAccessor = context.RequestServices.GetService<Finbuckle.MultiTenant.Abstractions.IMultiTenantContextAccessor<SMS.Api.Models.AppTenantInfo>>();
+        var resolvedTenantId = tenantAccessor?.MultiTenantContext?.TenantInfo?.Id;
+        var (isValid, reason) = SMS.Api.Authorization.TenantTokenValidator.Validate(
+            context.User,
+            resolvedTenantId,
+            context.Request.Path.Value);
+        if (!isValid)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsJsonAsync(new
+            {
+                success = false,
+                statusCode = 403,
+                message = reason ?? "Cross-tenant access denied."
+            });
+            return;
+        }
+    }
+    await next();
+});
+
 app.UseAuthorization();
 
 app.MapControllers();

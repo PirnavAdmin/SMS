@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos;
 using SMS.Api.Services.Interfaces;
 
@@ -18,6 +19,7 @@ public class StudentController : ControllerBase
     }
 
     [HttpGet]
+    [RequirePermission("students.directory.student_list.view")]
     public async Task<ActionResult<PagedStudentResponseDto>> GetAllStudents(
         [FromQuery] StudentFilterDto filter,
         [FromHeader(Name = "X-Branch-Id")] string? headerBranch = null,
@@ -38,6 +40,7 @@ public class StudentController : ControllerBase
     }
 
     [HttpGet("{studentId:int}")]
+    [RequirePermission("students.directory.student_list.view")]
     public async Task<ActionResult<StudentDetailsDto>> GetStudentById(int studentId)
     {
         var result = await _schoolService.GetStudentByIdAsync(studentId);
@@ -45,6 +48,7 @@ public class StudentController : ControllerBase
     }
 
     [HttpPost]
+    [RequirePermission("students.directory.student_list.create")]
     public async Task<ActionResult<StudentDetailsDto>> CreateStudent(
         [FromBody] CreateStudentDto dto)
     {
@@ -57,6 +61,7 @@ public class StudentController : ControllerBase
     }
 
     [HttpPut("{studentId:int}")]
+    [RequirePermission("students.directory.student_list.edit")]
     public async Task<ActionResult<StudentDetailsDto>> UpdateStudent(
         int studentId,
         [FromBody] UpdateStudentDto dto)
@@ -66,6 +71,7 @@ public class StudentController : ControllerBase
     }
 
     [HttpPatch("{studentId:int}/status")]
+    [RequirePermission("students.directory.student_list.edit")]
     public async Task<IActionResult> UpdateStudentStatus(
         int studentId,
         [FromBody] UpdateStudentStatusDto dto)
@@ -79,6 +85,7 @@ public class StudentController : ControllerBase
     }
 
     [HttpDelete("{studentId:int}")]
+    [RequirePermission("students.directory.student_list.delete")]
     public async Task<IActionResult> DeleteStudent(int studentId)
     {
         await _schoolService.DeleteStudentAsync(studentId);
@@ -90,6 +97,7 @@ public class StudentController : ControllerBase
     }
 
     [HttpGet("dropdowns/academic-years")]
+    [RequirePermission("students.directory.student_list.view")]
     public async Task<ActionResult<List<StudentDropdownDto>>> GetAcademicYears(
         [FromQuery] string? search)
     {
@@ -98,6 +106,7 @@ public class StudentController : ControllerBase
     }
 
     [HttpGet("dropdowns/classes")]
+    [RequirePermission("students.directory.student_list.view")]
     public async Task<ActionResult<List<StudentDropdownDto>>> GetClasses(
         [FromQuery] string? search)
     {
@@ -106,6 +115,7 @@ public class StudentController : ControllerBase
     }
 
     [HttpGet("dropdowns/sections")]
+    [RequirePermission("students.directory.student_list.view")]
     public async Task<ActionResult<List<StudentDropdownDto>>> GetSections(
         [FromQuery] int classId,
         [FromQuery] string? search)

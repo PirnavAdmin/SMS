@@ -17,6 +17,7 @@ using SMS.Api.Exceptions;
 using SMS.Api.Models;
 using SMS.Api.Repositories.Interfaces;
 using SMS.Api.Services.Interfaces;
+using SMS.Api.Services.Rbac;
 using Microsoft.EntityFrameworkCore;
 
 namespace SMS.Api.Services.Implementations;
@@ -28,19 +29,31 @@ public class SuperAdminService : ISuperAdminService
     private readonly IConfiguration _config;
     private readonly TenantStoreDbContext? _tenantStore;
     private readonly IEmailNotificationService? _emailService;
+    private readonly AppDbContext? _dbContext;
+    private readonly ITenantProvisioningQueue? _provisioningQueue;
+    private readonly ITenantConnectionResolver? _connectionResolver;
+    private readonly IRbacTenantBackfillService? _rbacBackfill;
 
     public SuperAdminService(
         ISuperAdminRepository saRepository,
         IUserRepository userRepository,
         IConfiguration config,
         TenantStoreDbContext? tenantStore = null,
-        IEmailNotificationService? emailService = null)
+        IEmailNotificationService? emailService = null,
+        AppDbContext? dbContext = null,
+        ITenantProvisioningQueue? provisioningQueue = null,
+        ITenantConnectionResolver? connectionResolver = null,
+        IRbacTenantBackfillService? rbacBackfill = null)
     {
         _saRepository = saRepository;
         _userRepository = userRepository;
         _config = config;
         _tenantStore = tenantStore;
         _emailService = emailService;
+        _dbContext = dbContext;
+        _provisioningQueue = provisioningQueue;
+        _connectionResolver = connectionResolver;
+        _rbacBackfill = rbacBackfill;
     }
 
     // --- Authentication & Super Admin Account Management ---
@@ -284,7 +297,9 @@ public class SuperAdminService : ISuperAdminService
             Address = dto.Address,
             Phone = dto.Phone,
             Email = dto.Email,
-            Website = dto.Website,
+            Website = string.IsNullOrWhiteSpace(dto.Website)
+                ? $"https://{dto.SchoolCode.Trim().ToLower()}.sms.portal"
+                : dto.Website.Trim(),
             PrincipalName = dto.PrincipalName,
             Status = "Active",
             CreatedAt = DateTime.UtcNow
@@ -293,28 +308,38 @@ public class SuperAdminService : ISuperAdminService
         await _saRepository.AddSchoolAsync(school);
         await _saRepository.SaveChangesAsync();
 
+        string? createdTenantId = null;
         if (_tenantStore != null)
         {
             try
             {
                 var cleanSlug = dto.SchoolCode.Trim().ToLower();
+                var dbName = _connectionResolver?.BuildSafeDatabaseName("SMS", cleanSlug, school.SchoolName);
+                createdTenantId = Guid.NewGuid().ToString("N");
                 var tenant = new AppTenantInfo
                 {
-                    Id = Guid.NewGuid().ToString("N"),
+                    Id = createdTenantId,
                     Identifier = cleanSlug,
                     Name = school.SchoolName,
                     CompanyName = school.SchoolName,
                     PrimaryColor = "#0284c7",
-                    IsActive = true,
+                    DatabaseName = dbName,
+                    ApplicationType = "SMS",
+                    ProvisioningStatus = _provisioningQueue != null ? "Pending" : "Completed",
+                    IsActive = _provisioningQueue == null,
                     CreatedAt = DateTime.UtcNow
                 };
                 await _tenantStore.AppTenants.AddAsync(tenant);
                 await _tenantStore.SaveChangesAsync();
             }
-            catch { }
+            catch { createdTenantId = null; }
         }
 
         var adminUser = await _userRepository.GetByIdAsync(requestedByUserId);
+        if (!string.IsNullOrWhiteSpace(createdTenantId) && _provisioningQueue != null)
+        {
+            await _provisioningQueue.EnqueueAsync(createdTenantId, requestedByUserId, adminUser?.FullName ?? "SuperAdmin");
+        }
         await LogActivityAsync(requestedByUserId, adminUser?.FullName ?? "SuperAdmin", "SuperAdmin", "Create School", $"Created school: {school.SchoolName} ({school.SchoolCode})");
 
         return MapToSchoolResponseDto(school, new List<Admin>());
@@ -349,7 +374,9 @@ public class SuperAdminService : ISuperAdminService
             Address = dto.Address?.Trim(),
             Phone = dto.Phone?.Trim(),
             Email = cleanEmail,
-            Website = dto.Website?.Trim(),
+            Website = string.IsNullOrWhiteSpace(dto.Website)
+                ? $"https://{cleanCode}.sms.portal"
+                : dto.Website.Trim(),
             PrincipalName = dto.PrincipalName?.Trim(),
             Status = string.IsNullOrWhiteSpace(dto.Status) ? "Active" : dto.Status,
             CreatedAt = DateTime.UtcNow
@@ -364,6 +391,7 @@ public class SuperAdminService : ISuperAdminService
             try
             {
                 tenantId = Guid.NewGuid().ToString("N");
+                var dbName = _connectionResolver?.BuildSafeDatabaseName("SMS", cleanCode, school.SchoolName);
                 var tenant = new AppTenantInfo
                 {
                     Id = tenantId,
@@ -371,11 +399,18 @@ public class SuperAdminService : ISuperAdminService
                     Name = school.SchoolName,
                     CompanyName = school.SchoolName,
                     PrimaryColor = "#0284c7",
-                    IsActive = school.Status == "Active",
+                    DatabaseName = dbName,
+                    ApplicationType = "SMS",
+                    ProvisioningStatus = _provisioningQueue != null ? "Pending" : "Completed",
+                    IsActive = _provisioningQueue == null && school.Status == "Active",
                     CreatedAt = DateTime.UtcNow
                 };
                 await _tenantStore.AppTenants.AddAsync(tenant);
                 await _tenantStore.SaveChangesAsync();
+                if (_dbContext != null)
+                {
+                    _dbContext.Entry(school).Property("TenantId").CurrentValue = tenantId;
+                }
             }
             catch { }
         }
@@ -434,8 +469,21 @@ public class SuperAdminService : ISuperAdminService
 
         await _saRepository.SaveChangesAsync();
 
+        if (!string.IsNullOrWhiteSpace(tenantId) && _dbContext != null && _rbacBackfill != null)
+        {
+            try
+            {
+                await _rbacBackfill.BackfillTenantAsync(_dbContext, tenantId);
+            }
+            catch { }
+        }
+
         // 3. Log Audit Activity
         var adminUser = await _userRepository.GetByIdAsync(requestedByUserId);
+        if (!string.IsNullOrWhiteSpace(tenantId) && _provisioningQueue != null)
+        {
+            await _provisioningQueue.EnqueueAsync(tenantId, requestedByUserId, adminUser?.FullName ?? "SuperAdmin");
+        }
         await LogActivityAsync(
             requestedByUserId,
             adminUser?.FullName ?? "SuperAdmin",

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos;
 using SMS.Api.Services.Interfaces;
 
@@ -24,6 +25,7 @@ namespace SMS.Api.Controllers
         // Stats
         // ==========================================
         [HttpGet("stats")]
+        [RequirePermission("staff.training.faculty_training.view")]
         public async Task<ActionResult<TrainingDashboardStatsDto>> GetDashboardStats()
         {
             var stats = await _service.GetDashboardStatsAsync();
@@ -34,6 +36,7 @@ namespace SMS.Api.Controllers
         // Workshops
         // ==========================================
         [HttpGet("workshops")]
+        [RequirePermission("staff.training.faculty_training.view")]
         public async Task<ActionResult<List<WorkshopResponseDto>>> GetAllWorkshops()
         {
             var workshops = await _service.GetAllWorkshopsAsync();
@@ -41,6 +44,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("workshops/{id:int}")]
+        [RequirePermission("staff.training.faculty_training.view")]
         public async Task<ActionResult<WorkshopResponseDto>> GetWorkshopById(int id)
         {
             var workshop = await _service.GetWorkshopByIdAsync(id);
@@ -52,6 +56,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("workshops")]
+        [RequirePermission("staff.training.faculty_training.create")]
         public async Task<ActionResult<WorkshopResponseDto>> CreateWorkshop([FromBody] CreateWorkshopDto dto)
         {
             var result = await _service.CreateWorkshopAsync(dto);
@@ -59,6 +64,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPut("workshops/{id:int}")]
+        [RequirePermission("staff.training.faculty_training.edit")]
         public async Task<ActionResult<WorkshopResponseDto>> UpdateWorkshop(int id, [FromBody] UpdateWorkshopDto dto)
         {
             var result = await _service.UpdateWorkshopAsync(id, dto);
@@ -66,6 +72,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("workshops/{id:int}")]
+        [RequirePermission("staff.training.faculty_training.delete")]
         public async Task<IActionResult> DeleteWorkshop(int id)
         {
             await _service.DeleteWorkshopAsync(id);
@@ -76,6 +83,7 @@ namespace SMS.Api.Controllers
         // Assessments
         // ==========================================
         [HttpGet("assessments")]
+        [RequirePermission("staff.training.faculty_training.view")]
         public async Task<ActionResult<List<AssessmentResponseDto>>> GetAllAssessments()
         {
             var assessments = await _service.GetAllAssessmentsAsync();
@@ -83,6 +91,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("assessments/{id:int}")]
+        [RequirePermission("staff.training.faculty_training.view")]
         public async Task<ActionResult<AssessmentResponseDto>> GetAssessmentById(int id)
         {
             var assessment = await _service.GetAssessmentByIdAsync(id);
@@ -94,6 +103,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("assessments")]
+        [RequirePermission("staff.training.faculty_training.create")]
         public async Task<ActionResult<AssessmentResponseDto>> CreateAssessment([FromBody] CreateAssessmentDto dto)
         {
             var result = await _service.CreateAssessmentAsync(dto);
@@ -101,6 +111,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPut("assessments/{id:int}")]
+        [RequirePermission("staff.training.faculty_training.edit")]
         public async Task<ActionResult<AssessmentResponseDto>> UpdateAssessment(int id, [FromBody] UpdateAssessmentDto dto)
         {
             var result = await _service.UpdateAssessmentAsync(id, dto);
@@ -108,6 +119,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("assessments/{id:int}")]
+        [RequirePermission("staff.training.faculty_training.delete")]
         public async Task<IActionResult> DeleteAssessment(int id)
         {
             await _service.DeleteAssessmentAsync(id);
@@ -118,6 +130,7 @@ namespace SMS.Api.Controllers
         // Participations / Registrations
         // ==========================================
         [HttpPost("workshops/{id:int}/register")]
+        [RequirePermission("staff.training.faculty_training.edit")]
         public async Task<ActionResult<ParticipationResponseDto>> RegisterParticipant(int id, [FromBody] RegisterParticipantDto dto)
         {
             var result = await _service.RegisterParticipantAsync(id, dto);
@@ -125,6 +138,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("workshops/{id:int}/grade")]
+        [RequirePermission("staff.training.faculty_training.edit")]
         public async Task<ActionResult<ParticipationResponseDto>> GradeParticipant(int id, [FromBody] GradeParticipationDto dto)
         {
             var result = await _service.GradeParticipantAsync(id, dto);
@@ -135,6 +149,7 @@ namespace SMS.Api.Controllers
         // Assessment Candidates
         // ==========================================
         [HttpGet("assessments/{id:int}/candidates")]
+        [RequirePermission("staff.training.faculty_training.view")]
         public async Task<ActionResult<List<AssessmentCandidateResponseDto>>> GetCandidates(int id)
         {
             var result = await _service.GetCandidatesByAssessmentIdAsync(id);
@@ -142,6 +157,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("assessments/{id:int}/candidates")]
+        [RequirePermission("staff.training.faculty_training.edit")]
         public async Task<ActionResult<List<AssessmentCandidateResponseDto>>> AssignCandidates(int id, [FromBody] AssignAssessmentCandidatesDto dto)
         {
             var result = await _service.AssignAssessmentCandidatesAsync(id, dto);
@@ -149,6 +165,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("assessments/{id:int}/grade")]
+        [RequirePermission("staff.training.faculty_training.edit")]
         public async Task<ActionResult<AssessmentCandidateResponseDto>> GradeCandidate(int id, [FromBody] GradeAssessmentCandidateDto dto)
         {
             var result = await _service.GradeAssessmentCandidateAsync(id, dto);
@@ -236,6 +253,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("workshops/{id:int}/attendance")]
+        [RequirePermission("staff.training.faculty_training.edit")]
         public async Task<ActionResult<WorkshopResponseDto>> RecordWorkshopAttendance(int id, [FromBody] RecordWorkshopAttendanceDto dto)
         {
             var result = await _service.RecordWorkshopAttendanceAsync(id, dto);
@@ -243,6 +261,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("assessments/{id:int}/publish-results")]
+        [RequirePermission("staff.training.faculty_training.publish")]
         public async Task<ActionResult<AssessmentResponseDto>> PublishAssessmentResults(int id, [FromBody] PublishAssessmentResultsDto dto)
         {
             var result = await _service.PublishAssessmentResultsAsync(id, dto);
@@ -253,6 +272,7 @@ namespace SMS.Api.Controllers
         // Certificates Registry
         // ==========================================
         [HttpGet("certificates")]
+        [RequirePermission("staff.training.faculty_training.view")]
         public async Task<ActionResult<List<IssuedCertificateResponseDto>>> GetIssuedCertificates()
         {
             var result = await _service.GetIssuedCertificatesAsync();
@@ -260,6 +280,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("certificates/{certNo}")]
+        [RequirePermission("staff.training.faculty_training.view")]
         public async Task<ActionResult<IssuedCertificateResponseDto>> GetCertificateByNo(string certNo)
         {
             var result = await _service.GetCertificateByNoAsync(certNo);
@@ -274,6 +295,7 @@ namespace SMS.Api.Controllers
         // Development Reports
         // ==========================================
         [HttpGet("reports/summary")]
+        [RequirePermission("staff.training.faculty_training.view")]
         public async Task<ActionResult<DevelopmentReportsSummaryDto>> GetReportsSummary()
         {
             var result = await _service.GetDevelopmentReportsSummaryAsync();
@@ -281,6 +303,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("reports/export")]
+        [RequirePermission("staff.training.faculty_training.export")]
         public async Task<IActionResult> ExportReports()
         {
             var csv = await _service.ExportReportsCsvAsync();
@@ -292,6 +315,7 @@ namespace SMS.Api.Controllers
         // Staff Development View
         // ==========================================
         [HttpGet("employees")]
+        [RequirePermission("staff.training.faculty_training.view")]
         public async Task<ActionResult<List<FacultyStaffDropdownDto>>> GetStaffDropdown()
         {
             var result = await _service.GetStaffDropdownAsync();
@@ -299,6 +323,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("employees/{id:int}/logs")]
+        [RequirePermission("staff.training.faculty_training.view")]
         public async Task<ActionResult<StaffDevelopmentProfileDto>> GetStaffDevelopmentProfile(int id)
         {
             var result = await _service.GetStaffDevelopmentProfileAsync(id);

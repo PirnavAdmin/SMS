@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos.Transport.Operations;
 
@@ -27,7 +28,7 @@ namespace SMS.Api.Controllers.Transport
 
         [HttpGet("operations/{assignmentId}")]
         [HttpGet("operations/{assignmentId}/details")]
-        [Authorize]
+        [RequirePermission("transport.operations.trips_gps.view")]
         public async Task<IActionResult> GetOperationDetails(long assignmentId)
         {
             try
@@ -56,7 +57,7 @@ namespace SMS.Api.Controllers.Transport
         }
 
         [HttpGet("vehicle-trips")]
-        [Authorize]
+        [RequirePermission("transport.operations.trips_gps.view")]
         public async Task<IActionResult> GetVehicleTrips(
             [FromQuery] string? search,
             [FromQuery] string? routeId,
@@ -162,7 +163,7 @@ namespace SMS.Api.Controllers.Transport
         }
 
         [HttpGet("gps-tracking")]
-        [Authorize]
+        [RequirePermission("transport.operations.trips_gps.view")]
         public async Task<IActionResult> GetGpsTracking([FromQuery] string? search)
         {
             try

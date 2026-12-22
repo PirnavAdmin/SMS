@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Transport.PickupPoint;
 using SMS.Api.Services.Interfaces;
 
@@ -18,6 +19,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet]
+        [RequirePermission("transport.masters.routes_pickups.view")]
         public async Task<IActionResult> GetAll([FromQuery] PickupPointFilterDto filter)
         {
             var result = await _service.GetAllAsync(filter);
@@ -25,6 +27,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("{id}")]
+        [RequirePermission("transport.masters.routes_pickups.view")]
         public async Task<IActionResult> GetById(string id)
         {
             var result = await _service.GetByIdOrNameAsync(id);
@@ -34,6 +37,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost]
+        [RequirePermission("transport.masters.routes_pickups.create")]
         public async Task<IActionResult> Create([FromBody] CreatePickupPointDto dto)
         {
             var id = await _service.CreateAsync(dto, null);
@@ -48,6 +52,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPut("{id}")]
+        [RequirePermission("transport.masters.routes_pickups.edit")]
         public async Task<IActionResult> Update(
             string id,
             [FromBody] UpdatePickupPointDto dto)
@@ -80,6 +85,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("{id}")]
+        [RequirePermission("transport.masters.routes_pickups.delete")]
         public async Task<IActionResult> Delete(string id)
         {
             var existing = await _service.GetByIdOrNameAsync(id);

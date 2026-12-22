@@ -1075,9 +1075,13 @@ namespace SMS.Api.Services.Implementations.Settings
         {
             var query = _context.AuditLogs.AsQueryable();
 
-            if (schoolId.HasValue && schoolId.Value > 0)
+            bool isSuperAdminCaller = string.Equals(currentUserRole, "SuperAdmin", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(currentUserRole, "Super Admin", StringComparison.OrdinalIgnoreCase);
+
+            if (!isSuperAdminCaller)
             {
-                query = query.Where(a => a.SchoolId == schoolId.Value || a.SchoolId == null);
+                // Never expose platform SuperAdmin audit logs in a school Admin's audit view.
+                query = query.Where(a => a.UserRole == null || (a.UserRole != "SuperAdmin" && a.UserRole != "Super Admin"));
             }
 
             var logs = await query

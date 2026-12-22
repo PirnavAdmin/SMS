@@ -335,73 +335,166 @@ export const normalizeRoleForRbac = (roleStr: string): Role => {
   return "Staff";
 };
 
+export const MODULE_PERMISSION_PREFIXES: Record<string, string[]> = {
+  dashboard: ["dashboard."],
+  "virtual-id": ["students.directory.virtual_id."],
+  "ai-assistant": ["ai_assistant."],
+  students: ["students.directory.student_list."],
+  staff: ["staff."],
+  admissions: ["admissions."],
+  "student-promotion": ["students.lifecycle.promotion."],
+  certificates: ["students.certificates."],
+  "transfer-certificates": ["students.certificates.transfer_certificates."],
+  alumni: ["students.alumni."],
+  academics: ["academics."],
+  "academic-dashboard": ["academics.overview.academic_dashboard."],
+  "academic-class": ["academics.classes."],
+  subjects: ["academics.subjects."],
+  curriculum: ["academics.curriculum."],
+  attendance: ["attendance."],
+  timetable: ["academics.timetable."],
+  examination: [
+    "examination.setup.",
+    "examination.schedule.",
+    "examination.results.results_verification.",
+    "examination.grading.",
+  ],
+  "marks-entry": ["examination.evaluation."],
+  "report-cards": ["examination.results.report_cards."],
+  homework: ["homework."],
+  fees: ["finance."],
+  finance: ["finance."],
+  "finance-dashboard": ["finance.dashboard."],
+  "finance-fee-setup": ["finance.masters.fee_heads.", "finance.masters.fee_structures.", "finance.masters.fee_schedules."],
+  "finance-student-fees": ["finance.fee_collection.due_fees.", "finance.masters.fee_structures."],
+  "finance-fee-collection": ["finance.fee_collection.collection_list.", "finance.fee_collection.receipts."],
+  "finance-concessions": ["finance.masters.concessions_scholarships.", "finance.refunds."],
+  "finance-ledger": ["finance.ledger."],
+  "finance-reports": ["finance.reports."],
+  uniforms: ["uniform."],
+  uniform: ["uniform."],
+  "uniform-dashboard": ["uniform.dashboard."],
+  "uniform-masters": ["uniform.masters.", "uniform.fees."],
+  "uniform-student-uniform": ["uniform.operations."],
+  "uniform-reports": ["uniform.reports."],
+  library: ["library."],
+  "librarian-attendance": ["library.operations."],
+  "library-timetable": ["library.operations."],
+  transport: ["transport."],
+  "transport-dashboard": ["transport.dashboard."],
+  "transport-setup": ["transport.masters."],
+  "transport-operations": ["transport.operations."],
+  "transport-reports": ["transport.reports."],
+  "driver-profile": ["transport.operations."],
+  hostel: ["hostel."],
+  "hostel-dashboard": ["hostel.dashboard."],
+  "hostel-masters": ["hostel.masters."],
+  "hostel-student-hostel": ["hostel.operations.", "hostel.outpass."],
+  "hostel-reports": ["hostel.reports."],
+  health: ["health."],
+  "health-dashboard": ["health.dashboard."],
+  "health-profiles": ["health.profiles."],
+  "health-clinical": ["health.clinical."],
+  "health-admin": ["health.admin."],
+  "staff-directory": ["staff.directory.staff_list."],
+  "teacher-profile": ["staff.directory.self_profile."],
+  "staff-attendance": ["attendance.staff."],
+  "staff-leave": ["staff.leave."],
+  "staff-requests": ["staff.letters."],
+  "staff-letters": ["staff.letters."],
+  "staff-payroll": ["staff.payroll.payroll_engine."],
+  "staff-my-payslips": ["staff.payroll.my_payslips."],
+  inventory: ["inventory."],
+  communication: ["communication."],
+  events: ["events."],
+  sports: ["sports."],
+  "sports-dashboard": ["sports.dashboard."],
+  "sports-master": ["sports.masters."],
+  "sports-coaches": ["sports.masters."],
+  "sports-equipment": ["sports.masters."],
+  "sports-registration": ["sports.operations.registrations_teams_events."],
+  "sports-teams": ["sports.operations.registrations_teams_events."],
+  "sports-events": ["sports.operations.registrations_teams_events."],
+  "sports-timetable": ["sports.operations.timetable_attendance_results."],
+  "sports-attendance": ["sports.operations.timetable_attendance_results."],
+  "sports-results": ["sports.operations.timetable_attendance_results."],
+  "sports-incidents": ["sports.operations.timetable_attendance_results."],
+  "sports-reports": ["sports.reports."],
+  canteen: ["canteen."],
+  "canteen-dashboard": ["canteen.dashboard."],
+  "canteen-orders": ["canteen.orders."],
+  "canteen-kitchen": ["canteen.orders."],
+  "canteen-verify": ["canteen.orders."],
+  "canteen-menu": ["canteen.menu."],
+  "canteen-inventory": ["canteen.inventory."],
+  "canteen-stock-requests": ["canteen.inventory."],
+  "canteen-outlets": ["canteen.admin."],
+  "canteen-reports": ["canteen.admin."],
+  reports: ["reports."],
+  users: ["users."],
+  roles: ["users.rbac."],
+  settings: ["settings."],
+  training: ["staff.training."],
+  "superadmin-dashboard": ["superadmin.platform.dashboard."],
+  "superadmin-schools": ["superadmin.platform.schools_tenants."],
+  "superadmin-subscriptions": ["superadmin.platform.packages_domains."],
+  "superadmin-domains": ["superadmin.platform.packages_domains."],
+  "superadmin-transactions": ["superadmin.platform.packages_domains."],
+  "superadmin-metrics": ["superadmin.platform.dashboard."],
+  "superadmin-tickets": ["superadmin.platform.tickets_audit_profile."],
+  "superadmin-audit": ["superadmin.platform.tickets_audit_profile."],
+  "superadmin-profile": ["superadmin.platform.tickets_audit_profile."],
+};
+
 export const hasModuleAccess = (
-  role: any,
+  _role: any,
   moduleId: ModuleId | string,
+  dynamicPermissions?: string[],
+  permissionsLoaded?: boolean,
+  allowRoleFallback?: boolean,
 ): boolean => {
-  const lookupRole = normalizeRoleForRbac(role);
+  if ((allowRoleFallback && permissionsLoaded) || (dynamicPermissions === undefined && permissionsLoaded === undefined)) {
+    const lookupRole = normalizeRoleForRbac(_role);
+    const allowed = ROLE_PERMISSIONS[lookupRole] || [];
+    if (allowed.includes(moduleId as ModuleId)) return true;
+    const baseId =
+      moduleId === "roles" ? "users"
+      : moduleId === "chat" || moduleId === "meetings" ? "communication"
+      : moduleId === "academic-curriculum" ? "curriculum"
+      : moduleId === "library-timetable" ? "library"
+      : moduleId.startsWith("sports-") ? "sports"
+      : moduleId.startsWith("canteen-") ? "canteen"
+      : moduleId.startsWith("finance-") ? "finance"
+      : moduleId.startsWith("hostel-") ? "hostel"
+      : moduleId.startsWith("transport-") ? "transport"
+      : moduleId.startsWith("uniform-") ? "uniforms"
+      : moduleId.startsWith("health-") ? "health"
+      : moduleId;
+    return allowed.includes(baseId as ModuleId);
+  }
 
-  // Strictly role-specific screens
-  if (moduleId === "warden-profile") {
-    return lookupRole === "Hostel Warden";
-  }
-  if (moduleId === "librarian-attendance" || moduleId === "library-attendance") {
-    return lookupRole === "Librarian";
-  }
-  if (moduleId === "driver-attendance" || moduleId === "driver-leave" || moduleId === "driver-payslips" || moduleId === "driver-profile") {
-    return lookupRole === "Driver";
+  // Never fall back to client-side ROLE_PERMISSIONS when permissions are not hydrated
+  if (!permissionsLoaded || !Array.isArray(dynamicPermissions)) {
+    return false;
   }
 
-  if (moduleId === "transfer-certificates") moduleId = "certificates";
-  if (moduleId === "library-timetable") moduleId = "library";
-  if (moduleId === "academic-curriculum") moduleId = "curriculum";
-  if (moduleId.startsWith("sports-")) {
-    if (lookupRole === "Student" || lookupRole === "Parent") {
-      return [
-        "sports-dashboard",
-        "sports-registration",
-        "sports-teams",
-        "sports-events",
-        "sports-timetable",
-        "sports-results",
-        "sports-incidents",
-      ].includes(moduleId);
-    }
-    if (lookupRole === "Teacher") {
-      return [
-        "sports-dashboard",
-        "sports-master",
-        "sports-coaches",
-        "sports-registration",
-        "sports-teams",
-        "sports-events",
-        "sports-timetable",
-        "sports-attendance",
-        "sports-results",
-        "sports-incidents",
-      ].includes(moduleId);
-    }
-    if (lookupRole === "Sports Coach") {
-      return moduleId !== "sports-reports";
-    }
-    moduleId = "sports";
-  }
-  if (moduleId.startsWith("canteen-")) {
-    const allowedModules =
-      ROLE_PERMISSIONS[lookupRole] || ROLE_PERMISSIONS["Staff"] || [];
-    return allowedModules.includes("canteen") || allowedModules.includes(moduleId as ModuleId);
-  }
-  if (moduleId === "teacher-profile" || moduleId === "teacher-my-profile" || moduleId === "staff-my-payslips" || moduleId === "teacher-payslips") moduleId = "staff";
-  if (moduleId === "roles") moduleId = "users";
-  if (moduleId === "chat" || moduleId === "meetings") moduleId = "communication";
-  const preserveFullId = moduleId === "student-promotion" || moduleId === "marks-entry" || moduleId === "report-cards" || moduleId === "virtual-id";
-  const baseModule = (preserveFullId ? moduleId : moduleId.split("-")[0]) as ModuleId;
-  const allowedModules =
-    ROLE_PERMISSIONS[lookupRole] || ROLE_PERMISSIONS["Staff"] || [];
-  return (
-    allowedModules.includes(baseModule) ||
-    allowedModules.includes(moduleId as ModuleId)
-  );
+  const normalizedId = MODULE_PERMISSION_PREFIXES[moduleId]
+    ? moduleId
+    : moduleId === "roles" ? "users"
+    : moduleId === "chat" || moduleId === "meetings" ? "communication"
+    : moduleId === "academic-curriculum" ? "curriculum"
+    : moduleId === "library-timetable" ? "library"
+    : moduleId.startsWith("sports-") ? "sports"
+    : moduleId.startsWith("canteen-") ? "canteen"
+    : moduleId.startsWith("finance-") ? "finance"
+    : moduleId.startsWith("hostel-") ? "hostel"
+    : moduleId.startsWith("transport-") ? "transport"
+    : moduleId.startsWith("uniform-") ? "uniforms"
+    : moduleId.startsWith("health-") ? "health"
+    : moduleId;
+
+  const prefixes = MODULE_PERMISSION_PREFIXES[normalizedId] || [`${normalizedId.split("-")[0]}.`];
+  return prefixes.some((prefix) => dynamicPermissions.some((p) => p.startsWith(prefix)));
 };
 
 /**

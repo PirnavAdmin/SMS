@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useAuth, normalizeUserRole } from "../../../context/AuthContext";
 import { useToast } from "../../../context/ToastContext";
+import { usePermission } from "../../common/PermissionGate";
 import {
   validateCircularHeadline,
   validateMessageContent,
@@ -384,16 +385,16 @@ function getUnitStatusBadge(status: string): string {
 export const CurriculumSyllabusView: React.FC = () => {
   const { role, user } = useAuth();
   const { addToast } = useToast();
+  const { can } = usePermission();
 
   const normalizedRole = normalizeUserRole(user?.role || role).toLowerCase();
   const isViewOnly =
     normalizedRole === "student" || normalizedRole === "parent";
   const canManage =
     !isViewOnly &&
-    (normalizedRole === "admin" ||
-      normalizedRole === "super admin" ||
-      normalizedRole === "principal" ||
-      normalizedRole === "teacher");
+    (can("academics.curriculum.syllabus.create") ||
+      can("academics.curriculum.syllabus.edit") ||
+      can("academics.curriculum.syllabus.delete"));
 
   const wards = useParentWards();
   const [selectedWardIdx, setSelectedWardIdx] = useState(0);

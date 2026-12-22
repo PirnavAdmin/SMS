@@ -2,6 +2,7 @@ namespace SMS.Api.Controllers;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos;
 using SMS.Api.Services.Interfaces;
 using System.Threading.Tasks;
@@ -25,6 +26,7 @@ public class LeaveManagementController : ControllerBase
         Ok(new { success = true, data = await _schoolService.GetAllLeaveTypesAsync() });
 
     [HttpPost("leave-types")]
+    [RequirePermission("staff.leave.leave_management.configure")]
     public async Task<IActionResult> CreateLeaveType([FromBody] LeaveTypeConfigDto dto) =>
         Ok(new { success = true, message = "Leave type configured successfully.", data = await _schoolService.CreateLeaveTypeAsync(dto) });
 
@@ -38,10 +40,12 @@ public class LeaveManagementController : ControllerBase
         Ok(new { success = true, message = "Leave application submitted successfully.", data = await _schoolService.SubmitLeaveApplicationAsync(dto) });
 
     [HttpPut("leave-applications/{id:int}/status")]
+    [RequirePermission("staff.leave.leave_management.approve")]
     public async Task<IActionResult> UpdateLeaveStatus(int id, [FromBody] UpdateLeaveStatusRequest request) =>
         Ok(new { success = true, message = $"Leave application {request.Status.ToLower()} successfully.", data = await _schoolService.UpdateLeaveStatusAsync(id, request.Status, request.ApproverRemarks, request.ApprovedBy) });
 
     [HttpDelete("leave-applications/{id:int}")]
+    [RequirePermission("staff.leave.leave_management.delete")]
     public async Task<IActionResult> DeleteLeaveApplication(int id)
     {
         await _schoolService.DeleteLeaveApplicationAsync(id);
@@ -59,10 +63,12 @@ public class LeaveManagementController : ControllerBase
         Ok(new { success = true, data = await _schoolService.GetAllHolidaysAsync() });
 
     [HttpPost("holidays")]
+    [RequirePermission("events.calendar.events_holidays.create")]
     public async Task<IActionResult> CreateHoliday([FromBody] HolidayCalendarDto dto) =>
         Ok(new { success = true, message = "Holiday added successfully.", data = await _schoolService.CreateHolidayAsync(dto) });
 
     [HttpDelete("holidays/{id:int}")]
+    [RequirePermission("events.calendar.events_holidays.delete")]
     public async Task<IActionResult> DeleteHoliday(int id)
     {
         await _schoolService.DeleteHolidayAsync(id);

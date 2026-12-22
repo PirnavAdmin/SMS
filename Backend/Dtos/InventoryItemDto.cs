@@ -55,11 +55,11 @@ namespace SMS.Api.Dtos
 
         [Range(0, 1000000, ErrorMessage = "Quantity must be between 0 and 1,000,000.")]
         [JsonPropertyName("quantity")]
-        [JsonConverter(typeof(FlexibleLongConverter))]
+        [JsonConverter(typeof(FlexibleIntConverter))]
         public int Quantity { get; set; } = 10;
 
         [JsonPropertyName("stockQty")]
-        [JsonConverter(typeof(FlexibleLongConverter))]
+        [JsonConverter(typeof(FlexibleIntConverter))]
         public int StockQtyAlias
         {
             get => Quantity;

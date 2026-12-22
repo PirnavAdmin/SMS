@@ -14,6 +14,7 @@ import { useToast } from '../../../context/ToastContext';
 import { apiClient } from '../../../api/client';
 import { printPayslip as printPayslipTemplate } from '../../../utils/payslipTemplate';
 import { LoadingSpinner } from '../../common/LoadingSpinner';
+import { usePermission } from '../../common/PermissionGate';
 
 type MainTab = 'dashboard' | 'config' | 'structures' | 'processing' | 'payslips' | 'reports';
 type ConfigTab = 'general' | 'components' | 'leave' | 'attendance' | 'deductions' | 'cycle' | 'overtime' | 'settings';
@@ -258,10 +259,19 @@ export const StaffPayrollView: React.FC<StaffPayrollViewProps> = ({ initialTab, 
     earlyExit: { type: 'Percentage', value: 50 }
   });
 
-  const canView = ['Admin', 'Principal', 'HR', 'Accountant'].includes(role);
-  const canManage = ['Admin', 'Principal', 'HR'].includes(role);
-  const canProcess = ['Admin', 'HR', 'Accountant'].includes(role);
-  const canUnlock = ['Admin', 'Principal'].includes(role);
+  const { can, canAny } = usePermission();
+  const canView = can('staff.payroll.payroll_engine.view');
+  const canManage = canAny([
+    'staff.payroll.payroll_engine.create',
+    'staff.payroll.payroll_engine.edit',
+    'staff.payroll.payroll_engine.delete',
+  ]);
+  const canProcess = canAny([
+    'staff.payroll.payroll_engine.create',
+    'staff.payroll.payroll_engine.publish',
+    'staff.payroll.payroll_engine.pay',
+  ]);
+  const canUnlock = can('staff.payroll.payroll_engine.approve');
 
   const activeConfig = data.payrollConfigurations.find(c => c.status === 'Active' && c.branch === selectedBranch) || data.payrollConfigurations[0];
 

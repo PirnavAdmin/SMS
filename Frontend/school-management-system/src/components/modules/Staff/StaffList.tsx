@@ -110,7 +110,13 @@ export const StaffList: React.FC<{
   initialCategory?: string;
   onNavigate?: (module: string) => void;
 }> = ({ initialCategory, onNavigate }) => {
-  const { role, selectedBranch } = useAuth();
+  const { role, selectedBranch, hasPermission } = useAuth();
+  const canCreateStaff = hasPermission("staff.directory.staff_list.create");
+  const canEditStaff = hasPermission("staff.directory.staff_list.edit");
+  const canDeleteStaff = hasPermission("staff.directory.staff_list.delete");
+  const canExportStaff = hasPermission("staff.directory.staff_list.export");
+  const canImportStaff = hasPermission("staff.directory.staff_list.import");
+  const canApproveLetters = hasPermission("staff.letters.staff_letters.approve");
 
   const {
     staff = [],
@@ -969,32 +975,38 @@ export const StaffList: React.FC<{
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            onClick={openBulkModal}
-            className="px-4 py-2.5 rounded-2xl btn-glass-secondary text-slate-700 dark:text-slate-300 text-xs font-bold shadow-xs flex items-center gap-2 transition-all cursor-pointer active:scale-95"
-          >
-            <Upload className="w-4 h-4 text-sky-600 dark:text-sky-400" /> Upload Excel
-          </button>
-          <button
-            onClick={handleExportStaffExcel}
-            disabled={isExporting}
-            className="px-4 py-2.5 flex items-center gap-2 rounded-2xl text-xs font-bold btn-glass-pill text-emerald-600 dark:text-emerald-400 transition-all shadow-xs cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed active:scale-95"
-            title="Download tabbed Excel directory report"
-          >
-            {isExporting ? (
-              <Loader2 className="w-4 h-4 animate-spin text-emerald-600 dark:text-emerald-400" />
-            ) : (
-              <Download className="w-4 h-4" />
-            )}
-            <span>{isExporting ? "Downloading..." : "Download"}</span>
-          </button>
-          <button
-            onClick={openStaffRegistration}
-            className="px-5 py-2.5 rounded-2xl btn-glass-primary text-white text-xs font-bold shadow-lg flex items-center gap-2 transition-all cursor-pointer active:scale-95"
-          >
-            <Plus className="w-4 h-4" />
-            Add Staff
-          </button>
+          {canImportStaff && (
+            <button
+              onClick={openBulkModal}
+              className="px-4 py-2.5 rounded-2xl btn-glass-secondary text-slate-700 dark:text-slate-300 text-xs font-bold shadow-xs flex items-center gap-2 transition-all cursor-pointer active:scale-95"
+            >
+              <Upload className="w-4 h-4 text-sky-600 dark:text-sky-400" /> Upload Excel
+            </button>
+          )}
+          {canExportStaff && (
+            <button
+              onClick={handleExportStaffExcel}
+              disabled={isExporting}
+              className="px-4 py-2.5 flex items-center gap-2 rounded-2xl text-xs font-bold btn-glass-pill text-emerald-600 dark:text-emerald-400 transition-all shadow-xs cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed active:scale-95"
+              title="Download tabbed Excel directory report"
+            >
+              {isExporting ? (
+                <Loader2 className="w-4 h-4 animate-spin text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              <span>{isExporting ? "Downloading..." : "Download"}</span>
+            </button>
+          )}
+          {canCreateStaff && (
+            <button
+              onClick={openStaffRegistration}
+              className="px-5 py-2.5 rounded-2xl btn-glass-primary text-white text-xs font-bold shadow-lg flex items-center gap-2 transition-all cursor-pointer active:scale-95"
+            >
+              <Plus className="w-4 h-4" />
+              Add Staff
+            </button>
+          )}
         </div>
       </div>
 
@@ -1422,17 +1434,19 @@ export const StaffList: React.FC<{
                           >
                             <Eye className="w-4 h-4" />
                           </button>
-                          <button
-                            onClick={() => {
-                              setStaffToEdit(st);
-                              setIsAddOpen(true);
-                            }}
-                            className="w-8 h-8 rounded-xl btn-glass-secondary flex items-center justify-center text-brand-600 active:scale-90 transition-transform cursor-pointer"
-                            title={`Edit Basic Details - ${st.firstName} ${st.lastName}`}
-                          >
-                            <Edit className="w-4 h-4" />
-                          </button>
-                          {(() => {
+                          {canEditStaff && (
+                            <button
+                              onClick={() => {
+                                setStaffToEdit(st);
+                                setIsAddOpen(true);
+                              }}
+                              className="w-8 h-8 rounded-xl btn-glass-secondary flex items-center justify-center text-brand-600 active:scale-90 transition-transform cursor-pointer"
+                              title={`Edit Basic Details - ${st.firstName} ${st.lastName}`}
+                            >
+                              <Edit className="w-4 h-4" />
+                            </button>
+                          )}
+                          {canApproveLetters && (() => {
                             const pendingReq = staffRequests.find(
                               (r) => r.status === "Pending" && (r.staffId === st.id || r.staffEmpId === st.empId)
                             );
@@ -1448,7 +1462,7 @@ export const StaffList: React.FC<{
                             );
                           })()}
 
-                          {st.status === "Active" ? (
+                          {canEditStaff && (st.status === "Active" ? (
                             <>
                               <button
                                 onClick={() => setStatusConfirmTarget({ staff: st, nextStatus: "Inactive" })}
@@ -1473,15 +1487,17 @@ export const StaffList: React.FC<{
                             >
                               <UserCheck className="w-4 h-4" />
                             </button>
-                          )}
+                          ))}
 
-                          <button
-                            onClick={() => setStaffToDelete(st)}
-                            className="w-8 h-8 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/25 flex items-center justify-center active:scale-90 transition-all cursor-pointer shadow-2xs hover:shadow-rose-500/10"
-                            title={`Delete Record - ${st.firstName} ${st.lastName}`}
-                          >
-                            <Trash2 className="w-4 h-4 text-rose-600 dark:text-rose-400 stroke-[2.2]" />
-                          </button>
+                          {canDeleteStaff && (
+                            <button
+                              onClick={() => setStaffToDelete(st)}
+                              className="w-8 h-8 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/25 flex items-center justify-center active:scale-90 transition-all cursor-pointer shadow-2xs hover:shadow-rose-500/10"
+                              title={`Delete Record - ${st.firstName} ${st.lastName}`}
+                            >
+                              <Trash2 className="w-4 h-4 text-rose-600 dark:text-rose-400 stroke-[2.2]" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

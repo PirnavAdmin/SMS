@@ -59,11 +59,18 @@ export const EventsView: React.FC = () => {
     return schoolEvents || [];
   }, [schoolEvents]);
 
-  const { role, user } = useAuth();
+  const { role, user, dynamicPermissions, permissionsLoaded, permissionsFallback, hasAnyPermission } = useAuth();
   const cleanRole = (role || user?.role || '').toLowerCase().trim();
-  const canManageEvents = cleanRole === 'admin' || cleanRole === 'super admin' || cleanRole === 'superadmin' || cleanRole === 'principal';
+  const canManageEvents = hasAnyPermission([
+    'events.calendar.events_holidays.create',
+    'events.calendar.events_holidays.edit',
+    'events.calendar.events_holidays.delete',
+    'events.calendar.academic_calendar.create',
+    'events.calendar.academic_calendar.edit',
+    'events.calendar.academic_calendar.delete',
+  ]);
   const isStudentOrParentRole = cleanRole === 'student' || cleanRole === 'parent';
-  const canAccessSportsRegistration = hasModuleAccess(role || user?.role || '', 'sports-registration');
+  const canAccessSportsRegistration = hasModuleAccess(role || user?.role || '', 'sports-registration', dynamicPermissions, permissionsLoaded, permissionsFallback);
 
   const { addToast } = useToast();
 

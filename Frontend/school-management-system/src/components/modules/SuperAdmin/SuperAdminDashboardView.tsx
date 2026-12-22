@@ -111,7 +111,9 @@ export const SuperAdminDashboardView: React.FC<SuperAdminDashboardViewProps> = (
   const activeSchools =
     summary?.activeSchools ?? schools.filter((s) => s.status?.toLowerCase() === 'active').length;
   const totalSubscribers =
-    summary?.totalUsers ?? schools.reduce((acc, s) => acc + (s.totalUsersCount || 0), 0);
+    summary != null
+      ? (summary.totalStudents || 0) + (summary.totalStaff || 0) + (summary.totalTeachers || 0)
+      : schools.reduce((acc, s) => acc + (s.totalUsersCount || 0), 0);
 
   const newSchoolsToday = useMemo(() => {
     const today = new Date().toDateString();

@@ -1,6 +1,7 @@
 namespace SMS.Api.Controllers;
 
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos;
 using SMS.Api.Services.Interfaces;
 using System.Threading.Tasks;
@@ -8,7 +9,7 @@ using Microsoft.AspNetCore.Authorization;
 
 [ApiController]
 [Route("api/admissions")]
-[Authorize(Roles = "SuperAdmin,Super Admin,Admin,Principal,Staff,Receptionist")]
+[Authorize]
 [Tags("Admission Applications")]
 public class AdmissionsController : ControllerBase
 {
@@ -20,6 +21,7 @@ public class AdmissionsController : ControllerBase
     }
 
     [HttpGet]
+    [RequirePermission("admissions.applications.application_list.view")]
     public async Task<IActionResult> GetApplications(
         [FromQuery] string? search = null,
         [FromQuery] string? branch = null,
@@ -48,6 +50,7 @@ public class AdmissionsController : ControllerBase
     }
 
     [HttpGet("{id}")]
+    [RequirePermission("admissions.applications.application_list.view")]
     public async Task<IActionResult> GetApplicationById(string id)
     {
         var app = await _schoolService.GetApplicationByIdentifierAsync(id);
@@ -60,6 +63,7 @@ public class AdmissionsController : ControllerBase
     }
 
     [HttpPost]
+    [RequirePermission("admissions.applications.application_list.create")]
     public async Task<IActionResult> SubmitApplication(
         [FromBody] SubmitAdmissionDto dto,
         [FromHeader(Name = "X-Branch-Id")] string? headerBranch = null,
@@ -80,6 +84,7 @@ public class AdmissionsController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [RequirePermission("admissions.applications.application_list.edit")]
     public async Task<IActionResult> UpdateApplication(string id, [FromBody] SubmitAdmissionDto dto)
     {
         var app = await _schoolService.GetApplicationByIdentifierAsync(id);
@@ -92,6 +97,7 @@ public class AdmissionsController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [RequirePermission("admissions.applications.application_list.delete")]
     public async Task<IActionResult> DeleteApplication(string id)
     {
         var app = await _schoolService.GetApplicationByIdentifierAsync(id);
@@ -107,6 +113,7 @@ public class AdmissionsController : ControllerBase
     [HttpPost("{id}/status")]
     [HttpPatch("{id}/status")]
     [HttpPut("{id}/status")]
+    [RequirePermission("admissions.applications.application_list.approve")]
     public async Task<IActionResult> UpdateStatusByRegistrationNo(string id, [FromBody] StatusUpdateDto dto)
     {
         var app = await _schoolService.GetApplicationByIdentifierAsync(id);
@@ -150,6 +157,7 @@ public class AdmissionsController : ControllerBase
     }
 
     [HttpPost("{id}/reject")]
+    [RequirePermission("admissions.applications.application_list.reject")]
     public async Task<IActionResult> RejectApplication(string id)
     {
         var app = await _schoolService.GetApplicationByIdentifierAsync(id);
@@ -163,6 +171,7 @@ public class AdmissionsController : ControllerBase
     }
 
     [HttpGet("{id}/enrollment-eligibility")]
+    [RequirePermission("admissions.applications.application_list.view")]
     public async Task<IActionResult> GetEnrollmentEligibility(string id)
     {
         var app = await _schoolService.GetApplicationByIdentifierAsync(id);
@@ -184,6 +193,7 @@ public class AdmissionsController : ControllerBase
     }
 
     [HttpPost("{id}/enroll")]
+    [RequirePermission("admissions.applications.application_list.enroll")]
     public async Task<IActionResult> EnrollStudent(string id)
     {
         var app = await _schoolService.GetApplicationByIdentifierAsync(id);
@@ -211,6 +221,7 @@ public class AdmissionsController : ControllerBase
     }
 
     [HttpPost("{id}/resend-welcome-email")]
+    [RequirePermission("admissions.applications.application_list.edit")]
     public async Task<IActionResult> ResendWelcomeEmail(string id)
     {
         var result = await _schoolService.ResendParentWelcomeEmailAsync(id);

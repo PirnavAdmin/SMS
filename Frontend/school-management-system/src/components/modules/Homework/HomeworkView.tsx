@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useData } from '../../../context/DataContext';
 import { useAuth } from '../../../context/AuthContext';
+import { usePermission } from '../../common/PermissionGate';
 import { useToast } from '../../../context/ToastContext';
 import { Homework, HomeworkAttachment, Student } from '../../../types';
 import { ConfirmModal } from '../../common/ConfirmModal';
@@ -25,7 +26,11 @@ export const HomeworkView: React.FC = () => {
   const isTeacherRole = (role as any) === 'Teacher' || (role as any) === 'Class Teacher';
 
   // RBAC checks
-  const canModify = isTeacherRole || role === 'Super Admin';
+  const { can } = usePermission();
+  const canCreate = can('homework.assignments.homework_list.create');
+  const canEdit = can('homework.assignments.homework_list.edit');
+  const canDelete = can('homework.assignments.homework_list.delete');
+  const canModify = canCreate || canEdit;
   
   // Match current logged in teacher staff record dynamically from Admin staff database & Assignments
   const dbTeacher = useMemo(() => {
@@ -749,7 +754,7 @@ export const HomeworkView: React.FC = () => {
           </h2>
         </div>
 
-        {canModify ? (
+        {canCreate ? (
           <button
             onClick={handleOpenAdd}
             className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-xs shadow-md flex items-center gap-2 cursor-pointer transition-all shrink-0"
@@ -914,8 +919,7 @@ export const HomeworkView: React.FC = () => {
                             >
                               <Eye className="w-3.5 h-3.5" />
                             </button>
-                            {canModify && (
-                              <>
+                            {canEdit && (
                                 <button
                                   onClick={() => handleOpenEdit(hw)}
                                   className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors cursor-pointer"
@@ -923,6 +927,8 @@ export const HomeworkView: React.FC = () => {
                                 >
                                   <Edit className="w-3.5 h-3.5" />
                                 </button>
+                            )}
+                            {canDelete && (
                                 <button
                                   onClick={() => setDeletingHomework(hw)}
                                   className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 hover:bg-rose-100 dark:hover:bg-rose-900/60 transition-colors cursor-pointer"
@@ -930,7 +936,6 @@ export const HomeworkView: React.FC = () => {
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
-                              </>
                             )}
                           </div>
                         </td>

@@ -53,7 +53,11 @@ const getRegisterKey = (cls: string, sec: string, d: string) => {
 };
 
 export const AttendanceView = () => {
-  const { user, role } = useAuth();
+  const { user, role, hasPermission } = useAuth();
+  const canCreateAttendance = hasPermission('attendance.student.daily_register.create');
+  const canEditAttendance = hasPermission('attendance.student.daily_register.edit');
+  const canUnlockAttendance = hasPermission('attendance.student.daily_register.unlock');
+  const canExportAttendance = hasPermission('attendance.student.daily_register.export');
   const { staff = [], students: allStudents = [], academicClasses = [], studentAttendance = [], holidays = [], saveStudentAttendance, saveBulkStudentAttendance, teacherAssignments = [], timetable = [], periodSettings = [], fetchStudents, fetchStudentAttendanceData } = useData();
   const { addToast } = useToast();
 
@@ -1364,7 +1368,7 @@ export const AttendanceView = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          {!isAggregatedView && (
+          {!isAggregatedView && (canEditAttendance || canUnlockAttendance) && (
             <button
               type="button"
               onClick={() => setIsEditable(!isEditable)}
@@ -1664,26 +1668,30 @@ export const AttendanceView = () => {
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap justify-start lg:justify-end ml-auto">
-                  <button
-                    onClick={() => markAllClass('Present')}
-                    disabled={!isEditable}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-350 font-bold transition-colors disabled:opacity-50 cursor-pointer text-xs whitespace-nowrap"
-                  >
-                    Mark All Present
-                  </button>
-                  <button
-                    onClick={handleExportCSV}
-                    disabled={isDownloading}
-                    className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 dark:bg-sky-955/40 dark:text-sky-350 font-bold transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer text-xs whitespace-nowrap"
-                  >
-                    {isDownloading ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-sky-600 dark:text-sky-400" />
-                    ) : (
-                      <FileSpreadsheet className="w-4 h-4" />
-                    )}
-                    {isDownloading ? 'Downloading...' : 'Download'}
-                  </button>
-                  {isEditable ? (
+                  {(canCreateAttendance || canEditAttendance) && (
+                    <button
+                      onClick={() => markAllClass('Present')}
+                      disabled={!isEditable}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-350 font-bold transition-colors disabled:opacity-50 cursor-pointer text-xs whitespace-nowrap"
+                    >
+                      Mark All Present
+                    </button>
+                  )}
+                  {canExportAttendance && (
+                    <button
+                      onClick={handleExportCSV}
+                      disabled={isDownloading}
+                      className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 dark:bg-sky-955/40 dark:text-sky-350 font-bold transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer text-xs whitespace-nowrap"
+                    >
+                      {isDownloading ? (
+                        <Loader2 className="w-4 h-4 animate-spin text-sky-600 dark:text-sky-400" />
+                      ) : (
+                        <FileSpreadsheet className="w-4 h-4" />
+                      )}
+                      {isDownloading ? 'Downloading...' : 'Download'}
+                    </button>
+                  )}
+                  {(canCreateAttendance || canEditAttendance) && (isEditable ? (
                     <button
                       onClick={handleSaveAttendance}
                       disabled={isSaving}
@@ -1704,7 +1712,7 @@ export const AttendanceView = () => {
                       <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 stroke-[2.5]" />
                       <span>Saved & Locked</span>
                     </button>
-                  )}
+                  ))}
                 </div>
               </div>
  

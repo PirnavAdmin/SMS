@@ -3,6 +3,7 @@ namespace SMS.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Models;
 using System;
@@ -12,7 +13,7 @@ using System.Text;
 using System.Threading.Tasks;
 
 [ApiController]
-[Authorize(Roles = "SuperAdmin,Super Admin,Admin,Principal")]
+[Authorize]
 [Route("api/school-reports")]
 [Tags("School Administration Reports Hub")]
 public class SchoolReportsController : ControllerBase
@@ -29,6 +30,7 @@ public class SchoolReportsController : ControllerBase
     // =========================================================
 
     [HttpGet("dashboard-metrics")]
+    [RequirePermission("reports.school.school_reports.view")]
     public async Task<IActionResult> GetDashboardMetrics()
     {
         int activeStudents = 0;
@@ -65,6 +67,7 @@ public class SchoolReportsController : ControllerBase
     // =========================================================
 
     [HttpGet("filter-options")]
+    [RequirePermission("reports.school.school_reports.view")]
     public async Task<IActionResult> GetFilterOptions()
     {
         int activeStudents = 0;
@@ -126,6 +129,7 @@ public class SchoolReportsController : ControllerBase
     // =========================================================
 
     [HttpGet("data")]
+    [RequirePermission("reports.school.school_reports.view")]
     public async Task<IActionResult> GetReportData(
         [FromQuery] string? module,
         [FromQuery] string? classFilter,
@@ -271,6 +275,7 @@ public class SchoolReportsController : ControllerBase
 
     [HttpGet("print-template")]
     [HttpGet("print")]
+    [RequirePermission("reports.school.school_reports.print")]
     public async Task<IActionResult> GetPrintableReportTemplate(
         [FromQuery] string? module,
         [FromQuery] string? classFilter,
@@ -321,6 +326,7 @@ public class SchoolReportsController : ControllerBase
     // =========================================================
 
     [HttpGet("export-csv")]
+    [RequirePermission("reports.school.school_reports.export")]
     public async Task<IActionResult> ExportFilteredCsv(
         [FromQuery] string? module,
         [FromQuery] string? classFilter,

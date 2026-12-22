@@ -2,6 +2,7 @@ namespace SMS.Api.Controllers.AcademicManagement
 {
     using Microsoft.AspNetCore.Authorization;
     using Microsoft.AspNetCore.Mvc;
+    using SMS.Api.Authorization;
     using SMS.Api.Dtos.AcademicManagement;
     using SMS.Api.Services.Interfaces;
     using System.Threading.Tasks;
@@ -21,32 +22,32 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpGet]
-        [Authorize]
+        [RequirePermission("academics.subjects.subject_master.view")]
         public async Task<IActionResult> GetSubjects([FromQuery] string? search) =>
             Ok(new { success = true, data = await _schoolService.GetAllSubjectsAsync(search) });
 
         [HttpGet("{id:int}")]
-        [Authorize]
+        [RequirePermission("academics.subjects.subject_master.view")]
         public async Task<IActionResult> GetSubjectById(int id) =>
             Ok(new { success = true, data = await _schoolService.GetSubjectByIdAsync(id) });
 
         [HttpGet("dropdown")]
-        [Authorize]
+        [RequirePermission("academics.subjects.subject_master.view")]
         public async Task<IActionResult> GetSubjectsDropdown([FromQuery] string? search) =>
             Ok(new { success = true, data = await _schoolService.GetSubjectsDropdownAsync(search) });
 
         [HttpPost]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.subjects.subject_master.create")]
         public async Task<IActionResult> CreateSubject([FromBody] CreateSubjectDto dto) =>
             Ok(new { success = true, message = "Subject created successfully.", data = await _schoolService.CreateSubjectAsync(dto) });
 
         [HttpPut("{id:int}")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.subjects.subject_master.edit")]
         public async Task<IActionResult> UpdateSubject(int id, [FromBody] CreateSubjectDto dto) =>
             Ok(new { success = true, message = "Subject updated successfully.", data = await _schoolService.UpdateSubjectAsync(id, dto) });
 
         [HttpDelete("{id:int}")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.subjects.subject_master.delete")]
         public async Task<IActionResult> DeleteSubject(int id)
         {
             try

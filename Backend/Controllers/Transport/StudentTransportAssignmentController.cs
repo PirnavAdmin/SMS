@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Transport.StudentTransportAssignment;
 using SMS.Api.Services.Interfaces;
 
@@ -23,6 +24,7 @@ namespace SMS.Api.Controllers
         //---------------------------------------------------------
 
         [HttpGet]
+        [RequirePermission("transport.operations.assignments.view")]
         public async Task<IActionResult> GetAll(
             [FromQuery] StudentTransportAssignmentFilterDto filter)
         {
@@ -35,6 +37,7 @@ namespace SMS.Api.Controllers
         //---------------------------------------------------------
 
         [HttpGet("{id}")]
+        [RequirePermission("transport.operations.assignments.view")]
         public async Task<IActionResult> GetById(string id)
         {
             var cleanIdStr = System.Text.RegularExpressions.Regex.Replace(id, @"[^\d]", "");
@@ -52,6 +55,7 @@ namespace SMS.Api.Controllers
         //---------------------------------------------------------
 
         [HttpPost]
+        [RequirePermission("transport.operations.assignments.create")]
         public async Task<IActionResult> Create(
             [FromBody] CreateStudentTransportAssignmentDto dto)
         {
@@ -77,6 +81,7 @@ namespace SMS.Api.Controllers
         //---------------------------------------------------------
 
         [HttpPut("{id}")]
+        [RequirePermission("transport.operations.assignments.edit")]
         public async Task<IActionResult> Update(
             string id,
             [FromBody] UpdateStudentTransportAssignmentDto dto)
@@ -99,6 +104,7 @@ namespace SMS.Api.Controllers
         //---------------------------------------------------------
 
         [HttpDelete("{id}")]
+        [RequirePermission("transport.operations.assignments.delete")]
         public async Task<IActionResult> Delete(string id)
         {
             var cleanIdStr = System.Text.RegularExpressions.Regex.Replace(id, @"[^\d]", "");

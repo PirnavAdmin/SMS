@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Transport.Reports;
 using SMS.Api.Services.Interfaces;
 
@@ -20,7 +21,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("dashboard")]
-        [Authorize]
+        [RequirePermission("transport.reports.transport_reports.view")]
         public async Task<IActionResult> GetDashboardReport([FromQuery] ReportFilterDto filter)
         {
             var result = await _service.GetDashboardReportAsync(filter);
@@ -36,7 +37,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("trips")]
-        [Authorize]
+        [RequirePermission("transport.reports.transport_reports.view")]
         public async Task<IActionResult> GetTripReports([FromQuery] ReportFilterDto filter)
         {
             try
@@ -65,7 +66,7 @@ namespace SMS.Api.Controllers
 
         [HttpGet("vehicles")]
         [HttpGet("vehicle-wise")]
-        [Authorize]
+        [RequirePermission("transport.reports.transport_reports.view")]
         public async Task<IActionResult> GetVehicleReports([FromQuery] ReportFilterDto filter)
         {
             try
@@ -87,7 +88,7 @@ namespace SMS.Api.Controllers
 
         [HttpGet("drivers")]
         [HttpGet("driver-wise")]
-        [Authorize]
+        [RequirePermission("transport.reports.transport_reports.view")]
         public async Task<IActionResult> GetDriverReports([FromQuery] ReportFilterDto filter)
         {
             try
@@ -109,7 +110,7 @@ namespace SMS.Api.Controllers
 
         [HttpGet("routes")]
         [HttpGet("route-wise")]
-        [Authorize]
+        [RequirePermission("transport.reports.transport_reports.view")]
         public async Task<IActionResult> GetRouteReports([FromQuery] ReportFilterDto filter)
         {
             try
@@ -130,7 +131,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("students")]
-        [Authorize]
+        [RequirePermission("transport.reports.transport_reports.view")]
         public async Task<IActionResult> GetStudentTransportReports([FromQuery] ReportFilterDto filter)
         {
             try
@@ -151,7 +152,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("pickup-wise")]
-        [Authorize]
+        [RequirePermission("transport.reports.transport_reports.view")]
         public async Task<IActionResult> GetPickupPointWise([FromQuery] ReportFilterDto filter)
         {
             try
@@ -166,7 +167,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("seat-occupancy")]
-        [Authorize]
+        [RequirePermission("transport.reports.transport_reports.view")]
         public async Task<IActionResult> GetSeatOccupancy([FromQuery] ReportFilterDto filter)
         {
             try
@@ -181,7 +182,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("maintenance")]
-        [Authorize]
+        [RequirePermission("transport.reports.transport_reports.view")]
         public async Task<IActionResult> GetMaintenance([FromQuery] ReportFilterDto filter)
         {
             try
@@ -196,7 +197,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("monthly-cost")]
-        [Authorize]
+        [RequirePermission("transport.reports.transport_reports.view")]
         public async Task<IActionResult> GetMonthlyCost([FromQuery] ReportFilterDto filter)
         {
             try
@@ -211,7 +212,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("print")]
-        [Authorize]
+        [RequirePermission("transport.reports.transport_reports.print")]
         public async Task<IActionResult> PrintReport(string? reportType, [FromQuery] ReportFilterDto filter)
         {
             try
@@ -227,7 +228,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("export/pdf")]
-        [Authorize]
+        [RequirePermission("transport.reports.transport_reports.export")]
         public async Task<IActionResult> ExportPdf(string? reportType, [FromQuery] ReportFilterDto filter)
         {
             var type = !string.IsNullOrWhiteSpace(reportType) ? reportType : (filter.ReportType ?? "dashboard");
@@ -236,7 +237,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("export/csv")]
-        [Authorize]
+        [RequirePermission("transport.reports.transport_reports.export")]
         public async Task<IActionResult> DownloadCsv(string? reportType, [FromQuery] ReportFilterDto filter)
         {
             try

@@ -53,6 +53,7 @@ import { DailyAttendance, Staff } from "../../../types";
 import { useData } from "../../../context/DataContext";
 import { useToast } from "../../../context/ToastContext";
 import { useAuth } from "../../../context/AuthContext";
+import { usePermission } from "../../common/PermissionGate";
 import { DateInput } from "../../common/DateInput";
 import { ConfirmModal } from "../../common/ConfirmModal";
 import { Pagination } from "../../common/Pagination";
@@ -122,16 +123,12 @@ export const StaffAttendanceView: React.FC<{ onNavigate?: (module: string) => vo
   const { user, role, selectedBranch, selectedAcademicYear } = useAuth();
 
   const userRole = role?.toLowerCase() || "";
-  const canMarkAttendance = [
-    "admin",
-    "super admin",
-    "principal",
-    "hr",
-    "vice principal",
-  ].includes(userRole);
-  const canOverrideLeave = ["admin", "super admin", "principal", "hr"].includes(
-    userRole,
-  );
+  const { can, canAny } = usePermission();
+  const canMarkAttendance = canAny([
+    "attendance.staff.staff_attendance.create",
+    "attendance.staff.staff_attendance.edit",
+  ]);
+  const canOverrideLeave = can("staff.leave.leave_management.approve");
 
   useEffect(() => {
     fetchDepartments?.();

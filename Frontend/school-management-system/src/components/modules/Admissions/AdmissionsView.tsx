@@ -346,7 +346,12 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
     addFeePayment,
   } = useData();
   const { addToast } = useToast();
-  const { selectedBranch, selectedAcademicYear } = useAuth();
+  const { selectedBranch, selectedAcademicYear, hasPermission } = useAuth();
+  const canCreateAdmission = hasPermission("admissions.applications.application_list.create");
+  const canEditAdmission = hasPermission("admissions.applications.application_list.edit");
+  const canDeleteAdmission = hasPermission("admissions.applications.application_list.delete");
+  const canRejectAdmission = hasPermission("admissions.applications.application_list.reject");
+  const canEnrollAdmission = hasPermission("admissions.applications.application_list.enroll");
 
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -6090,18 +6095,22 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            onClick={openBulkModal}
-            className="inline-flex py-2 px-4 items-center gap-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] font-black text-slate-700 dark:text-slate-300 shadow-sm cursor-pointer transition-all"
-          >
-            <Upload className="w-4 h-4" /> Upload Excel
-          </button>
-          <button
-            onClick={handleOpenAdd}
-            className="btn-glass-primary inline-flex py-2 px-4 items-center gap-2 rounded-xl text-[11px] font-black text-white shadow-lg cursor-pointer active:scale-95 transition-all"
-          >
-            <Plus className="w-4 h-4" /> New Admission
-          </button>
+          {canCreateAdmission && (
+            <>
+              <button
+                onClick={openBulkModal}
+                className="inline-flex py-2 px-4 items-center gap-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] font-black text-slate-700 dark:text-slate-300 shadow-sm cursor-pointer transition-all"
+              >
+                <Upload className="w-4 h-4" /> Upload Excel
+              </button>
+              <button
+                onClick={handleOpenAdd}
+                className="btn-glass-primary inline-flex py-2 px-4 items-center gap-2 rounded-xl text-[11px] font-black text-white shadow-lg cursor-pointer active:scale-95 transition-all"
+              >
+                <Plus className="w-4 h-4" /> New Admission
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -6323,23 +6332,27 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                               <Eye className="w-4 h-4" />
                             </button>
 
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEdit(app)}
-                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-brand-600 dark:text-brand-400 transition-colors cursor-pointer"
-                              title="Edit Application"
-                            >
-                              <Edit className="w-4 h-4" />
-                            </button>
+                            {canEditAdmission && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEdit(app)}
+                                className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-brand-600 dark:text-brand-400 transition-colors cursor-pointer"
+                                title="Edit Application"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </button>
+                            )}
 
-                            <button
-                              type="button"
-                              onClick={() => setDeletingApp(app)}
-                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-rose-200/80 dark:border-rose-800/60 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950 text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
-                              title="Delete Application"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            {canDeleteAdmission && (
+                              <button
+                                type="button"
+                                onClick={() => setDeletingApp(app)}
+                                className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-rose-200/80 dark:border-rose-800/60 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950 text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
+                                title="Delete Application"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
                           </div>
                         ) : (
                           <div className="shrink-0" />
@@ -6428,17 +6441,19 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                                   </span>
                                 )}
                                 <div className="flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    disabled={isStatusUpdateLoading}
-                                    onClick={() =>
-                                      setConfirmingApp({ app, status: "Rejected" })
-                                    }
-                                    className="h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900 font-bold text-[11px] inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                  >
-                                    Reject
-                                  </button>
-                                  {isPreFeeDue ? (
+                                  {canRejectAdmission && (
+                                    <button
+                                      type="button"
+                                      disabled={isStatusUpdateLoading}
+                                      onClick={() =>
+                                        setConfirmingApp({ app, status: "Rejected" })
+                                      }
+                                      className="h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900 font-bold text-[11px] inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                      Reject
+                                    </button>
+                                  )}
+                                  {canEnrollAdmission && (isPreFeeDue ? (
                                     /* If pre-enrollment fee is due, Enroll button MUST NOT be available! Show Pay Fee & Enroll instead */
                                     <button
                                       type="button"
@@ -6473,7 +6488,7 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                                     >
                                       <UserCheck className="w-3.5 h-3.5 shrink-0" /> Enroll Student
                                     </button>
-                                  )}
+                                  ))}
                                 </div>
                               </div>
                             );

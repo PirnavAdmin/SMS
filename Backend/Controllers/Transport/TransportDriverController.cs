@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos.Transport.Driver;
 using SMS.Api.Models;
@@ -23,6 +24,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet]
+        [RequirePermission("transport.masters.vehicles_staff.view")]
         public async Task<IActionResult> GetAll(
             [FromQuery] TransportDriverFilterDto filter)
         {
@@ -44,6 +46,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("{id}")]
+        [RequirePermission("transport.masters.vehicles_staff.view")]
         public async Task<IActionResult> GetById(string id)
         {
             try
@@ -60,6 +63,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost]
+        [RequirePermission("transport.masters.vehicles_staff.create")]
         public async Task<IActionResult> Create([FromBody] CreateTransportDriverDto dto)
         {
             try
@@ -88,6 +92,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPut("{id}")]
+        [RequirePermission("transport.masters.vehicles_staff.edit")]
         public async Task<IActionResult> Update(
             string id,
             [FromBody] UpdateTransportDriverDto dto)
@@ -130,6 +135,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("{id}")]
+        [RequirePermission("transport.masters.vehicles_staff.delete")]
         public async Task<IActionResult> Delete(string id)
         {
             try
@@ -188,6 +194,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("documents")]
+        [RequirePermission("transport.masters.vehicles_staff.view")]
         public async Task<IActionResult> GetAllDriverDocuments()
         {
             try
@@ -238,6 +245,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("{id}/documents")]
+        [RequirePermission("transport.masters.vehicles_staff.view")]
         public async Task<IActionResult> GetDriverDocuments(string id)
         {
             try
@@ -310,6 +318,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("{id}/documents")]
+        [RequirePermission("transport.masters.vehicles_staff.edit")]
         public async Task<IActionResult> UploadDriverDocument(string id, [FromBody] DriverDocumentDto dto)
         {
             try
@@ -384,6 +393,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("{id}/documents/{docId}")]
+        [RequirePermission("transport.masters.vehicles_staff.delete")]
         public async Task<IActionResult> DeleteDriverDocument(string id, string docId)
         {
             try
