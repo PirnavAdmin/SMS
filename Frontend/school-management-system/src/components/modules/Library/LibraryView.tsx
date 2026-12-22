@@ -9,6 +9,7 @@ import {
 import { useData } from '../../../context/DataContext';
 import { useToast } from '../../../context/ToastContext';
 import { useAuth } from '../../../context/AuthContext';
+import { usePermission } from '../../common/PermissionGate';
 import { formatCurrency } from '../../../utils/currency';
 import { ConfirmModal } from '../../common/ConfirmModal';
 import { Pagination } from '../../common/Pagination';
@@ -35,8 +36,21 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
   const { role, user } = useAuth();
   const isAdmin = (role || '').toLowerCase().includes('admin');
   const isLibrarian = (role || '').toLowerCase().includes('librarian');
-  // Main Admin is View-Only; ONLY Librarian / Library Admin has management & edit authority
-  const canManageLibrary = isLibrarian;
+  const { can, canAny } = usePermission();
+  const canCreateCatalog = can('library.catalog.books_masters.create');
+  const canEditCatalog = can('library.catalog.books_masters.edit');
+  const canDeleteCatalog = can('library.catalog.books_masters.delete');
+  const canIssueCirculation = can('library.circulation.issue_return_fines.create');
+  const canEditCirculation = can('library.circulation.issue_return_fines.edit');
+  const canDeleteCirculation = can('library.circulation.issue_return_fines.delete');
+  const canManageLibrary = canAny([
+    'library.catalog.books_masters.create',
+    'library.catalog.books_masters.edit',
+    'library.catalog.books_masters.delete',
+    'library.circulation.issue_return_fines.create',
+    'library.circulation.issue_return_fines.edit',
+    'library.circulation.issue_return_fines.delete',
+  ]);
   const isReadOnlyAccess = !canManageLibrary;
 
   const { books: contextBooks, bookIssues: contextBookIssues, addBook, deleteBook, issueBook: contextIssueBook, returnBook: contextReturnBook, students, staff, admissions } = useData();
@@ -819,7 +833,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
                 {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
               </select>
             </div>
-            {!isReadOnlyAccess && (
+            {canCreateCatalog && (
               <button onClick={() => handleOpenAddOrEditBook()} className="btn-glass-primary px-4 py-2 rounded-xl text-white font-extrabold text-xs shadow-md flex items-center gap-1.5 transition-all cursor-pointer">
                 <Plus className="w-4 h-4" /> Add New Book
               </button>
@@ -863,17 +877,23 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
                       </td>
                       <td className="py-3.5 px-4 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1.5">
-                          {!isReadOnlyAccess ? (
+                          {(canIssueCirculation || canEditCatalog || canDeleteCatalog) ? (
                             <>
-                              <button onClick={() => { switchTab('phase2', 'issue'); }} className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-[11px] shadow-xs transition-all cursor-pointer">
-                                Issue
-                              </button>
-                              <button onClick={() => handleOpenAddOrEditBook(b)} className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-sky-50 dark:hover:bg-sky-950/50 text-slate-600 dark:text-slate-300 hover:text-sky-600 transition-all cursor-pointer" title="Edit Book">
-                                <Edit className="w-3.5 h-3.5" />
-                              </button>
-                              <button onClick={() => setDeletingItem({ type: 'book', id: b.id, title: b.title })} className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-600 dark:text-slate-300 hover:text-rose-600 transition-all cursor-pointer" title="Delete Book">
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              {canIssueCirculation && (
+                                <button onClick={() => { switchTab('phase2', 'issue'); }} className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-[11px] shadow-xs transition-all cursor-pointer">
+                                  Issue
+                                </button>
+                              )}
+                              {canEditCatalog && (
+                                <button onClick={() => handleOpenAddOrEditBook(b)} className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-sky-50 dark:hover:bg-sky-950/50 text-slate-600 dark:text-slate-300 hover:text-sky-600 transition-all cursor-pointer" title="Edit Book">
+                                  <Edit className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {canDeleteCatalog && (
+                                <button onClick={() => setDeletingItem({ type: 'book', id: b.id, title: b.title })} className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-600 dark:text-slate-300 hover:text-rose-600 transition-all cursor-pointer" title="Delete Book">
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </>
                           ) : (
                             <span className="text-[10px] font-bold text-slate-400">View Only</span>
@@ -905,7 +925,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
         <div className="space-y-4 animate-in fade-in">
           <div className="flex items-center justify-between glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border">
             <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2"><Layers className="w-4 h-4 text-sky-500" /> Book Categories</h3>
-            {!isReadOnlyAccess && (
+            {canCreateCatalog && (
               <button onClick={() => setModalType('addCategory')} className="btn-glass-primary px-4 py-2 rounded-xl text-white font-extrabold text-xs shadow-md flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer">
                 <Plus className="w-4 h-4" /> Add Category
               </button>
@@ -918,7 +938,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
                   <span className="px-2.5 py-1 rounded-lg bg-sky-100 dark:bg-sky-950 text-sky-700 font-mono font-black text-xs">{c.code}</span>
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-slate-400">{c.totalBooksCount || 0} Books</span>
-                    {!isReadOnlyAccess && (
+                    {canDeleteCatalog && (
                       <button onClick={() => setDeletingItem({ type: 'category', id: c.id, title: c.name })} className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer" title="Delete Category">
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -947,7 +967,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
         <div className="space-y-4 animate-in fade-in">
           <div className="flex items-center justify-between glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border">
             <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2"><Users className="w-4 h-4 text-sky-500" /> Authors Directory</h3>
-            {!isReadOnlyAccess && (
+            {canCreateCatalog && (
               <button onClick={() => setModalType('addAuthor')} className="btn-glass-primary px-4 py-2 rounded-xl text-white font-extrabold text-xs shadow-md flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer">
                 <Plus className="w-4 h-4" /> Add Author
               </button>
@@ -958,7 +978,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
               <div key={a.id} className="glass-card p-5 rounded-3xl bg-white dark:bg-slate-900 border space-y-2">
                 <div className="flex items-center justify-between">
                   <h4 className="text-sm font-black text-slate-900 dark:text-white break-words line-clamp-1" title={a.name}>{a.name}</h4>
-                  {!isReadOnlyAccess && (
+                  {canDeleteCatalog && (
                     <button onClick={() => setDeletingItem({ type: 'author', id: a.id, title: a.name })} className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer" title="Delete Author">
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1013,7 +1033,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
                 />
               </div>
             </div>
-            {!isReadOnlyAccess && (
+            {canCreateCatalog && (
               <button onClick={() => setModalType('addRack')} className="btn-glass-primary px-4 py-2 rounded-xl text-white font-extrabold text-xs shadow-md flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer">
                 <Plus className="w-4 h-4" /> Add Rack Location
               </button>
@@ -1036,7 +1056,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
                     <span className="font-mono font-black text-sky-600 text-sm">{r.rackNo}</span>
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] font-bold text-slate-500">{r.shelfNo}</span>
-                      {!isReadOnlyAccess && (
+                      {canDeleteCatalog && (
                         <button onClick={() => setDeletingItem({ type: 'rack', id: r.id, title: `${r.rackNo} (${r.shelfNo})` })} className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer" title="Delete Rack">
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1109,7 +1129,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
         <div className="space-y-4 animate-in fade-in">
           <div className="flex items-center justify-between glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border">
             <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2"><UserCheck className="w-4 h-4 text-sky-500" /> Library Members</h3>
-            {!isReadOnlyAccess && (
+            {canCreateCatalog && (
               <button onClick={() => { setMemberFormState({ memberId: '', name: '', role: 'Student', phone: '', maxLimit: 3 }); setModalType('addMember'); }} className="btn-glass-primary px-4 py-2 rounded-xl text-white font-extrabold text-xs shadow-md flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer">
                 <Plus className="w-4 h-4" /> Register Member
               </button>
@@ -1143,7 +1163,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
                     <td className="py-3 px-4 text-center"><span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold text-[10px]">{m.status}</span></td>
                     <td className="py-3 px-4 text-center whitespace-nowrap">
                       <div className="flex items-center justify-center gap-1.5">
-                        {!isReadOnlyAccess ? (
+                        {canDeleteCatalog ? (
                           <button onClick={() => setDeletingItem({ type: 'member', id: m.id, title: m.name })} className="p-1.5 text-slate-400 hover:text-rose-600 transition-colors">
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1177,7 +1197,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
   // Render Main Operations: Phase 2 Components
   const renderPhase2 = () => {
     if (activeSubTab === 'issue') {
-      if (isReadOnlyAccess) {
+      if (!canIssueCirculation) {
         return (
           <div className="max-w-2xl mx-auto glass-card p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-3 animate-in fade-in shadow-sm">
             <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center mx-auto border border-amber-200 dark:border-amber-800">
@@ -1700,7 +1720,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
                       </td>
                       <td className="py-3 px-4 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1.5">
-                          {!isReadOnlyAccess ? (
+                          {canEditCirculation ? (
                             <button onClick={() => setConfirmReturnIssue(iss)} className="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white font-extrabold text-[11px] hover:bg-emerald-500 transition-all shadow-sm cursor-pointer">
                               Return
                             </button>
@@ -1757,7 +1777,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
                     <td className="py-3 px-4 text-center font-mono font-bold text-sky-600 dark:text-sky-400">{iss.renewCount || 0} / 2</td>
                     <td className="py-3 px-4 text-center whitespace-nowrap">
                       <div className="flex items-center justify-center gap-1.5">
-                        {!isReadOnlyAccess ? (
+                        {canEditCirculation ? (
                           <button onClick={() => setConfirmRenewIssue(iss)} className="px-3.5 py-1.5 rounded-xl bg-sky-600 text-white font-extrabold text-[11px] hover:bg-sky-500 transition-all shadow-sm cursor-pointer">
                             Extend +14 Days
                           </button>
@@ -1790,7 +1810,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
         <div className="space-y-4 animate-in fade-in">
           <div className="flex items-center justify-between glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border">
             <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2"><Clock className="w-4 h-4 text-amber-500" /> Book Reservation Queue</h3>
-            {!isReadOnlyAccess && (
+            {canIssueCirculation && (
               <button onClick={() => { setModalMemberSearchQuery(''); setSelectedModalMemberId(''); setShowModalMemberDropdown(false); setModalType('addReservation'); }} className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-xs shadow-md flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer">
                 <Plus className="w-4 h-4" /> Reserve Book
               </button>
@@ -1826,9 +1846,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
                     </td>
                     <td className="py-3 px-4 text-center whitespace-nowrap">
                       <div className="flex items-center justify-center gap-1.5">
-                        {!isReadOnlyAccess ? (
+                        {(canEditCirculation || canDeleteCirculation) ? (
                           <>
-                            {res.status === 'Pending' ? (
+                            {canEditCirculation && (res.status === 'Pending' ? (
                               <button onClick={() => {
                                 const updated = reservations.map(r => r.id === res.id ? { ...r, status: 'Approved' as any } : r);
                                 saveReservations(updated);
@@ -1836,10 +1856,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
                               }} className="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[11px]">Approve</button>
                             ) : (
                               <span className="text-[11px] font-bold text-emerald-600">Approved</span>
+                            ))}
+                            {canDeleteCirculation && (
+                              <button onClick={() => setDeletingItem({ type: 'reservation', id: res.id, title: res.bookTitle })} className="p-1 text-slate-400 hover:text-rose-600 transition-colors">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
                             )}
-                            <button onClick={() => setDeletingItem({ type: 'reservation', id: res.id, title: res.bookTitle })} className="p-1 text-slate-400 hover:text-rose-600 transition-colors">
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
                           </>
                         ) : (
                           <span className="text-[10px] font-bold text-slate-400">View Only</span>
@@ -1917,9 +1939,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
                     </td>
                     <td className="py-3 px-4 text-center whitespace-nowrap">
                       <div className="flex items-center justify-center gap-1.5">
-                        {!isReadOnlyAccess ? (
+                        {(canEditCirculation || canDeleteCirculation) ? (
                           <>
-                            {f.paymentStatus === 'Unpaid' ? (
+                            {canEditCirculation && (f.paymentStatus === 'Unpaid' ? (
                               <button onClick={() => {
                                 const updated = fineRecords.map(item => item.id === f.id ? { ...item, paymentStatus: 'Paid' as any, paidDate: new Date().toISOString().split('T')[0] } : item);
                                 saveFines(updated);
@@ -1927,13 +1949,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
                               }} className="px-3 py-1 rounded-lg bg-emerald-600 text-white font-extrabold text-[11px]">Collect Fine</button>
                             ) : (
                               <span className="text-[11px] font-bold text-emerald-600">Paid on {f.paidDate}</span>
+                            ))}
+                            {canEditCirculation && (
+                              <button onClick={() => setEditingFine(f)} className="p-1 text-slate-400 hover:text-sky-600 transition-colors cursor-pointer" title="Edit Fine Record">
+                                <Edit className="w-3.5 h-3.5" />
+                              </button>
                             )}
-                            <button onClick={() => setEditingFine(f)} className="p-1 text-slate-400 hover:text-sky-600 transition-colors cursor-pointer" title="Edit Fine Record">
-                              <Edit className="w-3.5 h-3.5" />
-                            </button>
-                            <button onClick={() => setDeletingItem({ type: 'fine', id: f.id, title: f.memberName })} className="p-1 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer" title="Delete Fine Record">
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {canDeleteCirculation && (
+                              <button onClick={() => setDeletingItem({ type: 'fine', id: f.id, title: f.memberName })} className="p-1 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer" title="Delete Fine Record">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </>
                         ) : (
                           <span className="text-[10px] font-bold text-slate-400">View Only</span>
@@ -1964,7 +1990,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
         <div className="space-y-4 animate-in fade-in">
           <div className="flex items-center justify-between glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border">
             <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2"><AlertTriangle className="w-4 h-4 text-amber-500" /> Lost / Damaged Books Registry</h3>
-            {!isReadOnlyAccess && (
+            {canIssueCirculation && (
               <button onClick={() => { setModalMemberSearchQuery(''); setSelectedModalMemberId(''); setShowModalMemberDropdown(false); setModalType('addLostDamaged'); }} className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs shadow-md flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer">
                 <Plus className="w-4 h-4" /> Report Issue
               </button>
@@ -1994,16 +2020,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
                     <td className="py-3 px-4 text-center"><span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[10px]">{ld.status}</span></td>
                     <td className="py-3 px-4 text-center whitespace-nowrap">
                       <div className="flex items-center justify-center gap-1.5">
-                        {!isReadOnlyAccess ? (
+                        {(canEditCirculation || canDeleteCirculation) ? (
                           <>
-                            <button onClick={() => {
-                              const updated = lostDamagedList.map(item => item.id === ld.id ? { ...item, status: 'Replaced' as any } : item);
-                              saveLostDamaged(updated);
-                              addToast('success', 'Book Replaced', `Recorded replacement copy for "${ld.bookTitle}"`);
-                            }} className="px-3 py-1 rounded-lg bg-sky-600 text-white font-bold text-[11px]">Mark Replaced</button>
-                            <button onClick={() => setDeletingItem({ type: 'lostDamaged', id: ld.id, title: ld.bookTitle })} className="p-1 text-slate-400 hover:text-rose-600 transition-colors">
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {canEditCirculation && (
+                              <button onClick={() => {
+                                const updated = lostDamagedList.map(item => item.id === ld.id ? { ...item, status: 'Replaced' as any } : item);
+                                saveLostDamaged(updated);
+                                addToast('success', 'Book Replaced', `Recorded replacement copy for "${ld.bookTitle}"`);
+                              }} className="px-3 py-1 rounded-lg bg-sky-600 text-white font-bold text-[11px]">Mark Replaced</button>
+                            )}
+                            {canDeleteCirculation && (
+                              <button onClick={() => setDeletingItem({ type: 'lostDamaged', id: ld.id, title: ld.bookTitle })} className="p-1 text-slate-400 hover:text-rose-600 transition-colors">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </>
                         ) : (
                           <span className="text-[10px] font-bold text-slate-400">View Only</span>

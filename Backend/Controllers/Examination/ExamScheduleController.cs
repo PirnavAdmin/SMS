@@ -2,6 +2,7 @@ namespace SMS.Api.Controllers.Examination;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Examination;
 using SMS.Api.Services.Interfaces.Examination;
 using System.Threading.Tasks;
@@ -23,7 +24,7 @@ public class ExamScheduleController : ControllerBase
     /// Get dropdown options for Exam Schedule (Classes, Sections, Rooms/Halls, Invigilators)
     /// </summary>
     [HttpGet("options")]
-    [Authorize(Roles = "Admin,Teacher,Student,Parent")]
+    [RequirePermission("examination.schedule.exam_timetable.view")]
     public async Task<IActionResult> GetScheduleOptions()
     {
         try
@@ -41,7 +42,7 @@ public class ExamScheduleController : ControllerBase
     /// Get Timetable for a specific Class & Section (Edit Mode - Screenshots 1 & 2)
     /// </summary>
     [HttpGet("timetable")]
-    [Authorize(Roles = "Admin,Teacher,Student,Parent")]
+    [RequirePermission("examination.schedule.exam_timetable.view")]
     public async Task<IActionResult> GetTimetableForClassSection(
         [FromQuery] int? examId,
         [FromQuery] string className = "",
@@ -62,7 +63,7 @@ public class ExamScheduleController : ControllerBase
     /// Save or Edit Timetable slots for a Class & Section (Clicking "Edit Timetable" -> Save)
     /// </summary>
     [HttpPost("save-timetable")]
-    [Authorize(Roles = "Admin,Teacher")]
+    [RequirePermission("examination.schedule.exam_timetable.create")]
     public async Task<IActionResult> SaveTimetable([FromBody] SaveTimetableRequestDto request)
     {
         try
@@ -89,7 +90,7 @@ public class ExamScheduleController : ControllerBase
     /// Update Timetable slots for a Class & Section (PUT /api/examination-new/schedule/timetable)
     /// </summary>
     [HttpPut("timetable")]
-    [Authorize(Roles = "Admin,Teacher")]
+    [RequirePermission("examination.schedule.exam_timetable.edit")]
     public async Task<IActionResult> UpdateTimetable([FromBody] SaveTimetableRequestDto request)
     {
         try
@@ -115,7 +116,7 @@ public class ExamScheduleController : ControllerBase
     /// Delete an individual Timetable Slot by Slot ID (DELETE /api/examination-new/schedule/slot/{slotId})
     /// </summary>
     [HttpDelete("slot/{slotId:int}")]
-    [Authorize(Roles = "Admin,Teacher")]
+    [RequirePermission("examination.schedule.exam_timetable.delete")]
     public async Task<IActionResult> DeleteSlot(int slotId)
     {
         try
@@ -137,7 +138,7 @@ public class ExamScheduleController : ControllerBase
     /// Clear entire Timetable for a Class & Section (DELETE /api/examination-new/schedule/clear-timetable)
     /// </summary>
     [HttpDelete("clear-timetable")]
-    [Authorize(Roles = "Admin,Teacher")]
+    [RequirePermission("examination.schedule.exam_timetable.delete")]
     public async Task<IActionResult> ClearTimetable([FromQuery] int? examId, [FromQuery] string className, [FromQuery] string sectionName)
     {
         try
@@ -159,7 +160,7 @@ public class ExamScheduleController : ControllerBase
     /// Get Schedule Preview across All Classes & Sections (Timetable Preview Mode - Screenshots 3, 4 & 5)
     /// </summary>
     [HttpGet("preview")]
-    [Authorize(Roles = "Admin,Teacher,Student,Parent")]
+    [RequirePermission("examination.schedule.exam_timetable.view")]
     public async Task<IActionResult> GetSchedulePreview(
         [FromQuery] int? examId,
         [FromQuery] string? academicYear = "",

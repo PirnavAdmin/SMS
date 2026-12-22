@@ -2,6 +2,7 @@ namespace SMS.Api.Controllers.Examination;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Examination;
 using SMS.Api.Services.Interfaces.Examination;
 using System.Threading.Tasks;
@@ -23,7 +24,7 @@ public class ExamGradingScaleController : ControllerBase
     /// Get dropdown options for Grading Scale (Exam Types & Pass/Fail choices)
     /// </summary>
     [HttpGet("options")]
-    [Authorize]
+    [RequirePermission("examination.grading.grading_scale.view")]
     public async Task<IActionResult> GetGradingScaleOptions()
     {
         var result = await _service.GetGradingScaleOptionsAsync();
@@ -34,7 +35,7 @@ public class ExamGradingScaleController : ControllerBase
     /// Get Grading Scale Rules for an Exam Type (Screenshots 1 & 2)
     /// </summary>
     [HttpGet("rules")]
-    [Authorize]
+    [RequirePermission("examination.grading.grading_scale.view")]
     public async Task<IActionResult> GetGradingScaleRules([FromQuery] string? examType = "All")
     {
         var result = await _service.GetGradingScaleRulesAsync(examType);
@@ -46,7 +47,7 @@ public class ExamGradingScaleController : ControllerBase
     /// </summary>
     [HttpPost("save-rules")]
     [HttpPost("rules")]
-    [Authorize]
+    [RequirePermission("examination.grading.grading_scale.create")]
     public async Task<IActionResult> SaveGradingScaleRules([FromBody] SaveGradingScaleRequestDto request)
     {
         if (request == null || request.ScaleRules == null)
@@ -64,7 +65,7 @@ public class ExamGradingScaleController : ControllerBase
     /// Update Grading Scale Rules (PUT /api/examination-new/grading-scale/update-rules)
     /// </summary>
     [HttpPut("update-rules")]
-    [Authorize]
+    [RequirePermission("examination.grading.grading_scale.edit")]
     public async Task<IActionResult> UpdateGradingScaleRules([FromBody] SaveGradingScaleRequestDto request)
     {
         if (request == null || request.ScaleRules == null)
@@ -82,7 +83,7 @@ public class ExamGradingScaleController : ControllerBase
     /// Delete an individual Grade Scale Rule by Rule ID (DELETE /api/examination-new/grading-scale/rules/{ruleId})
     /// </summary>
     [HttpDelete("rules/{ruleId:int}")]
-    [Authorize]
+    [RequirePermission("examination.grading.grading_scale.delete")]
     public async Task<IActionResult> DeleteScaleRule(int ruleId)
     {
         var success = await _service.DeleteScaleRuleAsync(ruleId);

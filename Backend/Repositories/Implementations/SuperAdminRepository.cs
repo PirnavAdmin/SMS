@@ -312,7 +312,15 @@ public class SuperAdminRepository : ISuperAdminRepository
             adminsQuery = adminsQuery.Where(a => a.SchoolId == schoolId.Value);
         }
 
-        return await usersQuery.CountAsync() + await adminsQuery.CountAsync();
+        var userEmails = await usersQuery
+            .Where(u => u.Email != null && u.Email != "")
+            .Select(u => u.Email!.ToLower())
+            .ToListAsync();
+        var userEmailSet = new HashSet<string>(userEmails, StringComparer.OrdinalIgnoreCase);
+        var adminEmails = await adminsQuery.AsNoTracking().Select(a => a.Email).ToListAsync();
+        int extraAdmins = adminEmails.Count(e => string.IsNullOrWhiteSpace(e) || !userEmailSet.Contains(e.Trim()));
+
+        return await usersQuery.CountAsync() + extraAdmins;
     }
 
     public async Task<List<KeyValuePair<string, int>>> GetSchoolGrowthMonthlyAsync()

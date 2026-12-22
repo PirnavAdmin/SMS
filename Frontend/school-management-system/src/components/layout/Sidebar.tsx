@@ -125,13 +125,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const authCtx = useAuth() || {};
   const role = authCtx.role || 'admin';
   const user = authCtx.user;
+  const dynamicPermissions = authCtx.dynamicPermissions || [];
+  const permissionsLoaded = Boolean(authCtx.permissionsLoaded);
+  const permissionsFallback = Boolean(authCtx.permissionsFallback);
   const selectedBranch = authCtx.selectedBranch;
   const selectedAcademicYear = authCtx.selectedAcademicYear;
   const safeRole = (role || user?.role || '').toLowerCase();
   const isSuperAdmin = safeRole.includes("super admin") || safeRole.includes("superadmin");
   const isAdmin = safeRole.includes("admin") || safeRole.includes("principal");
   const staffIdentityText = `${safeRole} ${user?.role || ''} ${user?.designation || ''} ${user?.department || ''}`.toLowerCase();
-  const isCanteenUser = !isSuperAdmin && !isAdmin && (
+  const isCanteenUser = !permissionsLoaded && !isSuperAdmin && !isAdmin && (
     staffIdentityText.includes("canteen") ||
     staffIdentityText.includes("cafeteria") ||
     staffIdentityText.includes("kitchen") ||
@@ -840,17 +843,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
             label: "Finance Reports",
             icon: FileText,
           },
-        ];
+        ].filter((sub) => hasModuleAccess(effectiveRbacRole, sub.id, dynamicPermissions, permissionsLoaded, permissionsFallback));
 
   const healthSubItems =
-    ["student", "parent", "teacher", "staff", "librarian", "driver", "hostel warden", "warden", "accountant", "hr", "receptionist"].includes(safeRole)
+    safeRole === "parent" || safeRole === "student"
       ? []
       : [
           { id: "health-dashboard", label: "Health Dashboard", icon: LayoutDashboard },
           { id: "health-profiles", label: "Health Profiles & Growth", icon: Users },
           { id: "health-clinical", label: "Medical & Clinical Care", icon: Activity },
           { id: "health-admin", label: "Reports & Settings", icon: FileSpreadsheet },
-        ];
+        ].filter((sub) => hasModuleAccess(effectiveRbacRole, sub.id, dynamicPermissions, permissionsLoaded, permissionsFallback));
 
   const hostelSubItems =
     safeRole === "parent" || safeRole === "student"
@@ -891,7 +894,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             label: "Hostel Reports",
             icon: FileSpreadsheet,
           },
-        ];
+        ].filter((sub) => hasModuleAccess(effectiveRbacRole, sub.id, dynamicPermissions, permissionsLoaded, permissionsFallback));
 
   const transportSubItems =
     safeRole === "parent" || safeRole === "student" || safeRole === "driver"
@@ -913,7 +916,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             icon: Layers,
           },
           { id: "transport-reports", label: "Reports", icon: FileSpreadsheet },
-        ];
+        ].filter((sub) => hasModuleAccess(effectiveRbacRole, sub.id, dynamicPermissions, permissionsLoaded, permissionsFallback));
 
   const uniformSubItems = [
     { id: "uniform-dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -924,9 +927,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: UserPlus,
     },
     { id: "uniform-reports", label: "Uniform Reports", icon: FileSpreadsheet },
-  ];
+  ].filter((sub) => hasModuleAccess(effectiveRbacRole, sub.id, dynamicPermissions, permissionsLoaded, permissionsFallback));
 
-  const librarySubItems =
+  const librarySubItems = (
     safeRole === "parent" || safeRole === "student"
       ? [
           { id: "library", label: "Digital Library", icon: Library },
@@ -940,9 +943,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       : [
           { id: "library", label: "Digital Library", icon: Library },
           { id: "library-timetable", label: "Library Timetable", icon: Clock },
-        ];
+        ]
+  ).filter((sub) => hasModuleAccess(effectiveRbacRole, sub.id, dynamicPermissions, permissionsLoaded, permissionsFallback));
 
-  const staffSubItems =
+  const staffSubItems = (
     safeRole === "parent" || safeRole === "student"
       ? []
       : safeRole === "driver" || safeRole.includes("driver") || safeRole.includes("attendant")
@@ -983,7 +987,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           },
           { id: "staff-leave", label: "Leave Management", icon: FileText },
           { id: "staff-payroll", label: "Payroll", icon: IndianRupee },
-        ];
+        ]
+  ).filter((sub) => hasModuleAccess(effectiveRbacRole, sub.id, dynamicPermissions, permissionsLoaded, permissionsFallback));
 
   const academicSubItems =
     safeRole === "parent" || safeRole === "student"
@@ -998,7 +1003,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           { id: "subjects", label: "Subject Management", icon: BookOpen },
           { id: "curriculum", label: "Curriculum & Syllabus", icon: ClipboardList },
           { id: "timetable", label: "Time Table", icon: Clock },
-        ];
+        ].filter((sub) => hasModuleAccess(effectiveRbacRole, sub.id, dynamicPermissions, permissionsLoaded, permissionsFallback));
 
   const sportsSubItems = [
     { id: "sports-dashboard", label: "Sports Dashboard", icon: LayoutDashboard },
@@ -1013,7 +1018,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: "sports-equipment", label: "Equipment Management", icon: Package },
     { id: "sports-incidents", label: "Injury & Safety", icon: ShieldAlert },
     { id: "sports-reports", label: "Sports Reports", icon: FileSpreadsheet },
-  ].filter((sub) => hasModuleAccess(role || "", sub.id));
+  ].filter((sub) => hasModuleAccess(effectiveRbacRole, sub.id, dynamicPermissions, permissionsLoaded, permissionsFallback));
 
   const canteenSubItems = [
     { id: "canteen-dashboard", label: "Canteen Dashboard", icon: LayoutDashboard },
@@ -1025,7 +1030,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: "canteen-stock-requests", label: "Stock Requisitions", icon: AlertTriangle },
     { id: "canteen-outlets", label: "Outlets & Settings", icon: Store },
     { id: "canteen-reports", label: "Reports & Feedback", icon: BarChart3 },
-  ].filter((sub) => hasModuleAccess(role || "", sub.id));
+  ].filter((sub) => hasModuleAccess(effectiveRbacRole, sub.id, dynamicPermissions, permissionsLoaded, permissionsFallback));
 
   const transportSetupModules = [
     "transport-setup",
@@ -1387,13 +1392,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
             { id: "events", label: "Events & Holidays", icon: Calendar },
             { id: "sports", label: "Sports Management", icon: Trophy },
             { id: "reports", label: "School Reports", icon: BarChart3 },
+            { id: "users", label: "Roles & Access", icon: Users },
             { id: "settings", label: "Settings", icon: Settings },
           ],
         },
       ])
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => hasModuleAccess(effectiveRbacRole, item.id)),
+      items: group.items.filter((item) => hasModuleAccess(effectiveRbacRole, item.id, dynamicPermissions, permissionsLoaded, permissionsFallback)),
     }))
     .filter((group: any) => group.items.length > 0 || group.isFinanceSection);
 
@@ -1544,14 +1550,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           const visibleItems = group.items.filter(
             (item: any) => {
               if (item.roles && !item.roles.includes(role || "")) return false;
-              if (item.id === "marks-entry" && safeRole !== "teacher") {
-                return false;
-              }
-              if (safeRole === "teacher") {
-                if (item.id === "examination") {
-                  return false;
-                }
-              }
               if (safeRole === "parent") {
                 if (item.id === "library" || item.id === "librarian-attendance" || item.id === "library-timetable") {
                   return false;
@@ -1576,11 +1574,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           const hasCustomModules =
             Boolean((group as any).isFinanceSection) &&
-            (hasModuleAccess(role || '', "fees") ||
-              (hasModuleAccess(role || '', "hostel") && isHosteller) ||
-              (hasModuleAccess(role || '', "transport") && usesTransport) ||
-              hasModuleAccess(role || '', "uniforms") ||
-              hasModuleAccess(role || '', "canteen"));
+            (hasModuleAccess(effectiveRbacRole, "fees", dynamicPermissions, permissionsLoaded, permissionsFallback) ||
+              (hasModuleAccess(effectiveRbacRole, "hostel", dynamicPermissions, permissionsLoaded, permissionsFallback) && isHosteller) ||
+              (hasModuleAccess(effectiveRbacRole, "transport", dynamicPermissions, permissionsLoaded, permissionsFallback) && usesTransport) ||
+              hasModuleAccess(effectiveRbacRole, "uniforms", dynamicPermissions, permissionsLoaded, permissionsFallback) ||
+              hasModuleAccess(effectiveRbacRole, "canteen", dynamicPermissions, permissionsLoaded, permissionsFallback));
 
           if (visibleItems.length === 0 && !hasCustomModules) return null;
 
@@ -1614,7 +1612,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
               {Boolean((group as any).isFinanceSection) && (
                 <>
-                  {hasModuleAccess(role, "fees") && (
+                  {hasModuleAccess(effectiveRbacRole, "fees", dynamicPermissions, permissionsLoaded, permissionsFallback) && (
                     <div
                       className={`space-y-1 ${
                         effectiveCollapsed ? "w-full flex flex-col items-center" : ""
@@ -1723,7 +1721,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </div>
                   )}
 
-                  {hasModuleAccess(role, "hostel") && isHosteller && (
+                  {hasModuleAccess(effectiveRbacRole, "hostel", dynamicPermissions, permissionsLoaded, permissionsFallback) && isHosteller && (
                     <div
                       className={`space-y-1 pt-1 ${
                         effectiveCollapsed ? "w-full flex flex-col items-center" : ""
@@ -1832,7 +1830,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </div>
                   )}
 
-                  {hasModuleAccess(role, "transport") && usesTransport && (
+                  {hasModuleAccess(effectiveRbacRole, "transport", dynamicPermissions, permissionsLoaded, permissionsFallback) && usesTransport && (
                     <div
                       className={`space-y-1 pt-1 ${
                         effectiveCollapsed ? "w-full flex flex-col items-center" : ""
@@ -1949,7 +1947,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </div>
                   )}
 
-                  {hasModuleAccess(role, "uniforms") && (
+                  {hasModuleAccess(effectiveRbacRole, "uniforms", dynamicPermissions, permissionsLoaded, permissionsFallback) && (
                     <div
                       className={`space-y-1 pt-1 ${
                         effectiveCollapsed ? "w-full flex flex-col items-center" : ""
@@ -2046,7 +2044,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {(role.toLowerCase() === "admin" ||
                     role.toLowerCase() === "super admin" ||
                     role.toLowerCase() === "principal") &&
-                    hasModuleAccess(role, "library") && (
+                    hasModuleAccess(effectiveRbacRole, "library", dynamicPermissions, permissionsLoaded, permissionsFallback) && (
                     <div
                       className={`space-y-1 pt-1 ${
                         effectiveCollapsed ? "w-full flex flex-col items-center" : ""
@@ -2140,7 +2138,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </div>
                   )}
 
-                  {hasModuleAccess(role, "canteen") && (
+                  {hasModuleAccess(effectiveRbacRole, "canteen", dynamicPermissions, permissionsLoaded, permissionsFallback) && (
                     <div
                       className={`space-y-1 pt-1 ${
                         effectiveCollapsed ? "w-full flex flex-col items-center" : ""
@@ -2262,7 +2260,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onClick={() => {
                           toggleSubMenu("academics");
                           if (!isAcademicsActive) {
-                            setActiveModule("academic-dashboard");
+                            setActiveModule(academicSubItems[0]?.id || "academic-dashboard");
                           }
                         }}
                         title={effectiveCollapsed ? "Academic Management" : undefined}
@@ -2345,7 +2343,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   );
                 }
 
-                if (item.id === "staff" && hasModuleAccess(role || '', "staff")) {
+                if (item.id === "staff" && hasModuleAccess(effectiveRbacRole, "staff", dynamicPermissions, permissionsLoaded, permissionsFallback)) {
                   return (
                     <div
                       key={item.id}
@@ -2506,7 +2504,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   );
                 }
 
-                if (item.id === "sports" && hasModuleAccess(role || "", "sports")) {
+                if (item.id === "sports" && hasModuleAccess(effectiveRbacRole, "sports", dynamicPermissions, permissionsLoaded, permissionsFallback)) {
                   return (
                     <div
                       key={item.id}

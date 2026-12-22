@@ -10,6 +10,7 @@ import { LeaveApplication, LeaveType, Holiday, Staff } from '../../../types';
 import { useData } from '../../../context/DataContext';
 import { useToast } from '../../../context/ToastContext';
 import { useAuth } from '../../../context/AuthContext';
+import { usePermission } from '../../common/PermissionGate';
 import { resolveMediaUrl } from '../../../utils/mediaUtils';
 import { Badge } from '../../common/Badge';
 import { ConfirmModal } from '../../common/ConfirmModal';
@@ -42,7 +43,8 @@ export const LeaveManagementView: React.FC = () => {
   const isWarden = userRole.includes('warden');
   const isLibrarian = userRole.includes('librarian');
   const isAccountant = userRole.includes('accountant') || userRole === 'finance';
-  const hasApprovalPermission = ['admin', 'super admin', 'principal', 'hr', 'vice principal'].includes(userRole);
+  const { can } = usePermission();
+  const hasApprovalPermission = can('staff.leave.leave_management.approve');
   const isSelfServiceStaff = !hasApprovalPermission || isTeacher || isDriver || isWarden || isLibrarian || isAccountant;
 
   // Active Tab

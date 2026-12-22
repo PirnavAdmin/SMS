@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { LayoutDashboard, Building2, Users, BarChart3 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
+import { hasModuleAccess } from '../../../utils/rbac';
 import { HostelDashboardView } from './HostelDashboardView';
 import { HostelMastersView } from './HostelMastersView';
 import { StudentHostelContainerView } from './StudentHostelContainerView';
@@ -12,7 +13,7 @@ interface HostelContainerViewProps {
 }
 
 export const HostelContainerView: React.FC<HostelContainerViewProps> = ({ initialTab = 'dashboard', onTabChange }) => {
-  const { user, role } = useAuth();
+  const { user, role, dynamicPermissions, permissionsLoaded, permissionsFallback } = useAuth();
   const userRole = (role || user?.role || '').toLowerCase();
   const isWarden = userRole.includes('warden');
 
@@ -45,7 +46,7 @@ export const HostelContainerView: React.FC<HostelContainerViewProps> = ({ initia
     { id: 'masters', label: isWarden ? 'Hostel Blocks & Rooms' : 'Hostel Masters Setup', icon: Building2 },
     { id: 'student-hostel', label: 'Student Management', icon: Users },
     { id: 'reports', label: 'Hostel Reports', icon: BarChart3 }
-  ];
+  ].filter(tab => hasModuleAccess(role || user?.role, `hostel-${tab.id}`, dynamicPermissions, permissionsLoaded, permissionsFallback));
 
   const isTabActive = (tabId: string) => {
     if (activeTab === tabId) return true;

@@ -128,9 +128,54 @@ namespace SMS.Api.Services.Implementations
 
                 await using var tenantDb = new AppDbContext(tenant, optionsBuilder.Options);
 
-                // Apply EF Core migrations (SMS / BTech / Intermediate currently share AppDbContext migrations;
-                // ApplicationType is recorded and ready for product-specific migration assemblies).
-                await tenantDb.Database.MigrateAsync(ct);
+                // Apply schema safely: on an empty database use GenerateCreateScript() to avoid historical 20260804061018_AddTeacherUpdates PK-drop error.
+                await using (var checkConn = new MySqlConnection(tenantConnStr))
+                {
+                    await checkConn.OpenAsync(ct);
+                    await using var tblCmd = new MySqlCommand(
+                        "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = @db AND TABLE_TYPE = 'BASE TABLE';",
+                        checkConn);
+                    tblCmd.Parameters.AddWithValue("@db", tenant.DatabaseName);
+                    var tableCount = Convert.ToInt32(await tblCmd.ExecuteScalarAsync(ct));
+
+                    if (tableCount == 0)
+                    {
+                        var createSql = tenantDb.Database.GenerateCreateScript();
+                        await using (var ddlCmd = new MySqlCommand(createSql, checkConn) { CommandTimeout = 120 })
+                        {
+                            await ddlCmd.ExecuteNonQueryAsync(ct);
+                        }
+
+                        await using (var histCmd = new MySqlCommand(@"
+CREATE TABLE IF NOT EXISTS `__EFMigrationsHistory` (
+    `MigrationId` varchar(150) CHARACTER SET utf8mb4 NOT NULL,
+    `ProductVersion` varchar(32) CHARACTER SET utf8mb4 NOT NULL,
+    CONSTRAINT `PK___EFMigrationsHistory` PRIMARY KEY (`MigrationId`)
+) CHARACTER SET=utf8mb4;", checkConn))
+                        {
+                            await histCmd.ExecuteNonQueryAsync(ct);
+                        }
+
+                        var ver = typeof(DbContext).Assembly.GetName().Version?.ToString(3) ?? "8.0.18";
+                        foreach (var mid in tenantDb.Database.GetMigrations())
+                        {
+                            await using var insCmd = new MySqlCommand(
+                                "INSERT IGNORE INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`) VALUES (@id, @ver);",
+                                checkConn);
+                            insCmd.Parameters.AddWithValue("@id", mid);
+                            insCmd.Parameters.AddWithValue("@ver", ver);
+                            await insCmd.ExecuteNonQueryAsync(ct);
+                        }
+                    }
+                    else
+                    {
+                        var pending = (await tenantDb.Database.GetPendingMigrationsAsync(ct)).ToList();
+                        if (pending.Count > 0 && !pending.Contains("20260804061018_AddTeacherUpdates", StringComparer.OrdinalIgnoreCase))
+                        {
+                            await tenantDb.Database.MigrateAsync(ct);
+                        }
+                    }
+                }
 
                 var appliedMigrations = (await tenantDb.Database.GetAppliedMigrationsAsync(ct)).ToList();
                 var latestSchema = appliedMigrations.LastOrDefault() ?? "Initial";

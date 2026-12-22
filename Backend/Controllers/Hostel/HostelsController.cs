@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 namespace SMS.Api.Controllers.Auth;
 
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos;
 using SMS.Api.Services.Interfaces;
 using System;
@@ -21,6 +22,7 @@ public class HostelsController : ControllerBase
 
     // --- EXECUTIVE DASHBOARD ---
     [HttpGet("dashboard")]
+    [RequirePermission("hostel.dashboard.hostel_dashboard.view")]
     public async Task<IActionResult> GetDashboardMetrics()
     {
         var metrics = await _hostelService.GetExecutiveDashboardMetricsAsync();
@@ -29,6 +31,7 @@ public class HostelsController : ControllerBase
 
     // --- HOSTEL BLOCKS (MASTERS) ---
     [HttpGet("blocks")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
     public async Task<IActionResult> GetAllHostelBlocks([FromQuery] string? search, [FromQuery] string? type)
     {
         var blocks = await _hostelService.GetAllHostelBlocksAsync(search, type);
@@ -36,6 +39,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpGet("blocks/{id:int}")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
     public async Task<IActionResult> GetHostelBlockById(int id)
     {
         var block = await _hostelService.GetHostelBlockByIdAsync(id);
@@ -43,6 +47,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpPost("blocks")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.create")]
     public async Task<IActionResult> CreateHostelBlock([FromBody] CreateHostelBlockDto dto)
     {
         var created = await _hostelService.CreateHostelBlockAsync(dto);
@@ -50,6 +55,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpPut("blocks/{id:int}")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.edit")]
     public async Task<IActionResult> UpdateHostelBlock(int id, [FromBody] CreateHostelBlockDto dto)
     {
         var updated = await _hostelService.UpdateHostelBlockAsync(id, dto);
@@ -57,6 +63,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpDelete("blocks/{id:int}")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.delete")]
     public async Task<IActionResult> DeleteHostelBlock(int id)
     {
         await _hostelService.DeleteHostelBlockAsync(id);
@@ -65,6 +72,7 @@ public class HostelsController : ControllerBase
 
     // --- ROOM TYPE CONFIGS ---
     [HttpGet("room-types")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
     public async Task<IActionResult> GetAllRoomTypeConfigs([FromQuery] string? search)
     {
         var configs = await _hostelService.GetAllRoomTypeConfigsAsync(search);
@@ -72,6 +80,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpGet("room-types/{id:int}")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
     public async Task<IActionResult> GetRoomTypeConfigById(int id)
     {
         var config = await _hostelService.GetRoomTypeConfigByIdAsync(id);
@@ -79,6 +88,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpPost("room-types")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.create")]
     public async Task<IActionResult> CreateRoomTypeConfig([FromBody] CreateRoomTypeConfigDto dto)
     {
         var created = await _hostelService.CreateRoomTypeConfigAsync(dto);
@@ -86,6 +96,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpPut("room-types/{id:int}")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.edit")]
     public async Task<IActionResult> UpdateRoomTypeConfig(int id, [FromBody] CreateRoomTypeConfigDto dto)
     {
         var updated = await _hostelService.UpdateRoomTypeConfigAsync(id, dto);
@@ -93,6 +104,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpDelete("room-types/{id:int}")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.delete")]
     public async Task<IActionResult> DeleteRoomTypeConfig(int id)
     {
         await _hostelService.DeleteRoomTypeConfigAsync(id);
@@ -101,6 +113,7 @@ public class HostelsController : ControllerBase
 
     // --- ROOM MASTERS ---
     [HttpGet("rooms")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
     public async Task<IActionResult> GetAllRooms([FromQuery] int? hostelId, [FromQuery] string? floor, [FromQuery] int? roomTypeId, [FromQuery] string? search)
     {
         var rooms = await _hostelService.GetAllRoomsAsync(hostelId, floor, roomTypeId, search);
@@ -108,6 +121,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpGet("rooms/{id:int}")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
     public async Task<IActionResult> GetRoomById(int id)
     {
         var room = await _hostelService.GetRoomByIdAsync(id);
@@ -115,6 +129,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpPost("rooms")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.create")]
     public async Task<IActionResult> CreateRoom([FromBody] CreateRoomMasterDto dto)
     {
         var created = await _hostelService.CreateRoomAsync(dto);
@@ -122,6 +137,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpPut("rooms/{id:int}")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.edit")]
     public async Task<IActionResult> UpdateRoom(int id, [FromBody] CreateRoomMasterDto dto)
     {
         var updated = await _hostelService.UpdateRoomAsync(id, dto);
@@ -129,6 +145,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpDelete("rooms/{id:int}")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.delete")]
     public async Task<IActionResult> DeleteRoom(int id)
     {
         await _hostelService.DeleteRoomAsync(id);
@@ -137,6 +154,7 @@ public class HostelsController : ControllerBase
 
     // --- WARDENS & STAFF LINK ---
     [HttpGet("wardens")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
     public async Task<IActionResult> GetAllWardens([FromQuery] int? hostelId, [FromQuery] string? search)
     {
         var wardens = await _hostelService.GetAllWardensAsync(hostelId, search);
@@ -144,6 +162,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpGet("staff-candidates")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
     public async Task<IActionResult> GetStaffCandidates([FromQuery] string? search)
     {
         var candidates = await _hostelService.GetStaffCandidatesAsync(search);
@@ -151,6 +170,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpPost("wardens")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.create")]
     public async Task<IActionResult> SaveWardenDetails([FromBody] SaveHostelWardenDto dto)
     {
         var created = await _hostelService.SaveWardenDetailsAsync(dto);
@@ -158,6 +178,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpDelete("wardens/{id:int}")]
+    [RequirePermission("hostel.masters.blocks_rooms_wardens.delete")]
     public async Task<IActionResult> DeleteWarden(int id)
     {
         await _hostelService.DeleteWardenAsync(id);
@@ -166,6 +187,7 @@ public class HostelsController : ControllerBase
 
     // --- ELIGIBLE RESIDENTIAL STUDENTS FOR ALLOCATION ---
     [HttpGet("eligible-students")]
+    [RequirePermission("hostel.operations.allocations.view")]
     public async Task<IActionResult> GetEligibleStudents([FromQuery] string? search)
     {
         var students = await _hostelService.GetEligibleStudentsForAllocationAsync(search);
@@ -174,6 +196,7 @@ public class HostelsController : ControllerBase
 
     // --- STUDENT BED ALLOCATIONS ---
     [HttpGet("allocations")]
+    [RequirePermission("hostel.operations.allocations.view")]
     public async Task<IActionResult> GetAllBedAllocations([FromQuery] int? hostelId, [FromQuery] int? roomId, [FromQuery] string? search)
     {
         var allocations = await _hostelService.GetAllBedAllocationsAsync(hostelId, roomId, search);
@@ -181,6 +204,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpPost("allocations")]
+    [RequirePermission("hostel.operations.allocations.create")]
     public async Task<IActionResult> AllocateBed([FromBody] CreateBedAllocationDto dto)
     {
         var created = await _hostelService.AllocateBedAsync(dto);
@@ -188,6 +212,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpPut("allocations/{id:int}/vacate")]
+    [RequirePermission("hostel.operations.allocations.edit")]
     public async Task<IActionResult> VacateBed(int id)
     {
         await _hostelService.VacateBedAsync(id);
@@ -196,6 +221,7 @@ public class HostelsController : ControllerBase
 
     // --- NIGHT ATTENDANCE ROLL CALL ---
     [HttpGet("attendance")]
+    [RequirePermission("hostel.operations.roll_call.view")]
     public async Task<IActionResult> GetNightAttendanceRollCall([FromQuery] DateTime? date, [FromQuery] int? hostelId, [FromQuery] string? floor, [FromQuery] int? roomId)
     {
         var targetDate = date ?? DateTime.UtcNow;
@@ -204,6 +230,7 @@ public class HostelsController : ControllerBase
     }
 
     [HttpPost("attendance")]
+    [RequirePermission("hostel.operations.roll_call.create")]
     public async Task<IActionResult> SaveNightAttendanceRollCall([FromBody] SaveHostelAttendanceRollCallDto dto)
     {
         await _hostelService.SaveNightAttendanceRollCallAsync(dto);
@@ -212,6 +239,7 @@ public class HostelsController : ControllerBase
 
     // --- REPORT CENTER ---
     [HttpGet("reports")]
+    [RequirePermission("hostel.reports.hostel_reports.view")]
     public async Task<IActionResult> GetFilteredReports([FromQuery] HostelReportFilterDto filter)
     {
         var report = await _hostelService.GetFilteredReportsAsync(filter);

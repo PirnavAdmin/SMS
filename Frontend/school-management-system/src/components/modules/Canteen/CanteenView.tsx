@@ -58,7 +58,7 @@ const CANTEEN_TABS = [
 ] as const;
 
 export const CanteenView: React.FC<CanteenViewProps> = ({ initialTab, onTabChange }) => {
-  const { user, role, selectedBranch } = useAuth();
+  const { user, role, selectedBranch, hasAnyPermission } = useAuth();
   const { addToast } = useToast();
 
   const normalizeTab = (raw?: string): string => {
@@ -78,10 +78,19 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ initialTab, onTabChang
   const [error, setError] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
 
-  const [canManage, setCanManage] = useState<boolean>(() => {
-    const combined = `${role || ''} ${user?.role || ''} ${user?.designation || ''} ${user?.department || ''}`.toLowerCase();
-    return combined.includes('canteen') || combined.includes('cafeteria') || combined.includes('kitchen') || combined.includes('chef');
-  });
+  const [canManage, setCanManage] = useState<boolean>(() =>
+    hasAnyPermission([
+      'canteen.orders.pos_kds_pickup.create',
+      'canteen.orders.pos_kds_pickup.edit',
+      'canteen.orders.pos_kds_pickup.approve',
+      'canteen.menu.menu_categories.create',
+      'canteen.menu.menu_categories.edit',
+      'canteen.inventory.stock_requests.create',
+      'canteen.inventory.stock_requests.approve',
+      'canteen.admin.outlets_reports_settings.create',
+      'canteen.admin.outlets_reports_settings.edit',
+    ])
+  );
 
   const [lookups, setLookups] = useState<CanteenLookupsDto | null>(null);
   const [dashboard, setDashboard] = useState<CanteenDashboardDto | null>(null);

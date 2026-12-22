@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -173,6 +174,7 @@ namespace SMS.Api.Controllers
 
         // POST: api/Branches
         [HttpPost]
+        [RequirePermission("settings.organization.branches.create")]
         public async Task<IActionResult> CreateBranch([FromBody] BranchDto dto)
         {
             if (dto == null || string.IsNullOrWhiteSpace(dto.Name))
@@ -210,6 +212,7 @@ namespace SMS.Api.Controllers
 
         // PUT: api/Branches/{id}
         [HttpPut("{id}")]
+        [RequirePermission("settings.organization.branches.edit")]
         public async Task<IActionResult> UpdateBranch(string id, [FromBody] BranchDto dto)
         {
             if (dto == null) return BadRequest("Invalid branch payload.");
@@ -250,6 +253,7 @@ namespace SMS.Api.Controllers
 
         // DELETE: api/Branches/{id}
         [HttpDelete("{id}")]
+        [RequirePermission("settings.organization.branches.delete")]
         public async Task<IActionResult> DeleteBranch(string id)
         {
             int numId = 0;

@@ -2,6 +2,7 @@ namespace SMS.Api.Controllers.FinanceManagement;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.FinanceManagement;
 using SMS.Api.Services.Interfaces.FinanceManagement;
 using SMS.Api.Services.Interfaces.Parent;
@@ -46,7 +47,7 @@ public class FeeCollectionController : ControllerBase
     // =========================================================================
 
     [HttpGet("fee-collection/students")]
-    [Authorize(Roles = "Admin,Staff,SuperAdmin,Super Admin,Principal,Accountant,Finance,HR,Receptionist")]
+    [RequirePermission("finance.fee_collection.collection_list.view")]
     public async Task<IActionResult> GetStudentRoster(
         [FromQuery] string? search,
         [FromQuery] string? className,
@@ -61,7 +62,7 @@ public class FeeCollectionController : ControllerBase
     }
 
     [HttpGet("fee-collection/student/{studentId:int}")]
-    [Authorize(Roles = "Admin,Staff,SuperAdmin,Super Admin,Principal,Accountant,Finance,HR,Receptionist,Parent,Student")]
+    [RequirePermission("finance.fee_collection.collection_list.view")]
     public async Task<IActionResult> GetStudentFeeProfile(
         int studentId,
         [FromQuery] string? academicYear = null)
@@ -77,7 +78,7 @@ public class FeeCollectionController : ControllerBase
     }
 
     [HttpPost("fee-collection/collect")]
-    [Authorize(Roles = "Admin,Staff,SuperAdmin,Super Admin,Principal,Accountant,Finance,HR,Receptionist")]
+    [RequirePermission("finance.fee_collection.collection_list.create")]
     public async Task<IActionResult> CollectFeePayment([FromBody] CollectFeePaymentRequestDto request)
     {
         if (request == null || request.TotalAmountPaid <= 0)
@@ -88,7 +89,7 @@ public class FeeCollectionController : ControllerBase
     }
 
     [HttpPost("fee-collection/student-transition")]
-    [Authorize(Roles = "Admin,Staff,SuperAdmin,Super Admin,Principal,Accountant,Finance,HR,Receptionist")]
+    [RequirePermission("finance.fee_collection.collection_list.create")]
     public async Task<IActionResult> TransitionStudentCategory([FromBody] StudentCategoryTransitionRequestDto request)
     {
         if (request == null || request.StudentId <= 0)
@@ -99,7 +100,7 @@ public class FeeCollectionController : ControllerBase
     }
 
     [HttpPost("fee-collection/apply-transport-credit")]
-    [Authorize(Roles = "Admin,Staff,SuperAdmin,Super Admin,Principal,Accountant,Finance,HR,Receptionist")]
+    [RequirePermission("finance.fee_collection.collection_list.create")]
     public async Task<IActionResult> ApplyTransportCredit([FromBody] ApplyTransportCreditRequestDto request)
     {
         if (request == null || request.StudentId <= 0 || request.Amount <= 0)
@@ -110,7 +111,7 @@ public class FeeCollectionController : ControllerBase
     }
 
     [HttpPost("fee-collection/refund-security-deposit")]
-    [Authorize(Roles = "Admin,Staff,SuperAdmin,Super Admin,Principal,Accountant,Finance,HR,Receptionist")]
+    [RequirePermission("finance.refunds.refund_requests.approve")]
     public async Task<IActionResult> RefundSecurityDeposit([FromBody] ProcessDepositRefundRequestDto request)
     {
         if (request == null || request.StudentId <= 0 || request.RefundAmount <= 0)
@@ -121,7 +122,7 @@ public class FeeCollectionController : ControllerBase
     }
 
     [HttpPost("fee-collection/recalculate-student/{studentId:int}")]
-    [Authorize(Roles = "Admin,Staff,SuperAdmin,Super Admin,Principal,Accountant,Finance,HR,Receptionist")]
+    [RequirePermission("finance.fee_collection.collection_list.edit")]
     public async Task<IActionResult> RecalculateStudentFeeProfile(int studentId, [FromQuery] string? academicYear)
     {
         var result = await _feeCollectionService.RecalculateStudentFeeProfileAsync(studentId, academicYear);
@@ -136,7 +137,7 @@ public class FeeCollectionController : ControllerBase
     // =========================================================================
 
     [HttpGet("due-fees")]
-    [Authorize(Roles = "Admin,Staff,SuperAdmin,Super Admin,Principal,Accountant,Finance,HR,Receptionist")]
+    [RequirePermission("finance.fee_collection.due_fees.view")]
     public async Task<IActionResult> GetDueFeesSummary(
         [FromQuery] string? className,
         [FromQuery] string? sectionName,
@@ -147,7 +148,7 @@ public class FeeCollectionController : ControllerBase
     }
 
     [HttpGet("category-dues")]
-    [Authorize(Roles = "Admin,Staff,SuperAdmin,Super Admin,Principal,Accountant,Finance,HR,Receptionist")]
+    [RequirePermission("finance.fee_collection.due_fees.view")]
     public async Task<IActionResult> GetCategoryWiseDues(
         [FromQuery] string? branch,
         [FromQuery] string? academicYear,
@@ -159,7 +160,7 @@ public class FeeCollectionController : ControllerBase
     }
 
     [HttpPost("due-fees/send-reminder")]
-    [Authorize(Roles = "Admin,Staff,SuperAdmin,Super Admin,Principal,Accountant,Finance,HR,Receptionist")]
+    [RequirePermission("finance.fee_collection.due_fees.notify")]
     public IActionResult SendFeeReminder([FromBody] SendFeeReminderRequestDto request)
     {
         if (request == null || request.StudentId <= 0)
@@ -177,7 +178,7 @@ public class FeeCollectionController : ControllerBase
     // =========================================================================
 
     [HttpGet("promoted-students-dues")]
-    [Authorize(Roles = "Admin,Staff,SuperAdmin,Super Admin,Principal,Accountant,Finance,HR,Receptionist")]
+    [RequirePermission("finance.fee_collection.due_fees.view")]
     public async Task<IActionResult> GetPromotedStudentsDues(
         [FromQuery] string? search,
         [FromQuery] string? className,
@@ -193,7 +194,7 @@ public class FeeCollectionController : ControllerBase
     // =========================================================================
 
     [HttpGet("receipts")]
-    [Authorize(Roles = "Admin,Staff,SuperAdmin,Super Admin,Principal,Accountant,Finance,HR,Receptionist")]
+    [RequirePermission("finance.fee_collection.receipts.view")]
     public async Task<IActionResult> GetReceiptsRegister(
         [FromQuery] string? search,
         [FromQuery] string? paymentMode,
@@ -208,7 +209,7 @@ public class FeeCollectionController : ControllerBase
     }
 
     [HttpGet("receipts/{receiptNo}")]
-    [Authorize(Roles = "Admin,Staff,SuperAdmin,Super Admin,Principal,Accountant,Finance,HR,Receptionist,Parent,Student")]
+    [RequirePermission("finance.fee_collection.receipts.view")]
     public async Task<IActionResult> GetReceiptByNo(string receiptNo)
     {
         var result = await _feeCollectionService.GetReceiptByNoAsync(receiptNo);
@@ -222,7 +223,7 @@ public class FeeCollectionController : ControllerBase
     }
 
     [HttpPost("receipts/{receiptNo}/cancel")]
-    [Authorize(Roles = "Admin,SuperAdmin,Super Admin,Principal,Accountant,Finance")]
+    [RequirePermission("finance.fee_collection.receipts.cancel")]
     public async Task<IActionResult> CancelReceipt(string receiptNo, [FromBody] string? reason)
     {
         var success = await _feeCollectionService.CancelReceiptAsync(receiptNo, reason ?? "Administrative cancellation");
@@ -238,7 +239,7 @@ public class FeeCollectionController : ControllerBase
 
     [HttpGet("dashboard")]
     [HttpGet("dashboard/summary")]
-    [Authorize(Roles = "Admin,Staff,SuperAdmin,Super Admin,Principal,Accountant,Finance,HR,Receptionist")]
+    [RequirePermission("finance.dashboard.finance_dashboard.view")]
     public async Task<IActionResult> GetDashboardStats(
         [FromQuery] string? branch,
         [FromQuery] string? academicYear,

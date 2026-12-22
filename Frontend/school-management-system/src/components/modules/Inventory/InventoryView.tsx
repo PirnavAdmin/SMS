@@ -4,6 +4,7 @@ import { Package, Plus, AlertCircle, ShoppingCart } from 'lucide-react';
 import { useData } from '../../../context/DataContext';
 import { useToast } from '../../../context/ToastContext';
 import { LoadingSpinner } from '../../common/LoadingSpinner';
+import { PermissionGate, usePermission } from '../../common/PermissionGate';
 
 const MAX_INVENTORY_QTY = 1000000;
 const MAX_INVENTORY_PRICE = 100000000;
@@ -17,6 +18,8 @@ export const InventoryView: React.FC = () => {
     }
   }, []);
   const { addToast } = useToast();
+  const { can } = usePermission();
+  const canCreateItem = can('inventory.registry.inventory_items.create');
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [loading, setLoading] = useState<boolean>(true);
@@ -67,6 +70,7 @@ export const InventoryView: React.FC = () => {
 
   const handleAdd = async (e: React.SyntheticEvent) => {
     e.preventDefault();
+    if (!canCreateItem) return;
     const trimmedName = newItem.itemName.trim();
     const qty = Number(newItem.quantity);
     const price = Number(newItem.unitPrice);
@@ -118,15 +122,17 @@ export const InventoryView: React.FC = () => {
             </div>
           </div>
   
-          <button
-            onClick={() => {
-              setFormError(null);
-              setIsAddOpen(true);
-            }}
-            className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-lg shadow-sky-600/20 flex items-center gap-2 transition-all self-start sm:self-auto"
-          >
-            <Plus className="w-4 h-4" /> Add Inventory Item
-          </button>
+          <PermissionGate permission="inventory.registry.inventory_items.create">
+            <button
+              onClick={() => {
+                setFormError(null);
+                setIsAddOpen(true);
+              }}
+              className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-lg shadow-sky-600/20 flex items-center gap-2 transition-all self-start sm:self-auto"
+            >
+              <Plus className="w-4 h-4" /> Add Inventory Item
+            </button>
+          </PermissionGate>
         </div>
 
       <div className="glass-card rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-800">

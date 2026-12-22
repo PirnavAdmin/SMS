@@ -3,6 +3,7 @@ namespace SMS.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -25,6 +26,7 @@ public class AcademicCalendarController : ControllerBase
     }
 
     [HttpGet("dashboard")]
+    [RequirePermission("events.calendar.academic_calendar.view")]
     public async Task<IActionResult> GetDashboardSummary()
     {
         int eventsCount = await _context.SchoolEvents.CountAsync();
@@ -42,6 +44,7 @@ public class AcademicCalendarController : ControllerBase
     }
 
     [HttpGet("events")]
+    [RequirePermission("events.calendar.academic_calendar.view")]
     public async Task<IActionResult> GetAllEvents([FromQuery] string? category, [FromQuery] string? search)
     {
         var query = _context.SchoolEvents.AsNoTracking().AsQueryable();
@@ -76,6 +79,7 @@ public class AcademicCalendarController : ControllerBase
     }
 
     [HttpGet("events/{id:int}")]
+    [RequirePermission("events.calendar.academic_calendar.view")]
     public async Task<IActionResult> GetEventById(int id)
     {
         var e = await _context.SchoolEvents.FindAsync(id);
@@ -100,6 +104,7 @@ public class AcademicCalendarController : ControllerBase
     }
 
     [HttpPost("events")]
+    [RequirePermission("events.calendar.academic_calendar.create")]
     public async Task<IActionResult> CreateEvent([FromBody] SchoolEventDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.Title) && string.IsNullOrWhiteSpace(dto.EventName))
@@ -132,6 +137,7 @@ public class AcademicCalendarController : ControllerBase
     }
 
     [HttpPut("events/{id:int}")]
+    [RequirePermission("events.calendar.academic_calendar.edit")]
     public async Task<IActionResult> UpdateEvent(int id, [FromBody] SchoolEventDto dto)
     {
         var entity = await _context.SchoolEvents.FindAsync(id);
@@ -154,6 +160,7 @@ public class AcademicCalendarController : ControllerBase
     }
 
     [HttpDelete("events/{id:int}")]
+    [RequirePermission("events.calendar.academic_calendar.delete")]
     public async Task<IActionResult> DeleteEvent(int id)
     {
         var entity = await _context.SchoolEvents.FindAsync(id);

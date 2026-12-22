@@ -1,6 +1,7 @@
 namespace SMS.Api.Controllers.FinanceManagement;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.FinanceManagement;
 using SMS.Api.Services.Interfaces.FinanceManagement;
 using System.Threading.Tasks;
@@ -18,7 +19,7 @@ public class FinanceController : ControllerBase
     public FinanceController(IFinanceService service) { _service = service; }
     
     [HttpGet("fee-heads")]
-    [Authorize(Roles = ReadRoles)]
+    [RequirePermission("finance.masters.fee_heads.view")]
     public async Task<IActionResult> GetFeeHeads(
         [FromQuery] string? search,
         [FromQuery] string? category,
@@ -90,7 +91,7 @@ public class FinanceController : ControllerBase
     }
     
     [HttpPost("fee-heads")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_heads.create")]
     public async Task<IActionResult> CreateFeeHead([FromBody] FeeHeadDto dto)
     {
         try
@@ -109,7 +110,7 @@ public class FinanceController : ControllerBase
     }
 
     [HttpPut("fee-heads/{id}")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_heads.edit")]
     public async Task<IActionResult> UpdateFeeHead(int id, [FromBody] FeeHeadDto dto)
     {
         try
@@ -128,7 +129,7 @@ public class FinanceController : ControllerBase
     }
     
     [HttpPatch("fee-heads/{id}/toggle-status")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_heads.edit")]
     public async Task<IActionResult> ToggleFeeHeadStatus(int id)
     {
         var updated = await _service.ToggleFeeHeadStatusAsync(id);
@@ -137,12 +138,12 @@ public class FinanceController : ControllerBase
     }
 
     [HttpDelete("fee-heads/{id}")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_heads.delete")]
     public async Task<IActionResult> DeleteFeeHead(int id) { await _service.DeleteFeeHeadAsync(id); return Ok(new { success = true }); }
     
     [HttpGet("fee-types")]
     [HttpGet("fee-categories")]
-    [Authorize(Roles = ReadRoles)]
+    [RequirePermission("finance.masters.fee_heads.view")]
     public IActionResult GetFeeTypes()
     {
         var types = new List<string> { "Tuition Fee", "Admission Fee", "Others", "Hostel", "Transport", "Uniform" };
@@ -150,7 +151,7 @@ public class FinanceController : ControllerBase
     }
 
     [HttpGet("fee-structures")]
-    [Authorize(Roles = ReadRoles)]
+    [RequirePermission("finance.masters.fee_structures.view")]
     public async Task<IActionResult> GetDynamicFeeStructures(
         [FromQuery] string? search,
         [FromQuery] string? className,
@@ -213,7 +214,7 @@ public class FinanceController : ControllerBase
     }
 
     [HttpGet("fee-structures/{id:int}")]
-    [Authorize(Roles = ReadRoles)]
+    [RequirePermission("finance.masters.fee_structures.view")]
     public async Task<IActionResult> GetDynamicFeeStructureById(int id)
     {
         var item = await _service.GetDynamicFeeStructureByIdAsync(id);
@@ -222,7 +223,7 @@ public class FinanceController : ControllerBase
     }
     
     [HttpPost("fee-structures")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_structures.create")]
     public async Task<IActionResult> CreateDynamicFeeStructure([FromBody] DynamicFeeStructureDto dto)
     {
         try
@@ -241,7 +242,7 @@ public class FinanceController : ControllerBase
     }
 
     [HttpPut("fee-structures/{id:int}")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_structures.edit")]
     public async Task<IActionResult> UpdateDynamicFeeStructure(int id, [FromBody] DynamicFeeStructureDto dto)
     {
         try
@@ -261,7 +262,7 @@ public class FinanceController : ControllerBase
     }
 
     [HttpDelete("fee-structures/{id:int}")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_structures.delete")]
     public async Task<IActionResult> DeleteDynamicFeeStructure(int id)
     {
         await _service.DeleteDynamicFeeStructureAsync(id);
@@ -269,11 +270,11 @@ public class FinanceController : ControllerBase
     }
     
     [HttpGet("fee-assignments")]
-    [Authorize(Roles = ReadRoles)]
+    [RequirePermission("finance.masters.fee_structures.view")]
     public async Task<IActionResult> GetStudentFeeAssignments() => Ok(new { success = true, data = await _service.GetStudentFeeAssignmentsAsync() });
 
     [HttpGet("fee-assignments/{id:int}")]
-    [Authorize(Roles = ReadRoles)]
+    [RequirePermission("finance.masters.fee_structures.view")]
     public async Task<IActionResult> GetStudentFeeAssignmentById(int id)
     {
         var item = await _service.GetStudentFeeAssignmentByIdAsync(id);
@@ -282,7 +283,7 @@ public class FinanceController : ControllerBase
     }
     
     [HttpPost("fee-assignments")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_structures.create")]
     public async Task<IActionResult> CreateStudentFeeAssignment([FromBody] StudentFeeAssignmentDto dto)
     {
         if (dto == null || string.IsNullOrWhiteSpace(dto.StudentId))
@@ -292,7 +293,7 @@ public class FinanceController : ControllerBase
     }
 
     [HttpPost("fee-assignments/bulk")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_structures.create")]
     public async Task<IActionResult> BulkAssignStudentFees([FromBody] BulkFeeAssignmentRequestDto request)
     {
         if (request == null || request.StudentIds == null || !request.StudentIds.Any())
@@ -302,7 +303,7 @@ public class FinanceController : ControllerBase
     }
 
     [HttpPost("fee-assignments/custom")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_structures.create")]
     public async Task<IActionResult> SaveCustomStudentFeeAssignment([FromBody] CustomFeeAssignmentRequestDto request)
     {
         if (request == null || string.IsNullOrWhiteSpace(request.StudentId))
@@ -312,7 +313,7 @@ public class FinanceController : ControllerBase
     }
 
     [HttpPut("fee-assignments/{id:int}")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_structures.edit")]
     public async Task<IActionResult> UpdateStudentFeeAssignment(int id, [FromBody] StudentFeeAssignmentDto dto)
     {
         var res = await _service.UpdateStudentFeeAssignmentAsync(id, dto);
@@ -321,7 +322,7 @@ public class FinanceController : ControllerBase
     }
 
     [HttpDelete("fee-assignments/{id:int}")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.masters.fee_structures.delete")]
     public async Task<IActionResult> DeleteStudentFeeAssignment(int id)
     {
         var success = await _service.DeleteStudentFeeAssignmentAsync(id);
@@ -330,10 +331,10 @@ public class FinanceController : ControllerBase
     }
     
     [HttpGet("fee-payments")]
-    [Authorize(Roles = ReadRoles)]
+    [RequirePermission("finance.fee_collection.collection_list.view")]
     public async Task<IActionResult> GetFeePayments() => Ok(new { success = true, data = await _service.GetFeePaymentsAsync() });
     
     [HttpPost("fee-payments")]
-    [Authorize(Roles = WriteRoles)]
+    [RequirePermission("finance.fee_collection.collection_list.create")]
     public async Task<IActionResult> CreateFeePayment([FromBody] FeePaymentDto dto) => Ok(new { success = true, data = await _service.CreateFeePaymentAsync(dto) });
 }

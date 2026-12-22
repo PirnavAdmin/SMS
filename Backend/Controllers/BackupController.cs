@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos;
 using SMS.Api.Services.Interfaces;
 
@@ -24,6 +25,7 @@ namespace SMS.Api.Controllers
 
         // GET: api/backup/status
         [HttpGet("status")]
+        [RequirePermission("settings.system.backup_restore.view")]
         public async Task<IActionResult> GetStatus()
         {
             try
@@ -40,6 +42,7 @@ namespace SMS.Api.Controllers
 
         // GET: api/backup/export
         [HttpGet("export")]
+        [RequirePermission("settings.system.backup_restore.export")]
         public async Task<IActionResult> ExportBackup()
         {
             try
@@ -65,6 +68,7 @@ namespace SMS.Api.Controllers
 
         // POST: api/backup/create-snapshot
         [HttpPost("create-snapshot")]
+        [RequirePermission("settings.system.backup_restore.create")]
         public async Task<IActionResult> CreateSnapshot()
         {
             try
@@ -89,6 +93,7 @@ namespace SMS.Api.Controllers
 
         // GET: api/backup/snapshots
         [HttpGet("snapshots")]
+        [RequirePermission("settings.system.backup_restore.view")]
         public async Task<IActionResult> GetSnapshots()
         {
             try
@@ -105,6 +110,7 @@ namespace SMS.Api.Controllers
 
         // GET: api/backup/snapshots/{fileName}/download
         [HttpGet("snapshots/{fileName}/download")]
+        [RequirePermission("settings.system.backup_restore.export")]
         public async Task<IActionResult> DownloadSnapshot(string fileName)
         {
             try
@@ -124,6 +130,7 @@ namespace SMS.Api.Controllers
 
         // POST: api/backup/restore
         [HttpPost("restore")]
+        [RequirePermission("settings.system.backup_restore.restore")]
         public async Task<IActionResult> RestoreBackup([FromQuery] string? fileName)
         {
             try

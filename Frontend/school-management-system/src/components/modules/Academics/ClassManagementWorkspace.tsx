@@ -374,7 +374,12 @@ export const ClassManagementWorkspace: React.FC<ClassManagementWorkspaceProps> =
   const subjects = Array.isArray(rawSubjects) ? rawSubjects : [];
 
   const { addToast } = useToast();
-  const { selectedAcademicYear, setSelectedAcademicYear, selectedBranch, setSelectedBranch } = useAuth();
+  const { selectedAcademicYear, setSelectedAcademicYear, selectedBranch, setSelectedBranch, hasPermission } = useAuth();
+  const canCreateClass = hasPermission('academics.classes.class_management.create');
+  const canEditClass = hasPermission('academics.classes.class_management.edit');
+  const canDeleteClass = hasPermission('academics.classes.class_management.delete');
+  const canAssignClass = hasPermission('academics.classes.class_management.assign');
+  const canArchiveClass = hasPermission('academics.classes.class_management.archive');
 
   const defaultCampus = useMemo(() => {
     if (selectedBranch && selectedBranch !== 'All' && selectedBranch !== 'All Branches' && selectedBranch !== 'All Campuses') {
@@ -2484,28 +2489,32 @@ export const ClassManagementWorkspace: React.FC<ClassManagementWorkspaceProps> =
                       </div>
 
                       <div className="flex gap-2">
-                        <button
-                          onClick={handleOpenBulkAddModal}
-                          className="px-3 py-1.5 bg-slate-100 dark:bg-slate-805 hover:bg-slate-202 text-slate-700 dark:text-slate-200 rounded-xl flex items-center gap-1 border border-slate-200"
-                        >
-                          <Clipboard className="w-3.5 h-3.5" /> Bulk Add Sections
-                        </button>
-                        <button
-                          onClick={handleOpenAddSection}
-                          className="px-3.5 py-1.5 bg-sky-600 hover:bg-sky-505 text-white rounded-xl shadow flex items-center gap-1.5"
-                        >
-                          <Plus className="w-4 h-4" /> Add Section
-                        </button>
+                        {canCreateClass && (
+                          <>
+                            <button
+                              onClick={handleOpenBulkAddModal}
+                              className="px-3 py-1.5 bg-slate-100 dark:bg-slate-805 hover:bg-slate-202 text-slate-700 dark:text-slate-200 rounded-xl flex items-center gap-1 border border-slate-200"
+                            >
+                              <Clipboard className="w-3.5 h-3.5" /> Bulk Add Sections
+                            </button>
+                            <button
+                              onClick={handleOpenAddSection}
+                              className="px-3.5 py-1.5 bg-sky-600 hover:bg-sky-505 text-white rounded-xl shadow flex items-center gap-1.5"
+                            >
+                              <Plus className="w-4 h-4" /> Add Section
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
 
                     {/* Bulk actions panel */}
-                    {selectedSections.length > 0 && (
+                    {selectedSections.length > 0 && (canDeleteClass || canArchiveClass || canEditClass) && (
                       <div className="p-3 bg-sky-50/50 dark:bg-sky-955/20 border border-sky-100 dark:border-sky-900 rounded-2xl flex items-center justify-between text-xs font-bold gap-3">
                         <span>Selected: {selectedSections.length} sections</span>
                         <div className="flex gap-2 items-center flex-wrap">
-                          <button onClick={handleBulkDelete} className="px-3 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg border border-rose-250 transition-colors">Delete Selected</button>
-                          <button onClick={handleBulkArchive} className="px-3 py-1 bg-slate-105 hover:bg-slate-200 text-slate-705 dark:text-slate-200 rounded-lg border border-slate-250 transition-colors">Archive Selected</button>
+                          {canDeleteClass && <button onClick={handleBulkDelete} className="px-3 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg border border-rose-250 transition-colors">Delete Selected</button>}
+                          {canArchiveClass && <button onClick={handleBulkArchive} className="px-3 py-1 bg-slate-105 hover:bg-slate-200 text-slate-705 dark:text-slate-200 rounded-lg border border-slate-250 transition-colors">Archive Selected</button>}
                           <div className="h-4 w-px bg-slate-200 dark:bg-slate-808 mx-1" />
 
                           <select
@@ -2621,25 +2630,29 @@ export const ClassManagementWorkspace: React.FC<ClassManagementWorkspaceProps> =
                               <div className="flex justify-end items-center gap-1.5 text-xs font-bold pt-1">
                                 {status !== 'Archived' ? (
                                   <>
-                                    <button 
-                                      onClick={() => handleOpenEditSection(cleanSec)} 
-                                      className="p-1.5 rounded-lg hover:bg-sky-50 dark:hover:bg-sky-950/40 text-slate-400 hover:text-sky-600 transition-colors"
-                                      title="Edit Section Setup"
-                                    >
-                                      <Edit className="w-4 h-4" />
-                                    </button>
-                                    <button 
-                                      onClick={() => triggerDeleteSectionCheck(cleanSec)} 
-                                      className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 transition-colors"
-                                      title="Delete Section"
-                                    >
-                                      <Trash2 className="w-4 h-4" />
-                                    </button>
+                                    {canEditClass && (
+                                      <button 
+                                        onClick={() => handleOpenEditSection(cleanSec)} 
+                                        className="p-1.5 rounded-lg hover:bg-sky-50 dark:hover:bg-sky-950/40 text-slate-400 hover:text-sky-600 transition-colors"
+                                        title="Edit Section Setup"
+                                      >
+                                        <Edit className="w-4 h-4" />
+                                      </button>
+                                    )}
+                                    {canDeleteClass && (
+                                      <button 
+                                        onClick={() => triggerDeleteSectionCheck(cleanSec)} 
+                                        className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 transition-colors"
+                                        title="Delete Section"
+                                      >
+                                        <Trash2 className="w-4 h-4" />
+                                      </button>
+                                    )}
                                   </>
                                 ) : (
                                   <div className="flex items-center gap-2">
                                     <span className="text-[10px] text-slate-400 uppercase">Read Only</span>
-                                    <button onClick={() => handleRestoreSection(cleanSec)} className="text-emerald-600 hover:underline">Restore Active</button>
+                                    {canArchiveClass && <button onClick={() => handleRestoreSection(cleanSec)} className="text-emerald-600 hover:underline">Restore Active</button>}
                                   </div>
                                 )}
                               </div>
@@ -3680,12 +3693,14 @@ export const ClassManagementWorkspace: React.FC<ClassManagementWorkspaceProps> =
                     </select>
                     <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
-                  <button
-                    onClick={handleOpenAddClass}
-                    className="px-4 py-2.5 bg-sky-600 hover:bg-sky-505 text-white font-extrabold text-xs rounded-xl shadow-md flex items-center gap-1.5 transition-all cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" /> Add Class
-                  </button>
+                  {canCreateClass && (
+                    <button
+                      onClick={handleOpenAddClass}
+                      className="px-4 py-2.5 bg-sky-600 hover:bg-sky-505 text-white font-extrabold text-xs rounded-xl shadow-md flex items-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" /> Add Class
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -3766,28 +3781,34 @@ export const ClassManagementWorkspace: React.FC<ClassManagementWorkspaceProps> =
                       <div className="flex items-center justify-end gap-2 pt-1">
                         {status !== 'Archived' ? (
                           <>
-                            <button 
-                              onClick={(e) => { e.stopPropagation(); handleOpenEditClass(cl); }} 
-                              className="p-1.5 rounded-lg hover:bg-sky-50 dark:hover:bg-sky-950/40 text-slate-400 hover:text-sky-600 transition-colors"
-                              title="Edit Class"
-                            >
-                              <Edit className="w-4 h-4" />
-                            </button>
-                            <button 
-                              onClick={(e) => { e.stopPropagation(); triggerDeleteCheck(cl); }} 
-                              className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 transition-colors"
-                              title="Delete Class Setup"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            {canEditClass && (
+                              <button 
+                                onClick={(e) => { e.stopPropagation(); handleOpenEditClass(cl); }} 
+                                className="p-1.5 rounded-lg hover:bg-sky-50 dark:hover:bg-sky-950/40 text-slate-400 hover:text-sky-600 transition-colors"
+                                title="Edit Class"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </button>
+                            )}
+                            {canDeleteClass && (
+                              <button 
+                                onClick={(e) => { e.stopPropagation(); triggerDeleteCheck(cl); }} 
+                                className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 transition-colors"
+                                title="Delete Class Setup"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
                           </>
                         ) : (
-                          <button 
-                            onClick={(e) => { e.stopPropagation(); handleRestoreClass(cl); }} 
-                            className="text-[11px] text-emerald-600 font-bold hover:underline"
-                          >
-                            Restore Active
-                          </button>
+                          canArchiveClass && (
+                            <button 
+                              onClick={(e) => { e.stopPropagation(); handleRestoreClass(cl); }} 
+                              className="text-[11px] text-emerald-600 font-bold hover:underline"
+                            >
+                              Restore Active
+                            </button>
+                          )
                         )}
                       </div>
                     </div>

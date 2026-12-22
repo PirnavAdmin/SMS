@@ -3,6 +3,7 @@ namespace SMS.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -76,6 +77,7 @@ public class ApplicationDraftsController : ControllerBase
     }
 
     [HttpGet]
+    [RequirePermission("admissions.applications.drafts.view")]
     public async Task<IActionResult> GetDrafts(
         [FromQuery] string? formType = null,
         [FromQuery] string? draftKey = null)
@@ -108,6 +110,7 @@ public class ApplicationDraftsController : ControllerBase
     }
 
     [HttpGet("active")]
+    [RequirePermission("admissions.applications.drafts.view")]
     public async Task<IActionResult> GetActiveDraft(
         [FromQuery] string formType,
         [FromQuery] string? draftKey = null)
@@ -142,6 +145,7 @@ public class ApplicationDraftsController : ControllerBase
     }
 
     [HttpGet("{id:int}")]
+    [RequirePermission("admissions.applications.drafts.view")]
     public async Task<IActionResult> GetDraftById(int id)
     {
         var draft = await _context.ApplicationDrafts.FindAsync(id);
@@ -154,6 +158,7 @@ public class ApplicationDraftsController : ControllerBase
     }
 
     [HttpPost]
+    [RequirePermission("admissions.applications.drafts.create")]
     public async Task<IActionResult> SaveDraft(
         [FromBody] SaveApplicationDraftRequestDto dto,
         [FromHeader(Name = "X-Branch-Id")] string? headerBranch = null,
@@ -232,6 +237,7 @@ public class ApplicationDraftsController : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [RequirePermission("admissions.applications.drafts.delete")]
     public async Task<IActionResult> DeleteDraft(int id)
     {
         var draft = await _context.ApplicationDrafts.FindAsync(id);
@@ -247,6 +253,7 @@ public class ApplicationDraftsController : ControllerBase
     }
 
     [HttpDelete("active")]
+    [RequirePermission("admissions.applications.drafts.delete")]
     public async Task<IActionResult> DeleteActiveDraft(
         [FromQuery] string formType,
         [FromQuery] string? draftKey = null)
@@ -276,6 +283,7 @@ public class ApplicationDraftsController : ControllerBase
     }
 
     [HttpPost("{id:int}/complete")]
+    [RequirePermission("admissions.applications.drafts.create")]
     public async Task<IActionResult> CompleteDraft(int id)
     {
         var draft = await _context.ApplicationDrafts.FindAsync(id);

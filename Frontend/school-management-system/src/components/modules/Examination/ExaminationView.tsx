@@ -11,6 +11,8 @@ import {
 import { useData } from '../../../context/DataContext';
 import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
+import { usePermission } from '../../common/PermissionGate';
+import { AccessDeniedView } from '../../common/AccessDeniedView';
 import { 
   fetchExamOptionsApi, 
   fetchExamByIdApi, 
@@ -35,6 +37,11 @@ export const ExaminationView: React.FC<ExaminationViewProps> = ({ initialTab = '
   const { academicClasses, subjects, staff, students, gradeConfigurations, academicYears = [], refreshExamData } = useData() as any;
   const { selectedAcademicYear, selectedBranch } = useAuth();
   const { addToast } = useToast();
+  const { can, canAny } = usePermission();
+
+  const canCreateExam = can('examination.setup.exam_config.create');
+  const canEditExam = can('examination.setup.exam_config.edit');
+  const canDeleteExam = can('examination.setup.exam_config.delete');
   
   // Dynamic API state
   const [options, setOptions] = useState<any>(null);
@@ -300,14 +307,30 @@ export const ExaminationView: React.FC<ExaminationViewProps> = ({ initialTab = '
     }
   };
 
-  // 5 Clear, streamlined tabs with school terminology
-  const tabs = [
-    { id: 'setup', label: 'Exam Configuration', icon: Settings },
-    { id: 'schedule', label: 'Exam Schedule', icon: Calendar },
-    { id: 'evaluation', label: 'Marks Entry', icon: Edit3 },
-    { id: 'results-reports', label: 'Results & Reports', icon: Award },
-    { id: 'grading', label: 'Grading Scale', icon: CheckSquare }
+  // 5 Clear, streamlined tabs gated by dynamic RBAC permissions
+  const allTabs = [
+    { id: 'setup', label: 'Exam Configuration', icon: Settings, allowed: can('examination.setup.exam_config.view') },
+    { id: 'schedule', label: 'Exam Schedule', icon: Calendar, allowed: can('examination.schedule.exam_timetable.view') },
+    { id: 'evaluation', label: 'Marks Entry', icon: Edit3, allowed: can('examination.evaluation.marks_entry.view') },
+    {
+      id: 'results-reports',
+      label: 'Results & Reports',
+      icon: Award,
+      allowed: canAny(['examination.results.results_verification.view', 'examination.results.report_cards.view']),
+    },
+    { id: 'grading', label: 'Grading Scale', icon: CheckSquare, allowed: can('examination.grading.grading_scale.view') },
   ];
+  const tabs = allTabs.filter((t) => t.allowed);
+
+  useEffect(() => {
+    if (tabs.length > 0 && !tabs.some((t) => t.id === activeTab)) {
+      setActiveTab(tabs[0].id);
+    }
+  }, [tabs.map((t) => t.id).join(','), activeTab]);
+
+  if (tabs.length === 0) {
+    return <AccessDeniedView moduleName="Examinations" />;
+  }
 
   const examApplicableClasses = useMemo(() => {
     if (!activeExam) return classOptions;
@@ -364,13 +387,17 @@ export const ExaminationView: React.FC<ExaminationViewProps> = ({ initialTab = '
             exams={exams}
             selectedExamId={selectedExamId}
             onSelectExam={setSelectedExamId}
-            onCreateNewExam={handleCreateNewExam}
-            onDeleteExam={handleDeleteActiveExam}
+            onCreateNewExam={canCreateExam ? handleCreateNewExam : undefined}
+            onDeleteExam={canDeleteExam ? handleDeleteActiveExam : undefined}
             classOptions={classOptions}
             subjects={subjects}
             selectedAcademicYear={selectedAcademicYear}
             selectedBranch={selectedBranch}
             onSaveSetup={(updates, showToast) => {
+              if (!canCreateExam && !canEditExam) {
+                addToast('error', 'Access Denied', 'You do not have permission to create or edit exam configurations.');
+                return;
+              }
               setActiveExam((prev: any) => ({
                 ...prev,
                 ...updates,

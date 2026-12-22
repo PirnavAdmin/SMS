@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Transport;
 using SMS.Api.Services.Interfaces;
 
@@ -19,6 +20,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet]
+        [RequirePermission("transport.masters.routes_pickups.view")]
         public async Task<IActionResult> GetAll(
             [FromQuery] TransportRouteFilterDto filter)
         {
@@ -40,6 +42,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("{routeIdOrCode}")]
+        [RequirePermission("transport.masters.routes_pickups.view")]
         public async Task<IActionResult> GetByIdOrCode(
             string routeIdOrCode)
         {
@@ -61,6 +64,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost]
+        [RequirePermission("transport.masters.routes_pickups.create")]
         public async Task<IActionResult> Create(
             [FromBody] CreateTransportRouteDto dto)
         {
@@ -91,6 +95,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPut("{routeIdOrCode}")]
+        [RequirePermission("transport.masters.routes_pickups.edit")]
         public async Task<IActionResult> Update(
             string routeIdOrCode,
             [FromBody] UpdateTransportRouteDto dto)
@@ -143,6 +148,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("{routeIdOrCode}")]
+        [RequirePermission("transport.masters.routes_pickups.delete")]
         public async Task<IActionResult> Delete(
             string routeIdOrCode)
         {

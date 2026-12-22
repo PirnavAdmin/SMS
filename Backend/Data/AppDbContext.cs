@@ -8,6 +8,7 @@ using SMS.Api.Models.Examination;
 using SMS.Api.Models.Sports;
 using SMS.Api.Models.Canteen;
 using SMS.Api.Models.Health;
+using SMS.Api.Models.Rbac;
 
 namespace SMS.Api.Data
 {
@@ -41,6 +42,8 @@ namespace SMS.Api.Data
             TenantNotSetMode = TenantNotSetMode.Overwrite;
             TenantMismatchMode = TenantMismatchMode.Ignore;
         }
+
+        protected virtual bool IncludeRbacInModel => true;
 
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
@@ -174,6 +177,20 @@ namespace SMS.Api.Data
         public DbSet<EmployeeAssessmentCandidate> EmployeeAssessmentCandidates { get; set; } = null!;
         public DbSet<UniformSize> UniformSizes { get; set; } = null!;
         public DbSet<UniformSupplier> UniformSuppliers { get; set; } = null!;
+
+        // Dynamic RBAC Tables
+        public DbSet<RbacPrincipal> RbacPrincipals { get; set; } = null!;
+        public DbSet<RbacPrincipalAccount> RbacPrincipalAccounts { get; set; } = null!;
+        public DbSet<RbacPrincipalLink> RbacPrincipalLinks { get; set; } = null!;
+        public DbSet<RbacPrincipalMergeCandidate> RbacPrincipalMergeCandidates { get; set; } = null!;
+        public DbSet<RbacPermission> RbacPermissions { get; set; } = null!;
+        public DbSet<RbacCatalogSyncState> RbacCatalogSyncStates { get; set; } = null!;
+        public DbSet<RbacRole> RbacRoles { get; set; } = null!;
+        public DbSet<RbacRolePermission> RbacRolePermissions { get; set; } = null!;
+        public DbSet<RbacUserRole> RbacUserRoles { get; set; } = null!;
+        public DbSet<RbacUserPermissionOverride> RbacUserPermissionOverrides { get; set; } = null!;
+        public DbSet<RbacUserDataScope> RbacUserDataScopes { get; set; } = null!;
+        public DbSet<RbacAuditLog> RbacAuditLogs { get; set; } = null!;
         public DbSet<StudentUniformDistribution> StudentUniformDistributions { get; set; } = null!;
         public DbSet<UniformFeeConfig> UniformFeeConfigs { get; set; } = null!;
         public DbSet<StudentPromotionHistory> StudentPromotionHistories { get; set; } = null!;
@@ -379,6 +396,11 @@ namespace SMS.Api.Data
             ConfigureSportsEntities(modelBuilder);
             ConfigureCanteenEntities(modelBuilder);
             ConfigureHealthEntities(modelBuilder);
+
+            if (IncludeRbacInModel)
+            {
+                modelBuilder.ConfigureRbac();
+            }
         }
 
         private void ConfigureHealthEntities(ModelBuilder modelBuilder)

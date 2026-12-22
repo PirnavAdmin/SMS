@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '../../../context/ToastContext';
 import { useData } from '../../../context/DataContext';
+import { usePermission } from '../../common/PermissionGate';
 import { ConfirmModal } from '../../common/ConfirmModal';
 import { LoadingSpinner } from '../../common/LoadingSpinner';
 import { SubjectItem, Department, DesignationMaster } from '../../../types';
@@ -18,6 +19,10 @@ import { Pagination } from '../../common/Pagination';
 import { validateDesignationName, validateDepartmentName, validateSubjectName } from '../../../utils/validation';
 
 export const SubjectsView: React.FC = () => {
+  const { can } = usePermission();
+  const canCreateSubject = can('academics.subjects.subject_master.create');
+  const canEditSubject = can('academics.subjects.subject_master.edit');
+  const canDeleteSubject = can('academics.subjects.subject_master.delete');
   const { 
     departments: contextDepartments, addDepartment, updateDepartment, deleteDepartment,
     subjects: contextSubjects, addSubject, updateSubject, deleteSubject,
@@ -742,14 +747,16 @@ export const SubjectsView: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleOpenAdd}
-                className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-lg shadow-sky-600/20 flex items-center gap-2 transition-all"
-              >
-                <Plus className="w-4 h-4 inline-block" /> Add Subject
-              </button>
-            </div>
+            {canCreateSubject && (
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleOpenAdd}
+                  className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-lg shadow-sky-600/20 flex items-center gap-2 transition-all"
+                >
+                  <Plus className="w-4 h-4 inline-block" /> Add Subject
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="glass-card bg-white dark:bg-[#0B1121] rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800/50 flex flex-col overflow-hidden">
@@ -783,20 +790,24 @@ export const SubjectsView: React.FC = () => {
                           </td>
                           <td className="py-3.5 px-3.5 text-right align-middle">
                             <div className="flex items-center justify-end gap-3">
-                              <button
-                                onClick={() => handleOpenEdit(sub)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition-colors"
-                                title="Edit Subject"
-                              >
-                                <Edit className="w-4 h-4" />
-                              </button>
-                              <button
-                                onClick={() => setDeletingSubject(sub)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                                title="Delete Subject"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
+                              {canEditSubject && (
+                                <button
+                                  onClick={() => handleOpenEdit(sub)}
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition-colors"
+                                  title="Edit Subject"
+                                >
+                                  <Edit className="w-4 h-4" />
+                                </button>
+                              )}
+                              {canDeleteSubject && (
+                                <button
+                                  onClick={() => setDeletingSubject(sub)}
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                                  title="Delete Subject"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>

@@ -20,6 +20,7 @@ import { DirectCallProvider } from "./components/modules/School Administration/C
 
 import { createPortal } from "react-dom";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
+import { AccessDeniedView } from "./components/common/AccessDeniedView";
 import { LoadingSpinner } from "./components/common/LoadingSpinner";
 import { DashboardShimmer } from "./components/common/DashboardShimmer";
 import { LandingExperience } from "./components/modules/Auth/LandingExperience";
@@ -370,7 +371,9 @@ const preloadLoginAssets = () => {
 };
 
 const MainLayout: React.FC = () => {
-  const { isAuthenticated, user, setUser, role, setRole } = useAuth();
+  const { isAuthenticated, user, setUser, role, setRole, dynamicPermissions, permissionsLoaded, permissionsFallback } = useAuth();
+  const canAccessModule = (targetRole: string, modId: string) =>
+    hasModuleAccess(targetRole, modId, dynamicPermissions, permissionsLoaded, permissionsFallback);
   const { staff, driverMasters, students, admissions } = useData();
   const { setIsSuperAdminScreen, setIsLandingPage } = useTheme();
   const [pendingSportsEventRegId, setPendingSportsEventRegId] = useState<number | null>(() => {
@@ -983,8 +986,8 @@ const MainLayout: React.FC = () => {
           />
         );
       }
-      if (!hasModuleAccess(role || userRole, "fees")) {
-        return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
+      if (!canAccessModule(role || userRole, "fees")) {
+        return <AccessDeniedView moduleName="Finance & Fees" onBack={() => setActiveModule("dashboard")} />;
       }
       return (
         <FinanceContainerView
@@ -1001,8 +1004,8 @@ const MainLayout: React.FC = () => {
       if (userRole === "driver") {
         return <DriverTransportPortalView onNavigate={setActiveModule} />;
       }
-      if (!hasModuleAccess(role || userRole, "transport")) {
-        return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
+      if (!canAccessModule(role || userRole, "transport")) {
+        return <AccessDeniedView moduleName="Transport Management" onBack={() => setActiveModule("dashboard")} />;
       }
       return (
         <TransportContainerView
@@ -1032,7 +1035,7 @@ const MainLayout: React.FC = () => {
       if (userRole === "parent" || userRole === "student") {
         return <ParentHostelView />;
       }
-      if (!hasModuleAccess(role || userRole, "hostel")) {
+      if (!canAccessModule(role || userRole, "hostel")) {
         return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
       }
       return (
@@ -1047,7 +1050,7 @@ const MainLayout: React.FC = () => {
       if (
         userRole === "parent" ||
         userRole === "student" ||
-        !hasModuleAccess(role || userRole, "uniforms")
+        !canAccessModule(role || userRole, "uniforms")
       ) {
         return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
       }
@@ -1137,20 +1140,20 @@ const MainLayout: React.FC = () => {
             <SuperAdminProfileView onNavigate={(mod) => setActiveModule(mod)} />
           );
         }
-        return !hasModuleAccess(role || userRole, "settings") ? (
+        return !canAccessModule(role || userRole, "settings") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <SettingsView />
         );
       case "virtual-id":
-        return !hasModuleAccess(role || userRole, "virtual-id") ? (
+        return !canAccessModule(role || userRole, "virtual-id") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <StudentVirtualIdView />
         );
       case "students":
       case "student-directory":
-        return !hasModuleAccess(role || userRole, "students") ? (
+        return !canAccessModule(role || userRole, "students") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <StudentList onNavigate={(mod) => setActiveModule(mod)} />
@@ -1158,14 +1161,14 @@ const MainLayout: React.FC = () => {
       case "academic-history":
         return <StudentList onNavigate={(mod) => setActiveModule(mod)} />;
       case "student-promotion":
-        return !hasModuleAccess(role || userRole, "student-promotion") ? (
+        return !canAccessModule(role || userRole, "student-promotion") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <StudentPromotionView />
         );
       case "certificates":
       case "transfer-certificates":
-        return !hasModuleAccess(role || userRole, "certificates") ? (
+        return !canAccessModule(role || userRole, "certificates") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <CertificatesView
@@ -1173,7 +1176,7 @@ const MainLayout: React.FC = () => {
           />
         );
       case "alumni":
-        return !hasModuleAccess(role || userRole, "alumni") ? (
+        return !canAccessModule(role || userRole, "alumni") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <AlumniView />
@@ -1289,7 +1292,7 @@ const MainLayout: React.FC = () => {
         return <TeacherPayslipsView />;
       case "admissions":
       case "admissions-add":
-        return !hasModuleAccess(role || userRole, "admissions") ? (
+        return !canAccessModule(role || userRole, "admissions") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <AdmissionsView
@@ -1301,8 +1304,8 @@ const MainLayout: React.FC = () => {
       case "academic-dashboard":
         return userRole === "parent" || userRole === "student" ? (
           <ParentTimetableView />
-        ) : !hasModuleAccess(role || userRole, "academics") ? (
-          <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
+        ) : !canAccessModule(role || userRole, activeModule === "academics" ? "academics" : "academic-dashboard") ? (
+          <AccessDeniedView moduleName="Academic Dashboard" onBack={() => setActiveModule("dashboard")} />
         ) : (
           <AcademicDashboardView
             onNavigate={setActiveModule}
@@ -1325,8 +1328,8 @@ const MainLayout: React.FC = () => {
         if (userRole === "parent" || userRole === "student") {
           return <ParentTimetableView />;
         }
-        if (!hasModuleAccess(role || userRole, "academics")) {
-          return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
+        if (!canAccessModule(role || userRole, "academic-class")) {
+          return <AccessDeniedView moduleName="Class Management" onBack={() => setActiveModule("dashboard")} />;
         }
         let targetTab = classWorkspaceTab;
         if (activeModule === "academic-subjects") targetTab = "subjects";
@@ -1352,60 +1355,62 @@ const MainLayout: React.FC = () => {
       case "subjects":
         return userRole === "parent" || userRole === "student" ? (
           <ParentTimetableView />
-        ) : !hasModuleAccess(role || userRole, "subjects") ? (
-          <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
+        ) : !canAccessModule(role || userRole, "subjects") ? (
+          <AccessDeniedView moduleName="Subject Management" onBack={() => setActiveModule("dashboard")} />
         ) : (
           <SubjectsView />
         );
       case "curriculum":
       case "academic-curriculum":
-        return !hasModuleAccess(role || userRole, "curriculum") ? (
-          <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
+        return !canAccessModule(role || userRole, "curriculum") ? (
+          <AccessDeniedView moduleName="Curriculum & Syllabus" onBack={() => setActiveModule("dashboard")} />
         ) : (
           <CurriculumSyllabusView />
         );
       case "attendance":
         return userRole === "parent" || userRole === "student" ? (
           <ParentAttendanceView />
+        ) : !canAccessModule(role || userRole, "attendance") ? (
+          <AccessDeniedView moduleName="Attendance" onBack={() => setActiveModule("dashboard")} />
         ) : (
           <AttendanceView />
         );
       case "timetable":
         return userRole === "parent" || userRole === "student" ? (
           <ParentTimetableView />
-        ) : !hasModuleAccess(role || userRole, "timetable") ? (
-          <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
+        ) : !canAccessModule(role || userRole, "timetable") ? (
+          <AccessDeniedView moduleName="Time Table" onBack={() => setActiveModule("dashboard")} />
         ) : (
           <TimetableView onNavigate={(mod) => setActiveModule(mod)} />
         );
       case "examination":
-        return userRole === "parent" || userRole === "student" ? (
-          <ParentExaminationView />
-        ) : (
-          <ExaminationView />
-        );
+        if (userRole === "parent" || userRole === "student") return <ParentExaminationView />;
+        if (!canAccessModule(role || userRole, "examination")) {
+          return <AccessDeniedView moduleName="Examination" onBack={() => setActiveModule("dashboard")} />;
+        }
+        return <ExaminationView />;
       case "marks-entry":
       case "teacher-marks-entry":
       case "examination-marks":
       case "examination-marks-entry":
         if (userRole === "parent" || userRole === "student")
           return <ParentExaminationView />;
-        if (!hasModuleAccess(role || userRole, "marks-entry"))
-          return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
+        if (!canAccessModule(role || userRole, "marks-entry"))
+          return <AccessDeniedView moduleName="Marks Entry" onBack={() => setActiveModule("dashboard")} />;
         return <ClassTeacherMarksEntryView onNavigate={setActiveModule} />;
       case "report-cards":
       case "examination-report-cards":
-        return userRole === "parent" || userRole === "student" ? (
-          <ParentExaminationView />
-        ) : (
-          <GlobalReportCardsView onNavigate={setActiveModule} />
-        );
+        if (userRole === "parent" || userRole === "student") return <ParentExaminationView />;
+        if (!canAccessModule(role || userRole, "report-cards")) {
+          return <AccessDeniedView moduleName="Report Cards" onBack={() => setActiveModule("dashboard")} />;
+        }
+        return <GlobalReportCardsView onNavigate={setActiveModule} />;
       case "homework":
-        return userRole === "parent" || userRole === "student" ? (
-          <ParentHomeworkView />
-        ) : (
-          <HomeworkView />
-        );
+        if (userRole === "parent" || userRole === "student") return <ParentHomeworkView />;
+        if (!canAccessModule(role || userRole, "homework")) {
+          return <AccessDeniedView moduleName="Homework" onBack={() => setActiveModule("dashboard")} />;
+        }
+        return <HomeworkView />;
       case "fees":
         if (userRole === "parent" || userRole === "student") {
           return (
@@ -1415,7 +1420,7 @@ const MainLayout: React.FC = () => {
             />
           );
         }
-        if (!hasModuleAccess(role || userRole, "fees")) {
+        if (!canAccessModule(role || userRole, "fees")) {
           return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
         }
         return (
@@ -1425,7 +1430,7 @@ const MainLayout: React.FC = () => {
           />
         );
       case "uniforms":
-        return !hasModuleAccess(role || userRole, "uniforms") ? (
+        return !canAccessModule(role || userRole, "uniforms") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <UniformContainerView
@@ -1434,13 +1439,13 @@ const MainLayout: React.FC = () => {
           />
         );
       case "library":
-        return !hasModuleAccess(role || userRole, "library") ? (
+        return !canAccessModule(role || userRole, "library") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <LibraryView initialPhase="phase1" initialTab="dashboard" />
         );
       case "library-books":
-        return !hasModuleAccess(role || userRole, "library") ? (
+        return !canAccessModule(role || userRole, "library") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <LibraryView initialPhase="phase1" initialTab="books" />
@@ -1451,7 +1456,7 @@ const MainLayout: React.FC = () => {
         if (
           userRole === "parent" ||
           userRole === "student" ||
-          !hasModuleAccess(role || userRole, "library")
+          !canAccessModule(role || userRole, "library")
         ) {
           return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
         }
@@ -1471,7 +1476,7 @@ const MainLayout: React.FC = () => {
       case "library-timetable":
         if (
           userRole === "parent" ||
-          !hasModuleAccess(role || userRole, "library")
+          !canAccessModule(role || userRole, "library")
         ) {
           return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
         }
@@ -1483,7 +1488,7 @@ const MainLayout: React.FC = () => {
         if (userRole === "driver") {
           return <DriverTransportPortalView onNavigate={setActiveModule} />;
         }
-        if (!hasModuleAccess(role || userRole, "transport")) {
+        if (!canAccessModule(role || userRole, "transport")) {
           return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
         }
         return (
@@ -1511,7 +1516,7 @@ const MainLayout: React.FC = () => {
         if (userRole === "parent" || userRole === "student") {
           return <ParentHostelView />;
         }
-        if (!hasModuleAccess(role || userRole, "hostel")) {
+        if (!canAccessModule(role || userRole, "hostel")) {
           return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
         }
         return (
@@ -1521,7 +1526,7 @@ const MainLayout: React.FC = () => {
           />
         );
       case "inventory":
-        return !hasModuleAccess(role || userRole, "inventory") ? (
+        return !canAccessModule(role || userRole, "inventory") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <InventoryView />
@@ -1547,7 +1552,7 @@ const MainLayout: React.FC = () => {
       case "sports-equipment":
       case "sports-incidents":
       case "sports-reports":
-        return !hasModuleAccess(role || userRole, activeModule) ? (
+        return !canAccessModule(role || userRole, activeModule) ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <SportsView
@@ -1571,27 +1576,27 @@ const MainLayout: React.FC = () => {
       case "canteen-reports":
       case "canteen-feedback":
       case "canteen-settings":
-        return !hasModuleAccess(isCanteenStaff ? "Canteen Staff" : (role || userRole), activeModule) ? (
+        return !canAccessModule(isCanteenStaff ? "Canteen Staff" : (role || userRole), activeModule) ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <CanteenView initialTab={activeModule} onTabChange={setActiveModule} />
         );
       case "training":
-        return !hasModuleAccess(role || userRole, "training") ? (
+        return !canAccessModule(role || userRole, "training") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <TrainingContainerView />
         );
       case "reports":
-        return !hasModuleAccess(role || userRole, "reports") ? (
+        return !canAccessModule(role || userRole, "reports") ? (
           <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
         ) : (
           <ReportsView />
         );
       case "users":
       case "roles":
-        return !hasModuleAccess(role || userRole, "users") ? (
-          <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
+        return !canAccessModule(role || userRole, "users") ? (
+          <AccessDeniedView moduleName="Roles & Access" onBack={() => setActiveModule("dashboard")} />
         ) : (
           <UserManagementView />
         );
@@ -1601,8 +1606,8 @@ const MainLayout: React.FC = () => {
             <SuperAdminProfileView onNavigate={(mod) => setActiveModule(mod)} />
           );
         }
-        return !hasModuleAccess(role || userRole, "settings") ? (
-          <DashboardView onNavigate={(mod) => setActiveModule(mod)} />
+        return !canAccessModule(role || userRole, "settings") ? (
+          <AccessDeniedView moduleName="Settings" onBack={() => setActiveModule("dashboard")} />
         ) : (
           <SettingsView />
         );
@@ -1618,8 +1623,40 @@ const MainLayout: React.FC = () => {
             onComplete={() => setActiveModule("dashboard")}
           />
         );
-      default:
+      default: {
+        if (permissionsLoaded && !isSuperAdmin && !canAccessModule(role || userRole, "dashboard")) {
+          const fallbackOrder = [
+            "finance-dashboard",
+            "fees",
+            "academic-dashboard",
+            "academic-class",
+            "examination",
+            "marks-entry",
+            "students",
+            "admissions",
+            "staff-directory",
+            "library",
+            "hostel-dashboard",
+            "transport-dashboard",
+            "uniform-dashboard",
+            "sports-dashboard",
+            "canteen-dashboard",
+            "health-dashboard",
+            "communication",
+            "events",
+            "reports",
+            "users",
+            "settings",
+          ];
+          const firstAllowed = fallbackOrder.find((m) => canAccessModule(role || userRole, m));
+          if (firstAllowed) {
+            setTimeout(() => setActiveModule(firstAllowed), 0);
+            return <LoadingSpinner text="Loading authorized workspace..." />;
+          }
+          return <AccessDeniedView moduleName="No Access Assigned" />;
+        }
         return <DashboardView onNavigate={(mod) => setActiveModule(mod)} />;
+      }
     }
   };
 

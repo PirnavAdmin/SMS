@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Transport.Vehicle;
 using SMS.Api.Services.Interfaces;
 
@@ -19,6 +20,7 @@ namespace SMS.Api.Controllers
 
         // GET: api/transport/vehicles
         [HttpGet]
+        [RequirePermission("transport.masters.vehicles_staff.view")]
         public async Task<IActionResult> GetAll([FromQuery] TransportVehicleFilterDto filter)
         {
             try
@@ -40,6 +42,7 @@ namespace SMS.Api.Controllers
 
         // GET: api/transport/vehicles/{id}
         [HttpGet("{id}")]
+        [RequirePermission("transport.masters.vehicles_staff.view")]
         public async Task<IActionResult> GetById(string id)
         {
             try
@@ -57,6 +60,7 @@ namespace SMS.Api.Controllers
 
         // POST: api/transport/vehicles
         [HttpPost]
+        [RequirePermission("transport.masters.vehicles_staff.create")]
         public async Task<IActionResult> Create([FromBody] CreateTransportVehicleDto dto)
         {
             try
@@ -79,6 +83,7 @@ namespace SMS.Api.Controllers
 
         // PUT: api/transport/vehicles/{id}
         [HttpPut("{id}")]
+        [RequirePermission("transport.masters.vehicles_staff.edit")]
         public async Task<IActionResult> Update(
             string id,
             [FromBody] UpdateTransportVehicleDto dto)
@@ -124,6 +129,7 @@ namespace SMS.Api.Controllers
 
         // DELETE: api/transport/vehicles/{id}
         [HttpDelete("{id}")]
+        [RequirePermission("transport.masters.vehicles_staff.delete")]
         public async Task<IActionResult> Delete(string id)
         {
             try

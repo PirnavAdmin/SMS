@@ -13,6 +13,7 @@ import { WardenCommunicationHubView } from './WardenCommunicationHubView';
 import { fetchNotificationsApi, createNotificationApi, updateNotificationApi, deleteNotificationApi } from '../../../../api/communication';
 import { DateInput } from '../../../common/DateInput';
 import { isAnnouncementAudienceMatch } from '../../../../utils/rbac';
+import { usePermission } from '../../../common/PermissionGate';
 import { TimeInput } from '../../../common/TimeInput';
 
 export interface AnnouncementItem {
@@ -106,7 +107,11 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
     ) &&
     !userRole.includes('admin') &&
     !userRole.includes('principal');
-  const canModify = (userRole.includes('admin') || userRole.includes('teacher') || userRole.includes('principal') || userRole.includes('staff') || userRole.includes('super_admin')) && !isLibrarianRole && !isWardenRole && !isDriverRole && !isCanteenRole;
+  const { can } = usePermission();
+  const canCreateCircular = can('communication.hub.circulars_emergency.create');
+  const canEditCircular = can('communication.hub.circulars_emergency.edit');
+  const canDeleteCircular = can('communication.hub.circulars_emergency.delete');
+  const canModify = canCreateCircular || canEditCircular || canDeleteCircular;
 
   // Form State
   const [title, setTitle] = useState('');

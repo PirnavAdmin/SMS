@@ -2,6 +2,7 @@ namespace SMS.Api.Controllers.Examination;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos.Examination;
 using SMS.Api.Services.Interfaces.Examination;
 using System.Threading.Tasks;
@@ -23,7 +24,7 @@ public class ExamMarksEntryController : ControllerBase
     /// Get dropdown options for Marks Entry (Classes, Sections, Exam Subjects)
     /// </summary>
     [HttpGet("options")]
-    [Authorize]
+    [RequirePermission("examination.evaluation.marks_entry.view")]
     public async Task<IActionResult> GetMarksEntryOptions()
     {
         try
@@ -41,7 +42,7 @@ public class ExamMarksEntryController : ControllerBase
     /// Get Student Marks Sheet for a selected Class, Section, and Exam Subject (Screenshots 1, 2, 3 & 4)
     /// </summary>
     [HttpGet("students")]
-    [Authorize]
+    [RequirePermission("examination.evaluation.marks_entry.view")]
     public async Task<IActionResult> GetStudentMarksSheet(
         [FromQuery] string className = "",
         [FromQuery] string sectionName = "",
@@ -63,7 +64,7 @@ public class ExamMarksEntryController : ControllerBase
     /// Get all Marks Entries for a Class, Section, and optional ExamId across all subjects
     /// </summary>
     [HttpGet("class-marks")]
-    [Authorize]
+    [RequirePermission("examination.evaluation.marks_entry.view")]
     public async Task<IActionResult> GetClassMarks(
         [FromQuery] string className = "",
         [FromQuery] string sectionName = "",
@@ -84,7 +85,7 @@ public class ExamMarksEntryController : ControllerBase
     /// Save Draft marks entry (Clicking "Save Draft")
     /// </summary>
     [HttpPost("save-draft")]
-    [Authorize]
+    [RequirePermission("examination.evaluation.marks_entry.create")]
     public async Task<IActionResult> SaveDraft([FromBody] SaveMarksSheetRequestDto request)
     {
         try
@@ -115,7 +116,7 @@ public class ExamMarksEntryController : ControllerBase
     /// Submit Marks Entry final (Clicking "Submit Marks" -> Redirects to Results & Reports)
     /// </summary>
     [HttpPost("submit-marks")]
-    [Authorize]
+    [RequirePermission("examination.evaluation.marks_entry.create")]
     public async Task<IActionResult> SubmitMarks([FromBody] SaveMarksSheetRequestDto request)
     {
         try
@@ -142,7 +143,7 @@ public class ExamMarksEntryController : ControllerBase
     /// Update Student Marks entry (PUT /api/examination-new/marks-entry/update-marks)
     /// </summary>
     [HttpPut("update-marks")]
-    [Authorize]
+    [RequirePermission("examination.evaluation.marks_entry.edit")]
     public async Task<IActionResult> UpdateMarks([FromBody] SaveMarksSheetRequestDto request)
     {
         try
@@ -167,7 +168,7 @@ public class ExamMarksEntryController : ControllerBase
     /// Clear Marks Entry sheet for a Class, Section, and Subject (DELETE /api/examination-new/marks-entry/clear-marks)
     /// </summary>
     [HttpDelete("clear-marks")]
-    [Authorize]
+    [RequirePermission("examination.evaluation.marks_entry.delete")]
     public async Task<IActionResult> ClearMarksEntries(
         [FromQuery] string className,
         [FromQuery] string sectionName,

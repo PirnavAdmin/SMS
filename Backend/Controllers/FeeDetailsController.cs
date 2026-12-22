@@ -1,9 +1,12 @@
 namespace SMS.Api.Controllers;
 
+using Finbuckle.MultiTenant.Abstractions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Models;
 using SMS.Api.Services.Interfaces;
 using SMS.Api.Services.Interfaces.Parent;
+using SMS.Api.Services.Rbac;
 using System.Security.Claims;
 using System.Threading.Tasks;
 
@@ -15,16 +18,44 @@ public class FeeDetailsController : ControllerBase
 {
     private readonly IFeeService _feeService;
     private readonly IParentService _parentService;
+    private readonly IPermissionResolutionService _permissionService;
+    private readonly IMultiTenantContextAccessor<AppTenantInfo> _tenantAccessor;
 
-    public FeeDetailsController(IFeeService feeService, IParentService parentService)
+    public FeeDetailsController(
+        IFeeService feeService,
+        IParentService parentService,
+        IPermissionResolutionService permissionService,
+        IMultiTenantContextAccessor<AppTenantInfo> tenantAccessor)
     {
         _feeService = feeService;
         _parentService = parentService;
+        _permissionService = permissionService;
+        _tenantAccessor = tenantAccessor;
     }
 
-    private async Task<(bool allowed, int? resolvedStudentId)> AuthorizeStudentAccessAsync(int? requestedStudentId)
+    private async Task<bool> HasAnyDynamicPermissionAsync(params string[] permissions)
     {
-        if (User.IsInRole("Admin") || User.IsInRole("Super Admin") || User.IsInRole("SuperAdmin") || User.IsInRole("Principal") || User.IsInRole("Teacher") || User.IsInRole("Accountant") || User.IsInRole("Finance"))
+        var tenantId = _tenantAccessor.MultiTenantContext?.TenantInfo?.Id
+                       ?? User.FindFirstValue("TenantId")
+                       ?? "tenant-default";
+        var principalId = await _permissionService.ResolvePrincipalIdAsync(User, tenantId, HttpContext.RequestAborted);
+        if (string.IsNullOrEmpty(principalId)) return false;
+
+        int? branchId = null;
+        var branchRaw = Request.Query["branchId"].FirstOrDefault() ?? Request.Headers["X-Branch-Id"].FirstOrDefault();
+        if (int.TryParse(branchRaw, out var parsedBranch) && parsedBranch > 0) branchId = parsedBranch;
+
+        foreach (var perm in permissions)
+        {
+            if (await _permissionService.HasPermissionAsync(tenantId, principalId, perm, branchId, false, HttpContext.RequestAborted))
+                return true;
+        }
+        return false;
+    }
+
+    private async Task<(bool allowed, int? resolvedStudentId)> AuthorizeStudentAccessAsync(int? requestedStudentId, params string[] requiredPermissions)
+    {
+        if (User.IsInRole("Super Admin") || User.IsInRole("SuperAdmin"))
             return (true, requestedStudentId);
 
         var idClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
@@ -47,6 +78,9 @@ public class FeeDetailsController : ControllerBase
             return (ok, requestedStudentId);
         }
 
+        if (await HasAnyDynamicPermissionAsync(requiredPermissions))
+            return (true, requestedStudentId);
+
         return (false, null);
     }
 
@@ -57,6 +91,15 @@ public class FeeDetailsController : ControllerBase
     [Authorize(Roles = "Admin,SuperAdmin,Super Admin,Principal,Accountant,Finance,Teacher,Student,Parent")]
     public async Task<IActionResult> GetFeeDropdownOptions()
     {
+        if (!(User.IsInRole("SuperAdmin") || User.IsInRole("Super Admin") || User.IsInRole("Student") || User.IsInRole("Parent")))
+        {
+            var ok = await HasAnyDynamicPermissionAsync(
+                "finance.fee_collection.collection_list.view",
+                "finance.fee_collection.due_fees.view",
+                "finance.fee_collection.receipts.view",
+                "finance.dashboard.finance_dashboard.view");
+            if (!ok) return Forbid();
+        }
         var result = await _feeService.GetFeeDropdownOptionsAsync();
         return Ok(new { success = true, data = result });
     }
@@ -70,7 +113,10 @@ public class FeeDetailsController : ControllerBase
         [FromQuery] int? studentId = null,
         [FromQuery] string? academicYear = null)
     {
-        var (allowed, targetId) = await AuthorizeStudentAccessAsync(studentId);
+        var (allowed, targetId) = await AuthorizeStudentAccessAsync(
+            studentId,
+            "finance.fee_collection.collection_list.view",
+            "finance.fee_collection.due_fees.view");
         if (!allowed) return Forbid();
 
         var result = await _feeService.GetStudentFeeDetailsAsync(targetId, academicYear);
@@ -86,7 +132,10 @@ public class FeeDetailsController : ControllerBase
         [FromQuery] int? studentId = null,
         [FromQuery] string? academicYear = "All Academic Years")
     {
-        var (allowed, targetId) = await AuthorizeStudentAccessAsync(studentId);
+        var (allowed, targetId) = await AuthorizeStudentAccessAsync(
+            studentId,
+            "finance.fee_collection.receipts.view",
+            "finance.fee_collection.collection_list.view");
         if (!allowed) return Forbid();
 
         var result = await _feeService.GetStudentReceiptRegisterAsync(targetId, academicYear);

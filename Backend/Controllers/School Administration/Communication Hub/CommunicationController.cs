@@ -3,6 +3,7 @@ namespace SMS.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -401,6 +402,7 @@ public class CommunicationController : ControllerBase
 
     [HttpPost("notifications")]
     [HttpPost("circulars")]
+    [RequirePermission("communication.hub.circulars_emergency.create")]
     public async Task<IActionResult> CreateNotification([FromBody] CircularDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.Title) || string.IsNullOrWhiteSpace(dto.Content))
@@ -432,6 +434,7 @@ public class CommunicationController : ControllerBase
     }
 
     [HttpPost("emergency")]
+    [RequirePermission("communication.hub.circulars_emergency.create")]
     public async Task<IActionResult> TriggerEmergencyBroadcast([FromBody] CircularDto dto)
     {
         var entity = new Circular
@@ -458,6 +461,7 @@ public class CommunicationController : ControllerBase
 
     [HttpPut("notifications/{id:int}")]
     [HttpPut("circulars/{id:int}")]
+    [RequirePermission("communication.hub.circulars_emergency.edit")]
     public async Task<IActionResult> UpdateNotification(int id, [FromBody] CircularDto dto)
     {
         var c = await _context.Circulars.FindAsync(id);
@@ -481,6 +485,7 @@ public class CommunicationController : ControllerBase
 
     [HttpDelete("notifications/{id:int}")]
     [HttpDelete("circulars/{id:int}")]
+    [RequirePermission("communication.hub.circulars_emergency.delete")]
     public async Task<IActionResult> DeleteNotification(int id)
     {
         var c = await _context.Circulars.FindAsync(id);
@@ -794,6 +799,7 @@ public class CommunicationController : ControllerBase
     }
 
     [HttpPost("meetings")]
+    [RequirePermission("communication.hub.meetings.create")]
     public async Task<IActionResult> ScheduleMeeting([FromBody] MeetingCreateDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.MeetingTitle))
@@ -907,6 +913,7 @@ public class CommunicationController : ControllerBase
     }
 
     [HttpPut("meetings/{id:int}")]
+    [RequirePermission("communication.hub.meetings.edit")]
     public async Task<IActionResult> UpdateMeeting(int id, [FromBody] MeetingCreateDto dto)
     {
         var m = await _context.Meetings.FindAsync(id);
@@ -937,6 +944,7 @@ public class CommunicationController : ControllerBase
     }
 
     [HttpDelete("meetings/{id:int}")]
+    [RequirePermission("communication.hub.meetings.delete")]
     public async Task<IActionResult> DeleteMeeting(int id)
     {
         var m = await _context.Meetings.FindAsync(id);

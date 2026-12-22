@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -27,6 +28,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("options")]
+        [RequirePermission("students.lifecycle.promotion.view")]
         public async Task<IActionResult> GetPromotionOptions()
         {
             var dbYears = await _context.AcademicYears.AsNoTracking().Where(y => !string.IsNullOrEmpty(y.AcademicYearName)).Select(y => y.AcademicYearName!).Distinct().ToListAsync();
@@ -48,6 +50,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("load-results")]
+        [RequirePermission("students.lifecycle.promotion.view")]
         public async Task<IActionResult> LoadFinalResults(
             [FromQuery] string? currentYear = null,
             [FromQuery] string? targetYear = null,
@@ -160,6 +163,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("execute")]
+        [RequirePermission("students.lifecycle.promotion.execute")]
         public async Task<IActionResult> ExecutePromotion([FromBody] ExecuteStudentPromotionRequestDto request)
         {
             if (request == null || request.Promotions == null || request.Promotions.Count == 0)
@@ -380,6 +384,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("history/{studentId:int}")]
+        [RequirePermission("students.lifecycle.promotion.view")]
         public async Task<IActionResult> GetStudentPromotionHistory(int studentId)
         {
             var history = await _context.StudentPromotionHistories
@@ -392,6 +397,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("history/{id:int}")]
+        [RequirePermission("students.lifecycle.promotion.delete")]
         public async Task<IActionResult> DeletePromotionHistory(int id)
         {
             var item = await _context.StudentPromotionHistories.FindAsync(id);

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Dtos;
 using SMS.Api.Services.Interfaces;
 using System.Text;
@@ -25,7 +26,7 @@ namespace SMS.Api.Controllers
         // =========================================================
 
         [HttpGet("dashboard")]
-        [Authorize]
+        [RequirePermission("hostel.dashboard.hostel_dashboard.view")]
         public async Task<IActionResult> GetDashboard()
         {
             var response = await _hostelService.GetDashboardResponseAsync();
@@ -43,7 +44,7 @@ namespace SMS.Api.Controllers
         // =========================================================
 
         [HttpGet("blocks")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
         public async Task<IActionResult> GetAllHostels(
             [FromQuery] string? search,
             [FromQuery] string? type)
@@ -59,7 +60,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("blocks/lookup")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
         public async Task<IActionResult> GetHostelsLookup()
         {
             var hostels = await _hostelService.GetAllHostelBlocksAsync(null, null);
@@ -83,7 +84,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("blocks/{id}")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
         public async Task<IActionResult> GetHostelById(int id)
         {
             var hostel = await _hostelService.GetHostelBlockByIdAsync(id);
@@ -95,7 +96,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("blocks")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.create")]
         public async Task<IActionResult> CreateHostel([FromBody] CreateHostelBlockDto dto)
         {
             var hostel = await _hostelService.CreateHostelBlockAsync(dto);
@@ -108,7 +109,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPut("blocks/{id}")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.edit")]
         public async Task<IActionResult> UpdateHostel(int id, [FromBody] CreateHostelBlockDto dto)
         {
             var hostel = await _hostelService.UpdateHostelBlockAsync(id, dto);
@@ -121,7 +122,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("blocks/{id}")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.delete")]
         public async Task<IActionResult> DeleteHostel(int id)
         {
             var deleted = await _hostelService.DeleteHostelBlockAsync(id);
@@ -137,7 +138,7 @@ namespace SMS.Api.Controllers
         // =========================================================
 
         [HttpGet("room-types")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
         public async Task<IActionResult> GetAllRoomTypes([FromQuery] string? search)
         {
             var roomTypes = await _hostelService.GetAllRoomTypeConfigsAsync(search);
@@ -151,7 +152,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("room-types/lookup")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
         public async Task<IActionResult> GetRoomTypesLookup()
         {
             var roomTypes = await _hostelService.GetAllRoomTypeConfigsAsync(null);
@@ -173,7 +174,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("room-types/{id}")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
         public async Task<IActionResult> GetRoomTypeById(int id)
         {
             var roomType = await _hostelService.GetRoomTypeConfigByIdAsync(id);
@@ -185,7 +186,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("room-types")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.create")]
         public async Task<IActionResult> CreateRoomType([FromBody] CreateRoomTypeConfigDto dto)
         {
             var roomType = await _hostelService.CreateRoomTypeConfigAsync(dto);
@@ -198,7 +199,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPut("room-types/{id}")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.edit")]
         public async Task<IActionResult> UpdateRoomType(int id, [FromBody] CreateRoomTypeConfigDto dto)
         {
             var roomType = await _hostelService.UpdateRoomTypeConfigAsync(id, dto);
@@ -211,7 +212,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("room-types/{id}")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.delete")]
         public async Task<IActionResult> DeleteRoomType(int id)
         {
             var deleted = await _hostelService.DeleteRoomTypeConfigAsync(id);
@@ -224,7 +225,7 @@ namespace SMS.Api.Controllers
 
         [HttpPost("room-sharing/config")]
         [HttpPost("room-types/batch")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.create")]
         public async Task<IActionResult> CreateRoomSharingConfig([FromBody] CreateBatchRoomSharingConfigDto dto)
         {
             var result = await _hostelService.CreateBatchRoomSharingConfigAsync(dto);
@@ -240,7 +241,7 @@ namespace SMS.Api.Controllers
         // =========================================================
 
         [HttpGet("rooms")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
         public async Task<IActionResult> GetAllRooms(
             [FromQuery] int? hostelId,
             [FromQuery] string? floor,
@@ -258,7 +259,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("rooms/lookup")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
         public async Task<IActionResult> GetRoomsLookup([FromQuery] int? hostelId)
         {
             var rooms = await _hostelService.GetAllRoomsAsync(hostelId, null, null, null);
@@ -280,7 +281,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("rooms/{id}")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
         public async Task<IActionResult> GetRoomById(int id)
         {
             var room = await _hostelService.GetRoomByIdAsync(id);
@@ -292,7 +293,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("rooms")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.create")]
         public async Task<IActionResult> CreateRoom([FromBody] CreateRoomMasterDto dto)
         {
             var room = await _hostelService.CreateRoomAsync(dto);
@@ -305,7 +306,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPut("rooms/{id}")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.edit")]
         public async Task<IActionResult> UpdateRoom(int id, [FromBody] CreateRoomMasterDto dto)
         {
             var room = await _hostelService.UpdateRoomAsync(id, dto);
@@ -318,7 +319,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("rooms/{id}")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.delete")]
         public async Task<IActionResult> DeleteRoom(int id)
         {
             var deleted = await _hostelService.DeleteRoomAsync(id);
@@ -334,7 +335,7 @@ namespace SMS.Api.Controllers
         // =========================================================
 
         [HttpGet("wardens")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
         public async Task<IActionResult> GetAllWardens(
             [FromQuery] int? hostelId,
             [FromQuery] string? search)
@@ -350,7 +351,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("wardens/candidates")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.view")]
         public async Task<IActionResult> GetStaffCandidates([FromQuery] string? search)
         {
             var candidates = await _hostelService.GetStaffCandidatesAsync(search);
@@ -362,7 +363,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("wardens")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.create")]
         public async Task<IActionResult> SaveWarden([FromBody] SaveHostelWardenDto dto)
         {
             var warden = await _hostelService.SaveWardenDetailsAsync(dto);
@@ -375,7 +376,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpDelete("wardens/{id}")]
-        [Authorize]
+        [RequirePermission("hostel.masters.blocks_rooms_wardens.delete")]
         public async Task<IActionResult> DeleteWarden(int id)
         {
             var deleted = await _hostelService.DeleteWardenAsync(id);
@@ -389,7 +390,7 @@ namespace SMS.Api.Controllers
         // =========================================================
         // 5.5. ELIGIBLE RESIDENTIAL STUDENTS FOR ALLOCATION
         [HttpGet("eligible-students")]
-        [Authorize]
+        [RequirePermission("hostel.operations.allocations.view")]
         public async Task<IActionResult> GetEligibleStudents([FromQuery] string? search)
         {
             var students = await _hostelService.GetEligibleStudentsForAllocationAsync(search);
@@ -406,7 +407,7 @@ namespace SMS.Api.Controllers
         // =========================================================
 
         [HttpGet("students/lookup")]
-        [Authorize]
+        [RequirePermission("hostel.operations.allocations.view")]
         public async Task<IActionResult> GetHostellerStudentsLookup([FromQuery] string? search)
         {
             var reports = await _hostelService.GetFilteredReportsAsync(new HostelReportFilterDto { Search = search });
@@ -427,7 +428,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("allocations")]
-        [Authorize]
+        [RequirePermission("hostel.operations.allocations.view")]
         public async Task<IActionResult> GetAllBedAllocations(
             [FromQuery] int? hostelId,
             [FromQuery] int? roomId,
@@ -444,7 +445,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("allocations")]
-        [Authorize]
+        [RequirePermission("hostel.operations.allocations.create")]
         public async Task<IActionResult> AllocateBed([FromBody] CreateBedAllocationDto dto)
         {
             var allocation = await _hostelService.AllocateBedAsync(dto);
@@ -458,7 +459,7 @@ namespace SMS.Api.Controllers
 
         [HttpDelete("allocations/{id}")]
         [HttpDelete("bed-allocations/{id}")]
-        [Authorize]
+        [RequirePermission("hostel.operations.allocations.delete")]
         public async Task<IActionResult> VacateOrDeleteBed(int id, [FromQuery] bool? forceDelete)
         {
             if (forceDelete == true)
@@ -481,7 +482,7 @@ namespace SMS.Api.Controllers
 
         [HttpDelete("allocations/{id}/delete")]
         [HttpDelete("bed-allocations/{id}/delete")]
-        [Authorize]
+        [RequirePermission("hostel.operations.allocations.delete")]
         public async Task<IActionResult> DeleteBedAllocationPermanent(int id)
         {
             var deleted = await _hostelService.DeleteBedAllocationAsync(id);
@@ -497,7 +498,7 @@ namespace SMS.Api.Controllers
         // =========================================================
 
         [HttpGet("attendance")]
-        [Authorize]
+        [RequirePermission("hostel.operations.roll_call.view")]
         public async Task<IActionResult> GetAttendanceRollCall(
             [FromQuery] DateTime? date,
             [FromQuery] int? hostelId,
@@ -515,7 +516,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("attendance")]
-        [Authorize]
+        [RequirePermission("hostel.operations.roll_call.create")]
         public async Task<IActionResult> SaveAttendanceRollCall([FromBody] SaveHostelAttendanceRollCallDto dto)
         {
             var saved = await _hostelService.SaveNightAttendanceRollCallAsync(dto);
@@ -531,7 +532,7 @@ namespace SMS.Api.Controllers
         // =========================================================
 
         [HttpGet("reports")]
-        [Authorize]
+        [RequirePermission("hostel.reports.hostel_reports.view")]
         public async Task<IActionResult> GetHostelReports([FromQuery] HostelReportFilterDto filter)
         {
             var reports = await _hostelService.GetFilteredReportsAsync(filter);
@@ -544,7 +545,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("reports/print")]
-        [Authorize]
+        [RequirePermission("hostel.reports.hostel_reports.print")]
         public async Task<IActionResult> PrintHostelReport([FromQuery] HostelReportFilterDto filter)
         {
             var reports = await _hostelService.GetFilteredReportsAsync(filter);
@@ -623,7 +624,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("reports/export/pdf")]
-        [Authorize]
+        [RequirePermission("hostel.reports.hostel_reports.export")]
         public async Task<IActionResult> ExportHostelReportPdf([FromQuery] HostelReportFilterDto filter)
         {
             // Return printable HTML report rather than mislabeling JSON bytes as application/pdf
@@ -631,7 +632,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpGet("reports/download")]
-        [Authorize]
+        [RequirePermission("hostel.reports.hostel_reports.export")]
         public async Task<IActionResult> DownloadHostelReportCsv([FromQuery] HostelReportFilterDto filter)
         {
             var reports = await _hostelService.GetFilteredReportsAsync(filter);
@@ -652,7 +653,7 @@ namespace SMS.Api.Controllers
         // =========================================================
 
         [HttpGet("outpasses")]
-        [Authorize]
+        [RequirePermission("hostel.outpass.outpass_register.view")]
         public async Task<IActionResult> GetAllOutpasses(
             [FromQuery] string? search,
             [FromQuery] string? status)
@@ -668,7 +669,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPost("outpasses")]
-        [Authorize]
+        [RequirePermission("hostel.outpass.outpass_register.create")]
         public async Task<IActionResult> CreateOutpass([FromBody] CreateHostelOutpassDto dto)
         {
             var outpass = await _hostelService.CreateOutpassAsync(dto);
@@ -681,7 +682,7 @@ namespace SMS.Api.Controllers
         }
 
         [HttpPut("outpasses/{id}/status")]
-        [Authorize]
+        [RequirePermission("hostel.outpass.outpass_register.approve")]
         public async Task<IActionResult> UpdateOutpassStatus(
             int id,
             [FromQuery] string status,
@@ -700,7 +701,7 @@ namespace SMS.Api.Controllers
         [HttpDelete("outpasses/{id}")]
         [HttpDelete("outpass/{id}")]
         [HttpDelete("leave-requests/{id}")]
-        [Authorize]
+        [RequirePermission("hostel.outpass.outpass_register.delete")]
         public async Task<IActionResult> DeleteOutpass(int id)
         {
             var deleted = await _hostelService.DeleteOutpassAsync(id);
@@ -717,7 +718,7 @@ namespace SMS.Api.Controllers
 
         [HttpGet("transfers")]
         [HttpGet("transfer-vacate")]
-        [Authorize]
+        [RequirePermission("hostel.operations.allocations.view")]
         public async Task<IActionResult> GetAllTransferVacateRequests(
             [FromQuery] string? search,
             [FromQuery] string? actionType)
@@ -734,7 +735,7 @@ namespace SMS.Api.Controllers
 
         [HttpPost("transfers")]
         [HttpPost("transfer-vacate")]
-        [Authorize]
+        [RequirePermission("hostel.operations.allocations.create")]
         public async Task<IActionResult> CreateTransferVacateRequest([FromBody] CreateHostelTransferVacateDto dto)
         {
             var request = await _hostelService.CreateTransferVacateRequestAsync(dto);
@@ -750,7 +751,7 @@ namespace SMS.Api.Controllers
         [HttpPut("transfer-vacate/{id}/status")]
         [HttpPatch("transfers/{id}/status")]
         [HttpPatch("transfer-vacate/{id}/status")]
-        [Authorize]
+        [RequirePermission("hostel.operations.allocations.edit")]
         public async Task<IActionResult> UpdateTransferVacateStatus(int id, [FromQuery] string status)
         {
             var updated = await _hostelService.UpdateTransferVacateStatusAsync(id, status);
@@ -764,7 +765,7 @@ namespace SMS.Api.Controllers
 
         [HttpDelete("transfers/{id}")]
         [HttpDelete("transfer-vacate/{id}")]
-        [Authorize]
+        [RequirePermission("hostel.operations.allocations.delete")]
         public async Task<IActionResult> DeleteTransferVacateRequest(int id)
         {
             var deleted = await _hostelService.DeleteTransferVacateRequestAsync(id);

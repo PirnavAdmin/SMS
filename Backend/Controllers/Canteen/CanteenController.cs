@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos.Canteen;
 using SMS.Api.Helpers;
@@ -112,12 +113,16 @@ namespace SMS.Api.Controllers.Canteen
 
         private async Task<ActionResult?> EnsureViewAccessAsync()
         {
+            if (HttpContext?.GetEndpoint()?.Metadata.GetMetadata<RequirePermissionAttribute>() != null)
+                return null;
             if (await CanViewCanteenAsync()) return null;
             return Forbid();
         }
 
         private async Task<ActionResult?> EnsureCanteenManageAccessAsync()
         {
+            if (HttpContext?.GetEndpoint()?.Metadata.GetMetadata<RequirePermissionAttribute>() != null)
+                return null;
             if (await IsCanteenStaffAsync()) return null;
             return StatusCode(403, new
             {
@@ -312,6 +317,7 @@ namespace SMS.Api.Controllers.Canteen
         // =========================================================
 
         [HttpGet("dashboard")]
+        [RequirePermission("canteen.dashboard.canteen_dashboard.view")]
         public async Task<IActionResult> GetDashboard([FromQuery] int? outletId = null, [FromQuery] string? branch = null)
         {
             if (await EnsureViewAccessAsync() is { } deny) return deny;
@@ -455,6 +461,7 @@ namespace SMS.Api.Controllers.Canteen
         // =========================================================
 
         [HttpGet("outlets")]
+        [RequirePermission("canteen.admin.outlets_reports_settings.view")]
         public async Task<IActionResult> GetOutlets([FromQuery] string? branch = null)
         {
             if (await EnsureViewAccessAsync() is { } deny) return deny;
@@ -467,6 +474,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPost("outlets")]
+        [RequirePermission("canteen.admin.outlets_reports_settings.create")]
         public async Task<IActionResult> CreateOutlet([FromBody] CreateCanteenOutletRequest dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -501,6 +509,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPut("outlets/{id:int}")]
+        [RequirePermission("canteen.admin.outlets_reports_settings.edit")]
         public async Task<IActionResult> UpdateOutlet(int id, [FromBody] CreateCanteenOutletRequest dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -528,6 +537,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPatch("outlets/{id:int}/status")]
+        [RequirePermission("canteen.admin.outlets_reports_settings.edit")]
         public async Task<IActionResult> ToggleOutletStatus(int id, [FromBody] UpdateOutletStatusRequest dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -543,6 +553,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpDelete("outlets/{id:int}")]
+        [RequirePermission("canteen.admin.outlets_reports_settings.delete")]
         public async Task<IActionResult> DeleteOutlet(int id)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -563,6 +574,7 @@ namespace SMS.Api.Controllers.Canteen
         // =========================================================
 
         [HttpGet("categories")]
+        [RequirePermission("canteen.menu.menu_categories.view")]
         public async Task<IActionResult> GetCategories([FromQuery] string? branch = null)
         {
             if (await EnsureViewAccessAsync() is { } deny) return deny;
@@ -576,6 +588,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPost("categories")]
+        [RequirePermission("canteen.menu.menu_categories.create")]
         public async Task<IActionResult> CreateCategory([FromBody] CreateCanteenCategoryRequest dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -599,6 +612,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPut("categories/{id:int}")]
+        [RequirePermission("canteen.menu.menu_categories.edit")]
         public async Task<IActionResult> UpdateCategory(int id, [FromBody] CreateCanteenCategoryRequest dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -615,6 +629,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPatch("categories/{id:int}/status")]
+        [RequirePermission("canteen.menu.menu_categories.edit")]
         public async Task<IActionResult> ToggleCategoryStatus(int id, [FromBody] JsonElement body)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -631,6 +646,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpDelete("categories/{id:int}")]
+        [RequirePermission("canteen.menu.menu_categories.delete")]
         public async Task<IActionResult> DeleteCategory(int id)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -651,6 +667,7 @@ namespace SMS.Api.Controllers.Canteen
         // =========================================================
 
         [HttpGet("menu")]
+        [RequirePermission("canteen.menu.menu_categories.view")]
         public async Task<IActionResult> GetMenuItems(
             [FromQuery] int? outletId = null,
             [FromQuery] int? categoryId = null,
@@ -690,6 +707,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPost("menu")]
+        [RequirePermission("canteen.menu.menu_categories.create")]
         public async Task<IActionResult> CreateMenuItem([FromBody] CreateCanteenMenuItemRequest dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -740,6 +758,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPut("menu/{id:int}")]
+        [RequirePermission("canteen.menu.menu_categories.edit")]
         public async Task<IActionResult> UpdateMenuItem(int id, [FromBody] CreateCanteenMenuItemRequest dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -777,6 +796,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPatch("menu/{id:int}/status")]
+        [RequirePermission("canteen.menu.menu_categories.edit")]
         public async Task<IActionResult> ToggleMenuItemStatus(int id)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -789,6 +809,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPatch("menu/{id:int}/publish")]
+        [RequirePermission("canteen.menu.menu_categories.edit")]
         public async Task<IActionResult> ToggleMenuItemPublish(int id)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -801,6 +822,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPost("menu/reset-capacity")]
+        [RequirePermission("canteen.menu.menu_categories.edit")]
         public async Task<IActionResult> ResetDailyCapacity([FromQuery] int? outletId = null)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -820,6 +842,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpDelete("menu/{id:int}")]
+        [RequirePermission("canteen.menu.menu_categories.delete")]
         public async Task<IActionResult> DeleteMenuItem(int id)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -836,6 +859,7 @@ namespace SMS.Api.Controllers.Canteen
         // =========================================================
 
         [HttpGet("orders")]
+        [RequirePermission("canteen.orders.pos_kds_pickup.view")]
         public async Task<IActionResult> GetOrders(
             [FromQuery] int? outletId = null,
             [FromQuery] string? status = null,
@@ -890,6 +914,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpGet("orders/kds")]
+        [RequirePermission("canteen.orders.pos_kds_pickup.view")]
         public async Task<IActionResult> GetKdsOrders([FromQuery] int? outletId = null, [FromQuery] string? branch = null)
         {
             if (await EnsureViewAccessAsync() is { } deny) return deny;
@@ -909,6 +934,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpGet("orders/verify-pickup")]
+        [RequirePermission("canteen.orders.pos_kds_pickup.view")]
         public async Task<IActionResult> VerifyPickupLookup([FromQuery] string? token = null, [FromQuery] int? orderId = null, [FromQuery] string? branch = null)
         {
             if (await EnsureViewAccessAsync() is { } deny) return deny;
@@ -943,6 +969,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPost("orders")]
+        [RequirePermission("canteen.orders.pos_kds_pickup.create")]
         public async Task<IActionResult> CreateOrder([FromBody] CreateCanteenOrderRequest dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -1065,6 +1092,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPatch("orders/{id:int}/status")]
+        [RequirePermission("canteen.orders.pos_kds_pickup.edit")]
         public async Task<IActionResult> UpdateOrderStatus(int id, [FromBody] UpdateCanteenOrderStatusRequest dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -1133,6 +1161,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPost("orders/{id:int}/refund")]
+        [RequirePermission("canteen.orders.pos_kds_pickup.edit")]
         public async Task<IActionResult> RefundOrder(int id, [FromBody] UpdateCanteenOrderStatusRequest? dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -1164,6 +1193,7 @@ namespace SMS.Api.Controllers.Canteen
         // =========================================================
 
         [HttpGet("inventory/items")]
+        [RequirePermission("canteen.inventory.stock_requests.view")]
         public async Task<IActionResult> GetInventoryItems(
             [FromQuery] int? outletId = null,
             [FromQuery] string? storeType = null,
@@ -1204,6 +1234,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPost("inventory/items")]
+        [RequirePermission("canteen.inventory.stock_requests.create")]
         public async Task<IActionResult> CreateInventoryItem([FromBody] CreateCanteenInventoryItemRequest dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -1266,6 +1297,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPut("inventory/items/{id:int}")]
+        [RequirePermission("canteen.inventory.stock_requests.edit")]
         public async Task<IActionResult> UpdateInventoryItem(int id, [FromBody] CreateCanteenInventoryItemRequest dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -1294,6 +1326,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpDelete("inventory/items/{id:int}")]
+        [RequirePermission("canteen.inventory.stock_requests.delete")]
         public async Task<IActionResult> DeleteInventoryItem(int id)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -1306,6 +1339,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPost("inventory/movements")]
+        [RequirePermission("canteen.inventory.stock_requests.create")]
         public async Task<IActionResult> RecordStockMovement([FromBody] RecordCanteenStockMovementRequest dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -1381,6 +1415,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpGet("inventory/ledger")]
+        [RequirePermission("canteen.inventory.stock_requests.view")]
         public async Task<IActionResult> GetInventoryLedger(
             [FromQuery] int? outletId = null,
             [FromQuery] string? movementType = null,
@@ -1422,6 +1457,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpGet("inventory/batches")]
+        [RequirePermission("canteen.inventory.stock_requests.view")]
         public async Task<IActionResult> GetExpiringBatches([FromQuery] int? outletId = null, [FromQuery] int maxDays = 14, [FromQuery] string? branch = null)
         {
             if (await EnsureViewAccessAsync() is { } deny) return deny;
@@ -1461,6 +1497,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpGet("inventory/stock-requests")]
+        [RequirePermission("canteen.inventory.stock_requests.view")]
         public async Task<IActionResult> GetStockRequests([FromQuery] int? outletId = null, [FromQuery] string? status = null, [FromQuery] string? branch = null)
         {
             if (await EnsureViewAccessAsync() is { } deny) return deny;
@@ -1480,6 +1517,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPost("inventory/stock-requests")]
+        [RequirePermission("canteen.inventory.stock_requests.create")]
         public async Task<IActionResult> CreateStockRequest([FromBody] CreateCanteenStockRequestDto dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -1519,6 +1557,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPut("inventory/stock-requests/{id:int}")]
+        [RequirePermission("canteen.inventory.stock_requests.edit")]
         public async Task<IActionResult> UpdateStockRequest(int id, [FromBody] CreateCanteenStockRequestDto dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -1539,6 +1578,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpDelete("inventory/stock-requests/{id:int}")]
+        [RequirePermission("canteen.inventory.stock_requests.delete")]
         public async Task<IActionResult> DeleteStockRequest(int id)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -1554,6 +1594,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPatch("inventory/stock-requests/{id:int}/dispatch")]
+        [RequirePermission("canteen.inventory.stock_requests.edit")]
         public async Task<IActionResult> DispatchStockRequest(int id, [FromBody] DispatchCanteenStockRequestDto? dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -1575,6 +1616,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPatch("inventory/stock-requests/{id:int}/received")]
+        [RequirePermission("canteen.inventory.stock_requests.edit")]
         public async Task<IActionResult> ReceiveStockRequest(int id, [FromBody] ReceiveCanteenStockRequestDto? dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -1652,6 +1694,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPatch("inventory/stock-requests/{id:int}/reject")]
+        [RequirePermission("canteen.inventory.stock_requests.edit")]
         public async Task<IActionResult> RejectStockRequest(int id, [FromBody] RejectCanteenStockRequestDto dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -1676,6 +1719,7 @@ namespace SMS.Api.Controllers.Canteen
         // =========================================================
 
         [HttpGet("feedback")]
+        [RequirePermission("canteen.admin.outlets_reports_settings.view")]
         public async Task<IActionResult> GetFeedback([FromQuery] string? status = null, [FromQuery] string? branch = null)
         {
             if (await EnsureViewAccessAsync() is { } deny) return deny;
@@ -1719,6 +1763,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPost("feedback/{id:int}/resolve")]
+        [RequirePermission("canteen.admin.outlets_reports_settings.edit")]
         public async Task<IActionResult> ResolveFeedback(int id, [FromBody] ResolveCanteenFeedbackRequest dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;
@@ -1734,6 +1779,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpGet("reports/sales")]
+        [RequirePermission("canteen.admin.outlets_reports_settings.view")]
         public async Task<IActionResult> GetSalesReport(
             [FromQuery] int? outletId = null,
             [FromQuery] DateTime? fromDate = null,
@@ -1814,6 +1860,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpGet("settings")]
+        [RequirePermission("canteen.admin.outlets_reports_settings.view")]
         public async Task<IActionResult> GetSettings([FromQuery] int? outletId = null, [FromQuery] string? branch = null)
         {
             if (await EnsureViewAccessAsync() is { } deny) return deny;
@@ -1831,6 +1878,7 @@ namespace SMS.Api.Controllers.Canteen
         }
 
         [HttpPut("settings")]
+        [RequirePermission("canteen.admin.outlets_reports_settings.edit")]
         public async Task<IActionResult> UpdateSettings([FromBody] UpdateCanteenSettingsRequest dto)
         {
             if (await EnsureCanteenManageAccessAsync() is { } deny) return deny;

@@ -3,6 +3,7 @@ namespace SMS.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Models;
@@ -27,6 +28,7 @@ public class PayrollProcessingController : ControllerBase
 
     // Configurations
     [HttpGet("configurations")]
+    [RequirePermission("staff.payroll.payroll_engine.view")]
     public async Task<IActionResult> GetConfigurations()
     {
         var configs = await _context.PayrollConfigs.AsNoTracking().ToListAsync();
@@ -51,6 +53,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("configurations")]
+    [RequirePermission("staff.payroll.payroll_engine.create")]
     public async Task<IActionResult> CreateConfiguration([FromBody] PayrollConfigDto dto)
     {
         var entity = new PayrollConfig
@@ -78,6 +81,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPut("configurations/{id:int}")]
+    [RequirePermission("staff.payroll.payroll_engine.edit")]
     public async Task<IActionResult> UpdateConfiguration(int id, [FromBody] PayrollConfigDto dto)
     {
         var entity = await _context.PayrollConfigs.FindAsync(id);
@@ -101,6 +105,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpDelete("configurations/{id:int}")]
+    [RequirePermission("staff.payroll.payroll_engine.delete")]
     public async Task<IActionResult> DeleteConfiguration(int id)
     {
         var entity = await _context.PayrollConfigs.FindAsync(id);
@@ -112,6 +117,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPut("configurations/{id:int}/activate")]
+    [RequirePermission("staff.payroll.payroll_engine.edit")]
     public async Task<IActionResult> ActivateConfiguration(int id)
     {
         var entity = await _context.PayrollConfigs.FindAsync(id);
@@ -131,6 +137,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPut("configurations/{id:int}/deactivate")]
+    [RequirePermission("staff.payroll.payroll_engine.edit")]
     public async Task<IActionResult> DeactivateConfiguration(int id)
     {
         var entity = await _context.PayrollConfigs.FindAsync(id);
@@ -143,6 +150,7 @@ public class PayrollProcessingController : ControllerBase
 
     // Salary Components
     [HttpGet("components")]
+    [RequirePermission("staff.payroll.payroll_engine.view")]
     public async Task<IActionResult> GetSalaryComponents()
     {
         var components = await _context.SalaryComponents.AsNoTracking().ToListAsync();
@@ -162,6 +170,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("components")]
+    [RequirePermission("staff.payroll.payroll_engine.create")]
     public async Task<IActionResult> CreateSalaryComponent([FromBody] SalaryComponentDto dto)
     {
         var entity = new SalaryComponent
@@ -184,6 +193,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPut("components/{id:int}")]
+    [RequirePermission("staff.payroll.payroll_engine.edit")]
     public async Task<IActionResult> UpdateSalaryComponent(int id, [FromBody] SalaryComponentDto dto)
     {
         var entity = await _context.SalaryComponents.FindAsync(id);
@@ -204,6 +214,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpDelete("components/{id:int}")]
+    [RequirePermission("staff.payroll.payroll_engine.delete")]
     public async Task<IActionResult> DeleteSalaryComponent(int id)
     {
         var entity = await _context.SalaryComponents.FindAsync(id);
@@ -220,6 +231,25 @@ public class PayrollProcessingController : ControllerBase
     public async Task<IActionResult> GetPayslips([FromQuery] string? month, [FromQuery] int? year)
     {
         var query = _context.Payslips.AsNoTracking().AsQueryable();
+
+        // Ownership & permission scoping: non-admin/HR users can only view their own payslips
+        var isPayrollAdmin = User.IsInRole("Admin") || User.IsInRole("SuperAdmin") || User.IsInRole("Super Admin") || User.IsInRole("Principal") || User.IsInRole("HR");
+        if (!isPayrollAdmin)
+        {
+            var email = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? User.FindFirst("email")?.Value;
+            var staffIdClaim = User.FindFirst("StaffId")?.Value;
+            int.TryParse(staffIdClaim, out var parsedStaffId);
+            var staff = await _context.Staff.AsNoTracking()
+                .Where(s => (parsedStaffId > 0 && s.StaffId == parsedStaffId) || (!string.IsNullOrWhiteSpace(email) && s.Email == email))
+                .Select(s => new { s.StaffId, s.EmployeeId })
+                .FirstOrDefaultAsync();
+            if (staff == null)
+            {
+                return Forbid();
+            }
+            var sidStr = staff.StaffId.ToString();
+            query = query.Where(p => p.EmployeeId == sidStr || p.EmpId == staff.EmployeeId);
+        }
 
         if (!string.IsNullOrWhiteSpace(month))
         {
@@ -285,6 +315,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("process/step8-publish")]
+    [RequirePermission("staff.payroll.payroll_engine.publish")]
     public async Task<IActionResult> PublishPayslipsAndDisburse([FromQuery] string? month = null, [FromQuery] int? year = null)
     {
         string targetMonth = !string.IsNullOrWhiteSpace(month) ? month.Trim() : DateTime.UtcNow.ToString("MMMM");
@@ -308,6 +339,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("payslips/{id:int}/pay")]
+    [RequirePermission("staff.payroll.payroll_engine.pay")]
     public async Task<IActionResult> PayPayslip(int id, [FromBody] PayslipPaymentDto? dto)
     {
         var payslip = await _context.Payslips.FindAsync(id);
@@ -387,6 +419,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpGet("finance-summary")]
+    [RequirePermission("staff.payroll.payroll_engine.view")]
     public async Task<IActionResult> GetPayrollFinanceSummary([FromQuery] string? month, [FromQuery] int? year, [FromQuery] string? branch)
     {
         string targetMonth = !string.IsNullOrWhiteSpace(month) ? month.Trim() : DateTime.UtcNow.ToString("MMMM");
@@ -452,6 +485,7 @@ public class PayrollProcessingController : ControllerBase
 
     // Reports - Completely Dynamic from Database Records
     [HttpGet("reports/{reportType}")]
+    [RequirePermission("staff.payroll.payroll_engine.export")]
     public async Task<IActionResult> GetPayrollReport(string reportType, [FromQuery] string? month = null, [FromQuery] int? year = null)
     {
         string targetMonth = !string.IsNullOrWhiteSpace(month) ? month.Trim() : DateTime.UtcNow.ToString("MMMM");
@@ -524,6 +558,7 @@ public class PayrollProcessingController : ControllerBase
     // =========================================================
 
     [HttpGet("salary-structures")]
+    [RequirePermission("staff.payroll.payroll_engine.view")]
     public async Task<IActionResult> GetSalaryStructures()
     {
         var list = await _context.SalaryStructures
@@ -535,6 +570,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("salary-structures")]
+    [RequirePermission("staff.payroll.payroll_engine.create")]
     public async Task<IActionResult> CreateSalaryStructure([FromBody] SalaryStructureCreateDto dto)
     {
         var s = new SalaryStructure
@@ -583,6 +619,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPut("salary-structures/{id:int}")]
+    [RequirePermission("staff.payroll.payroll_engine.edit")]
     public async Task<IActionResult> UpdateSalaryStructure(int id, [FromBody] SalaryStructureCreateDto dto)
     {
         var s = await _context.SalaryStructures
@@ -655,6 +692,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpDelete("salary-structures/{id:int}")]
+    [RequirePermission("staff.payroll.payroll_engine.delete")]
     public async Task<IActionResult> DeleteSalaryStructure(int id)
     {
         var s = await _context.SalaryStructures.FindAsync(id);
@@ -685,6 +723,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("salary-structures/{id:int}/clone")]
+    [RequirePermission("staff.payroll.payroll_engine.create")]
     public async Task<IActionResult> CloneSalaryStructure(int id)
     {
         var source = await _context.SalaryStructures
@@ -734,6 +773,7 @@ public class PayrollProcessingController : ControllerBase
     // =========================================================
 
     [HttpGet("salary-assignments")]
+    [RequirePermission("staff.payroll.payroll_engine.view")]
     public async Task<IActionResult> GetSalaryAssignments()
     {
         var assignments = await _context.EmployeeSalaryAssignments
@@ -772,6 +812,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("salary-assignments")]
+    [RequirePermission("staff.payroll.payroll_engine.create")]
     public async Task<IActionResult> AssignSalaryStructure([FromBody] EmployeeSalaryAssignmentCreateDto dto)
     {
         Staff? staff = null;
@@ -991,6 +1032,7 @@ public class PayrollProcessingController : ControllerBase
     // =========================================================
 
     [HttpGet("runs")]
+    [RequirePermission("staff.payroll.payroll_engine.view")]
     public async Task<IActionResult> GetPayrollRuns([FromQuery] string? month, [FromQuery] string? category, [FromQuery] string? department)
     {
         var query = _context.PayrollRuns.AsNoTracking().AsQueryable();
@@ -1041,6 +1083,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("runs/upsert")]
+    [RequirePermission("staff.payroll.payroll_engine.create")]
     public async Task<IActionResult> UpsertPayrollRun([FromBody] PayrollRunDto dto)
     {
         if (string.IsNullOrEmpty(dto.EmployeeId) || string.IsNullOrEmpty(dto.PayrollMonth))
@@ -1112,6 +1155,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPut("runs/{id}")]
+    [RequirePermission("staff.payroll.payroll_engine.edit")]
     public async Task<IActionResult> UpdatePayrollRun(string id, [FromBody] PayrollRunDto dto)
     {
         int runId = 0;
@@ -1159,6 +1203,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpDelete("runs/{id}")]
+    [RequirePermission("staff.payroll.payroll_engine.delete")]
     public async Task<IActionResult> DeletePayrollRun(string id)
     {
         int runId = 0;
@@ -1180,6 +1225,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpPost("payslips")]
+    [RequirePermission("staff.payroll.payroll_engine.create")]
     public async Task<IActionResult> CreatePayslip([FromBody] PayslipCreateDto dto)
     {
         if (dto == null) return BadRequest(new { success = false, message = "Payslip data is required." });
@@ -1328,6 +1374,7 @@ public class PayrollProcessingController : ControllerBase
     }
 
     [HttpDelete("payslips/{id:int}")]
+    [RequirePermission("staff.payroll.payroll_engine.delete")]
     public async Task<IActionResult> DeletePayslip(int id)
     {
         var existing = await _context.Payslips.FindAsync(id);

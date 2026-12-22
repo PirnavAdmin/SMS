@@ -3,6 +3,7 @@ namespace SMS.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos;
 using SMS.Api.Repositories.Interfaces.Parent;
@@ -34,7 +35,7 @@ public class StudentAttendanceController : ControllerBase
     /// Get Attendance Register with Summary Cards and Daily Records (accessible by Student, Parent, Teacher, Admin)
     /// </summary>
     [HttpGet("register")]
-    [Authorize]
+    [RequirePermission("attendance.student.daily_register.view")]
     public async Task<IActionResult> GetStudentAttendanceRegister([FromQuery] StudentAttendanceRegisterQueryDto query)
     {
         var userRole = User.FindFirstValue(ClaimTypes.Role) ?? "";
@@ -102,7 +103,7 @@ public class StudentAttendanceController : ControllerBase
     /// Get all student attendance records matching optional filters
     /// </summary>
     [HttpGet("all")]
-    [Authorize]
+    [RequirePermission("attendance.student.daily_register.view")]
     public async Task<IActionResult> GetAllStudentAttendanceRecords([FromQuery] StudentAttendanceUniversalQueryDto query)
     {
         var userRole = User.FindFirstValue(ClaimTypes.Role) ?? "";
@@ -173,7 +174,7 @@ public class StudentAttendanceController : ControllerBase
     /// Alias endpoint for fetching records
     /// </summary>
     [HttpGet("records")]
-    [Authorize]
+    [RequirePermission("attendance.student.daily_register.view")]
     public async Task<IActionResult> GetRecords([FromQuery] StudentAttendanceUniversalQueryDto query)
     {
         return await GetAllStudentAttendanceRecords(query);
@@ -183,7 +184,7 @@ public class StudentAttendanceController : ControllerBase
     /// Bulk save / update student attendance records (accessible by Admin, Teacher, Staff, SuperAdmin)
     /// </summary>
     [HttpPost("bulk")]
-    [Authorize]
+    [RequirePermission("attendance.student.daily_register.create")]
     public async Task<IActionResult> BulkSaveStudentAttendance([FromBody] BulkSaveStudentAttendanceDto dto)
     {
         var role = User.FindFirstValue(ClaimTypes.Role) ?? "";
@@ -208,7 +209,7 @@ public class StudentAttendanceController : ControllerBase
     /// Mark single student attendance
     /// </summary>
     [HttpPost("mark")]
-    [Authorize]
+    [RequirePermission("attendance.student.daily_register.create")]
     public async Task<IActionResult> MarkStudentAttendance([FromBody] MarkStudentAttendanceDto dto)
     {
         var role = User.FindFirstValue(ClaimTypes.Role) ?? "";

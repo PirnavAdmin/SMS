@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SMS.Api.Authorization;
 using SMS.Api.Services.Interfaces;
 
 namespace SMS.Api.Controllers.Transport
@@ -18,7 +19,7 @@ namespace SMS.Api.Controllers.Transport
         }
 
         [HttpGet]
-        [Authorize]
+        [RequirePermission("transport.dashboard.transport_dashboard.view")]
         public async Task<IActionResult> GetDashboard()
         {
             try
@@ -58,7 +59,7 @@ namespace SMS.Api.Controllers.Transport
         }
 
         [HttpGet("operations/{assignmentId}")]
-        [Authorize]
+        [RequirePermission("transport.operations.trips_gps.view")]
         public async Task<IActionResult> GetOperationDetails(long assignmentId)
         {
             try

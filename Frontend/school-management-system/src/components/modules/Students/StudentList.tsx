@@ -46,11 +46,15 @@ export const StudentList: React.FC<{ onNavigate?: (module: string) => void }> = 
     return () => clearTimeout(timer);
   }, []);
   const { addToast } = useToast();
-  const { user, role, selectedBranch, selectedAcademicYear } = useAuth();
+  const { user, role, selectedBranch, selectedAcademicYear, hasPermission } = useAuth();
 
   const isTeacherRole = (role as any) === 'Teacher' || (role as any) === 'Class Teacher';
   const isWardenRole = ((user?.role || role || '') as string).toLowerCase().includes('warden');
-  const canAddStudent = hasModuleAccess(role || user?.role, 'admissions');
+  const canAddStudent = hasPermission('students.directory.student_list.create') || hasPermission('admissions.applications.application_list.create');
+  const canEditStudent = hasPermission('students.directory.student_list.edit');
+  const canDeleteStudent = hasPermission('students.directory.student_list.delete');
+  const canExportStudents = hasPermission('students.directory.student_list.export');
+  const canImportStudents = hasPermission('students.directory.student_list.import');
 
   // Filter staff to teaching staff ONLY (exclude drivers, peons, conductors)
   const teachingStaff = useMemo(() => {
@@ -1667,13 +1671,15 @@ export const StudentList: React.FC<{ onNavigate?: (module: string) => void }> = 
               </h1>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                onClick={() => setIsImportModalOpen(true)}
-                className="btn-glass-secondary inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold shadow-xs cursor-pointer active:scale-95"
-                title="Upload Excel / Import Records"
-              >
-                <Upload className="h-4 w-4 text-sky-600 dark:text-sky-400" /> Upload Excel / Import
-              </button>
+              {canImportStudents && (
+                <button
+                  onClick={() => setIsImportModalOpen(true)}
+                  className="btn-glass-secondary inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold shadow-xs cursor-pointer active:scale-95"
+                  title="Upload Excel / Import Records"
+                >
+                  <Upload className="h-4 w-4 text-sky-600 dark:text-sky-400" /> Upload Excel / Import
+                </button>
+              )}
               {onNavigate && canAddStudent && (
                 <button
                   onClick={() => onNavigate('admissions')}
@@ -1911,21 +1917,23 @@ export const StudentList: React.FC<{ onNavigate?: (module: string) => void }> = 
               </div>
 
               {/* Download Button */}
-              <div className="shrink-0 flex items-center justify-end">
-                <ExportButton
-                  data={filteredRoster.map(s => ({
-                    'Roll Number': s.rollNo || '-',
-                    'Student ID': s.id || '-',
-                    'Student Name': `${s.firstName} ${s.lastName}`.trim(),
-                    'Gender': s.gender || '-',
-                    'Father Name': s.fatherName || '-',
-                    'Mobile Number': s.fatherPhone || '-',
-                    'Status': s.status || 'Active'
-                  }))}
-                  filename={`${selectedClass}_Section_${selectedSection}_Students`}
-                  filteredCount={filteredRoster.length}
-                />
-              </div>
+              {canExportStudents && (
+                <div className="shrink-0 flex items-center justify-end">
+                  <ExportButton
+                    data={filteredRoster.map(s => ({
+                      'Roll Number': s.rollNo || '-',
+                      'Student ID': s.id || '-',
+                      'Student Name': `${s.firstName} ${s.lastName}`.trim(),
+                      'Gender': s.gender || '-',
+                      'Father Name': s.fatherName || '-',
+                      'Mobile Number': s.fatherPhone || '-',
+                      'Status': s.status || 'Active'
+                    }))}
+                    filename={`${selectedClass}_Section_${selectedSection}_Students`}
+                    filteredCount={filteredRoster.length}
+                  />
+                </div>
+              )}
             </div>
           </div>
 
@@ -2043,20 +2051,24 @@ export const StudentList: React.FC<{ onNavigate?: (module: string) => void }> = 
                             >
                               <Eye className="w-4 h-4" />
                             </button>
-                            <button
-                              onClick={() => { setStudentToEdit(st); setIsEditOpen(true); }}
-                              className="w-8 h-8 rounded-xl btn-glass-secondary flex items-center justify-center text-sky-600 dark:text-sky-400 hover:text-sky-500 active:scale-90 transition-transform cursor-pointer"
-                              title="Edit Details"
-                            >
-                              <Edit className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => setStudentToDelete(st)}
-                              className="w-8 h-8 rounded-xl btn-glass-secondary flex items-center justify-center text-rose-500 hover:text-rose-600 active:scale-90 transition-transform cursor-pointer"
-                              title="Delete Record"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            {canEditStudent && (
+                              <button
+                                onClick={() => { setStudentToEdit(st); setIsEditOpen(true); }}
+                                className="w-8 h-8 rounded-xl btn-glass-secondary flex items-center justify-center text-sky-600 dark:text-sky-400 hover:text-sky-500 active:scale-90 transition-transform cursor-pointer"
+                                title="Edit Details"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </button>
+                            )}
+                            {canDeleteStudent && (
+                              <button
+                                onClick={() => setStudentToDelete(st)}
+                                className="w-8 h-8 rounded-xl btn-glass-secondary flex items-center justify-center text-rose-500 hover:text-rose-600 active:scale-90 transition-transform cursor-pointer"
+                                title="Delete Record"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

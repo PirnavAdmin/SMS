@@ -2,6 +2,7 @@ namespace SMS.Api.Controllers.AcademicManagement
 {
     using Microsoft.AspNetCore.Authorization;
     using Microsoft.AspNetCore.Mvc;
+    using SMS.Api.Authorization;
     using SMS.Api.Dtos.AcademicManagement;
     using SMS.Api.Services.Interfaces;
     using System.Threading.Tasks;
@@ -40,17 +41,17 @@ namespace SMS.Api.Controllers.AcademicManagement
             Ok(new { success = true, data = await _schoolService.GetSubjectsByDepartmentIdAsync(id) });
 
         [HttpPost]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.subjects.subject_master.create")]
         public async Task<IActionResult> CreateDepartment([FromBody] CreateDepartmentDto dto) =>
             Ok(new { success = true, message = "Department created successfully.", data = await _schoolService.CreateDepartmentAsync(dto) });
 
         [HttpPut("{id}")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.subjects.subject_master.edit")]
         public async Task<IActionResult> UpdateDepartment(string id, [FromBody] CreateDepartmentDto dto) =>
             Ok(new { success = true, message = "Department updated successfully.", data = await _schoolService.UpdateDepartmentAsync(id, dto) });
 
         [HttpDelete("{id}")]
-        [Authorize(Roles = "SuperAdmin,Admin,Principal")]
+        [RequirePermission("academics.subjects.subject_master.delete")]
         public async Task<IActionResult> DeleteDepartment(string id)
         {
             try

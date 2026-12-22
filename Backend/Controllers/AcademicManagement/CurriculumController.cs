@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SMS.Api.Authorization;
 using SMS.Api.Data;
 using SMS.Api.Dtos.AcademicManagement;
 using SMS.Api.Models.AcademicManagement;
@@ -36,7 +37,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpGet("options")]
-        [Authorize(Roles = "SuperAdmin,Super Admin,Admin,Principal,Teacher,Student,Parent")]
+        [RequirePermission("academics.curriculum.syllabus.view")]
         public async Task<ActionResult<CurriculumOptionsDto>> GetOptions()
         {
             var classes = await _context.Classes
@@ -110,7 +111,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpGet]
-        [Authorize(Roles = "SuperAdmin,Super Admin,Admin,Principal,Teacher,Student,Parent")]
+        [RequirePermission("academics.curriculum.syllabus.view")]
         public async Task<ActionResult<List<CurriculumSyllabusDto>>> GetAll(
             [FromQuery] string? className = null,
             [FromQuery] string? sectionName = null,
@@ -206,7 +207,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpGet("{id:int}")]
-        [Authorize(Roles = "SuperAdmin,Super Admin,Admin,Principal,Teacher,Student,Parent")]
+        [RequirePermission("academics.curriculum.syllabus.view")]
         public async Task<ActionResult<CurriculumSyllabusDto>> GetById(int id)
         {
             var syllabus = await _context.CurriculumSyllabi
@@ -228,7 +229,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpPost]
-        [Authorize(Roles = "SuperAdmin,Super Admin,Admin,Principal,Teacher")]
+        [RequirePermission("academics.curriculum.syllabus.create")]
         public async Task<ActionResult<CurriculumSyllabusDto>> Create([FromBody] CurriculumUpsertRequest request)
         {
             ValidateUnitsConsistency(request);
@@ -275,7 +276,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpPut("{id:int}")]
-        [Authorize(Roles = "SuperAdmin,Super Admin,Admin,Principal,Teacher")]
+        [RequirePermission("academics.curriculum.syllabus.edit")]
         public async Task<ActionResult<CurriculumSyllabusDto>> Update(int id, [FromBody] CurriculumUpsertRequest request)
         {
             ValidateUnitsConsistency(request);
@@ -372,7 +373,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpPatch("units/{unitId:int}/status")]
-        [Authorize(Roles = "SuperAdmin,Super Admin,Admin,Principal,Teacher")]
+        [RequirePermission("academics.curriculum.syllabus.edit")]
         public async Task<ActionResult<CurriculumSyllabusDto>> UpdateUnitStatus(int unitId, [FromBody] UpdateUnitStatusRequest request)
         {
             if (!ModelState.IsValid)
@@ -413,7 +414,7 @@ namespace SMS.Api.Controllers.AcademicManagement
         }
 
         [HttpDelete("{id:int}")]
-        [Authorize(Roles = "SuperAdmin,Super Admin,Admin,Principal,Teacher")]
+        [RequirePermission("academics.curriculum.syllabus.delete")]
         public async Task<IActionResult> Delete(int id)
         {
             var syllabus = await _context.CurriculumSyllabi
