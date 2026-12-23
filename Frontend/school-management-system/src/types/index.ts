@@ -2728,6 +2728,8 @@ export type TrainingCategory =
 
 export interface TrainingParticipant {
   employeeId: string;
+  staffEmployeeId?: string;
+  staffEmail?: string;
   employeeName: string;
   employeeRole: 'Teaching Staff' | 'Non-Teaching Staff';
   department: string;
@@ -2798,6 +2800,8 @@ export type AssessmentType =
 
 export interface AssessmentResult {
   employeeId: string;
+  staffEmployeeId?: string;
+  staffEmail?: string;
   employeeName: string;
   department: string;
   designation: string;
@@ -2822,7 +2826,7 @@ export interface EmployeeAssessment {
   assessmentType: AssessmentType;
   category?: AssessmentCategory;
   description?: string;
-  gradingScheme?: 'Letter Grade' | 'Percentage' | 'Pass/Fail';
+  gradingScheme?: 'Letter Grade' | 'Percentage' | 'Pass/Fail' | 'Letter Grade (A+, A, B, C, F)' | 'Percentage (%)' | 'Pass / Fail Only' | string;
   department: string;
   applicableDesignation?: string;
   branch: string;

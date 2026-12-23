@@ -1117,10 +1117,26 @@ export const Header: React.FC<HeaderProps> = ({
                             markSingleAsRead(ann.id);
                             if (onNavigate) {
                               setShowNotifMenu(false);
+                              const notifId = String(ann.id);
                               const isSportsEventNotif =
-                                String(ann.id).startsWith('sports-event-') ||
+                                notifId.startsWith('sports-event-') ||
                                 (ann.category === 'SPORTS' && (ann.title || '').startsWith('Sports Event:'));
-                              onNavigate(isSportsEventNotif ? 'sports-events' : 'communication');
+                              const isTrainingWorkshopNotif =
+                                notifId.startsWith('training-workshop-') || ann.category === 'WORKSHOP';
+                              const isTrainingAssessmentNotif =
+                                notifId.startsWith('training-assessment-') || ann.category === 'ASSESSMENT';
+                              if (isTrainingWorkshopNotif || isTrainingAssessmentNotif) {
+                                const targetTab = isTrainingAssessmentNotif ? 'assessments' : 'workshops';
+                                try {
+                                  sessionStorage.setItem('training_target_tab', targetTab);
+                                } catch {}
+                                window.dispatchEvent(new CustomEvent('open_training_tab', { detail: targetTab }));
+                                onNavigate('training');
+                              } else if (notifId.startsWith('faculty-added-') || ann.category === 'FACULTY') {
+                                onNavigate('staff');
+                              } else {
+                                onNavigate(isSportsEventNotif ? 'sports-events' : 'communication');
+                              }
                             }
                           }}
                           className={`px-2.5 py-2 rounded-xl border transition-all cursor-pointer ${

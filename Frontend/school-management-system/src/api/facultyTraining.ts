@@ -106,3 +106,7 @@ export const fetchStaffDropdownApi = async () => {
 export const fetchStaffDevelopmentProfileApi = async (id: number | string) => {
   return apiClient(`/api/v1/faculty-training/employees/${id}/logs`, { method: 'GET' });
 };
+
+export const fetchMyTrainingNotificationsApi = async () => {
+  return apiClient('/api/v1/faculty-training/my-notifications', { method: 'GET' });
+};

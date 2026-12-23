@@ -493,7 +493,11 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
 
   // 7. Notifications Panel Calculations
   const notificationsData = useMemo(() => {
-    const schoolNotices = announcements.filter(a => !a.targetAudience || a.targetAudience === 'ALL' || a.targetAudience === 'STAFF ONLY').length;
+    const schoolNotices = announcements.filter(a => {
+      const aud = (a.targetAudience || '').toUpperCase().trim();
+      const cat = (a.category || '').toUpperCase().trim();
+      return !aud || aud === 'ALL' || aud.includes('STAFF') || aud.includes('TEACHING') || cat === 'WORKSHOP' || cat === 'ASSESSMENT';
+    }).length;
     const principalNotices = announcements.filter(a => a.category === 'URGENT' || (a.author && a.author.toLowerCase().includes('principal'))).length;
     const parentMessages = meetings.filter(m => m.audience === 'Individual' || m.participantType === 'Parent').length;
     return { schoolNotices, principalNotices, parentMessages };

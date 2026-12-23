@@ -10,6 +10,7 @@ import React, {
 } from "react";
 import { cancelPendingRequests } from "../api/client";
 import { formatCurrency } from "../utils/currency";
+import { buildTrainingNotifications } from "../utils/trainingAccess";
 import {
   fetchWorkshopsApi,
   fetchAssessmentsApi,
@@ -22,6 +23,7 @@ import {
   deleteAssessmentApi,
   publishAssessmentResultsApi,
   fetchIssuedCertificatesApi,
+  fetchMyTrainingNotificationsApi,
 } from "../api/facultyTraining";
 import { publishTimetableApi, allocateStudentApi } from "../api/academic";
 import {
@@ -1533,6 +1535,17 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   const [students, setStudents] = useState<Student[]>([]);
   const [totalStudentCount, setTotalStudentCount] = useState<number>(0);
   const [staff, setStaff] = useState<Staff[]>([]);
+  const staffRef = useRef<Staff[]>([]);
+  const hadStaffLoadedRef = useRef<boolean>(false);
+  useEffect(() => {
+    staffRef.current = staff;
+    if (staff.length > 0 && !hadStaffLoadedRef.current) {
+      hadStaffLoadedRef.current = true;
+      window.dispatchEvent(new Event("training_updated"));
+    } else if (staff.length === 0) {
+      hadStaffLoadedRef.current = false;
+    }
+  }, [staff]);
   const [admissions, setAdmissions] = useState<AdmissionApplication[]>([]);
   const [rawClasses, setRawClasses] = useState<any[]>([]);
   const [academicClasses, setAcademicClasses] = useState<AcademicClass[]>([]);
@@ -5129,8 +5142,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [isAuthenticated, token]);
 
+  const announcementsFetchSeqRef = useRef<number>(0);
+
   const fetchAnnouncementsData = useCallback(async () => {
     if (!isAuthenticated || !token) return;
+    const seq = ++announcementsFetchSeqRef.current;
     try {
       const response: any = await fetchNotificationsApi();
       const rawItems = Array.isArray(response)
@@ -5276,16 +5292,92 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       }
 
+      if (
+        normalizedRole &&
+        !normalizedRole.includes("student") &&
+        !normalizedRole.includes("parent")
+      ) {
+        let loadedFromServer = false;
+        try {
+          const myNotifsRes: any = await fetchMyTrainingNotificationsApi();
+          const serverItems = Array.isArray(myNotifsRes)
+            ? myNotifsRes
+            : myNotifsRes?.data;
+          if (Array.isArray(serverItems)) {
+            loadedFromServer = true;
+            serverItems.forEach((n: any) => {
+              const id = String(n.id || "").trim();
+              if (!id || mapped.some((m) => m.id === id)) return;
+              mapped.push({
+                id,
+                title: String(n.title || "Training Update").trim(),
+                content: String(n.content || ""),
+                targetAudience: String(n.targetAudience || "All Staff"),
+                date: String(n.date || getLocalTodayIso()).split("T")[0],
+                author: String(n.author || "School Administration"),
+                category: String(n.category || "WORKSHOP").toUpperCase(),
+                targetClass: "",
+                targetSection: "",
+                branch: String(n.branch || ""),
+                academicYear: "",
+              });
+            });
+          }
+        } catch {
+          // Backend endpoint unavailable or older server running; fall back to local resolution below
+        }
+
+        if (!loadedFromServer) {
+          try {
+            const [workshopsRes, assessmentsRes] = await Promise.allSettled([
+              fetchWorkshopsApi(),
+              fetchAssessmentsApi(),
+            ]);
+            const workshopsList =
+              workshopsRes.status === "fulfilled"
+                ? (Array.isArray(workshopsRes.value)
+                    ? workshopsRes.value
+                    : workshopsRes.value?.data || [])
+                : [];
+            const assessmentsList =
+              assessmentsRes.status === "fulfilled"
+                ? (Array.isArray(assessmentsRes.value)
+                    ? assessmentsRes.value
+                    : assessmentsRes.value?.data || [])
+                : [];
+            const trainingNotifs = buildTrainingNotifications(
+              Array.isArray(workshopsList) ? workshopsList : [],
+              Array.isArray(assessmentsList) ? assessmentsList : [],
+              user,
+              role || user?.role,
+              staffRef.current,
+            );
+            trainingNotifs.forEach((notif) => {
+              if (!mapped.some((m) => m.id === notif.id)) {
+                mapped.push(notif);
+              }
+            });
+          } catch {
+            // Ignore transient training notification lookup failures
+          }
+        }
+      }
+
+      if (seq !== announcementsFetchSeqRef.current) return;
       setAnnouncements(mapped);
     } catch (err) {
       console.warn("Failed to fetch announcements from API", err);
     }
-  }, [isAuthenticated, token, role, user?.role, (user as any)?.className]);
+  }, [isAuthenticated, token, role, user?.role, user?.staffId, user?.email, (user as any)?.className]);
 
   useEffect(() => {
     if (!isAuthenticated || !token) return;
     fetchAnnouncementsData();
     const handleAnnouncementsUpdated = () => {
+      if (isAuthenticated && token) fetchAnnouncementsData();
+    };
+    const handleVisibilityOrFocus = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       if (isAuthenticated && token) fetchAnnouncementsData();
     };
     window.addEventListener(
@@ -5301,9 +5393,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       "sports_events_updated",
       handleAnnouncementsUpdated,
     );
+    window.addEventListener("training_updated", handleAnnouncementsUpdated);
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
     const interval = setInterval(() => {
       if (isAuthenticated && token) fetchAnnouncementsData();
-    }, 30000);
+    }, 10000);
     return () => {
       window.removeEventListener(
         "announcements_updated",
@@ -5321,6 +5416,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         "sports_events_updated",
         handleAnnouncementsUpdated,
       );
+      window.removeEventListener("training_updated", handleAnnouncementsUpdated);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
       clearInterval(interval);
     };
   }, [isAuthenticated, token, fetchAnnouncementsData]);
@@ -6134,12 +6232,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           workshopName: w.title || w.workshopName || "Workshop",
           category: w.category || "Faculty Development Program (FDP)",
           type: w.type || "Internal",
-          trainerName: w.trainerName || "Trainer",
-          organization: w.organization || "EdTech Innovations Institute",
+          trainerName: w.trainerName || "",
+          organization: w.organization || "",
           branch: w.branch || selectedBranch || "",
           department: w.department || "Academics",
           applicableDesignation: w.applicableDesignation || "All Staff",
-          venue: w.venue || "Main Auditorium",
+          venue: w.venue || "",
           startDate: w.startDate
             ? w.startDate.split("T")[0]
             : new Date().toISOString().split("T")[0],
@@ -6154,16 +6252,18 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           attendancePct: w.attendanceRate != null ? Number(w.attendanceRate) : (w.attendancePct || 0),
           status: w.status || "Scheduled",
           participants: (w.participants || []).map((p: any) => ({
-            employeeId: p.staffId
-              ? `STF-${p.staffId}`
-              : p.employeeId || "STF-101",
+            employeeId: p.staffId != null
+              ? String(p.staffId)
+              : (p.employeeId || ""),
+            staffEmployeeId: p.staffEmployeeId || "",
+            staffEmail: p.staffEmail || "",
             employeeName: p.staffName || p.employeeName || "Staff Member",
             department: p.department || "Academics",
             designation: p.designation || "Faculty",
             attendanceStatus:
               p.registrationStatus === "Attended"
                 ? "Present"
-                : (p.registrationStatus || p.attendanceStatus || "Present"),
+                : (p.registrationStatus || p.attendanceStatus || "Pending"),
           })),
         }));
         setWorkshops(mappedWorkshops);
@@ -6179,30 +6279,54 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
               : a.id || `ASM-${Math.random()}`,
             assessmentName: a.assessmentName || "Competency Assessment",
             assessmentType: a.assessmentType || "Digital Skills Test",
+            category: a.assessmentCategory || a.category,
+            description: a.description || "",
+            gradingScheme: a.gradingScheme || "Letter Grade (A+, A, B, C, F)",
             department: a.departmentFilter || a.department || "Academics",
+            applicableDesignation: a.designationFilter || a.applicableDesignation || "",
+            targetEmployeeType: a.employeeTypeFilter || a.targetEmployeeType || "Teaching Staff",
             totalMarks: a.totalMarks || 100,
             passingMarks: a.passingMarks || 40,
             date: a.scheduledDate
               ? a.scheduledDate.split("T")[0]
               : new Date().toISOString().split("T")[0],
+            startTime: a.startTime || "",
+            endTime: a.endTime || "",
+            venue: a.venue || "",
+            mode: a.assessmentMode || a.mode || "Offline",
+            instructions: a.assessmentInstructions || a.instructions || "",
             evaluatorName:
               a.mainEvaluator || a.evaluatorName || "Academic Director",
-            status: a.status || "Scheduled",
+            coEvaluatorName: a.coEvaluator || a.coEvaluatorName || "",
+            options: {
+              notifyParticipants: a.notifyParticipants ?? true,
+              generateCertificatesOnCompletion: a.autoCertificates ?? true,
+              addToCalendar: a.addToCalendar ?? true,
+              publishImmediately: a.publishImmediately ?? true,
+            },
+            status: a.status === "Pending" ? "Scheduled" : (a.status || "Scheduled"),
             branch: a.branchFilter || a.branch || selectedBranch || "",
             createdAt: a.createdAt
               ? a.createdAt.split("T")[0]
               : new Date().toISOString().split("T")[0],
             results: (a.candidates || []).map((c: any) => ({
-              employeeId: c.staffId
-                ? `STF-${c.staffId}`
-                : c.employeeId || "STF-101",
+              employeeId: c.staffId != null
+                ? String(c.staffId)
+                : (c.employeeId || ""),
+              staffEmployeeId: c.staffEmployeeId || "",
+              staffEmail: c.staffEmail || "",
               employeeName: c.staffName || c.employeeName || "Staff Member",
+              department: c.department || a.departmentFilter || "Academics",
+              designation: c.designation || a.designationFilter || "Staff",
+              branch: c.branch || a.branchFilter || selectedBranch || "",
               score: c.score != null ? Number(c.score) : 0,
               marksObtained: c.score != null ? Number(c.score) : 0,
               totalMarks: a.totalMarks || 100,
-              percentage: a.totalMarks > 0 && c.score != null ? Math.round((Number(c.score) / a.totalMarks) * 100) : (c.score || 0),
-              result: (c.score != null && c.score >= (a.passingMarks || 40)) ? "Pass" : (c.grade === "Pass" ? "Pass" : "Fail"),
-              grade: c.grade || (c.score != null && c.score >= (a.passingMarks || 40) ? "Pass" : "Fail"),
+              percentage: a.totalMarks > 0 && c.score != null ? Math.round((Number(c.score) / a.totalMarks) * 100) : 0,
+              result: c.score != null
+                ? (c.score >= (a.passingMarks || 40) ? "Pass" : "Fail")
+                : (c.grade === "Pass" ? "Pass" : (c.grade === "Fail" ? "Fail" : "Pending")),
+              grade: c.grade || (c.score != null ? (c.score >= (a.passingMarks || 40) ? "Pass" : "Fail") : "Pending"),
               remarks: c.remarks || (c.grade === "Pass" ? "Passed" : "Pending Evaluation"),
               evaluatorRemarks: c.remarks || "",
             })),
@@ -6219,7 +6343,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           certificateNumber: c.certificateNumber || `CERT-${Math.random()}`,
           programType: c.programType || "Workshop",
           programName: c.programName || "Faculty Development Program",
-          employeeId: c.staffId ? `STF-${c.staffId}` : (c.employeeId || "STF-101"),
+          employeeId: c.staffId != null ? String(c.staffId) : (c.employeeId || ""),
           employeeName: c.employeeName || "Staff Member",
           department: c.department || "Academics",
           designation: c.designation || "Faculty",
@@ -8048,6 +8172,54 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       "Hired Staff Member",
       `Registered ${newStaff.firstName} ${newStaff.lastName}`,
     );
+
+    // Notify Admin/Principal/HR dynamically in the header bell & persist in Communication Hub
+    const createdStaffName = `${newStaff.firstName || ""} ${newStaff.lastName || ""}`.trim() || newStaff.name || "New Staff Member";
+    const createdStaffLabel = isTeachingStaff(newStaff) ? "Faculty" : "Staff";
+    const todayIso = getLocalTodayIso();
+    const staffNotifContent = [
+      newStaff.designation || newStaff.role || createdStaffLabel,
+      newStaff.department ? `${newStaff.department} Dept` : "",
+      newStaff.empId ? `ID: ${newStaff.empId}` : "",
+      newStaff.branch ? `Branch: ${newStaff.branch}` : "",
+    ]
+      .filter(Boolean)
+      .join(" • ");
+
+    const tempStaffNotifId = `faculty-added-${Date.now()}`;
+    const staffNotifAuthor =
+      user?.name || (typeof role === "string" ? role : "") || "School Administration";
+
+    setAnnouncements((prev) => [
+      {
+        id: tempStaffNotifId,
+        title: `New ${createdStaffLabel} Added: ${createdStaffName}`,
+        category: "FACULTY",
+        content: staffNotifContent || `${createdStaffName} has been registered.`,
+        targetAudience: "ADMIN",
+        date: todayIso,
+        author: staffNotifAuthor,
+        branch: newStaff.branch || "",
+      },
+      ...prev,
+    ]);
+
+    createNotificationApi({
+      title: `New ${createdStaffLabel} Added: ${createdStaffName}`,
+      category: "FACULTY",
+      content: staffNotifContent || `${createdStaffName} has been registered.`,
+      targetAudience: "ADMIN",
+      createdDate: todayIso,
+      author: staffNotifAuthor,
+      isPinned: false,
+      smsSent: false,
+      emailSent: false,
+      pushDelivered: true,
+    })
+      .then(() => {
+        fetchAnnouncementsData();
+      })
+      .catch((e) => console.warn("API createNotification for new faculty error:", e));
 
     if (isTeachingStaff(newStaff)) {
       syncTeacherAssignments(newStaff);
@@ -24682,6 +24854,31 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     };
     setWorkshops((prev) => [newWorkshop, ...prev]);
 
+    // Optimistically add header bell notification so the badge count updates instantly
+    const tempNotifId = `training-workshop-temp-${Date.now()}`;
+    const todayIsoWks = getLocalTodayIso();
+    const wksStart = wData.startDate || todayIsoWks;
+    const wksEnd = wData.endDate || wksStart;
+    if (wksEnd >= todayIsoWks) {
+      const wksDisplayDate = wksStart >= todayIsoWks ? wksStart : wksEnd;
+      const wksTime = wData.startTime ? ` (${wData.startTime}${wData.endTime ? ` - ${wData.endTime}` : ""})` : "";
+      const wksVenue = wData.venue ? ` at ${wData.venue}` : "";
+      const wksCount = (wData.participants || []).length;
+      setAnnouncements((prev) => [
+        {
+          id: tempNotifId,
+          title: `Workshop: ${newWorkshop.workshopName}`,
+          content: `${newWorkshop.category || "Faculty Training"} on ${wksStart}${wksEnd !== wksStart ? ` to ${wksEnd}` : ""}${wksTime}${wksVenue}. Assigned to ${wksCount} employee${wksCount === 1 ? "" : "s"} (${newWorkshop.targetRoleType || "All Staff"}).`,
+          targetAudience: newWorkshop.targetRoleType || "All Staff",
+          date: wksDisplayDate,
+          author: newWorkshop.trainerName || "School Administration",
+          category: "WORKSHOP",
+          branch: newWorkshop.branch || "",
+        },
+        ...prev,
+      ]);
+    }
+
     // Async Backend Sync to MySQL
     (async () => {
       try {
@@ -24722,8 +24919,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             ),
           );
         }
+        await fetchFacultyTrainingData();
+        await fetchAnnouncementsData();
       } catch (err) {
         console.warn("Failed to create workshop in DB", err);
+        setAnnouncements((prev) => prev.filter((item) => item.id !== tempNotifId));
       }
     })();
 
@@ -24786,9 +24986,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const dbId = parseInt(id.replace(/\D/g, ""), 10);
     if (!isNaN(dbId) && dbId > 0) {
-      deleteWorkshopApi(dbId).catch((err) =>
-        console.warn("Failed to delete workshop in DB", err),
-      );
+      deleteWorkshopApi(dbId)
+        .then(() => {
+          window.dispatchEvent(new Event("training_updated"));
+          window.dispatchEvent(new Event("notifications_updated"));
+        })
+        .catch((err) => console.warn("Failed to delete workshop in DB", err));
     }
   };
 
@@ -24868,6 +25071,30 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     };
     setEmployeeAssessments((prev) => [newAssessment, ...prev]);
 
+    // Optimistically add header bell notification so the badge count updates instantly
+    const tempAsmNotifId = `training-assessment-temp-${Date.now()}`;
+    const shouldNotifyAsm = aData.options?.notifyParticipants !== false;
+    const todayIsoAsm = getLocalTodayIso();
+    const asmDate = aData.date || todayIsoAsm;
+    if (shouldNotifyAsm && asmDate >= todayIsoAsm) {
+      const asmTime = aData.startTime ? ` (${aData.startTime}${aData.endTime ? ` - ${aData.endTime}` : ""})` : "";
+      const asmVenue = aData.venue ? ` at ${aData.venue}` : "";
+      const asmCount = (aData.results || []).length;
+      setAnnouncements((prev) => [
+        {
+          id: tempAsmNotifId,
+          title: `Assessment: ${newAssessment.assessmentName}`,
+          content: `${newAssessment.assessmentType || "Competency Evaluation"} on ${asmDate}${asmTime}${asmVenue}. Assigned to ${asmCount} candidate${asmCount === 1 ? "" : "s"} (${newAssessment.targetEmployeeType || "All Staff"}).`,
+          targetAudience: newAssessment.targetEmployeeType || "All Staff",
+          date: asmDate,
+          author: newAssessment.evaluatorName || "School Administration",
+          category: "ASSESSMENT",
+          branch: newAssessment.branch || "",
+        },
+        ...prev,
+      ]);
+    }
+
     // Async Backend Sync to MySQL
     (async () => {
       try {
@@ -24895,10 +25122,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           venue: aData.venue || "",
           mainEvaluator: aData.evaluatorName || "",
           coEvaluator: aData.coEvaluatorName || "",
-          notifyParticipants: aData.options?.notifyParticipants ?? false,
-          autoCertificates: aData.options?.generateCertificatesOnCompletion ?? false,
-          addToCalendar: aData.options?.addToCalendar ?? false,
-          publishImmediately: aData.options?.publishImmediately ?? false,
+          notifyParticipants: aData.options?.notifyParticipants ?? true,
+          autoCertificates: aData.options?.generateCertificatesOnCompletion ?? true,
+          addToCalendar: aData.options?.addToCalendar ?? true,
+          publishImmediately: aData.options?.publishImmediately ?? true,
           candidatesCount: candidateStaffIds.length,
           candidateStaffIds,
         };
@@ -24913,14 +25140,17 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
                 ? {
                     ...item,
                     id: `ASM-${dbId}`,
-                    status: a.status || item.status,
+                    status: a.status === "Pending" ? "Scheduled" : (a.status || item.status),
                   }
                 : item,
             ),
           );
         }
+        await fetchFacultyTrainingData();
+        await fetchAnnouncementsData();
       } catch (err) {
         console.warn("Failed to create assessment in DB", err);
+        setAnnouncements((prev) => prev.filter((item) => item.id !== tempAsmNotifId));
       }
     })();
 
@@ -24981,9 +25211,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const dbId = parseInt(id.replace(/\D/g, ""), 10);
     if (!isNaN(dbId) && dbId > 0) {
-      deleteAssessmentApi(dbId).catch((err) =>
-        console.warn("Failed to delete assessment in DB", err),
-      );
+      deleteAssessmentApi(dbId)
+        .then(() => {
+          window.dispatchEvent(new Event("training_updated"));
+          window.dispatchEvent(new Event("notifications_updated"));
+        })
+        .catch((err) => console.warn("Failed to delete assessment in DB", err));
     }
   };
 

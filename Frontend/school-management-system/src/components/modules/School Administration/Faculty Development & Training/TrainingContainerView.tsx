@@ -14,6 +14,13 @@ import { Pagination } from '../../../common/Pagination';
 import { exportToExcel } from '../../../../utils/excelExport';
 import { getInitialsAvatar, resolveMediaUrl } from '../../../../utils/mediaUtils';
 import {
+  isAssessmentVisibleToUser,
+  isStaffIdMatch,
+  isTrainingManagerRole,
+  isWorkshopVisibleToUser,
+  resolveCurrentUserStaffIds,
+} from '../../../../utils/trainingAccess';
+import {
   WorkshopTraining, EmployeeAssessment, IssuedCertificate,
   TrainingCategory, AssessmentType, AssessmentCategory, AssessmentMode, TrainingParticipant, AssessmentResult, Staff
 } from '../../../../types';
@@ -37,19 +44,63 @@ export const TrainingContainerView: React.FC = () => {
   const defaultBranch = selectedBranch && selectedBranch !== 'All' && selectedBranch !== 'All Branches'
     ? selectedBranch
     : ((branches?.[0]?.name || (branches?.[0] as any)?.branchName || '') as string);
-  const userRole = (user?.role || role || '').toLowerCase();
-  const isWarden = userRole.includes('warden');
-  const isLibrarianRole = userRole.includes('librarian') || userRole.includes('library');
-  const canManageTraining = !isWarden && !isLibrarianRole && (userRole.includes('admin') || userRole.includes('principal') || userRole.includes('director') || userRole.includes('coordinator') || userRole.includes('staff'));
+  const canManageTraining = isTrainingManagerRole(user?.role || role);
 
   // Active Sub-Tab: 'dashboard' | 'workshops' | 'assessments' | 'certificates' | 'reports' | 'profile-view'
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'workshops' | 'assessments' | 'certificates' | 'reports' | 'profile-view'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'workshops' | 'assessments' | 'certificates' | 'reports' | 'profile-view'>(() => {
+    try {
+      const target = sessionStorage.getItem('training_target_tab');
+      if (target === 'workshops' || target === 'assessments' || target === 'certificates' || target === 'reports' || target === 'profile-view' || target === 'dashboard') {
+        sessionStorage.removeItem('training_target_tab');
+        return target;
+      }
+    } catch { }
+    return 'dashboard';
+  });
 
   useEffect(() => {
     try {
       localStorage.removeItem('training_active_tab');
     } catch { }
+    const handleOpenTab = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail === 'workshops' || detail === 'assessments' || detail === 'certificates' || detail === 'reports' || detail === 'profile-view' || detail === 'dashboard') {
+        setActiveTab(detail);
+        try {
+          sessionStorage.removeItem('training_target_tab');
+        } catch { }
+      }
+    };
+    window.addEventListener('open_training_tab', handleOpenTab);
+    return () => window.removeEventListener('open_training_tab', handleOpenTab);
   }, []);
+
+  const currentUserIdentity = useMemo(
+    () => resolveCurrentUserStaffIds(user, staff),
+    [user, staff]
+  );
+
+  // Role-scoped datasets: managers see all; individual staff/teachers see only their assigned/role-targeted programs
+  const visibleWorkshops = useMemo(() => {
+    if (canManageTraining) return workshops;
+    return workshops.filter(w => isWorkshopVisibleToUser(w, user, user?.role || role, staff));
+  }, [canManageTraining, workshops, user, role, staff]);
+
+  const visibleAssessments = useMemo(() => {
+    if (canManageTraining) return employeeAssessments;
+    return employeeAssessments.filter(a => isAssessmentVisibleToUser(a, user, user?.role || role, staff));
+  }, [canManageTraining, employeeAssessments, user, role, staff]);
+
+  const visibleCertificates = useMemo(() => {
+    if (canManageTraining) return issuedCertificates;
+    return issuedCertificates.filter(c => {
+      if (currentUserIdentity.staffId && isStaffIdMatch(c.employeeId, currentUserIdentity.staffId)) {
+        return true;
+      }
+      const nameLower = currentUserIdentity.fullName.toLowerCase();
+      return Boolean(nameLower && String(c.employeeName || '').trim().toLowerCase() === nameLower);
+    });
+  }, [canManageTraining, issuedCertificates, currentUserIdentity]);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -206,11 +257,11 @@ export const TrainingContainerView: React.FC = () => {
       evaluatorName: '',
       coEvaluatorName: '',
       options: {
-        notifyParticipants: false,
-        addToCalendar: false,
+        notifyParticipants: true,
+        addToCalendar: true,
         allowReassessment: false,
-        publishImmediately: false,
-        generateCertificatesOnCompletion: false
+        publishImmediately: true,
+        generateCertificatesOnCompletion: true
       }
     });
     setSelectedAssessmentCandidateIds([]);
@@ -270,48 +321,51 @@ export const TrainingContainerView: React.FC = () => {
   // FILTERED DATASETS
   // ==========================================
   const filteredWorkshops = useMemo(() => {
-    return workshops.filter(w => {
+    return visibleWorkshops.filter(w => {
       const matchesSearch = w.workshopName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         w.trainerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         w.category.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesDept = departmentFilter === 'All' || departmentFilter === 'All Departments' || w.department === departmentFilter || !w.department;
       return matchesSearch && matchesDept;
     });
-  }, [workshops, searchQuery, departmentFilter]);
+  }, [visibleWorkshops, searchQuery, departmentFilter]);
 
   const filteredAssessments = useMemo(() => {
-    return employeeAssessments.filter(a => {
+    return visibleAssessments.filter(a => {
       const matchesSearch = a.assessmentName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         a.assessmentType.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesDept = departmentFilter === 'All' || departmentFilter === 'All Departments' || a.department === departmentFilter;
       return matchesSearch && matchesDept;
     });
-  }, [employeeAssessments, searchQuery, departmentFilter]);
+  }, [visibleAssessments, searchQuery, departmentFilter]);
 
   const filteredCertificates = useMemo(() => {
-    return issuedCertificates.filter(c => {
+    return visibleCertificates.filter(c => {
       const matchesSearch = c.employeeName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         c.programName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         c.certificateNumber.toLowerCase().includes(searchQuery.toLowerCase());
       return matchesSearch;
     });
-  }, [issuedCertificates, searchQuery]);
+  }, [visibleCertificates, searchQuery]);
 
   // Compute Dashboard Metrics
   const metrics = useMemo(() => {
-    const upcomingWorkshops = workshops.filter(w => w.status === 'Scheduled').length;
-    const upcomingAssessments = employeeAssessments.filter(a => a.status === 'Scheduled').length;
-    const ongoingPrograms = workshops.filter(w => w.status === 'Ongoing').length;
-    const completedPrograms = workshops.filter(w => w.status === 'Completed').length;
-    const totalParticipantsCount = workshops.reduce((acc, w) => acc + w.participants.length, 0);
-    const totalCertificates = issuedCertificates.length;
-    const pendingAssessments = employeeAssessments.filter(a => a.status === 'Scheduled' || a.status === 'In Progress').length;
+    const upcomingWorkshops = visibleWorkshops.filter(w => w.status === 'Scheduled').length;
+    const upcomingAssessments = visibleAssessments.filter(a => a.status === 'Scheduled').length;
+    const ongoingPrograms = visibleWorkshops.filter(w => w.status === 'Ongoing').length;
+    const completedPrograms = visibleWorkshops.filter(w => w.status === 'Completed').length;
+    const totalParticipantsCount = visibleWorkshops.reduce((acc, w) => acc + w.participants.length, 0);
+    const totalCertificates = visibleCertificates.length;
+    const pendingAssessments = visibleAssessments.filter(a => a.status === 'Scheduled' || a.status === 'In Progress').length;
 
     // Average Assessment Score
     let totalPctSum = 0;
     let totalResultsCount = 0;
-    employeeAssessments.forEach(a => {
+    visibleAssessments.forEach(a => {
       a.results.forEach(r => {
+        if (!canManageTraining && currentUserIdentity.staffId && !isStaffIdMatch(r.employeeId, currentUserIdentity.staffId)) {
+          return;
+        }
         totalPctSum += r.percentage;
         totalResultsCount++;
       });
@@ -322,7 +376,7 @@ export const TrainingContainerView: React.FC = () => {
       upcomingWorkshops, upcomingAssessments, ongoingPrograms, completedPrograms,
       totalParticipantsCount, totalCertificates, pendingAssessments, avgScore
     };
-  }, [workshops, employeeAssessments, issuedCertificates]);
+  }, [visibleWorkshops, visibleAssessments, visibleCertificates, canManageTraining, currentUserIdentity]);
 
   // Matching Employee Selection List
   const candidateEmployees = useMemo(() => {
@@ -358,6 +412,11 @@ export const TrainingContainerView: React.FC = () => {
     }
   };
 
+  const todayDateStr = useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }, []);
+
   // Workshop Creation Submit
   const handleAddWorkshopSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -381,8 +440,16 @@ export const TrainingContainerView: React.FC = () => {
       addToast('warning', 'Validation Error', 'Please select workshop start date.');
       return;
     }
+    if (workshopForm.startDate < todayDateStr) {
+      addToast('warning', 'Validation Error', 'Start date cannot be before today.');
+      return;
+    }
     if (!workshopForm.endDate) {
       addToast('warning', 'Validation Error', 'Please select workshop end date.');
+      return;
+    }
+    if (workshopForm.endDate < workshopForm.startDate) {
+      addToast('warning', 'Validation Error', 'End date cannot be before start date.');
       return;
     }
     if (!workshopForm.startTime) {
@@ -423,11 +490,12 @@ export const TrainingContainerView: React.FC = () => {
       endTime: workshopForm.endTime,
       capacity: Number(workshopForm.capacity) || assignedParticipants.length,
       description: workshopForm.description,
+      targetRoleType: workshopForm.targetRoleType,
       status: 'Scheduled',
       participants: assignedParticipants
     });
 
-    addToast('success', 'Workshop Created', 'Workshop created successfully.');
+    addToast('success', 'Workshop Created', `Workshop created and ${assignedParticipants.length} employee${assignedParticipants.length === 1 ? '' : 's'} notified.`);
     setIsAddWorkshopModalOpen(false);
     setSelectedEmployeeIds([]);
   };
@@ -489,6 +557,10 @@ export const TrainingContainerView: React.FC = () => {
       addToast('warning', 'Validation Error', 'Please select assessment date.');
       return;
     }
+    if (wizardStep2.assessmentDate < todayDateStr) {
+      addToast('warning', 'Validation Error', 'Assessment date cannot be before today.');
+      return;
+    }
     if (!wizardStep2.startTime) {
       addToast('warning', 'Validation Error', 'Please select start time.');
       return;
@@ -523,7 +595,7 @@ export const TrainingContainerView: React.FC = () => {
       assessmentType: wizardStep1.assessmentType,
       category: wizardStep1.category,
       description: wizardStep1.description,
-      gradingScheme: wizardStep1.gradingScheme || 'Letter Grade',
+      gradingScheme: wizardStep1.gradingScheme || 'Letter Grade (A+, A, B, C, F)',
       department: wizardStep2.department,
       applicableDesignation: wizardStep2.designation,
       branch: wizardStep2.branch,
@@ -545,7 +617,13 @@ export const TrainingContainerView: React.FC = () => {
       results: assignedResults
     });
 
-    addToast('success', 'Assessment Scheduled', 'Assessment scheduled successfully.');
+    addToast(
+      'success',
+      'Assessment Scheduled',
+      wizardStep2.options.notifyParticipants
+        ? `Assessment scheduled and ${assignedResults.length} candidate${assignedResults.length === 1 ? '' : 's'} notified.`
+        : 'Assessment scheduled successfully.'
+    );
     setIsAddAssessmentModalOpen(false);
     setAssessmentWizardStep(1);
   };
@@ -680,6 +758,12 @@ export const TrainingContainerView: React.FC = () => {
 
   const profileStaffList = useMemo(() => {
     let list = staff;
+    if (!canManageTraining) {
+      return list.filter(s =>
+        (currentUserIdentity.staffId && isStaffIdMatch(s.id, currentUserIdentity.staffId)) ||
+        (currentUserIdentity.staffRecord && s.id === currentUserIdentity.staffRecord.id)
+      );
+    }
     if (selectedBranch && selectedBranch !== 'All' && selectedBranch !== 'All Branches') {
       list = list.filter(s => !s.branch || s.branch === selectedBranch || s.branch === 'All');
     }
@@ -702,7 +786,7 @@ export const TrainingContainerView: React.FC = () => {
       );
     }
     return list;
-  }, [staff, selectedBranch, profileStaffTypeFilter, profileDepartmentFilter, profileSearchQuery]);
+  }, [staff, canManageTraining, currentUserIdentity, selectedBranch, profileStaffTypeFilter, profileDepartmentFilter, profileSearchQuery]);
 
   const paginatedStaffList = useMemo(() => {
     const start = (profileCurrentPage - 1) * profilePageSize;
@@ -710,14 +794,14 @@ export const TrainingContainerView: React.FC = () => {
   }, [profileStaffList, profileCurrentPage, profilePageSize]);
 
   const getStaffDevelopmentSummary = (staffId: string) => {
-    const memberWorkshops = workshops.filter(w => w.participants && w.participants.some(p => p.employeeId === staffId));
-    const memberAssessments = employeeAssessments.filter(a => a.results && a.results.some(r => r.employeeId === staffId));
-    const memberCertificates = issuedCertificates.filter(c => c.employeeId === staffId);
+    const memberWorkshops = workshops.filter(w => w.participants && w.participants.some(p => isStaffIdMatch(p.employeeId, staffId)));
+    const memberAssessments = employeeAssessments.filter(a => a.results && a.results.some(r => isStaffIdMatch(r.employeeId, staffId)));
+    const memberCertificates = issuedCertificates.filter(c => isStaffIdMatch(c.employeeId, staffId));
 
     let totalScore = 0;
     let scoreCount = 0;
     memberAssessments.forEach(a => {
-      const res = a.results.find(r => r.employeeId === staffId);
+      const res = a.results.find(r => isStaffIdMatch(r.employeeId, staffId));
       if (res && typeof res.percentage === 'number') {
         totalScore += res.percentage;
         scoreCount++;
@@ -746,9 +830,6 @@ export const TrainingContainerView: React.FC = () => {
             <h1 className="text-xl font-bold text-[#172334] dark:text-white">
               Faculty Development & Training
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Workshops, competency evaluations, certificates, and staff development metrics
-            </p>
           </div>
         </div>
 
@@ -799,7 +880,7 @@ export const TrainingContainerView: React.FC = () => {
               : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
         >
-          <BookOpen className="w-3.5 h-3.5" /> Workshops & FDPs ({workshops.length})
+          <BookOpen className="w-3.5 h-3.5" /> Workshops & FDPs ({visibleWorkshops.length})
         </button>
 
         <button
@@ -809,7 +890,7 @@ export const TrainingContainerView: React.FC = () => {
               : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
         >
-          <FileCheck className="w-3.5 h-3.5" /> Competency Evaluations ({employeeAssessments.length})
+          <FileCheck className="w-3.5 h-3.5" /> Competency Evaluations ({visibleAssessments.length})
         </button>
 
         <button
@@ -819,7 +900,7 @@ export const TrainingContainerView: React.FC = () => {
               : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
         >
-          <Award className="w-3.5 h-3.5" /> Earned Certificates ({issuedCertificates.length})
+          <Award className="w-3.5 h-3.5" /> Earned Certificates ({visibleCertificates.length})
         </button>
 
         <button
@@ -967,7 +1048,9 @@ export const TrainingContainerView: React.FC = () => {
               </div>
 
               <div className="space-y-2.5">
-                {workshops.length === 0 ? (
+                {visibleWorkshops.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic py-4 text-center">No workshops assigned yet.</p>
+                ) : visibleWorkshops.length === 0 ? (
                   <div className="py-8 text-center text-xs text-slate-400">No training programs scheduled yet.</div>
                 ) : (
                   workshops.map(w => (
@@ -998,7 +1081,9 @@ export const TrainingContainerView: React.FC = () => {
               </div>
 
               <div className="space-y-2.5">
-                {employeeAssessments.length === 0 ? (
+                {visibleAssessments.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic py-4 text-center">No assessments assigned yet.</p>
+                ) : visibleAssessments.length === 0 ? (
                   <div className="py-8 text-center text-xs text-slate-400">No competency assessments scheduled yet.</div>
                 ) : (
                   employeeAssessments.map(a => (
@@ -1036,31 +1121,46 @@ export const TrainingContainerView: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filteredWorkshops.map(w => (
+            {filteredWorkshops.length === 0 ? (
+              <div className="md:col-span-2 p-10 text-center text-slate-400 bg-white dark:bg-slate-900 rounded-3xl border border-sky-300 dark:border-sky-700 shadow-sm text-xs font-semibold">
+                {canManageTraining ? 'No workshops found. Create one to get started.' : 'No workshops assigned to you yet.'}
+              </div>
+            ) : filteredWorkshops.map(w => (
               <div key={w.id} className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700 shadow-sm space-y-3">
                 <div className="flex justify-between items-start">
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-sky-100 text-sky-800 border border-sky-200">
                     {w.category}
                   </span>
                   <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => {
-                        setSelectedWorkshopForAttendance(w);
-                        setIsAttendanceModalOpen(true);
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold text-[10px] hover:bg-emerald-100 flex items-center gap-1"
-                    >
-                      <UserCheck className="w-3 h-3" /> Attendance ({w.attendancePct || 0}%)
-                    </button>
-                    {canManageTraining && (
-                      <button
-                        type="button"
-                        onClick={() => setDeletingWorkshop(w)}
-                        className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-all cursor-pointer"
-                        title="Delete Workshop"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                    {canManageTraining ? (
+                      <>
+                        <button
+                          onClick={() => {
+                            setSelectedWorkshopForAttendance(w);
+                            setIsAttendanceModalOpen(true);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold text-[10px] hover:bg-emerald-100 flex items-center gap-1 cursor-pointer"
+                        >
+                          <UserCheck className="w-3 h-3" /> Attendance ({w.attendancePct || 0}%)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingWorkshop(w)}
+                          className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-all cursor-pointer"
+                          title="Delete Workshop"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    ) : (
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold text-[10px] flex items-center gap-1">
+                        <UserCheck className="w-3 h-3" /> {(() => {
+                          const mine = w.participants.find(p =>
+                            currentUserIdentity.staffId && isStaffIdMatch(p.employeeId, currentUserIdentity.staffId)
+                          );
+                          return mine?.attendanceStatus || 'Enrolled';
+                        })()}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -1077,6 +1177,9 @@ export const TrainingContainerView: React.FC = () => {
                   <span>📍 <strong>Venue:</strong> {w.venue}</span>
                   <span>🏢 <strong>Branch:</strong> {w.branch}</span>
                   <span>👥 <strong>Enrolled:</strong> {w.participants.length} Employees</span>
+                  {w.targetRoleType && (
+                    <span>🎯 <strong>Target Role:</strong> {w.targetRoleType}</span>
+                  )}
                 </div>
               </div>
             ))}
@@ -1104,13 +1207,17 @@ export const TrainingContainerView: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filteredAssessments.map(a => (
+            {filteredAssessments.length === 0 ? (
+              <div className="md:col-span-2 p-10 text-center text-slate-400 bg-white dark:bg-slate-900 rounded-3xl border border-sky-300 dark:border-sky-700 shadow-sm text-xs font-semibold">
+                {canManageTraining ? 'No assessments scheduled yet.' : 'No assessments assigned to you yet.'}
+              </div>
+            ) : filteredAssessments.map(a => (
               <div key={a.id} className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700 shadow-sm space-y-3">
                 <div className="flex justify-between items-start">
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-sky-100 text-sky-800 border border-sky-200">
                     {a.assessmentType}
                   </span>
-                  {canManageTraining && (
+                  {canManageTraining ? (
                     <div className="flex items-center gap-1">
                       <button
                         onClick={() => handleOpenRecordResults(a)}
@@ -1127,6 +1234,18 @@ export const TrainingContainerView: React.FC = () => {
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
+                  ) : (
+                    <span className="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 font-bold text-[10px]">
+                      {(() => {
+                        const mine = a.results.find(r =>
+                          currentUserIdentity.staffId && isStaffIdMatch(r.employeeId, currentUserIdentity.staffId)
+                        );
+                        if (!mine) return a.status || 'Scheduled';
+                        return mine.result === 'Pass' || mine.result === 'Fail'
+                          ? `${mine.result} (${mine.marksObtained}/${a.totalMarks})`
+                          : 'Assigned';
+                      })()}
+                    </span>
                   )}
                 </div>
 
@@ -1136,10 +1255,14 @@ export const TrainingContainerView: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 dark:text-slate-300 pt-2 border-t border-sky-100 dark:border-sky-900/40">
-                  <span>📅 <strong>Date:</strong> {a.date} ({a.durationMinutes} min)</span>
+                  <span>📅 <strong>Date:</strong> {a.date} ({a.durationMinutes || 120} min)</span>
                   <span>💯 <strong>Passing Marks:</strong> {a.passingMarks} / {a.totalMarks}</span>
                   <span>👤 <strong>Evaluator:</strong> {a.evaluatorName}</span>
                   <span>🏢 <strong>Branch:</strong> {a.branch}</span>
+                  {a.targetEmployeeType && (
+                    <span>🎯 <strong>Target Role:</strong> {a.targetEmployeeType}</span>
+                  )}
+                  <span>👥 <strong>Candidates:</strong> {a.results.length}</span>
                 </div>
               </div>
             ))}
@@ -1218,7 +1341,7 @@ export const TrainingContainerView: React.FC = () => {
             <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700 shadow-sm space-y-3">
               <h4 className="font-bold text-sm text-slate-900 dark:text-white">Workshop Participation Summary</h4>
               <div className="space-y-2 text-xs">
-                {workshops.map(w => (
+                {visibleWorkshops.map(w => (
                   <div key={w.id} className="flex justify-between p-2 rounded-xl bg-slate-50 dark:bg-slate-800">
                     <span>{w.workshopName}</span>
                     <span className="font-bold">{w.participants.length} Enrolled ({w.attendancePct || 0}% Attended)</span>
@@ -1230,7 +1353,7 @@ export const TrainingContainerView: React.FC = () => {
             <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700 shadow-sm space-y-3">
               <h4 className="font-bold text-sm text-slate-900 dark:text-white">Assessment Pass / Fail Breakdown</h4>
               <div className="space-y-2 text-xs">
-                {employeeAssessments.map(a => {
+                {visibleAssessments.map(a => {
                   const passCount = a.results.filter(r => r.result === 'Pass').length;
                   return (
                     <div key={a.id} className="flex justify-between p-2 rounded-xl bg-slate-50 dark:bg-slate-800">
@@ -1510,7 +1633,7 @@ export const TrainingContainerView: React.FC = () => {
                           </div>
                         ) : (
                           summary.assessments.map(a => {
-                            const res = a.results.find(r => r.employeeId === selectedStaffForPortfolio.id);
+                            const res = a.results.find(r => isStaffIdMatch(r.employeeId, selectedStaffForPortfolio.id));
                             return (
                               <div key={a.id} className="p-3 rounded-2xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 text-xs space-y-1">
                                 <p className="font-bold text-slate-900 dark:text-white">{a.assessmentName}</p>
@@ -1595,10 +1718,10 @@ export const TrainingContainerView: React.FC = () => {
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
               <span className="text-[10px] font-black uppercase text-slate-400 shrink-0">Quick Presets:</span>
               {[
-                { title: 'AI & Machine Learning Tools in Modern Education', category: 'AI Training', trainer: 'Dr. Vikramaditya Sharma', org: 'EdTech Innovations Institute', venue: 'Smart Audio-Visual Lab 1' },
-                { title: 'POCSO & Child Safety Awareness Training', category: 'POCSO Awareness', trainer: 'Adv. Meenakshi Sundaram', org: 'National Child Rights Protection Forum', venue: 'Main Auditorium' },
-                { title: 'CBSE NEP 2020 Pedagogical Alignment Workshop', category: 'Faculty Development Program (FDP)', trainer: 'Prof. V. K. Mehta', org: 'CBSE Academic Directorate', venue: 'Conference Hall A' },
-                { title: 'Teacher Wellness, Resilience & Stress Management', category: 'Leadership Training', trainer: 'Dr. Sunita Rao', org: 'Mindfulness & Wellness Cell', venue: 'Seminar Hall 2' }
+                { title: 'AI & Machine Learning Tools in Modern Education', category: 'AI Training' },
+                { title: 'POCSO & Child Safety Awareness Training', category: 'POCSO Awareness' },
+                { title: 'CBSE NEP 2020 Pedagogical Alignment Workshop', category: 'Faculty Development Program (FDP)' },
+                { title: 'Teacher Wellness, Resilience & Stress Management', category: 'Leadership Training' }
               ].map((preset, pIdx) => (
                 <button
                   key={pIdx}
@@ -1607,10 +1730,7 @@ export const TrainingContainerView: React.FC = () => {
                     setWorkshopForm({
                       ...workshopForm,
                       workshopName: preset.title,
-                      category: preset.category as any,
-                      trainerName: preset.trainer,
-                      organization: preset.org,
-                      venue: preset.venue
+                      category: preset.category as any
                     });
                   }}
                   className="px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800 text-[10px] font-bold whitespace-nowrap cursor-pointer shrink-0"
@@ -1779,8 +1899,16 @@ export const TrainingContainerView: React.FC = () => {
                     <input
                       type="date"
                       required
+                      min={todayDateStr}
                       value={workshopForm.startDate}
-                      onChange={e => setWorkshopForm({ ...workshopForm, startDate: e.target.value })}
+                      onChange={e => {
+                        const nextStart = e.target.value;
+                        setWorkshopForm(prev => ({
+                          ...prev,
+                          startDate: nextStart,
+                          endDate: prev.endDate && prev.endDate < nextStart ? nextStart : prev.endDate
+                        }));
+                      }}
                       onClick={e => (e.target as any).showPicker?.()}
                       className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border font-mono font-bold text-xs cursor-pointer"
                     />
@@ -1791,6 +1919,7 @@ export const TrainingContainerView: React.FC = () => {
                     <input
                       type="date"
                       required
+                      min={workshopForm.startDate || todayDateStr}
                       value={workshopForm.endDate}
                       onChange={e => setWorkshopForm({ ...workshopForm, endDate: e.target.value })}
                       onClick={e => (e.target as any).showPicker?.()}
@@ -2056,9 +2185,9 @@ export const TrainingContainerView: React.FC = () => {
                         className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border font-semibold text-xs cursor-pointer"
                       >
                         <option value="">Select Grading Scheme...</option>
-                        <option value="Letter Grade">Letter Grade (A+, A, B, C, F)</option>
-                        <option value="Percentage">Percentage (%)</option>
-                        <option value="Pass/Fail">Pass / Fail Only</option>
+                        <option value="Letter Grade (A+, A, B, C, F)">Letter Grade (A+, A, B, C, F)</option>
+                        <option value="Percentage (%)">Percentage (%)</option>
+                        <option value="Pass / Fail Only">Pass / Fail Only</option>
                       </select>
                     </div>
                   </div>
@@ -2277,6 +2406,7 @@ export const TrainingContainerView: React.FC = () => {
                         <input
                           type="date"
                           required
+                          min={todayDateStr}
                           value={wizardStep2.assessmentDate}
                           onChange={e => setWizardStep2({ ...wizardStep2, assessmentDate: e.target.value })}
                           onClick={e => (e.target as any).showPicker?.()}

@@ -129,6 +129,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "sports",
     "health",
     "staff",
+    "training",
   ],
   HR: ["dashboard", /* "ai-assistant", */ "staff", "communication", "events", "training"],
   Accountant: [
@@ -139,8 +140,9 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "inventory",
     "communication",
     "events",
+    "training",
   ],
-  Librarian: ["dashboard", /* "ai-assistant", */ "library", "communication", "events", "staff"],
+  Librarian: ["dashboard", /* "ai-assistant", */ "library", "communication", "events", "staff", "training"],
   "Transport Manager": [
     "dashboard",
     // "ai-assistant", /* Temporarily disabled */
@@ -149,7 +151,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "events",
     "training",
   ],
-  Driver: ["dashboard", /* "ai-assistant", */ "transport", "communication", "events", "staff"],
+  Driver: ["dashboard", /* "ai-assistant", */ "transport", "communication", "events", "staff", "training"],
   "Hostel Warden": [
     "dashboard",
     // "ai-assistant", /* Temporarily disabled */
@@ -159,6 +161,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "events",
     "health",
     "staff",
+    "training",
   ],
   Receptionist: [
     "dashboard",
@@ -217,6 +220,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "health-profiles",
     "health-clinical",
     "health-admin",
+    "training",
   ],
   "Sports HOD": [
     "dashboard",
@@ -238,6 +242,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "sports-incidents",
     "sports-reports",
     "reports",
+    "training",
   ],
   "Sports Coach": [
     "dashboard",
@@ -257,6 +262,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "sports-results",
     "sports-equipment",
     "sports-incidents",
+    "training",
   ],
   "Canteen Staff": [
     "dashboard",
@@ -277,6 +283,7 @@ export const ROLE_PERMISSIONS: Record<Role, ModuleId[]> = {
     "canteen-settings",
     "communication",
     "events",
+    "training",
   ],
 };
 
@@ -425,6 +432,11 @@ export const isAnnouncementAudienceMatch = (
     return true;
   }
 
+  // 1b. New Faculty / Staff addition notifications are visible to Admin, Principal, Super Admin, and HR
+  if (cat === 'FACULTY') {
+    return role === 'hr' || role.includes('hr ');
+  }
+
   // 2. Universal circulars, Urgent emergency advisories, and Holiday announcements are visible to everyone
   if (
     aud === 'ALL' ||
@@ -443,7 +455,7 @@ export const isAnnouncementAudienceMatch = (
     return true;
   }
 
-  // 3. Staff members (Teachers, Support Staff, Doctor, Nurse, Driver, Warden, Librarian, Accountant, Receptionist, HR, Transport, etc.)
+  // 3. Staff members (Teachers, Support Staff, Doctor, Nurse, Driver, Warden, Librarian, Accountant, Receptionist, HR, Transport, Sports, Canteen, etc.)
   const isStaff =
     role.includes('teacher') ||
     role.includes('faculty') ||
@@ -458,7 +470,19 @@ export const isAnnouncementAudienceMatch = (
     role.includes('employee') ||
     role.includes('hr') ||
     role.includes('transport') ||
-    role.includes('bus');
+    role.includes('bus') ||
+    role.includes('sports') ||
+    role.includes('coach') ||
+    role.includes('hod') ||
+    role.includes('canteen') ||
+    role.includes('kitchen') ||
+    role.includes('chef') ||
+    role.includes('cook') ||
+    role.includes('mess');
+
+  if (cat === 'WORKSHOP' || cat === 'ASSESSMENT') {
+    return isStaff;
+  }
 
   if (isStaff) {
     // Staff notices are visible to all staff
