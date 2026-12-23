@@ -164,7 +164,7 @@ namespace SMS.Api.Services.Implementations
         {
             if (dto.GradingScheme != null)
             {
-                ValidateGradingScheme(dto.GradingScheme);
+                dto.GradingScheme = NormalizeAndValidateGradingScheme(dto.GradingScheme);
             }
 
             var assessment = new EmployeeCompetencyAssessment
@@ -174,7 +174,7 @@ namespace SMS.Api.Services.Implementations
                 AssessmentCategory = dto.AssessmentCategory,
                 TotalMarks = dto.TotalMarks,
                 PassingMarks = dto.PassingMarks,
-                GradingScheme = dto.GradingScheme ?? "",
+                GradingScheme = string.IsNullOrWhiteSpace(dto.GradingScheme) ? "Letter Grade (A+, A, B, C, F)" : dto.GradingScheme,
                 Description = dto.Description,
                 AssessmentInstructions = dto.AssessmentInstructions,
                 EmployeeTypeFilter = dto.EmployeeTypeFilter,
@@ -193,7 +193,7 @@ namespace SMS.Api.Services.Implementations
                 AddToCalendar = dto.AddToCalendar,
                 PublishImmediately = dto.PublishImmediately,
                 CandidatesCount = dto.CandidatesCount,
-                Status = "Pending",
+                Status = dto.PublishImmediately ? "Scheduled" : "Pending",
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -236,8 +236,7 @@ namespace SMS.Api.Services.Implementations
             if (dto.PassingMarks.HasValue) assessment.PassingMarks = dto.PassingMarks.Value;
             if (dto.GradingScheme != null)
             {
-                ValidateGradingScheme(dto.GradingScheme);
-                assessment.GradingScheme = dto.GradingScheme;
+                assessment.GradingScheme = NormalizeAndValidateGradingScheme(dto.GradingScheme);
             }
             if (dto.Description != null) assessment.Description = dto.Description;
             if (dto.AssessmentInstructions != null) assessment.AssessmentInstructions = dto.AssessmentInstructions;
@@ -508,21 +507,33 @@ namespace SMS.Api.Services.Implementations
             };
         }
 
-        private void ValidateGradingScheme(string gradingScheme)
+        private string NormalizeAndValidateGradingScheme(string gradingScheme)
         {
-            var allowedSchemes = new List<string>
+            var trimmed = gradingScheme.Trim();
+            if (string.IsNullOrEmpty(trimmed))
             {
-                "Letter Grade (A+, A, B, C, F)",
-                "Percentage (%)",
-                "Pass / Fail Only"
+                return "Letter Grade (A+, A, B, C, F)";
+            }
+
+            var normalizedMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Letter Grade"] = "Letter Grade (A+, A, B, C, F)",
+                ["Letter Grade (A+, A, B, C, F)"] = "Letter Grade (A+, A, B, C, F)",
+                ["Percentage"] = "Percentage (%)",
+                ["Percentage (%)"] = "Percentage (%)",
+                ["Pass/Fail"] = "Pass / Fail Only",
+                ["Pass / Fail"] = "Pass / Fail Only",
+                ["Pass / Fail Only"] = "Pass / Fail Only"
             };
 
-            if (!allowedSchemes.Contains(gradingScheme))
+            if (normalizedMap.TryGetValue(trimmed, out var canonical))
             {
-                throw new AppException(
-                    $"Invalid grading scheme '{gradingScheme}'. Allowed values are: {string.Join(", ", allowedSchemes)}", 
-                    HttpStatusCode.BadRequest);
+                return canonical;
             }
+
+            throw new AppException(
+                $"Invalid grading scheme '{gradingScheme}'. Allowed values are: Letter Grade (A+, A, B, C, F), Percentage (%), Pass / Fail Only",
+                HttpStatusCode.BadRequest);
         }
 
         // ==========================================
