@@ -376,9 +376,9 @@ export const PermissionMatrix: React.FC<PermissionMatrixProps> = ({
       }
     >
       {/* Matrix Controls */}
-      <div className="space-y-2.5 border-b border-slate-200 bg-slate-50/60 p-3">
+      <div className="space-y-2 border-b border-slate-200 bg-slate-50/60 p-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1">
+          <div className="relative min-w-[180px] flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
             <input
               type="text"
@@ -387,28 +387,6 @@ export const PermissionMatrix: React.FC<PermissionMatrixProps> = ({
               placeholder="Search modules, screens, or permission codes..."
               className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
             />
-          </div>
-
-          <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
-            <Filter className="ml-1.5 h-3.5 w-3.5 text-slate-400" />
-            {(['all', 'granted', 'not_granted', 'modified'] as MatrixFilter[]).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setFilterMode(mode)}
-                className={`rounded-md px-2 py-1 font-medium transition ${
-                  filterMode === mode ? 'bg-sky-600 text-white' : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                {mode === 'all'
-                  ? 'All'
-                  : mode === 'granted'
-                    ? 'Granted'
-                    : mode === 'not_granted'
-                      ? 'Not Granted'
-                      : 'Modified'}
-              </button>
-            ))}
           </div>
 
           <div className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
@@ -433,10 +411,45 @@ export const PermissionMatrix: React.FC<PermissionMatrixProps> = ({
               Flat
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setIsFullscreen((v) => !v)}
+            title={isFullscreen ? 'Exit Full Screen (Esc)' : 'Expand Permission Matrix to Full Screen'}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+              isFullscreen
+                ? 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            {isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
+              <Filter className="ml-1.5 h-3.5 w-3.5 text-slate-400" />
+              {(['all', 'granted', 'not_granted', 'modified'] as MatrixFilter[]).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setFilterMode(mode)}
+                  className={`rounded-md px-2 py-1 font-medium transition ${
+                    filterMode === mode ? 'bg-sky-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  {mode === 'all'
+                    ? 'All'
+                    : mode === 'granted'
+                      ? 'Granted'
+                      : mode === 'not_granted'
+                        ? 'Not Granted'
+                        : 'Modified'}
+                </button>
+              ))}
+            </div>
             {viewMode === 'grouped' && (
               <>
                 <button
@@ -457,18 +470,6 @@ export const PermissionMatrix: React.FC<PermissionMatrixProps> = ({
                 </button>
               </>
             )}
-            <button
-              type="button"
-              onClick={() => setIsFullscreen((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium ${
-                isFullscreen
-                  ? 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-              {isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
-            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -499,7 +500,7 @@ export const PermissionMatrix: React.FC<PermissionMatrixProps> = ({
       </div>
 
       {/* Scrollable Matrix Table */}
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className={isFullscreen ? 'min-h-0 flex-1 overflow-auto' : 'min-h-[380px] flex-1 overflow-auto'}>
         {filteredTree.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center text-sm text-slate-500">
             No permissions match your current search or filter.
@@ -627,7 +628,7 @@ export const PermissionMatrix: React.FC<PermissionMatrixProps> = ({
       </div>
 
       {/* Sticky Save Footer */}
-      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 shadow-[0_-4px_12px_rgba(15,23,42,0.04)]">
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-2.5 shadow-[0_-4px_12px_rgba(15,23,42,0.04)]">
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <span className="font-medium text-slate-700">
             Granted: <strong className="text-slate-900">{draftPermissions.size}</strong>

@@ -6,6 +6,10 @@ import {
   GitCompare,
   GitMerge,
   History,
+  Maximize2,
+  Minimize2,
+  PanelRightClose,
+  PanelRightOpen,
   Play,
   Plus,
   RefreshCw,
@@ -123,6 +127,17 @@ export const RolesPermissionsWorkspace: React.FC = () => {
   const [simPermission, setSimPermission] = useState<string>('');
   const [simResult, setSimResult] = useState<AccessSimulatorResponseDto | null>(null);
   const [catalogSearch, setCatalogSearch] = useState('');
+  const [isWorkspaceFullscreen, setIsWorkspaceFullscreen] = useState(false);
+  const [showSummaryPanel, setShowSummaryPanel] = useState(true);
+
+  useEffect(() => {
+    if (!isWorkspaceFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsWorkspaceFullscreen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isWorkspaceFullscreen]);
 
   // Permissions check
   const canCreate = can('users.rbac.roles.create');
@@ -473,7 +488,13 @@ export const RolesPermissionsWorkspace: React.FC = () => {
   }, [catalog, catalogSearch]);
 
   return (
-    <div className="flex h-[calc(100vh-5.5rem)] min-h-[640px] flex-col gap-3">
+    <div
+      className={
+        isWorkspaceFullscreen
+          ? 'fixed inset-0 z-[9990] flex h-screen w-screen flex-col gap-3 overflow-hidden bg-slate-50 p-4'
+          : 'flex min-h-[calc(100vh-5.5rem)] flex-col gap-3'
+      }
+    >
       {/* Top Workspace Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-xs">
         <div>
@@ -517,6 +538,34 @@ export const RolesPermissionsWorkspace: React.FC = () => {
 
           <button
             type="button"
+            onClick={() => setShowSummaryPanel((v) => !v)}
+            title={showSummaryPanel ? 'Hide Role Summary panel' : 'Show Role Summary panel'}
+            className={`hidden xl:inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+              showSummaryPanel
+                ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                : 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100'
+            }`}
+          >
+            {showSummaryPanel ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
+            Summary
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsWorkspaceFullscreen((v) => !v)}
+            title={isWorkspaceFullscreen ? 'Exit Full Screen (Esc)' : 'Open Workspace in Full Screen'}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+              isWorkspaceFullscreen
+                ? 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            {isWorkspaceFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            {isWorkspaceFullscreen ? 'Exit Full Screen' : 'Full Screen'}
+          </button>
+
+          <button
+            type="button"
             onClick={loadWorkspaceData}
             title="Refresh RBAC data"
             className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50"
@@ -554,8 +603,14 @@ export const RolesPermissionsWorkspace: React.FC = () => {
 
       {/* Main Content */}
       {topTab === 'roles' && (
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-12 xl:grid-cols-[23fr_54fr_23fr]">
-          <div className="min-h-0 lg:col-span-4 xl:col-span-1">
+        <div
+          className={`grid min-h-0 flex-1 grid-cols-1 gap-3 ${
+            showSummaryPanel
+              ? 'lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_280px] 2xl:grid-cols-[280px_minmax(0,1fr)_310px]'
+              : 'lg:grid-cols-[260px_minmax(0,1fr)]'
+          }`}
+        >
+          <div className="min-h-0 max-h-[60vh] lg:max-h-none">
             <RoleListPanel
               roles={roles}
               selectedRoleId={selectedRoleId}
@@ -589,7 +644,7 @@ export const RolesPermissionsWorkspace: React.FC = () => {
             />
           </div>
 
-          <div className="min-h-0 lg:col-span-8 xl:col-span-1">
+          <div className="min-h-[540px] min-w-0">
             <RoleConfigPanel
               role={selectedRole}
               activeTab={configTab}
@@ -648,7 +703,8 @@ export const RolesPermissionsWorkspace: React.FC = () => {
             />
           </div>
 
-          <div className="min-h-0 lg:col-span-12 xl:col-span-1">
+          {showSummaryPanel && (
+          <div className="min-h-0 min-w-0 lg:col-span-2 xl:col-span-1">
             <RoleSummaryPanel
               role={selectedRole}
               summary={roleSummary}
@@ -690,6 +746,7 @@ export const RolesPermissionsWorkspace: React.FC = () => {
               onPreviewChanges={() => setShowDiffDialog(true)}
             />
           </div>
+          )}
         </div>
       )}
 

@@ -10,6 +10,7 @@ import React, {
 } from "react";
 import { cancelPendingRequests } from "../api/client";
 import { formatCurrency } from "../utils/currency";
+import { hasModuleAccess } from "../utils/rbac";
 import {
   fetchWorkshopsApi,
   fetchAssessmentsApi,
@@ -1518,7 +1519,24 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     setSelectedAcademicYear,
     isAuthenticated,
     role,
+    dynamicPermissions,
+    permissionsLoaded,
+    permissionsFallback,
   } = useAuth();
+
+  const canFetchModule = useCallback(
+    (modId: string) => {
+      if (!permissionsLoaded) return false;
+      return hasModuleAccess(
+        role || user?.role || "",
+        modId,
+        dynamicPermissions,
+        permissionsLoaded,
+        permissionsFallback,
+      );
+    },
+    [permissionsLoaded, role, user?.role, dynamicPermissions, permissionsFallback],
+  );
 
   const initializedSessionRef = useRef<string | null>(null);
 
@@ -3716,10 +3734,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const fetchAdmissions = useCallback(async () => {
-    if (!isAuthenticated || !token) return;
-    const currentRole = String(user?.role || role || "").toLowerCase().replace(/[\s_-]+/g, "");
-    const allowedAdmissionRoles = ["superadmin", "admin", "principal", "staff", "receptionist"];
-    if (!allowedAdmissionRoles.includes(currentRole)) return;
+    if (!isAuthenticated || !token || !canFetchModule("admissions")) return;
     if (activeRequests.current["admissions"]) {
       return activeRequests.current["admissions"];
     }
@@ -4017,7 +4032,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     })();
     activeRequests.current["admissions"] = promise;
     return promise;
-  }, [isAuthenticated, token, role, user?.role, addToast, selectedBranch, selectedAcademicYear]);
+  }, [isAuthenticated, token, canFetchModule, addToast, selectedBranch, selectedAcademicYear]);
 
   const fetchDepartments = useCallback(async () => {
     if (!isAuthenticated || !token) return;
@@ -4100,6 +4115,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const fetchAuditLogs = useCallback(async () => {
     if (!isAuthenticated || !token) return;
+    if (!permissionsLoaded) return;
+    const isSuper = String(role || user?.role || "").toLowerCase().includes("super");
+    if (!isSuper && !canFetchModule("settings") && !canFetchModule("users")) return;
     try {
       const res: any = await fetchAuditLogsApi(150);
       const list = res?.data || (Array.isArray(res) ? res : []);
@@ -4122,7 +4140,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.warn("Failed to fetch system audit logs from API", err);
     }
-  }, [isAuthenticated, token]);
+  }, [isAuthenticated, token, permissionsLoaded, canFetchModule, role, user?.role]);
 
   useEffect(() => {
     if (!isAuthenticated || !token) return;
@@ -5388,9 +5406,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [isAuthenticated, token]);
   const fetchFinanceData = useCallback(async (force = false) => {
     if (!isAuthenticated || !token) return;
-    const userRole = (role || user?.role || "").toLowerCase().replace(/[\s_-]+/g, "");
-    const allowedFinanceRoles = ["admin", "superadmin", "accountant", "finance", "staff", "principal", "hr", "receptionist"];
-    if (!allowedFinanceRoles.includes(userRole)) {
+    if (!canFetchModule("fees") && !canFetchModule("finance-dashboard")) {
       return;
     }
     if (activeRequests.current["finance-data"]) {
@@ -6113,10 +6129,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     })();
     activeRequests.current["finance-data"] = promise;
     return promise;
-  }, [isAuthenticated, token, role, user?.role, selectedBranch, selectedAcademicYear]);
+  }, [isAuthenticated, token, canFetchModule, selectedBranch, selectedAcademicYear]);
 
   const fetchFacultyTrainingData = useCallback(async () => {
-    if (!isAuthenticated || !token) return;
+    if (!isAuthenticated || !token || !canFetchModule("training")) return;
     try {
       const [workshopsRes, assessmentsRes, certsRes] = await Promise.allSettled([
         fetchWorkshopsApi(),

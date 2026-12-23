@@ -18,6 +18,8 @@ import { LibrarianDashboardView } from './LibrarianDashboardView';
 import { WardenDashboardView } from './WardenDashboardView';
 import { DriverDashboardView } from './DriverDashboardView';
 import { FinanceDashboardView } from '../Finance/FinanceDashboardView';
+import { AccessDeniedView } from '../../common/AccessDeniedView';
+import { hasModuleAccess } from '../../../utils/rbac';
 import { TransportDashboardView } from '../Transport/TransportDashboardView';
 import { DashboardShimmer } from '../../common/DashboardShimmer';
 import { EmployeesByDepartmentChart } from './EmployeesByDepartmentChart';
@@ -227,7 +229,7 @@ const PremiumDonutChart: React.FC<{
 };
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
-  const { user, role, selectedAcademicYear, selectedBranch } = useAuth();
+  const { user, role, selectedAcademicYear, selectedBranch, dynamicPermissions, permissionsLoaded, permissionsFallback } = useAuth();
   const {
     students = [], staff = [], announcements = [], holidays = [], schoolEvents = [],
     schoolProfile, admissions = [], leaveApplications = [], attendance = [],
@@ -1017,17 +1019,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     return results;
   }, [staff, isBranchMatch]);
 
+  if (!permissionsLoaded) {
+    return <DashboardShimmer />;
+  }
+
+  const effectiveRole = role || user?.role || '';
+  const canViewFinanceDash = hasModuleAccess(effectiveRole, 'finance-dashboard', dynamicPermissions, permissionsLoaded, permissionsFallback);
+  const canViewLibraryDash = hasModuleAccess(effectiveRole, 'library', dynamicPermissions, permissionsLoaded, permissionsFallback);
+  const canViewHostelDash = hasModuleAccess(effectiveRole, 'hostel-dashboard', dynamicPermissions, permissionsLoaded, permissionsFallback);
+  const canViewTransportDash = hasModuleAccess(effectiveRole, 'transport-dashboard', dynamicPermissions, permissionsLoaded, permissionsFallback);
+  const canViewMainDash = hasModuleAccess(effectiveRole, 'dashboard', dynamicPermissions, permissionsLoaded, permissionsFallback);
+
   if (userRole === 'student') return <StudentDashboardView onNavigate={onNavigate} />;
   if (userRole === 'parent') return <ParentDashboardView onNavigate={onNavigate} />;
   if (['teacher', 'class-teacher', 'staff', 'non-teaching', 'non teaching', 'canteen staff'].includes(userRole) || userRole.includes('canteen')) {
-    return <TeacherDashboardView onNavigate={onNavigate} />;
+    return canViewMainDash ? <TeacherDashboardView onNavigate={onNavigate} /> : <AccessDeniedView moduleName="Dashboard" />;
   }
-  if (['librarian', 'library'].includes(userRole)) return <LibrarianDashboardView onNavigate={onNavigate} />;
-  if (userRole.includes('warden') || userRole === 'hostel warden') return <WardenDashboardView onNavigate={onNavigate} />;
-  if (['driver', 'bus driver', 'chauffeur'].includes(userRole)) return <DriverDashboardView onNavigate={onNavigate} />;
-  if (['accountant', 'accounts', 'finance'].includes(userRole)) return <FinanceDashboardView />;
+  if (['librarian', 'library'].includes(userRole)) {
+    return canViewLibraryDash ? <LibrarianDashboardView onNavigate={onNavigate} /> : <AccessDeniedView moduleName="Library Dashboard" />;
+  }
+  if (userRole.includes('warden') || userRole === 'hostel warden') {
+    return canViewHostelDash ? <WardenDashboardView onNavigate={onNavigate} /> : <AccessDeniedView moduleName="Hostel Dashboard" />;
+  }
+  if (['driver', 'bus driver', 'chauffeur'].includes(userRole)) {
+    return canViewTransportDash ? <DriverDashboardView onNavigate={onNavigate} /> : <AccessDeniedView moduleName="Transport Dashboard" />;
+  }
+  if (['accountant', 'accounts', 'finance'].includes(userRole)) {
+    return canViewFinanceDash ? <FinanceDashboardView /> : <AccessDeniedView moduleName="Finance Dashboard" />;
+  }
   if (['transport manager', 'transport_manager', 'transport'].includes(userRole)) {
-    return (
+    return canViewTransportDash ? (
       <TransportDashboardView
         onNavigateToSection={(s) =>
           onNavigate(
@@ -1039,7 +1060,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           )
         }
       />
+    ) : (
+      <AccessDeniedView moduleName="Transport Dashboard" />
     );
+  }
+
+  if (!canViewMainDash) {
+    return <AccessDeniedView moduleName="Dashboard" />;
   }
 
   if (loading) {

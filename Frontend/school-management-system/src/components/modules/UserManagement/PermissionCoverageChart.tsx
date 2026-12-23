@@ -16,9 +16,9 @@ export const PermissionCoverageChart: React.FC<PermissionCoverageChartProps> = (
   const dashOffset = circumference - (pct / 100) * circumference;
 
   return (
-    <div className="flex items-center gap-4">
-      <div className="relative h-24 w-24 shrink-0">
-        <svg viewBox="0 0 96 96" className="h-24 w-24 -rotate-90">
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="relative h-20 w-20 shrink-0">
+        <svg viewBox="0 0 96 96" className="h-20 w-20 -rotate-90">
           <circle
             cx="48"
             cy="48"
@@ -40,11 +40,11 @@ export const PermissionCoverageChart: React.FC<PermissionCoverageChartProps> = (
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-base font-bold text-slate-900">{pct}%</span>
-          <span className="text-[10px] text-slate-500">Coverage</span>
+          <span className="text-sm font-bold text-slate-900">{pct}%</span>
+          <span className="text-[9px] text-slate-500">Coverage</span>
         </div>
       </div>
-      <div className="min-w-0 flex-1 space-y-1.5 text-xs">
+      <div className="min-w-[130px] flex-1 space-y-1.5 text-xs">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-1.5 text-slate-600">
             <span className="h-2.5 w-2.5 rounded-full bg-sky-600" />

@@ -112,14 +112,14 @@ export const RoleConfigPanel: React.FC<RoleConfigPanelProps> = ({
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
       {/* Role Header */}
-      <div className="border-b border-slate-200 px-5 py-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="border-b border-slate-200 px-4 py-3">
+        <div className="flex flex-wrap items-start justify-between gap-2.5">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
                 <Shield className="h-4 w-4" />
               </div>
-              <h2 className="text-base font-bold text-slate-900">{role.roleName}</h2>
+              <h2 className="truncate text-base font-bold text-slate-900">{role.roleName}</h2>
               {role.isSystemTemplate && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
                   <Lock className="h-3 w-3" />
@@ -139,7 +139,10 @@ export const RoleConfigPanel: React.FC<RoleConfigPanelProps> = ({
                 {role.isActive ? 'Active' : 'Inactive'}
               </span>
             </div>
-            <p className="mt-1 text-xs text-slate-500">
+            <p
+              className="mt-1 truncate text-xs text-slate-500"
+              title={`${role.description || 'No description provided.'} (${role.roleCode})`}
+            >
               {role.description || 'No description provided.'}
               <span className="ml-2 font-mono text-[10px] text-slate-400">({role.roleCode})</span>
             </p>
@@ -190,13 +193,13 @@ export const RoleConfigPanel: React.FC<RoleConfigPanelProps> = ({
         </div>
 
         {/* Sub-navigation Tabs */}
-        <div className="mt-3 flex flex-wrap gap-1 border-t border-slate-100 pt-3">
+        <div className="mt-2.5 flex items-center gap-1 overflow-x-auto border-t border-slate-100 pt-2.5">
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => onTabChange(t.id)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 activeTab === t.id
                   ? 'bg-sky-600 text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'

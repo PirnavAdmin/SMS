@@ -541,6 +541,24 @@ export const FinanceDashboardView: React.FC<FinanceDashboardViewProps> = ({ onNa
       </div>
 
       {/* Primary KPI Cards Grid */}
+      {apiError && !apiStats ? (
+        <div className="rounded-2xl border border-rose-200 dark:border-rose-800/50 bg-rose-50/70 dark:bg-rose-950/30 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
+            <div>
+              <h3 className="text-sm font-bold text-rose-900 dark:text-rose-200">Unable to load Finance Dashboard</h3>
+              <p className="text-xs text-rose-700 dark:text-rose-300 mt-1">{apiError}</p>
+            </div>
+          </div>
+          <button
+            onClick={() => loadDashboardData(true)}
+            disabled={isLoading}
+            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
         {primaryKpiCards.map((card) => {
           const formatted = formatCurrency(card.value);
@@ -589,6 +607,7 @@ export const FinanceDashboardView: React.FC<FinanceDashboardViewProps> = ({ onNa
           );
         })}
       </div>
+      )}
 
       {/* Module-Wise Functional KPI Cards Grid (Hostel, Transport, Uniform, Fines, Scholarships) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">

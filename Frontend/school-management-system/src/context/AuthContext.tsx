@@ -649,7 +649,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.removeItem('session_resume_module');
         localStorage.removeItem('settings_active_tab');
         try { sessionStorage.removeItem('settings_active_tab'); } catch {}
-        localStorage.setItem('active_module', 'dashboard');
+        localStorage.removeItem('active_module');
       } else {
         const currentMod = localStorage.getItem('active_module');
         if (currentMod && currentMod !== 'dashboard') {

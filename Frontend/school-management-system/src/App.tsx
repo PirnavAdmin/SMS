@@ -650,7 +650,11 @@ const MainLayout: React.FC = () => {
             : "dashboard";
         setActiveModuleState(targetMod);
         try {
-          localStorage.setItem("active_module", targetMod);
+          if (targetMod !== "dashboard") {
+            localStorage.setItem("active_module", targetMod);
+          } else {
+            localStorage.removeItem("active_module");
+          }
           localStorage.removeItem("session_resume_module");
           localStorage.removeItem("session_timeout_occurred");
           if (!isTimeout) {
@@ -692,8 +696,67 @@ const MainLayout: React.FC = () => {
       `${userRole} ${role || ""} ${user?.designation || ""} ${user?.department || ""}`.toLowerCase(),
     );
 
+  const getFirstAuthorizedModule = useCallback((): string | null => {
+    if (isSuperAdmin) return "superadmin-dashboard";
+    const targetRole = role || userRole;
+    if (canAccessModule(targetRole, "dashboard")) return "dashboard";
+    const priorityOrder = [
+      "academic-dashboard",
+      "finance-dashboard",
+      "hostel-dashboard",
+      "transport-dashboard",
+      "uniform-dashboard",
+      "sports-dashboard",
+      "canteen-dashboard",
+      "health-dashboard",
+      "academic-class",
+      "subjects",
+      "curriculum",
+      "timetable",
+      "examination",
+      "marks-entry",
+      "report-cards",
+      "homework",
+      "fees",
+      "admissions",
+      "students",
+      "attendance",
+      "staff-directory",
+      "payroll",
+      "library",
+      "inventory",
+      "communication",
+      "events",
+      "reports",
+      "users",
+      "settings",
+    ];
+    return priorityOrder.find((m) => canAccessModule(targetRole, m)) || null;
+  }, [isSuperAdmin, role, userRole, canAccessModule]);
+
   useEffect(() => {
-    if (isCanteenStaff && isAuthenticated) {
+    if (!isAuthenticated || !permissionsLoaded || isSuperAdmin) return;
+    const targetRole = role || userRole;
+    if (!canAccessModule(targetRole, activeModule)) {
+      const firstAllowed = getFirstAuthorizedModule();
+      if (firstAllowed && firstAllowed !== activeModule) {
+        setActiveModule(firstAllowed);
+      }
+    }
+  }, [
+    isAuthenticated,
+    permissionsLoaded,
+    isSuperAdmin,
+    role,
+    userRole,
+    activeModule,
+    canAccessModule,
+    getFirstAuthorizedModule,
+    setActiveModule,
+  ]);
+
+  useEffect(() => {
+    if (isCanteenStaff && isAuthenticated && permissionsLoaded) {
       const allowedCanteenRoutes = [
         "dashboard",
         "canteen",
@@ -1625,33 +1688,9 @@ const MainLayout: React.FC = () => {
         );
       default: {
         if (permissionsLoaded && !isSuperAdmin && !canAccessModule(role || userRole, "dashboard")) {
-          const fallbackOrder = [
-            "finance-dashboard",
-            "fees",
-            "academic-dashboard",
-            "academic-class",
-            "examination",
-            "marks-entry",
-            "students",
-            "admissions",
-            "staff-directory",
-            "library",
-            "hostel-dashboard",
-            "transport-dashboard",
-            "uniform-dashboard",
-            "sports-dashboard",
-            "canteen-dashboard",
-            "health-dashboard",
-            "communication",
-            "events",
-            "reports",
-            "users",
-            "settings",
-          ];
-          const firstAllowed = fallbackOrder.find((m) => canAccessModule(role || userRole, m));
+          const firstAllowed = getFirstAuthorizedModule();
           if (firstAllowed) {
-            setTimeout(() => setActiveModule(firstAllowed), 0);
-            return <LoadingSpinner text="Loading authorized workspace..." />;
+            return <LoadingSpinner fullPage text="Loading authorized workspace..." />;
           }
           return <AccessDeniedView moduleName="No Access Assigned" />;
         }
@@ -1711,7 +1750,11 @@ const MainLayout: React.FC = () => {
                 )
               }
             >
-              {renderModuleContent()}
+              {isAuthenticated && !permissionsLoaded && !isSuperAdmin ? (
+                <LoadingSpinner fullPage text="Loading authorized workspace..." />
+              ) : (
+                renderModuleContent()
+              )}
             </Suspense>
           </ErrorBoundary>
         </main>
