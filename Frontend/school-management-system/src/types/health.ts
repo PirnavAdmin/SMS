@@ -93,6 +93,9 @@ export interface InfirmaryVisit {
   personType: 'Student' | 'Staff';
   studentId?: number;
   staffId?: number;
+  admissionNumber?: string;
+  rollNumber?: string;
+  employeeId?: string;
   patientName?: string;
   patientMeta?: string;
   visitDateTime: string;

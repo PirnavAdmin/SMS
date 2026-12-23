@@ -67,8 +67,18 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         lowerMsg.includes('econnrefused')
       ) {
         message = 'Unable to connect to the server. Please try again shortly.';
+      } else if (lowerMsg.includes('configured execution strategy') && lowerMsg.includes('user-initiated transactions')) {
+        message = 'Database transaction error while saving. Please restart/update the backend and try again.';
       } else if (lowerMsg.startsWith('http error! status:')) {
         message = 'Something went wrong. Please try again.';
+      }
+    }
+
+    if (title) {
+      const lowerTitle = title.toLowerCase();
+      if (lowerTitle.includes('configured execution strategy') && lowerTitle.includes('user-initiated transactions')) {
+        title = 'Unable to save record';
+        message = 'A database transaction error occurred on the server. Please try again after restarting the backend.';
       }
     }
 
@@ -173,7 +183,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 <IconComponent className={`w-4 h-4 stroke-[2.5] ${cfg.iconColor}`} />
               </div>
               <div className="flex-1 min-w-0 text-xs overflow-hidden">
-                <p className={`font-bold leading-snug break-words line-clamp-1 ${cfg.titleColor}`}>{toast.title}</p>
+                <p className={`font-bold leading-snug break-words line-clamp-3 ${cfg.titleColor}`}>{toast.title}</p>
                 {toast.message && (
                   <p className={`text-[11px] mt-0.5 leading-snug break-words line-clamp-3 ${cfg.messageColor}`}>{toast.message}</p>
                 )}

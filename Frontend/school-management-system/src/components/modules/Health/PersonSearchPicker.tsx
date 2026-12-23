@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, HeartPulse, Search, ShieldAlert, X } from 'lucide-react';
+import { LoadingSpinner } from '../../common/LoadingSpinner';
 import {
   fetchStaffHealthProfilesApi,
   fetchStudentHealthProfilesApi,
@@ -16,6 +17,7 @@ interface PersonSearchPickerProps {
   onSelect: (person: SelectedPerson | null) => void;
   placeholder?: string;
   required?: boolean;
+  error?: boolean;
 }
 
 export const SafetyBadges: React.FC<{
@@ -34,7 +36,7 @@ export const SafetyBadges: React.FC<{
       {hasAllergy && (
         <span
           title={`Allergies: ${allergies}`}
-          className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 border border-rose-200"
+          className="inline-flex items-center gap-1 rounded-full bg-[var(--secondary-color)]/10 px-2 py-0.5 text-[10px] font-semibold text-[var(--secondary-color)] border border-[var(--secondary-color)]/25"
         >
           <AlertTriangle className="h-2.5 w-2.5" /> Allergy: {allergies}
         </span>
@@ -42,7 +44,7 @@ export const SafetyBadges: React.FC<{
       {hasChronic && (
         <span
           title={`Chronic / Medical: ${chronic}`}
-          className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 border border-amber-200"
+          className="inline-flex items-center gap-1 rounded-full bg-[var(--primary-color)]/10 px-2 py-0.5 text-[10px] font-semibold text-[var(--primary-color)] border border-[var(--primary-color)]/25"
         >
           <HeartPulse className="h-2.5 w-2.5" /> {chronic}
         </span>
@@ -50,7 +52,7 @@ export const SafetyBadges: React.FC<{
       {hasAlert && (
         <span
           title={`Classroom Safety Alert: ${safetyAlert}`}
-          className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-700 border border-purple-200"
+          className="inline-flex items-center gap-1 rounded-full bg-[var(--secondary-color)]/10 px-2 py-0.5 text-[10px] font-semibold text-[var(--secondary-color)] border border-[var(--secondary-color)]/25"
         >
           <ShieldAlert className="h-2.5 w-2.5" /> {safetyAlert}
         </span>
@@ -65,10 +67,12 @@ export const PersonSearchPicker: React.FC<PersonSearchPickerProps> = ({
   onSelect,
   placeholder,
   required,
+  error,
 }) => {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SelectedPerson[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState('');
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [selected, setSelected] = useState<SelectedPerson | null>(null);
@@ -94,6 +98,7 @@ export const PersonSearchPicker: React.FC<PersonSearchPickerProps> = ({
     let cancelled = false;
     const timer = setTimeout(async () => {
       setLoading(true);
+      setSearchError('');
       try {
         if (personType === 'Student') {
           const res = await fetchStudentHealthProfilesApi(query.trim() || undefined, undefined, 1, 20);
@@ -109,7 +114,10 @@ export const PersonSearchPicker: React.FC<PersonSearchPickerProps> = ({
           }
         }
       } catch {
-        if (!cancelled) setResults([]);
+        if (!cancelled) {
+          setResults([]);
+          setSearchError(`Unable to search ${personType.toLowerCase()}s. Please try again.`);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -167,7 +175,7 @@ export const PersonSearchPicker: React.FC<PersonSearchPickerProps> = ({
     const safetyAlert = selected.kind === 'Student' ? selected.data.classroomSafetyAlert : undefined;
 
     return (
-      <div className="rounded-lg border border-sky-200 bg-sky-50/50 p-2 text-xs space-y-1">
+      <div className="rounded-xl border border-[var(--primary-color)]/25 bg-[var(--primary-color)]/5 p-2 text-xs space-y-1">
         <div className="flex items-center justify-between gap-2">
           <span className="font-semibold text-slate-900 truncate">{label}</span>
           <button
@@ -204,16 +212,28 @@ export const PersonSearchPicker: React.FC<PersonSearchPickerProps> = ({
               ? 'Type student name, admission no, or roll no...'
               : 'Type staff name or employee ID...')
           }
-          className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs focus:border-[#087bae] focus:outline-none"
+          className={`w-full rounded-xl border bg-white py-2 pl-8 pr-3 text-xs focus:outline-none focus:ring-2 ${
+            error
+              ? 'border-red-400 focus:border-red-500 focus:ring-red-100'
+              : 'border-slate-200 focus:border-[var(--primary-color)] focus:ring-[var(--primary-color)]/15'
+          }`}
         />
       </div>
 
       {open && (
         <div className="absolute z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
           {loading ? (
-            <div className="px-3 py-2 text-xs text-slate-500">Searching...</div>
+            <div className="flex items-center justify-center py-3">
+              <LoadingSpinner size="xs" text="Loading..." />
+            </div>
+          ) : searchError ? (
+            <div className="px-3 py-2 text-xs font-medium text-red-600">{searchError}</div>
           ) : results.length === 0 ? (
-            <div className="px-3 py-2 text-xs text-slate-500">No matching {personType.toLowerCase()} found.</div>
+            <div className="px-3 py-2 text-xs font-medium text-red-600">
+              {query.trim()
+                ? `No ${personType.toLowerCase()} found matching "${query.trim()}".`
+                : `No ${personType.toLowerCase()} records available.`}
+            </div>
           ) : (
             results.map((item, idx) => {
               const title =
@@ -236,7 +256,7 @@ export const PersonSearchPicker: React.FC<PersonSearchPickerProps> = ({
                   type="button"
                   onClick={() => choose(item)}
                   className={`w-full border-b border-slate-100 px-3 py-2 text-left text-xs last:border-b-0 cursor-pointer ${
-                    idx === activeIndex ? 'bg-sky-50' : 'hover:bg-slate-50'
+                    idx === activeIndex ? 'bg-[var(--primary-color)]/8' : 'hover:bg-slate-50'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">

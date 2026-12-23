@@ -35,6 +35,12 @@
     color-scheme: light;
   }
 
+  :root,
+  html,
+  body {
+    accent-color: var(--primary-color);
+  }
+
   /* Date & Time picker native indicator visibility for dark theme */
   .dark input[type="time"]::-webkit-calendar-picker-indicator,
   .dark input[type="date"]::-webkit-calendar-picker-indicator,
@@ -119,6 +125,39 @@
     font-weight: 500;
   }
 
+  select option:checked,
+  select option:hover,
+  select option:focus {
+    background: var(--primary-color) linear-gradient(0deg, var(--primary-color) 0%, var(--primary-color) 100%) !important;
+    color: #ffffff !important;
+  }
+
+  select:focus,
+  select:focus-visible,
+  select[data-global-select-open="true"] {
+    outline: none !important;
+    border-color: var(--primary-color) !important;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 20%, transparent) !important;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.border-red-400):not(.border-red-500):not(.border-rose-500):focus,
+  textarea:not(.border-red-400):not(.border-red-500):not(.border-rose-500):focus {
+    outline: none !important;
+    border-color: var(--primary-color) !important;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 18%, transparent) !important;
+  }
+
+  input.border-red-400:focus,
+  input.border-red-500:focus,
+  textarea.border-red-400:focus,
+  textarea.border-red-500:focus,
+  select.border-red-400:focus,
+  select.border-red-500:focus {
+    outline: none !important;
+    border-color: #ef4444 !important;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18) !important;
+  }
+
   select option:disabled {
     color: #334155 !important;
     font-weight: 600;
@@ -129,6 +168,16 @@
     color: #f8fafc;
     background-color: #0f172a;
     font-weight: 500;
+  }
+
+  .dark select option:checked,
+  .dark select option:hover,
+  .dark select option:focus,
+  :where(.dark, .dark *) select option:checked,
+  :where(.dark, .dark *) select option:hover,
+  :where(.dark, .dark *) select option:focus {
+    background: var(--primary-color) linear-gradient(0deg, var(--primary-color) 0%, var(--primary-color) 100%) !important;
+    color: #ffffff !important;
   }
 
   .dark select option:disabled,
