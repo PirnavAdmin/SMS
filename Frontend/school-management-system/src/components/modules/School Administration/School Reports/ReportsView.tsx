@@ -231,15 +231,18 @@ export const ReportsView: React.FC = () => {
       />
 
       {/* Top Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-sky-400 dark:border-sky-500 shadow-xs print:hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-100 dark:border-slate-800 bg-gradient-to-r from-sky-50/70 to-white dark:from-slate-900 dark:to-slate-900 px-3.5 py-2.5 print:hidden">
         <div className="flex items-center gap-3">
-          <div className="p-2 bg-sky-500/10 dark:bg-sky-500/20 text-sky-600 dark:text-sky-400 rounded-xl border border-sky-200/80 dark:border-sky-900/50 flex items-center justify-center shrink-0">
-            <BarChart3 className="w-5 h-5" />
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-color)] text-white shadow-sm">
+            <BarChart3 className="h-6 w-6" />
           </div>
           <div>
-            <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
+            <h1 className="text-xl font-bold text-[#172334] dark:text-white">
               School Administration Reports Hub
-            </h2>
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Live student, staff, finance, and academic report exports
+            </p>
           </div>
         </div>
 
@@ -248,7 +251,7 @@ export const ReportsView: React.FC = () => {
           <button
             type="button"
             onClick={handlePrintReport}
-            className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer h-[34px]"
+            className="px-3.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer h-[34px]"
           >
             <Printer className="w-3.5 h-3.5" /> Print Report
           </button>
@@ -262,42 +265,54 @@ export const ReportsView: React.FC = () => {
       </div>
 
       {/* Real-time KPI Cards Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs print:hidden">
-        <div className="p-4 bg-white dark:bg-slate-900 border border-sky-400 dark:border-sky-500 rounded-2xl shadow-xs text-left">
-          <div className="flex items-center justify-between">
-            <span className="text-[9px] font-black uppercase text-slate-400 block tracking-wider">Total Active Students</span>
-            <UserCheck className="w-4 h-4 text-sky-500" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs print:hidden">
+        <div className="flex items-center justify-between rounded-xl border border-sky-100/80 dark:border-slate-800 bg-gradient-to-br from-sky-50/95 via-sky-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Active Students</p>
+            <p className="mt-0.5 text-2xl font-extrabold text-[#172334] dark:text-white">{activeStudentsCount}</p>
+            <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">Students enrolled</p>
           </div>
-          <span className="text-xl font-black text-slate-900 dark:text-white mt-1 block">{activeStudentsCount}</span>
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-color)] text-white shadow-md shadow-sky-500/20">
+            <UserCheck className="h-5 w-5" />
+          </div>
         </div>
 
-        <div className="p-4 bg-white dark:bg-slate-900 border border-sky-400 dark:border-sky-500 rounded-2xl shadow-xs text-left">
-          <div className="flex items-center justify-between">
-            <span className="text-[9px] font-black uppercase text-slate-400 block tracking-wider">Faculty & Staff</span>
-            <Users className="w-4 h-4 text-emerald-500" />
+        <div className="flex items-center justify-between rounded-xl border border-emerald-100/80 dark:border-slate-800 bg-gradient-to-br from-emerald-50/95 via-emerald-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Faculty & Staff</p>
+            <p className="mt-0.5 text-2xl font-extrabold text-[#172334] dark:text-white">{activeStaffCount}</p>
+            <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">Active employees</p>
           </div>
-          <span className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1 block">{activeStaffCount}</span>
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-md shadow-emerald-500/20">
+            <Users className="h-5 w-5" />
+          </div>
         </div>
 
-        <div className="p-4 bg-white dark:bg-slate-900 border border-sky-400 dark:border-sky-500 rounded-2xl shadow-xs text-left">
-          <div className="flex items-center justify-between">
-            <span className="text-[9px] font-black uppercase text-slate-400 block tracking-wider">Fee Revenue Collected</span>
-            <IndianRupee className="w-4 h-4 text-sky-600" />
+        <div className="flex items-center justify-between rounded-xl border border-cyan-100/80 dark:border-slate-800 bg-gradient-to-br from-cyan-50/95 via-cyan-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Fee Revenue Collected</p>
+            <p className="mt-0.5 text-2xl font-extrabold text-[#172334] dark:text-white">₹{totalRevenue.toLocaleString('en-IN')}</p>
+            <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">Total payments</p>
           </div>
-          <span className="text-xl font-black text-sky-600 dark:text-sky-400 mt-1 block">₹{totalRevenue.toLocaleString('en-IN')}</span>
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-500 text-white shadow-md shadow-cyan-500/20">
+            <IndianRupee className="h-5 w-5" />
+          </div>
         </div>
 
-        <div className="p-4 bg-white dark:bg-slate-900 border border-sky-400 dark:border-sky-500 rounded-2xl shadow-xs text-left">
-          <div className="flex items-center justify-between">
-            <span className="text-[9px] font-black uppercase text-slate-400 block tracking-wider">Exam Marks Sheets</span>
-            <CalendarCheck className="w-4 h-4 text-amber-500" />
+        <div className="flex items-center justify-between rounded-xl border border-amber-100/80 dark:border-slate-800 bg-gradient-to-br from-amber-50/95 via-amber-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Exam Marks Sheets</p>
+            <p className="mt-0.5 text-2xl font-extrabold text-[#172334] dark:text-white">{examMarks.length}</p>
+            <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">Recorded entries</p>
           </div>
-          <span className="text-xl font-black text-amber-600 dark:text-amber-400 mt-1 block">{examMarks.length}</span>
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-md shadow-amber-500/20">
+            <CalendarCheck className="h-5 w-5" />
+          </div>
         </div>
       </div>
 
       {/* EXPLICIT DROPDOWN FILTERS & SEARCH TOOLBAR */}
-      <div className="p-4 rounded-3xl bg-white dark:bg-slate-900 border border-sky-400 dark:border-sky-500 shadow-sm space-y-3 text-xs print:hidden">
+      <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3 text-xs print:hidden">
 
         {/* Dynamic Context-Aware Filters Grid (expands to fill row when irrelevant filters are hidden) */}
         <div className={`grid grid-cols-1 md:grid-cols-2 ${visibleFilterCount === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-12'} gap-3 items-end`}>
@@ -463,7 +478,7 @@ export const ReportsView: React.FC = () => {
       </div>
 
       {/* LIVE DATA TABLE PREVIEW */}
-      <div className="rounded-3xl border border-sky-400 dark:border-sky-500 bg-white dark:bg-slate-900 shadow-sm p-4 space-y-4 text-xs">
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs p-4 space-y-4 text-xs">
         
         {!selectedModule && !searchQuery ? (
           <div className="py-16 text-center space-y-3">

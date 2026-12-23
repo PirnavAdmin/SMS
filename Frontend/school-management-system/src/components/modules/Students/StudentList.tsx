@@ -1659,25 +1659,29 @@ export const StudentList: React.FC<{ onNavigate?: (module: string) => void }> = 
         <div className="space-y-6">
 
           {/* PAGE TITLE HEADER */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5">
-                <School className="w-7 h-7 text-brand-600 dark:text-brand-400" />
-                Student Directory
-              </h1>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200/60 dark:border-slate-800 bg-gradient-to-r from-sky-50/70 to-white dark:from-slate-900 dark:to-slate-900 px-4 py-2.5">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-color)] text-white shadow-sm">
+                <School className="h-6 w-6" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold text-slate-900 dark:text-white">
+                  Student Directory
+                </h1>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={() => setIsImportModalOpen(true)}
-                className="btn-glass-secondary inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold shadow-xs cursor-pointer active:scale-95"
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-[var(--primary-color)] hover:text-[var(--primary-color)] active:ring-2 active:ring-[var(--primary-color)]/20 text-slate-700 dark:text-slate-200 px-3.5 py-2 text-xs font-semibold shadow-xs cursor-pointer transition"
                 title="Upload Excel / Import Records"
               >
-                <Upload className="h-4 w-4 text-sky-600 dark:text-sky-400" /> Upload Excel / Import
+                <Upload className="h-4 w-4 text-[var(--primary-color)]" /> Upload Excel / Import
               </button>
               {onNavigate && canAddStudent && (
                 <button
                   onClick={() => onNavigate('admissions')}
-                  className="btn-glass-primary inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-black shadow-lg cursor-pointer active:scale-95"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary-color)] hover:brightness-110 active:scale-[0.98] text-white px-4 py-2 text-xs font-semibold shadow-sm cursor-pointer transition"
                 >
                   <Plus className="h-4 w-4" /> Add Student
                 </button>
@@ -1686,66 +1690,64 @@ export const StudentList: React.FC<{ onNavigate?: (module: string) => void }> = 
           </div>
 
           {/* SUMMARY METRIC CARDS */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {/* Total Classes */}
-            <div className="glass-card p-3 rounded-2xl flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl glass-icon-tile text-brand-600 dark:text-brand-300 shrink-0">
-                <School className="h-5 w-5" />
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm active:border-[var(--primary-color)]">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Total Classes</p>
+                <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{summaryMetrics.totalClasses}</p>
               </div>
-              <div>
-                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400 leading-tight">Total Classes</p>
-                <p className="text-base font-black text-slate-900 dark:text-white mt-0.5 leading-none">{summaryMetrics.totalClasses}</p>
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 dark:bg-sky-950/60 text-[var(--primary-color)] border border-sky-200/70 dark:border-sky-800">
+                <School className="h-4 w-4" />
               </div>
             </div>
 
             {/* Total Sections */}
-            <div className="glass-card p-3 rounded-2xl flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl glass-icon-tile text-sky-600 dark:text-sky-300 shrink-0">
-                <BookOpen className="h-5 w-5" />
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm active:border-[var(--primary-color)]">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Total Sections</p>
+                <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{summaryMetrics.totalSections}</p>
               </div>
-              <div>
-                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400 leading-tight">Total Sections</p>
-                <p className="text-base font-black text-slate-900 dark:text-white mt-0.5 leading-none">{summaryMetrics.totalSections}</p>
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 dark:bg-sky-950/60 text-[var(--primary-color)] border border-sky-200/70 dark:border-sky-800">
+                <BookOpen className="h-4 w-4" />
               </div>
             </div>
 
             {/* Total Active Students */}
-            <div className="glass-card p-3 rounded-2xl flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl glass-icon-tile text-emerald-600 dark:text-emerald-300 shrink-0">
-                <Users className="h-5 w-5" />
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm active:border-[var(--primary-color)]">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Active Students</p>
+                <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{summaryMetrics.totalActiveStudents.toLocaleString()}</p>
               </div>
-              <div>
-                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400 leading-tight">Total Active Students</p>
-                <p className="text-base font-black text-slate-900 dark:text-white mt-0.5 leading-none">{summaryMetrics.totalActiveStudents.toLocaleString()}</p>
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800">
+                <Users className="h-4 w-4" />
               </div>
             </div>
 
             {/* Inactive Students (Clickable to view inactive roster) */}
-            <div
+            <button
+              type="button"
               onClick={handleViewInactiveStudents}
-              className="glass-card p-3 rounded-2xl flex items-center justify-between cursor-pointer hover:border-rose-400! dark:hover:border-rose-600! hover:shadow-md transition-all group active:scale-[0.98]"
+              className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm active:border-[var(--primary-color)] active:ring-2 active:ring-[var(--primary-color)]/20 cursor-pointer"
               title="Click to view all inactive students"
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl glass-icon-tile text-rose-600 dark:text-rose-400 shrink-0 group-hover:scale-105 transition-transform">
-                  <UserX className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400 leading-tight">Inactive Students</p>
-                  <p className="text-base font-black text-rose-600 dark:text-rose-400 mt-0.5 leading-none">{summaryMetrics.inactiveStudentsCount}</p>
-                </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Inactive Students</p>
+                <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{summaryMetrics.inactiveStudentsCount}</p>
               </div>
-              <ChevronRight className="h-3.5 w-3.5 text-rose-500 shrink-0 group-hover:translate-x-0.5 transition-transform opacity-60 group-hover:opacity-100" />
-            </div>
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800">
+                <UserX className="h-4 w-4" />
+              </div>
+            </button>
 
             {/* New Admissions */}
-            <div className="glass-card p-3 rounded-2xl flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl glass-icon-tile text-amber-600 dark:text-amber-300 shrink-0">
-                <Sparkles className="h-5 w-5" />
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm active:border-[var(--primary-color)]">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">New Admissions</p>
+                <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{summaryMetrics.newAdmissions}</p>
               </div>
-              <div>
-                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400 leading-tight">New Admissions</p>
-                <p className="text-base font-black text-slate-900 dark:text-white mt-0.5 leading-none">{summaryMetrics.newAdmissions}</p>
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/70 dark:border-amber-800">
+                <Sparkles className="h-4 w-4" />
               </div>
             </div>
           </div>
@@ -1754,7 +1756,7 @@ export const StudentList: React.FC<{ onNavigate?: (module: string) => void }> = 
           <div className="space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex items-center gap-2.5">
-                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   Classes & Sections Overview
                 </h2>
               </div>
@@ -1766,7 +1768,7 @@ export const StudentList: React.FC<{ onNavigate?: (module: string) => void }> = 
                   placeholder="Search classes..."
                   value={searchClassQuery}
                   onChange={e => setSearchClassQuery(e.target.value.slice(0, 30))}
-                  className={`w-full pl-10 ${searchClassQuery ? 'pr-9' : 'pr-4'} py-2.5 rounded-2xl glass-input text-xs font-bold text-slate-900 dark:text-white shadow-xs outline-none focus:ring-2 focus:ring-brand-500/20 transition-all`}
+                  className={`w-full pl-10 ${searchClassQuery ? 'pr-9' : 'pr-4'} py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white shadow-xs outline-none focus:border-[var(--primary-color)] focus:ring-2 focus:ring-[var(--primary-color)]/20 transition-all`}
                 />
                 {searchClassQuery && (
                   <button
@@ -1786,44 +1788,44 @@ export const StudentList: React.FC<{ onNavigate?: (module: string) => void }> = 
               {filteredClassOverview.map(cls => (
                 <div
                   key={cls.className}
-                  className="glass-card rounded-3xl p-5 hover:border-brand-400! dark:hover:border-brand-600! transition-all duration-200 flex flex-col justify-between"
+                  className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs hover:border-[var(--primary-color)] hover:shadow-md transition flex flex-col justify-between"
                 >
                   {/* Compact Card Header */}
                   <div>
-                    <div className="flex items-start justify-between gap-2 border-b border-slate-200/50 dark:border-slate-800 pb-3">
+                    <div className="flex items-start justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-2xl glass-icon-tile text-brand-600 dark:text-brand-400 shrink-0">
-                          <GraduationCap className="h-5 w-5" />
+                        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-50 dark:bg-sky-950/60 text-[var(--primary-color)] border border-sky-200/70 dark:border-sky-800 shrink-0">
+                          <GraduationCap className="h-4 w-4" />
                         </div>
                         <div className="min-w-0">
-                          <h3 className="text-sm font-black text-slate-900 dark:text-white truncate">
+                          <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
                             {cls.className}
                           </h3>
-                          <p className="text-[10px] font-bold text-slate-400">
+                          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                             {cls.totalSections} Sections
                           </p>
                         </div>
                       </div>
 
-                      <span className="px-3 py-1 rounded-full btn-glass-pill text-[11px] font-black text-sky-700 dark:text-sky-300 shrink-0">
+                      <span className="px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 border border-sky-200/80 dark:border-sky-800 text-[11px] font-semibold text-sky-700 dark:text-sky-300 shrink-0">
                         {cls.totalClassStudents} Total
                       </span>
                     </div>
 
                     {/* Compact Section Chips (Auto-wrapping) */}
-                    <div className="pt-3.5">
-                      <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-2.5">Sections</p>
+                    <div className="pt-3">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Sections</p>
                       <div className="flex flex-wrap gap-2">
                         {cls.sections.map(sec => (
                           <button
                             key={sec.sectionName}
                             onClick={() => handleSelectSectionChip(cls.className, sec.sectionName)}
-                            className="group/chip inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl btn-glass-pill text-slate-700 dark:text-slate-200 hover:text-brand-600 dark:hover:text-brand-400 transition-all cursor-pointer active:scale-95"
+                            className="group/chip inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-sky-50 hover:border-[var(--primary-color)] hover:text-[var(--primary-color)] active:bg-[var(--primary-color)] active:text-white active:border-[var(--primary-color)] transition cursor-pointer"
                             title={`View students in ${cls.className} - ${sec.sectionName.toLowerCase() === 'unassigned' ? 'Unassigned' : `Section ${sec.sectionName}`}`}
                           >
-                            <span className="text-xs font-bold">{sec.sectionName.toLowerCase() === 'unassigned' ? 'Unassigned' : `Section ${sec.sectionName}`}</span>
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-slate-200/50 dark:bg-slate-800/80 text-[10px] font-black text-slate-800 dark:text-slate-200">
-                              👥 {sec.count}
+                            <span className="text-xs font-semibold">{sec.sectionName.toLowerCase() === 'unassigned' ? 'Unassigned' : `Section ${sec.sectionName}`}</span>
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-200">
+                              <Users className="h-3 w-3 text-[var(--primary-color)]" /> {sec.count}
                             </span>
                           </button>
                         ))}

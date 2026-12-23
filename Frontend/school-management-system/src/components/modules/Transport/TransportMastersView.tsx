@@ -59,7 +59,7 @@ export const TransportMastersView: React.FC<TransportMastersViewProps> = ({ init
   }, [initialTab]);
 
   return (
-    <div className="space-y-6 animate-in fade-in">
+    <div className="space-y-3.5 animate-in fade-in">
       <TransportScrollableTabs
         tabs={SETUP_TABS}
         activeId={activeSubTab}

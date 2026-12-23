@@ -262,111 +262,121 @@ export const UniformDashboardView: React.FC<UniformDashboardViewProps> = ({ onNa
   return (
     <div className="space-y-6 animate-in fade-in">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
-            <TrendingUp className="w-6 h-6 text-sky-500" /> Uniform Dashboard
-          </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200/60 dark:border-slate-800 bg-gradient-to-r from-sky-50/70 to-white dark:from-slate-900 dark:to-slate-900 px-4 py-2.5">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-color)] text-white shadow-sm">
+            <Shirt className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900 dark:text-white">
+              Uniform Dashboard
+            </h1>
+          </div>
         </div>
 
         <button
           type="button"
           onClick={() => loadDashboardData()}
           disabled={isRefreshing}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-sky-400 dark:hover:border-sky-600 hover:text-sky-600 dark:hover:text-sky-400 transition-all shadow-xs cursor-pointer disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-[var(--primary-color)] hover:text-[var(--primary-color)] active:ring-2 active:ring-[var(--primary-color)]/20 text-slate-700 dark:text-slate-200 px-3.5 py-2 text-xs font-semibold shadow-xs cursor-pointer transition disabled:opacity-60"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-sky-500' : ''}`} />
+          <RefreshCw className={`h-4 w-4 text-[var(--primary-color)] ${isRefreshing ? 'animate-spin' : ''}`} />
           <span>{isRefreshing ? 'Syncing...' : 'Refresh Live Data'}</span>
         </button>
       </div>
 
       {/* KPI Cards Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {/* Card 1: Total Items */}
-        <div 
+        <button
+          type="button"
           onClick={() => onNavigate?.('masters', 'items')}
-          className="p-4 rounded-2xl bg-gradient-to-br from-sky-50/95 via-sky-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-sky-100/80 dark:border-slate-800 flex items-center justify-between gap-2 shadow-sm cursor-pointer hover:shadow-md transition-all group"
+          className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm active:border-[var(--primary-color)] cursor-pointer"
           title="Click to view uniform items"
         >
-          <div>
-            <span className="text-[10px] uppercase font-extrabold text-slate-500 tracking-wider">Total Items</span>
-            <h3 className="text-xl font-extrabold text-[#172334] dark:text-white mt-1">{totalItemsCount}</h3>
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Total Items</p>
+            <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate">{totalItemsCount}</p>
           </div>
-          <div className="w-10 h-10 rounded-2xl bg-[#087bae] text-white shadow-md shadow-sky-500/20 flex items-center justify-center shrink-0">
-            <Shirt className="w-4 h-4" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 dark:bg-sky-950/60 text-[var(--primary-color)] border border-sky-200/70 dark:border-sky-800">
+            <Shirt className="h-4 w-4" />
           </div>
-        </div>
+        </button>
 
         {/* Card 2: Available Stock */}
-        <div 
+        <button
+          type="button"
           onClick={() => onNavigate?.('masters', 'inventory', undefined, 'All')}
-          className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50/95 via-emerald-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-emerald-100/80 dark:border-slate-800 flex items-center justify-between gap-2 shadow-sm cursor-pointer hover:shadow-md transition-all group"
+          className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm active:border-[var(--primary-color)] cursor-pointer"
           title="Click to view uniform inventory stock"
         >
-          <div>
-            <span className="text-[10px] uppercase font-extrabold text-slate-500 tracking-wider">Stock Available</span>
-            <h3 className="text-xl font-extrabold text-[#172334] dark:text-white mt-1">{availableStockCount} Units</h3>
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Stock Available</p>
+            <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate">{availableStockCount} Units</p>
           </div>
-          <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-500/20 flex items-center justify-center shrink-0">
-            <Package className="w-4 h-4" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800">
+            <Package className="h-4 w-4" />
           </div>
-        </div>
+        </button>
 
         {/* Card 3: Issued Units */}
-        <div 
+        <button
+          type="button"
           onClick={() => onNavigate?.('student-uniform', undefined, undefined, 'Issued')}
-          className="p-4 rounded-2xl bg-gradient-to-br from-cyan-50/95 via-cyan-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-cyan-100/80 dark:border-slate-800 flex items-center justify-between gap-2 shadow-sm cursor-pointer hover:shadow-md transition-all group"
+          className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm active:border-[var(--primary-color)] cursor-pointer"
           title="Click to view uniform distribution"
         >
-          <div>
-            <span className="text-[10px] uppercase font-extrabold text-slate-500 tracking-wider">Issued Units</span>
-            <h3 className="text-xl font-extrabold text-[#172334] dark:text-white mt-1">{issuedUnitsCount} Units</h3>
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Issued Units</p>
+            <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate">{issuedUnitsCount} Units</p>
           </div>
-          <div className="w-10 h-10 rounded-2xl bg-cyan-500 text-white shadow-md shadow-cyan-500/20 flex items-center justify-center shrink-0">
-            <UserCheck className="w-4 h-4" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400 border border-cyan-200/70 dark:border-cyan-800">
+            <UserCheck className="h-4 w-4" />
           </div>
-        </div>
+        </button>
 
         {/* Card 4: Returned Items */}
-        <div 
+        <button
+          type="button"
           onClick={() => onNavigate?.('student-uniform', undefined, undefined, 'Returned')}
-          className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50/95 via-indigo-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-indigo-100/80 dark:border-slate-800 flex items-center justify-between gap-2 shadow-sm cursor-pointer hover:shadow-md transition-all group"
+          className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm active:border-[var(--primary-color)] cursor-pointer"
           title="Click to view returned items"
         >
-          <div>
-            <span className="text-[10px] uppercase font-extrabold text-slate-500 tracking-wider">Returned Items</span>
-            <h3 className="text-xl font-extrabold text-[#172334] dark:text-white mt-1">{returnedItemsCount} Items</h3>
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Returned Items</p>
+            <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate">{returnedItemsCount} Items</p>
           </div>
-          <div className="w-10 h-10 rounded-2xl bg-indigo-500 text-white shadow-md shadow-indigo-500/20 flex items-center justify-center shrink-0">
-            <RotateCcw className="w-4 h-4" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-800">
+            <RotateCcw className="h-4 w-4" />
           </div>
-        </div>
+        </button>
 
         {/* Card 5: Low Stock */}
-        <div 
+        <button
+          type="button"
           onClick={() => onNavigate?.('masters', 'inventory', undefined, 'Low Stock')}
-          className="p-4 rounded-2xl bg-gradient-to-br from-amber-50/95 via-amber-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-amber-100/80 dark:border-slate-800 flex items-center justify-between gap-2 shadow-sm cursor-pointer hover:shadow-md transition-all group"
+          className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm active:border-[var(--primary-color)] cursor-pointer"
           title="Click to view low stock inventory"
         >
-          <div>
-            <span className="text-[10px] uppercase font-extrabold text-slate-500 tracking-wider">Low Stock</span>
-            <h3 className="text-xl font-extrabold text-[#172334] dark:text-white mt-1">{lowStockCount} Items</h3>
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Low Stock</p>
+            <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate">{lowStockCount} Items</p>
           </div>
-          <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white shadow-md shadow-amber-500/20 flex items-center justify-center shrink-0">
-            <AlertTriangle className="w-4 h-4" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/70 dark:border-amber-800">
+            <AlertTriangle className="h-4 w-4" />
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Visual Analytics */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Low Stock Alerts */}
-        <div className="glass-card p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
-            <h4 className="font-extrabold text-xs text-slate-900 dark:text-white flex items-center gap-1.5">
+        <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-500" /> Low Stock Alerts
             </h4>
-            <span className="text-[10px] text-amber-700 dark:text-amber-300 font-bold bg-amber-50 dark:bg-amber-950/40 border border-amber-200/60 dark:border-amber-900/50 px-2.5 py-0.5 rounded-full">
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200/60 dark:border-amber-900/50 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
               Stock Level
             </span>
           </div>
@@ -394,12 +404,12 @@ export const UniformDashboardView: React.FC<UniformDashboardViewProps> = ({ onNa
         </div>
 
         {/* Category distribution */}
-        <div className="glass-card p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
-            <h4 className="font-extrabold text-xs text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Package className="w-4 h-4 text-sky-500" /> Category-wise Stock Distribution
+        <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Package className="w-4 h-4 text-[var(--primary-color)]" /> Category-wise Stock Distribution
             </h4>
-            <span className="text-[10px] text-sky-600 font-bold bg-sky-50 dark:bg-sky-950/40 px-2.5 py-0.5 rounded-full">Inventory Share</span>
+            <span className="px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 border border-sky-200/80 dark:border-sky-800 text-[11px] font-semibold text-sky-700 dark:text-sky-300">Inventory Share</span>
           </div>
 
           <div className="space-y-3 max-h-80 overflow-y-auto pr-2 custom-scrollbar">
@@ -427,11 +437,11 @@ export const UniformDashboardView: React.FC<UniformDashboardViewProps> = ({ onNa
       </div>
 
       {/* Recent Student Distribution & Returns Activity Table */}
-      <div className="glass-card p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+      <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
           <div>
-            <h3 className="text-xs font-extrabold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-              <UserCheck className="w-4 h-4 text-sky-500" />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-[var(--primary-color)]" />
               Recent Distribution & Returns Activity
             </h3>
           </div>

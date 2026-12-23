@@ -168,7 +168,7 @@ export const TransportContainerView: React.FC<TransportContainerViewProps> = ({ 
         return <TransportMastersView initialTab={sectionSeedTab || 'routes'} />;
       case 'operations':
         return (
-          <div className="space-y-5 animate-in fade-in">
+          <div className="space-y-3.5 animate-in fade-in">
             <TransportScrollableTabs
               tabs={OPERATION_TABS}
               activeId={activeOperationTab}
@@ -200,7 +200,7 @@ export const TransportContainerView: React.FC<TransportContainerViewProps> = ({ 
   };
 
   return (
-    <div className="space-y-4 animate-in fade-in">
+    <div className="space-y-3.5 animate-in fade-in">
       {renderTabContent()}
     </div>
   );

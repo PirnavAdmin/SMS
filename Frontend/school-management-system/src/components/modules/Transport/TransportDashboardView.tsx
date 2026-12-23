@@ -241,163 +241,198 @@ export const TransportDashboardView: React.FC<TransportDashboardViewProps> = ({ 
   return (
     <div className="space-y-6 animate-in fade-in">
       {/* Header */}
-      <div>
-        <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
-          <TrendingUp className="w-6 h-6 text-sky-500" /> Transport Dashboard
-        </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200/60 dark:border-slate-800 bg-gradient-to-r from-sky-50/70 to-white dark:from-slate-900 dark:to-slate-900 px-4 py-2.5">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-color)] text-white shadow-sm">
+            <TrendingUp className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900 dark:text-white">
+              Transport Dashboard
+            </h1>
+          </div>
         </div>
+        {onNavigateToSection && (
+          <button
+            onClick={() => onNavigateToSection('operations')}
+            className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary-color)] hover:brightness-110 active:scale-[0.98] text-white px-4 py-2 text-xs font-semibold shadow-sm cursor-pointer transition shrink-0"
+          >
+            <span>Open Transport Operations</span> <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
 
       {/* Expiry Warning Alerts Banner */}
       {(expiringVehicleDocs > 0 || expiringDriverLicenses > 0) && (
-        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-900 flex items-center justify-between text-xs text-amber-900 dark:text-amber-200 shadow-sm">
+        <div className="p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200 shadow-xs">
           <div className="flex items-center gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+            <div className="p-2 rounded-lg bg-amber-100 dark:bg-amber-900/60 text-amber-600 shrink-0">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
             <div>
-              <span className="font-bold block text-sm">Regulatory Compliance Warning</span>
-              <span>{expiringVehicleDocs} vehicle document(s) and {expiringDriverLicenses} driver license(s) expiring within 30 days!</span>
+              <span className="font-bold block text-xs">Regulatory Compliance Warning</span>
+              <span className="text-[11px]">{expiringVehicleDocs} vehicle document(s) and {expiringDriverLicenses} driver license(s) expiring within 30 days!</span>
             </div>
           </div>
-          <span className="px-3 py-1 rounded-xl bg-amber-200 text-amber-900 font-extrabold text-[11px]">Action Required</span>
+          <span className="px-2.5 py-1 rounded-md bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-200 font-bold text-[10px] self-start sm:self-auto">Action Required</span>
         </div>
       )}
 
-      {/* 8 EXACT ENTERPRISE SUMMARY CARDS GRID */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* TOP 8 EXECUTIVE KPI METRICS GRID */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {/* Card 1: Total Vehicles */}
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-sky-50/95 via-sky-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-sky-100/80 dark:border-slate-800 flex items-center justify-between shadow-sm">
-          <div>
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Vehicles</span>
-            <h3 className="text-2xl font-extrabold text-[#172334] dark:text-white mt-1">{totalVehicles}</h3>
-            <span className="text-[11px] font-semibold text-emerald-600">{activeVehicles} Active</span>
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Total Vehicles</p>
+            <div className="mt-0.5 flex items-baseline gap-2">
+              <p className="text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{totalVehicles}</p>
+              <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 truncate">{activeVehicles} Active</span>
+            </div>
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-[#087bae] text-white shadow-md shadow-sky-500/20 flex items-center justify-center shrink-0">
-            <Bus className="w-5 h-5" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 dark:bg-sky-950/60 text-[var(--primary-color)] border border-sky-200/70 dark:border-sky-800">
+            <Bus className="h-4 w-4" />
           </div>
         </div>
 
         {/* Card 2: Active Routes */}
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50/95 via-emerald-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-emerald-100/80 dark:border-slate-800 flex items-center justify-between shadow-sm">
-          <div>
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Active Routes</span>
-            <h3 className="text-2xl font-extrabold text-[#172334] dark:text-white mt-1">{activeRoutes}</h3>
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Active Routes</p>
+            <div className="mt-0.5 flex items-baseline gap-2">
+              <p className="text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{activeRoutes}</p>
+              <span className="text-[10px] font-semibold text-slate-400 truncate">Configured</span>
+            </div>
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-500/20 flex items-center justify-center shrink-0">
-            <RouteIcon className="w-5 h-5" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 dark:bg-sky-950/60 text-[var(--primary-color)] border border-sky-200/70 dark:border-sky-800">
+            <RouteIcon className="h-4 w-4" />
           </div>
         </div>
 
         {/* Card 3: Total Drivers */}
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-cyan-50/95 via-cyan-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-cyan-100/80 dark:border-slate-800 flex items-center justify-between shadow-sm">
-          <div>
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Drivers</span>
-            <h3 className="text-2xl font-extrabold text-[#172334] dark:text-white mt-1">{totalDrivers}</h3>
-            <span className="text-[11px] font-semibold text-cyan-700">{activeDrivers} Active</span>
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Total Drivers</p>
+            <div className="mt-0.5 flex items-baseline gap-2">
+              <p className="text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{totalDrivers}</p>
+              <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 truncate">{activeDrivers} Active</span>
+            </div>
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-cyan-500 text-white shadow-md shadow-cyan-500/20 flex items-center justify-center shrink-0">
-            <Users className="w-5 h-5" />
-          </div>
-        </div>
-
-        {/* Card 4: Total Bus Attendants */}
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50/95 via-indigo-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-indigo-100/80 dark:border-slate-800 flex items-center justify-between shadow-sm">
-          <div>
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Bus Attendants</span>
-            <h3 className="text-2xl font-extrabold text-[#172334] dark:text-white mt-1">{totalBusAttendants}</h3>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-indigo-500 text-white shadow-md shadow-indigo-500/20 flex items-center justify-center shrink-0">
-            <UserCheck className="w-5 h-5" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-800">
+            <Users className="h-4 w-4" />
           </div>
         </div>
 
-        {/* Card 5: Students Using Transport */}
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-teal-50/95 via-teal-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-teal-100/80 dark:border-slate-800 flex items-center justify-between shadow-sm">
-          <div>
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Transport Students</span>
-            <h3 className="text-2xl font-extrabold text-[#172334] dark:text-white mt-1">{totalTransportStudents}</h3>
+        {/* Card 4: Bus Attendants */}
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Bus Attendants</p>
+            <div className="mt-0.5 flex items-baseline gap-2">
+              <p className="text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{totalBusAttendants}</p>
+              <span className="text-[10px] font-semibold text-slate-400 truncate">Assigned</span>
+            </div>
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-teal-600 text-white shadow-md shadow-teal-500/20 flex items-center justify-center shrink-0">
-            <CheckCircle className="w-5 h-5" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/70 dark:border-amber-800">
+            <UserCheck className="h-4 w-4" />
+          </div>
+        </div>
+
+        {/* Card 5: Transport Students */}
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Transport Students</p>
+            <div className="mt-0.5 flex items-baseline gap-2">
+              <p className="text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{totalTransportStudents}</p>
+              <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 truncate">Enrolled</span>
+            </div>
+          </div>
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800">
+            <CheckCircle className="h-4 w-4" />
           </div>
         </div>
 
         {/* Card 6: Vehicles Under Maintenance */}
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50/95 via-amber-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-amber-100/80 dark:border-slate-800 flex items-center justify-between shadow-sm">
-          <div>
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Under Maintenance</span>
-            <h3 className="text-2xl font-extrabold text-[#172334] dark:text-white mt-1">{vehiclesUnderMaintenance}</h3>
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Under Maintenance</p>
+            <div className="mt-0.5 flex items-baseline gap-2">
+              <p className="text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{vehiclesUnderMaintenance}</p>
+              <span className="text-[10px] font-semibold text-slate-400 truncate">In Service</span>
+            </div>
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-amber-500 text-white shadow-md shadow-amber-500/20 flex items-center justify-center shrink-0">
-            <Wrench className="w-5 h-5" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 border border-purple-200/70 dark:border-purple-800">
+            <Wrench className="h-4 w-4" />
           </div>
         </div>
 
         {/* Card 7: Expiring Vehicle Documents */}
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-rose-50/95 via-rose-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-rose-100/80 dark:border-slate-800 flex items-center justify-between shadow-sm">
-          <div>
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Expiring Vehicle Docs</span>
-            <h3 className="text-2xl font-extrabold text-[#172334] dark:text-white mt-1">{expiringVehicleDocs}</h3>
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Expiring Vehicle Docs</p>
+            <div className="mt-0.5 flex items-baseline gap-2">
+              <p className="text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{expiringVehicleDocs}</p>
+              <span className={`text-[10px] font-semibold truncate ${
+                expiringVehicleDocs > 0
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-emerald-600 dark:text-emerald-400'
+              }`}>
+                {expiringVehicleDocs > 0 ? 'Action' : 'Clear'}
+              </span>
+            </div>
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-rose-500 text-white shadow-md shadow-rose-500/20 flex items-center justify-center shrink-0">
-            <FileText className="w-5 h-5" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800">
+            <FileText className="h-4 w-4" />
           </div>
         </div>
 
         {/* Card 8: Expiring Driver Licenses */}
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-violet-50/95 via-violet-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-violet-100/80 dark:border-slate-800 flex items-center justify-between shadow-sm">
-          <div>
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Expiring Licenses</span>
-            <h3 className="text-2xl font-extrabold text-[#172334] dark:text-white mt-1">{expiringDriverLicenses}</h3>
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Expiring Licenses</p>
+            <div className="mt-0.5 flex items-baseline gap-2">
+              <p className="text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{expiringDriverLicenses}</p>
+              <span className="text-[10px] font-semibold text-slate-400 truncate">30 Days</span>
+            </div>
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-violet-500 text-white shadow-md shadow-violet-500/20 flex items-center justify-center shrink-0">
-            <AlertCircle className="w-5 h-5" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800">
+            <AlertCircle className="h-4 w-4" />
           </div>
         </div>
       </div>
 
       {/* TODAY'S TRIPS WIDGET */}
-      <div className="glass-card p-6 rounded-3xl space-y-5 border border-slate-200/80 dark:border-slate-800">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
-              <Navigation className="w-5 h-5 text-sky-500" /> Today's Transport Status
-            </h3>
-          </div>
-
-          {onNavigateToSection && (
-            <button
-              onClick={() => onNavigateToSection('operations')}
-              className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-2 transition-all shadow-md shrink-0"
-            >
-              <span>Open Transport Operations</span> <ArrowRight className="w-4 h-4" />
-            </button>
-          )}
+      <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 shadow-xs">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Navigation className="w-4 h-4 text-[var(--primary-color)]" />
+            Today's Transport Status
+          </h3>
         </div>
 
         {/* Metrics Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
-          <div className="p-3 rounded-2xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800">
-            <span className="text-[10px] font-bold uppercase text-sky-600 dark:text-sky-400 block">Active Vehicles</span>
-            <p className="text-xl font-black text-sky-700 dark:text-sky-300 font-mono mt-0.5">{activeVehicles}</p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 hover:border-[var(--primary-color)] transition">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Active Vehicles</p>
+            <p className="mt-0.5 text-lg font-extrabold text-sky-600 dark:text-sky-400 leading-tight">{activeVehicles}</p>
           </div>
-          <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800">
-            <span className="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400 block">Morning Running</span>
-            <p className="text-xl font-black text-emerald-700 dark:text-emerald-300 font-mono mt-0.5">{morningTripsRunning}</p>
+          <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 hover:border-[var(--primary-color)] transition">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Morning Running</p>
+            <p className="mt-0.5 text-lg font-extrabold text-emerald-600 dark:text-emerald-400 leading-tight">{morningTripsRunning}</p>
           </div>
-          <div className="p-3 rounded-2xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800">
-            <span className="text-[10px] font-bold uppercase text-sky-600 dark:text-sky-400 block">Morning Completed</span>
-            <p className="text-xl font-black text-sky-700 dark:text-sky-300 font-mono mt-0.5">{morningTripsCompleted}</p>
+          <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 hover:border-[var(--primary-color)] transition">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Morning Completed</p>
+            <p className="mt-0.5 text-lg font-extrabold text-indigo-600 dark:text-indigo-400 leading-tight">{morningTripsCompleted}</p>
           </div>
-          <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800">
-            <span className="text-[10px] font-bold uppercase text-amber-600 dark:text-amber-400 block">Evening Pending</span>
-            <p className="text-xl font-black text-amber-700 dark:text-amber-300 font-mono mt-0.5">{eveningTripsPending}</p>
+          <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 hover:border-[var(--primary-color)] transition">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Evening Pending</p>
+            <p className="mt-0.5 text-lg font-extrabold text-amber-600 dark:text-amber-400 leading-tight">{eveningTripsPending}</p>
           </div>
-          <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-            <span className="text-[10px] font-bold uppercase text-slate-500 block">Delayed Trips</span>
-            <p className="text-xl font-black text-slate-900 dark:text-white font-mono mt-0.5">{delayedTrips}</p>
+          <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 hover:border-[var(--primary-color)] transition">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Delayed Trips</p>
+            <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{delayedTrips}</p>
           </div>
-          <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800">
-            <span className="text-[10px] font-bold uppercase text-rose-600 dark:text-rose-400 block">Under Maintenance</span>
-            <p className="text-xl font-black text-rose-700 dark:text-rose-300 font-mono mt-0.5">{vehiclesUnderMaintenance}</p>
+          <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 hover:border-[var(--primary-color)] transition">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Under Maintenance</p>
+            <p className="mt-0.5 text-lg font-extrabold text-rose-600 dark:text-rose-400 leading-tight">{vehiclesUnderMaintenance}</p>
           </div>
         </div>
 
@@ -407,15 +442,15 @@ export const TransportDashboardView: React.FC<TransportDashboardViewProps> = ({ 
             <div
               key={a.id}
               onClick={() => handleOpenTripDetails(a)}
-              className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 hover:border-sky-500 transition-all cursor-pointer flex items-center justify-between gap-3 group"
+              className="p-3.5 rounded-xl bg-slate-50/60 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 hover:border-[var(--primary-color)] transition cursor-pointer flex items-center justify-between gap-3 group shadow-xs"
             >
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs font-black text-sky-600 dark:text-sky-400 group-hover:underline">{a.vehicleNumber}</span>
-                  <span className="text-xs font-bold text-slate-900 dark:text-white">{a.routeName}</span>
+                  <span className="font-mono text-xs font-bold text-sky-600 dark:text-sky-400 group-hover:underline">{a.vehicleNumber}</span>
+                  <span className="text-xs font-bold text-slate-900 dark:text-white truncate">{a.routeName}</span>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Driver: <strong className="text-sky-600">{a.driverName}</strong> • Attendant: <strong className="text-emerald-600">{a.attendantName || 'Unassigned'}</strong>
+                <p className="text-[11px] text-slate-500 mt-1 truncate">
+                  Driver: <strong className="text-sky-600 dark:text-sky-400">{a.driverName}</strong> • Attendant: <strong className="text-emerald-600">{a.attendantName || 'Unassigned'}</strong>
                 </p>
               </div>
 
@@ -424,7 +459,7 @@ export const TransportDashboardView: React.FC<TransportDashboardViewProps> = ({ 
                   e.stopPropagation();
                   handleOpenTripDetails(a);
                 }}
-                className="px-3 py-1.5 rounded-xl bg-sky-100 hover:bg-sky-600 hover:text-white text-sky-800 dark:bg-sky-950 dark:text-sky-300 text-xs font-bold transition-all shrink-0 flex items-center gap-1"
+                className="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-[var(--primary-color)] hover:text-white text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 text-xs font-semibold transition shrink-0 flex items-center gap-1 cursor-pointer"
               >
                 <Eye className="w-3.5 h-3.5" /> Details
               </button>
@@ -434,26 +469,31 @@ export const TransportDashboardView: React.FC<TransportDashboardViewProps> = ({ 
       </div>
 
       {/* Visual Graphs & Occupancy Summary */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Vehicle Occupancy Progress */}
-        <div className="glass-card p-6 rounded-3xl space-y-4 border border-slate-200/80 dark:border-slate-800">
-          <h3 className="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
-            <BarChart2 className="w-5 h-5 text-sky-500" /> Vehicle Seat Occupancy Matrix
-          </h3>
+        <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 shadow-xs">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <BarChart2 className="w-4 h-4 text-[var(--primary-color)]" /> Vehicle Seat Occupancy Matrix
+            </h3>
+            <span className="px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 border border-sky-200/80 dark:border-sky-800 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+              {capacityUtilizationPct}% Overall
+            </span>
+          </div>
           <div className="space-y-3">
             {vehicleMasters.map(v => {
               const cap = checkVehicleCapacity(v.id);
               const pct = cap.totalCapacity > 0 ? Math.min(100, Math.round((cap.assignedCount / cap.totalCapacity) * 100)) : 0;
 
               return (
-                <div key={v.id} className="space-y-1">
+                <div key={v.id} className="space-y-1.5">
                   <div className="flex justify-between text-xs font-bold">
                     <span className="text-slate-900 dark:text-white">{v.vehicleNumber} ({v.vehicleType})</span>
-                    <span className="text-slate-500">{cap.assignedCount} / {cap.totalCapacity} Seats ({pct}%)</span>
+                    <span className="font-mono text-sky-600 dark:text-sky-400 text-[11px]">{cap.assignedCount} / {cap.totalCapacity} Seats ({pct}%)</span>
                   </div>
                   <div className="w-full bg-slate-100 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
                     <div
-                      className={`h-full rounded-full transition-all duration-500 ${pct >= 100 ? 'bg-rose-500' : 'bg-sky-500'}`}
+                      className={`h-full rounded-full transition-all duration-500 ${pct >= 100 ? 'bg-rose-500' : 'bg-gradient-to-r from-sky-500 to-indigo-600'}`}
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -464,23 +504,28 @@ export const TransportDashboardView: React.FC<TransportDashboardViewProps> = ({ 
         </div>
 
         {/* Route-wise Student Distribution */}
-        <div className="glass-card p-6 rounded-3xl space-y-4 border border-slate-200/80 dark:border-slate-800">
-          <h3 className="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
-            <PieChart className="w-5 h-5 text-sky-500" /> Route-wise Student Distribution
-          </h3>
-          <div className="space-y-3">
+        <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 shadow-xs">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <PieChart className="w-4 h-4 text-[var(--primary-color)]" /> Route-wise Student Distribution
+            </h3>
+            <span className="px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 border border-sky-200/80 dark:border-sky-800 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+              {routeMasters.length} Routes
+            </span>
+          </div>
+          <div className="space-y-2.5">
             {routeMasters.map(r => {
               const routeStudents = dynamicTransportStudents.filter(s =>
                 (s.routeId && String(s.routeId) === String(r.id)) ||
                 (s.routeName && (s.routeName.trim().toLowerCase() === r.routeName.trim().toLowerCase() || s.routeName.trim().toLowerCase() === (r.routeCode || '').trim().toLowerCase()))
               ).length;
               return (
-                <div key={r.id} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between text-xs">
+                <div key={r.id} className="p-3 rounded-xl bg-slate-50/60 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 hover:border-[var(--primary-color)] transition flex items-center justify-between text-xs shadow-xs">
                   <div>
                     <p className="font-bold text-slate-900 dark:text-white">{r.routeName}</p>
-                    <p className="text-[10px] text-slate-400">{r.routeCode} • {r.totalDistanceKm} KM</p>
+                    <p className="text-[10px] font-mono text-slate-400 font-semibold">{r.routeCode} • {r.totalDistanceKm} KM</p>
                   </div>
-                  <span className="px-3 py-1 rounded-xl bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300 font-extrabold">
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-200/80 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800">
                     {routeStudents} Students
                   </span>
                 </div>

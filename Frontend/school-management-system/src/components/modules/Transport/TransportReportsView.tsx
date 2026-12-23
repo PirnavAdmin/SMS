@@ -424,11 +424,11 @@ export const TransportReportsView: React.FC<TransportReportsViewProps> = ({ init
   const showVehicleFilter = ['trip-reports', 'vehicle-reports', 'student-transport-reports', 'maintenance-reports'].includes(selectedReport);
 
   return (
-    <div className="space-y-6 animate-in fade-in pb-12">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 no-print">
+    <div className="space-y-3.5 animate-in fade-in pb-12">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/60 dark:border-slate-800 pb-2 no-print">
         <div>
-          <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
-            <FileSpreadsheet className="w-6 h-6 text-sky-500" /> Transport Reports
+          <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+            <FileSpreadsheet className="w-5 h-5 text-sky-500" /> Transport Reports
           </h2>
         </div>
 
@@ -533,14 +533,27 @@ export const TransportReportsView: React.FC<TransportReportsViewProps> = ({ init
       </div>
 
       {selectedReport === 'transport-dashboard-report' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 no-print">
-          {filteredRows.map(row => (
-            <div key={row.Metric as string} className="glass-card p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{row.Metric}</p>
-              <p className="mt-2 text-2xl font-black text-slate-900 dark:text-white">{row.Value}</p>
-              <p className="mt-1 text-xs font-semibold text-sky-600 dark:text-sky-400">{row.Status}</p>
-            </div>
-          ))}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 no-print">
+          {filteredRows.map((row, idx) => {
+            const palette = [
+              { label: 'text-slate-500', value: 'text-slate-900 dark:text-white', badge: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60' },
+              { label: 'text-sky-600 dark:text-sky-400', value: 'text-sky-600 dark:text-sky-400', badge: 'text-sky-600 bg-sky-50 dark:bg-sky-950/60' },
+              { label: 'text-indigo-600 dark:text-indigo-400', value: 'text-indigo-600 dark:text-indigo-400', badge: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/60' },
+              { label: 'text-emerald-600 dark:text-emerald-400', value: 'text-emerald-600 dark:text-emerald-400', badge: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60' },
+              { label: 'text-amber-600 dark:text-amber-400', value: 'text-amber-600 dark:text-amber-400', badge: 'text-amber-600 bg-amber-50 dark:bg-amber-950/60' },
+              { label: 'text-rose-600 dark:text-rose-400', value: 'text-rose-600 dark:text-rose-400', badge: 'text-rose-600 bg-rose-50 dark:bg-rose-950/60' }
+            ];
+            const style = palette[idx % palette.length];
+            return (
+              <div key={row.Metric as string} className="glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2 shadow-sm hover:shadow-md transition-all">
+                <p className={`text-[10px] font-extrabold uppercase tracking-wider ${style.label}`}>{row.Metric}</p>
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className={`text-2xl font-black font-mono ${style.value}`}>{row.Value}</p>
+                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${style.badge}`}>{row.Status}</span>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 

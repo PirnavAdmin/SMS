@@ -685,20 +685,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
         <div className="space-y-6 animate-in fade-in">
           {/* Operational Quick Actions Banner - Shown ONLY in Librarian Panel */}
           {!isReadOnlyAccess && (
-            <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-brand-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                  <BookOpen className="w-4 h-4 text-sky-600 dark:text-sky-400" /> Library Overview
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-[var(--primary-color)]" /> Library Overview
                 </h3>
               </div>
               <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                <button onClick={() => switchTab('phase2', 'issue')} className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs shadow-xs transition-all flex items-center gap-1.5 cursor-pointer">
+                <button onClick={() => switchTab('phase2', 'issue')} className="px-3.5 py-2 rounded-lg bg-[var(--primary-color)] hover:brightness-110 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer">
                   <Plus className="w-4 h-4" /> Issue Book
                 </button>
-                <button onClick={() => switchTab('phase2', 'return')} className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-slate-700 transition-all flex items-center gap-1.5 cursor-pointer">
+                <button onClick={() => switchTab('phase2', 'return')} className="px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-xs border border-slate-200 dark:border-slate-700 transition flex items-center gap-1.5 cursor-pointer">
                   <RotateCcw className="w-4 h-4" /> Return Book
                 </button>
-                <button onClick={() => switchTab('phase3', 'fines')} className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs transition-all flex items-center gap-1.5 cursor-pointer">
+                <button onClick={() => switchTab('phase3', 'fines')} className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer">
                   <IndianRupee className="w-4 h-4" /> Manage Fines
                 </button>
               </div>
@@ -706,58 +706,85 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
           )}
 
           {/* KPI Stat Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-            <div className="glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
-              <span className="text-[10px] font-extrabold uppercase text-slate-500">Total Books</span>
-              <p className="text-2xl font-black text-slate-900 dark:text-white font-mono">{totalBooksCount}</p>
-              <span className="text-[10px] text-sky-600 font-bold">In Catalog</span>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm" title="In Catalog">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Total Books</p>
+                <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate">{totalBooksCount}</p>
+              </div>
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 dark:bg-sky-950/60 text-[var(--primary-color)] border border-sky-200/70 dark:border-sky-800">
+                <BookOpen className="h-4 w-4" />
+              </div>
             </div>
 
-            <div className="glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
-              <span className="text-[10px] font-extrabold uppercase text-emerald-600">Available</span>
-              <p className="text-2xl font-black text-emerald-600 font-mono">{availableCopiesCount}</p>
-              <span className="text-[10px] text-slate-400 font-semibold">On Shelves</span>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm" title="On Shelves">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Available</p>
+                <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate">{availableCopiesCount}</p>
+              </div>
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800">
+                <CheckCircle2 className="h-4 w-4" />
+              </div>
             </div>
 
-            <div className="glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
-              <span className="text-[10px] font-extrabold uppercase text-sky-600">Active Issues</span>
-              <p className="text-2xl font-black text-sky-600 font-mono">{issuedBooksCount}</p>
-              <span className="text-[10px] text-sky-600 font-semibold">Borrowed</span>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm" title="Borrowed">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Active Issues</p>
+                <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate">{issuedBooksCount}</p>
+              </div>
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 dark:bg-sky-950/60 text-[var(--primary-color)] border border-sky-200/70 dark:border-sky-800">
+                <Clock className="h-4 w-4" />
+              </div>
             </div>
 
-            <div className="glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
-              <span className="text-[10px] font-extrabold uppercase text-rose-600">Overdue</span>
-              <p className="text-2xl font-black text-rose-600 font-mono">{overdueCount}</p>
-              <span className="text-[10px] text-rose-500 font-semibold">Late Returns</span>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm" title="Late Returns">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Overdue</p>
+                <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate">{overdueCount}</p>
+              </div>
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800">
+                <AlertTriangle className="h-4 w-4" />
+              </div>
             </div>
 
-            <div className="glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
-              <span className="text-[10px] font-extrabold uppercase text-purple-600">Active Members</span>
-              <p className="text-2xl font-black text-purple-600 font-mono">{mergedMembersList.length}</p>
-              <span className="text-[10px] text-purple-500 font-semibold">Students & Staff</span>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm" title="Students & Staff">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Active Members</p>
+                <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate">{mergedMembersList.length}</p>
+              </div>
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 border border-purple-200/70 dark:border-purple-800">
+                <Users className="h-4 w-4" />
+              </div>
             </div>
 
-            <div className="glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
-              <span className="text-[10px] font-extrabold uppercase text-emerald-600">Fines Collected</span>
-              <p className="text-lg font-black text-emerald-600 font-mono">{formatCurrency(totalFinesCollected)}</p>
-              <span className="text-[10px] text-amber-500 font-bold">Pending: {formatCurrency(pendingFinesTotal)}</span>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm" title={`Pending: ${formatCurrency(pendingFinesTotal)}`}>
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Fines Collected</p>
+                <div className="mt-0.5 flex items-baseline gap-1.5 min-w-0">
+                  <p className="text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate">{formatCurrency(totalFinesCollected)}</p>
+                  <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 truncate hidden sm:inline">({formatCurrency(pendingFinesTotal)} due)</span>
+                </div>
+              </div>
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/70 dark:border-amber-800">
+                <IndianRupee className="h-4 w-4" />
+              </div>
             </div>
           </div>
 
           {/* Quick Overview Grid: Categories & Recent Issues */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="glass-card p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-                <h4 className="text-xs font-black uppercase text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-sky-500" /> Book Categories
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-[var(--primary-color)]" /> Book Categories
                 </h4>
-                <button onClick={() => switchTab('phase1', 'categories')} className="text-[11px] font-bold text-sky-600 hover:underline">View All</button>
+                <button onClick={() => switchTab('phase1', 'categories')} className="text-xs font-semibold text-[var(--primary-color)] hover:underline cursor-pointer">View All</button>
               </div>
               <div className="space-y-2">
                 {categories.map(cat => (
-                  <div key={cat.id} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs">
+                  <div key={cat.id} className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 text-xs">
                     <span className="font-bold text-slate-800 dark:text-slate-200">{cat.name} ({cat.code})</span>
-                    <span className="font-mono font-black text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950 px-2 py-0.5 rounded-md">
+                    <span className="font-mono font-semibold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200/70 dark:border-sky-800 px-2 py-0.5 rounded-full text-[11px]">
                       {books.filter(b => b.category === cat.name).reduce((acc, b) => acc + (b.totalCopies || 0), 0) || cat.totalBooksCount || 0} Copies
                     </span>
                   </div>
@@ -765,21 +792,21 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
               </div>
             </div>
 
-            <div className="glass-card p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-                <h4 className="text-xs font-black uppercase text-slate-700 dark:text-slate-300 flex items-center gap-2">
+            <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <Clock className="w-4 h-4 text-amber-500" /> Recent Book Transactions
                 </h4>
-                <button onClick={() => switchTab('phase4', 'issue-reports')} className="text-[11px] font-bold text-sky-600 hover:underline">View Audit Log</button>
+                <button onClick={() => switchTab('phase4', 'issue-reports')} className="text-xs font-semibold text-[var(--primary-color)] hover:underline cursor-pointer">View Audit Log</button>
               </div>
               <div className="space-y-2">
                 {bookIssues.slice(0, 4).map(iss => (
-                  <div key={iss.id} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs">
+                  <div key={iss.id} className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 text-xs">
                     <div>
                       <p className="font-bold text-slate-900 dark:text-white">{iss.bookTitle}</p>
                       <p className="text-[10px] text-slate-400">Borrower: {iss.borrowerName} ({iss.borrowerRole})</p>
                     </div>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                       iss.status === 'Issued' ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300' :
                       iss.status === 'Overdue' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' :
                       'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
@@ -2538,19 +2565,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
   return (
     <div className="space-y-6 animate-in fade-in">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200/60 dark:border-slate-800 bg-gradient-to-r from-sky-50/70 to-white dark:from-slate-900 dark:to-slate-900 px-4 py-2.5">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-sky-100 dark:bg-sky-500/20 text-sky-600 dark:text-sky-400 rounded-xl border border-sky-200/80 dark:border-sky-800 shadow-xs flex items-center justify-center">
-            <BookOpen className="w-5 h-5" />
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-color)] text-white shadow-sm">
+            <BookOpen className="h-6 w-6" />
           </div>
           <div>
-            <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">Library</h2>
+            <h1 className="text-xl font-bold text-slate-900 dark:text-white">Library</h1>
           </div>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
           {isAdmin && isReadOnlyAccess && (
-            <div className="px-3.5 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 flex items-center gap-2 text-amber-800 dark:text-amber-300 font-extrabold text-xs shadow-xs">
+            <div className="px-3.5 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 flex items-center gap-2 text-amber-800 dark:text-amber-300 font-semibold text-xs shadow-xs">
               <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
               <span>Administrator Read-Only Mode (View Purpose Only)</span>
             </div>
@@ -2559,7 +2586,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ initialPhase = 'phase1
       </div>
 
       {/* Phase & Sub-tab Navigation Bar */}
-      <div className="glass-card p-3 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2.5 shadow-xs">
+      <div className="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2 shadow-xs">
         {/* Main Phase Selector */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-slate-100 dark:border-slate-800 pb-2">
           {navigationStructure.map(phase => {

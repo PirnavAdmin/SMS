@@ -186,7 +186,7 @@ export const HealthDashboardView: React.FC<{ onNavigateTab?: (tab: string) => vo
       value: kpis.totalInfirmaryVisits,
       icon: HeartPulse,
       cardBg: 'bg-gradient-to-br from-sky-50/95 via-sky-50/60 to-white border-sky-100/80',
-      badgeBg: 'bg-[#087bae] shadow-sky-500/20',
+      badgeBg: 'bg-[var(--primary-color)] shadow-sky-500/20',
       tab: 'health-visits',
     },
     {
@@ -256,21 +256,20 @@ export const HealthDashboardView: React.FC<{ onNavigateTab?: (tab: string) => vo
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((c) => (
           <button
             key={c.label}
             type="button"
             onClick={() => onNavigateTab?.(c.tab)}
-            className={`flex items-center justify-between rounded-xl border p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${c.cardBg}`}
+            className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${c.cardBg}`}
           >
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{c.label}</p>
-              <p className="mt-0.5 text-2xl font-extrabold text-[#172334]">{c.value}</p>
-              <p className="mt-0.5 text-xs font-medium text-slate-500">{c.sub}</p>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">{c.label}</p>
+              <p className="mt-0.5 text-xl font-extrabold text-[#172334] leading-tight">{c.value}</p>
             </div>
-            <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-md ${c.badgeBg}`}>
-              <c.icon className="h-5 w-5" />
+            <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white shadow-sm ${c.badgeBg}`}>
+              <c.icon className="h-4 w-4" />
             </div>
           </button>
         ))}
@@ -337,7 +336,7 @@ export const HealthDashboardView: React.FC<{ onNavigateTab?: (tab: string) => vo
                   <button
                     type="button"
                     onClick={() => openRxModal(a)}
-                    className="rounded-md bg-[#087bae] px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                    className="rounded-md bg-[var(--primary-color)] px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
                   >
                     Write / Upload Rx
                   </button>
@@ -466,7 +465,7 @@ export const HealthDashboardView: React.FC<{ onNavigateTab?: (tab: string) => vo
               <button
                 type="submit"
                 disabled={rxSaving}
-                className="rounded-lg bg-[#087bae] px-4 py-2 font-semibold text-white cursor-pointer disabled:opacity-60"
+                className="rounded-lg bg-[var(--primary-color)] px-4 py-2 font-semibold text-white cursor-pointer disabled:opacity-60"
               >
                 {rxSaving ? 'Saving...' : 'Save & Send Prescription'}
               </button>
@@ -668,7 +667,7 @@ export const InfirmaryVisitsView: React.FC = () => {
               type="button"
               onClick={() => { setFilterType(t); setPage(1); }}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
-                filterType === t ? 'bg-[#087bae] text-white' : 'bg-white border border-slate-200 text-slate-600'
+                filterType === t ? 'bg-[var(--primary-color)] text-white' : 'bg-white border border-slate-200 text-slate-600'
               }`}
             >
               {t}
@@ -678,7 +677,7 @@ export const InfirmaryVisitsView: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowCreate(true)}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#087bae] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#066591] cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary-color)] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#066591] cursor-pointer"
         >
           <Plus className="h-4 w-4" /> Register Medical Visit
         </button>
@@ -804,7 +803,7 @@ export const InfirmaryVisitsView: React.FC = () => {
                       type="button"
                       onClick={() => setForm({ ...form, complaintCategory: c })}
                       className={`rounded-full px-2.5 py-1 text-[11px] font-medium border cursor-pointer ${
-                        form.complaintCategory === c ? 'bg-[#087bae] text-white border-[#087bae]' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        form.complaintCategory === c ? 'bg-[var(--primary-color)] text-white border-[var(--primary-color)]' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
                       {c}
@@ -861,7 +860,7 @@ export const InfirmaryVisitsView: React.FC = () => {
             <input placeholder="Medicine Administered (if any)" value={form.medicineAdministered} onChange={(e) => setForm({ ...form, medicineAdministered: e.target.value })} className="w-full rounded-lg border border-slate-200 p-2 text-xs" />
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setShowCreate(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 cursor-pointer">Cancel</button>
-              <button type="submit" className="rounded-lg bg-[#087bae] px-4 py-2 text-xs font-semibold text-white cursor-pointer">Save Visit</button>
+              <button type="submit" className="rounded-lg bg-[var(--primary-color)] px-4 py-2 text-xs font-semibold text-white cursor-pointer">Save Visit</button>
             </div>
           </form>
         </div>
@@ -879,7 +878,7 @@ export const InfirmaryVisitsView: React.FC = () => {
             </div>
             <textarea value={commMessage} onChange={(e) => setCommMessage(e.target.value)} rows={3} className="w-full rounded-lg border border-slate-200 p-2.5 text-xs" />
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={handleSendChat} className="inline-flex items-center gap-1.5 rounded-lg bg-[#087bae] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer">
+              <button type="button" onClick={handleSendChat} className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary-color)] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer">
                 <MessageSquare className="h-3.5 w-3.5" /> Send Chat Message
               </button>
               <button type="button" onClick={() => handleStartCall('audio')} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-700 cursor-pointer">
@@ -1026,7 +1025,7 @@ export const StudentHealthProfilesView: React.FC = () => {
               type="button"
               onClick={() => openDetail(s.studentId)}
               className={`w-full rounded-xl border p-3 text-left transition cursor-pointer ${
-                selected?.student.studentId === s.studentId ? 'border-[#087bae] bg-sky-50/60' : 'border-slate-200 bg-white hover:border-sky-200'
+                selected?.student.studentId === s.studentId ? 'border-[var(--primary-color)] bg-sky-50/60' : 'border-slate-200 bg-white hover:border-sky-200'
               }`}
             >
               <div className="flex items-center justify-between">
@@ -1099,7 +1098,7 @@ export const StudentHealthProfilesView: React.FC = () => {
                   <input type="checkbox" checked={profileForm.shareSafetyAlertWithTeachers} onChange={(e) => setProfileForm({ ...profileForm, shareSafetyAlertWithTeachers: e.target.checked })} />
                   Share restricted classroom safety alert with teachers (minimum info only)
                 </label>
-                <button type="submit" className="rounded-lg bg-[#087bae] px-4 py-1.5 font-semibold text-white cursor-pointer">Save Profile</button>
+                <button type="submit" className="rounded-lg bg-[var(--primary-color)] px-4 py-1.5 font-semibold text-white cursor-pointer">Save Profile</button>
               </div>
             </form>
 
@@ -1258,7 +1257,7 @@ export const StaffHealthProfilesView: React.FC = () => {
               type="button"
               onClick={() => openDetail(s.staffId)}
               className={`w-full rounded-xl border p-3 text-left cursor-pointer ${
-                selected?.staff?.staffId === s.staffId ? 'border-[#087bae] bg-sky-50/60' : 'border-slate-200 bg-white'
+                selected?.staff?.staffId === s.staffId ? 'border-[var(--primary-color)] bg-sky-50/60' : 'border-slate-200 bg-white'
               }`}
             >
               <div className="flex justify-between text-sm font-semibold text-slate-900">
@@ -1324,7 +1323,7 @@ export const StaffHealthProfilesView: React.FC = () => {
               </div>
             )}
             <div className="flex justify-end">
-              <button type="submit" disabled={saving} className="rounded-lg bg-[#087bae] px-4 py-2 font-semibold text-white cursor-pointer disabled:opacity-60">
+              <button type="submit" disabled={saving} className="rounded-lg bg-[var(--primary-color)] px-4 py-2 font-semibold text-white cursor-pointer disabled:opacity-60">
                 {saving ? 'Saving...' : 'Save Staff Profile'}
               </button>
             </div>

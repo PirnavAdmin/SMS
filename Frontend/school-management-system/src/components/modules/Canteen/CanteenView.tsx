@@ -233,19 +233,19 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ initialTab, onTabChang
   const ActiveHeadingIcon = currentTabMeta.icon;
 
   return (
-    <div className="space-y-4 sm:space-y-5 animate-in fade-in">
+    <div className="space-y-6 animate-in fade-in">
       {/* Body Heading matching active Sidebar module */}
-      <div className={`${CANTEEN_UI.panel} flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <span className="w-9 h-9 rounded-2xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 border border-sky-200/70 dark:border-sky-800 flex items-center justify-center shrink-0">
-            <ActiveHeadingIcon className="w-5 h-5" />
-          </span>
-          <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200/60 dark:border-slate-800 bg-gradient-to-r from-sky-50/70 to-white dark:from-slate-900 dark:to-slate-900 px-4 py-2.5">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-color)] text-white shadow-sm">
+            <ActiveHeadingIcon className="h-6 w-6" />
+          </div>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white">
             {currentTabMeta.label}
           </h1>
 
           {isReadOnly && (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300 border border-sky-300 dark:border-sky-800">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950/70 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800">
               <Eye className="w-3.5 h-3.5" />
               Admin View-Only Access
             </span>
@@ -256,7 +256,7 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ initialTab, onTabChang
           <select
             value={selectedOutletId}
             onChange={(e) => setSelectedOutletId(e.target.value)}
-            className={CANTEEN_UI.filterSelect}
+            className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:border-[var(--primary-color)] focus:ring-2 focus:ring-[var(--primary-color)]/20 cursor-pointer transition"
           >
             <option value="ALL">All Canteen Outlets</option>
             {outlets.map((o) => (
@@ -264,8 +264,12 @@ export const CanteenView: React.FC<CanteenViewProps> = ({ initialTab, onTabChang
             ))}
           </select>
 
-          <button type="button" onClick={() => loadAll(false)} className={CANTEEN_UI.btnSecondary}>
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <button
+            type="button"
+            onClick={() => loadAll(false)}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-[var(--primary-color)] hover:text-[var(--primary-color)] active:ring-2 active:ring-[var(--primary-color)]/20 text-slate-700 dark:text-slate-200 px-3.5 py-2 text-xs font-semibold shadow-xs cursor-pointer transition"
+          >
+            <RefreshCw className={`h-4 w-4 text-[var(--primary-color)] ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
         </div>

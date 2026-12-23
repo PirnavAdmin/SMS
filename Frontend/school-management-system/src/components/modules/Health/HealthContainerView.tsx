@@ -98,9 +98,9 @@ export const HealthContainerView: React.FC<{
 
   return (
     <div className="space-y-2.5 p-1 sm:p-2">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-gradient-to-r from-[#f0f9ff] to-white px-3.5 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-gradient-to-r from-sky-50/70 to-white px-3.5 py-2.5">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#087bae] text-white shadow-sm">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--primary-color)] text-white shadow-sm">
             <HeartPulse className="h-6 w-6" />
           </div>
           <div>
@@ -119,7 +119,7 @@ export const HealthContainerView: React.FC<{
               onClick={() => switchTab(t.id)}
               className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                 activeTab === t.id
-                  ? 'bg-[#087bae] text-white shadow-sm'
+                  ? 'bg-[var(--primary-color)] text-white shadow-sm'
                   : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
