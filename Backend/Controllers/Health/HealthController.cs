@@ -293,17 +293,21 @@ public class HealthController : ControllerBase
     {
         if (_db.Database.IsRelational())
         {
-            await using var tx = await _db.Database.BeginTransactionAsync();
-            try
+            var strategy = _db.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
             {
-                await work();
-                await tx.CommitAsync();
-            }
-            catch
-            {
-                await tx.RollbackAsync();
-                throw;
-            }
+                await using var tx = await _db.Database.BeginTransactionAsync();
+                try
+                {
+                    await work();
+                    await tx.CommitAsync();
+                }
+                catch
+                {
+                    await tx.RollbackAsync();
+                    throw;
+                }
+            });
         }
         else
         {
