@@ -108,6 +108,26 @@ namespace SMS.Api.Services.Implementations
 
             // Reload to fetch participants navigation
             var reloaded = await _repository.GetWorkshopByIdAsync(workshop.WorkshopId);
+
+            // Persist a real notification record in system_notifications
+            try
+            {
+                var datePart = workshop.StartDate?.ToString("yyyy-MM-dd") ?? DateTime.UtcNow.ToString("yyyy-MM-dd");
+                var endPart = workshop.EndDate?.ToString("yyyy-MM-dd");
+                var dateRange = !string.IsNullOrEmpty(endPart) && endPart != datePart ? $"{datePart} to {endPart}" : datePart;
+                var participantCount = reloaded?.Participants?.Count ?? dto.ParticipantStaffIds?.Count ?? 0;
+                await _repository.AddSystemNotificationAsync(new SystemNotification
+                {
+                    Title = $"Workshop: {workshop.Title}",
+                    Message = $"{workshop.Category} on {dateRange} ({workshop.StartTime} - {workshop.EndTime}) at {workshop.Venue ?? "Campus"}. Target: {workshop.TargetRoleType ?? "All Staff"} ({participantCount} enrolled).",
+                    Type = "Info",
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow
+                });
+                await _repository.SaveChangesAsync();
+            }
+            catch { }
+
             return MapToWorkshopResponse(reloaded ?? workshop);
         }
 
@@ -218,6 +238,27 @@ namespace SMS.Api.Services.Implementations
             }
 
             var reloaded = await _repository.GetAssessmentByIdAsync(assessment.AssessmentId);
+
+            // Persist a real notification record in system_notifications when enabled
+            if (assessment.NotifyParticipants)
+            {
+                try
+                {
+                    var datePart = assessment.ScheduledDate?.ToString("yyyy-MM-dd") ?? DateTime.UtcNow.ToString("yyyy-MM-dd");
+                    var candidateCount = reloaded?.Candidates?.Count ?? dto.CandidateStaffIds?.Count ?? 0;
+                    await _repository.AddSystemNotificationAsync(new SystemNotification
+                    {
+                        Title = $"Assessment: {assessment.AssessmentName}",
+                        Message = $"{assessment.AssessmentType} on {datePart} ({assessment.StartTime ?? ""} - {assessment.EndTime ?? ""}) at {assessment.Venue ?? "Campus"}. Target: {assessment.EmployeeTypeFilter ?? "All Staff"} ({candidateCount} candidates).",
+                        Type = "Info",
+                        IsRead = false,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                    await _repository.SaveChangesAsync();
+                }
+                catch { }
+            }
+
             return MapToAssessmentResponse(reloaded ?? assessment);
         }
 
@@ -481,6 +522,8 @@ namespace SMS.Api.Services.Implementations
                 AssessmentId = c.AssessmentId,
                 StaffId = c.StaffId,
                 StaffName = c.Staff != null ? $"{c.Staff.FirstName} {c.Staff.LastName}".Trim() : "Staff Member",
+                StaffEmployeeId = c.Staff?.EmployeeId,
+                StaffEmail = c.Staff?.Email,
                 Status = c.Status,
                 Score = c.Score,
                 Grade = c.Grade,
@@ -499,6 +542,8 @@ namespace SMS.Api.Services.Implementations
                 WorkshopId = p.WorkshopId,
                 StaffId = p.StaffId,
                 StaffName = p.Staff != null ? $"{p.Staff.FirstName} {p.Staff.LastName}".Trim() : "Staff Member",
+                StaffEmployeeId = p.Staff?.EmployeeId,
+                StaffEmail = p.Staff?.Email,
                 RegistrationStatus = p.RegistrationStatus,
                 AssessmentScore = p.AssessmentScore,
                 CertificateIssued = p.CertificateIssued,
@@ -975,6 +1020,209 @@ namespace SMS.Api.Services.Implementations
                 CompetencyAssessments = assessmentLogs,
                 EarnedCertificates = certs
             };
+        }
+
+        // ==========================================
+        // Role- & Staff-Scoped Notifications
+        // ==========================================
+        public async Task<List<TrainingNotificationDto>> GetMyTrainingNotificationsAsync(
+            int? staffId,
+            string? employeeId,
+            string? email,
+            string? phone,
+            string? fullName,
+            int? userId,
+            string? role)
+        {
+            var result = new List<TrainingNotificationDto>();
+            var normRole = (role ?? string.Empty).Trim().ToLowerInvariant();
+            if (normRole.Contains("student") || normRole.Contains("parent"))
+            {
+                return result;
+            }
+
+            bool isManager =
+                !(normRole.Contains("warden") ||
+                  normRole.Contains("librarian") ||
+                  normRole.Contains("library") ||
+                  normRole.Contains("driver") ||
+                  normRole.Contains("attendant") ||
+                  normRole.Contains("accountant") ||
+                  normRole.Contains("canteen") ||
+                  normRole.Contains("doctor") ||
+                  normRole.Contains("nurse") ||
+                  normRole.Contains("coach")) &&
+                (normRole.Contains("super admin") ||
+                 normRole.Contains("superadmin") ||
+                 normRole.Contains("admin") ||
+                 normRole.Contains("principal") ||
+                 normRole.Contains("director") ||
+                 normRole.Contains("coordinator") ||
+                 normRole == "hr" ||
+                 normRole.Contains("hr manager"));
+
+            var resolvedStaff = await _repository.ResolveStaffMemberAsync(staffId, employeeId, email, phone, fullName, userId);
+            var resolvedStaffId = resolvedStaff?.StaffId ?? staffId;
+            var resolvedEmpId = (resolvedStaff?.EmployeeId ?? employeeId ?? string.Empty).Trim().ToLowerInvariant();
+            var resolvedEmail = (resolvedStaff?.Email ?? email ?? string.Empty).Trim().ToLowerInvariant();
+            var resolvedFullName = resolvedStaff != null
+                ? $"{resolvedStaff.FirstName ?? ""} {resolvedStaff.LastName ?? ""}".Trim().ToLowerInvariant()
+                : (fullName ?? string.Empty).Trim().ToLowerInvariant();
+
+            bool IsTeachingMember()
+            {
+                var cat = (resolvedStaff?.EmployeeCategory ?? string.Empty).ToLowerInvariant();
+                if (cat.Contains("non-teaching") || cat.Contains("non teaching")) return false;
+                if (cat.Contains("teaching") || cat.Contains("faculty")) return true;
+                var sysRole = (resolvedStaff?.SystemRole ?? role ?? string.Empty).ToLowerInvariant();
+                var desig = (resolvedStaff?.Designation ?? string.Empty).ToLowerInvariant();
+                var dept = (resolvedStaff?.Department ?? string.Empty).ToLowerInvariant();
+                return sysRole.Contains("teacher") || sysRole.Contains("faculty") ||
+                       desig.Contains("teacher") || desig.Contains("faculty") ||
+                       desig.Contains("pgt") || desig.Contains("tgt") || desig.Contains("prt") ||
+                       dept.Contains("teaching") || dept == "academics";
+            }
+
+            bool MatchesRoleFilter(string? targetRole)
+            {
+                var target = (targetRole ?? string.Empty).Trim().ToLowerInvariant();
+                if (string.IsNullOrEmpty(target) || target == "all" || target == "all staff" || target.Contains("both"))
+                    return true;
+                bool isTeaching = IsTeachingMember();
+                if (target.Contains("non-teaching") || target.Contains("non teaching"))
+                    return !isTeaching;
+                if (target.Contains("teaching"))
+                    return isTeaching;
+                return true;
+            }
+
+            bool MatchesStaffRecord(int pStaffId, Staff? pStaff)
+            {
+                if (resolvedStaffId.HasValue && resolvedStaffId.Value > 0 && pStaffId == resolvedStaffId.Value)
+                    return true;
+                if (pStaff == null) return false;
+                if (!string.IsNullOrEmpty(resolvedEmpId) && !string.IsNullOrEmpty(pStaff.EmployeeId) &&
+                    pStaff.EmployeeId.Trim().ToLowerInvariant() == resolvedEmpId)
+                    return true;
+                if (!string.IsNullOrEmpty(resolvedEmail) && !string.IsNullOrEmpty(pStaff.Email) &&
+                    pStaff.Email.Trim().ToLowerInvariant() == resolvedEmail)
+                    return true;
+                if (!string.IsNullOrEmpty(resolvedFullName))
+                {
+                    var pName = $"{pStaff.FirstName ?? ""} {pStaff.LastName ?? ""}".Trim().ToLowerInvariant();
+                    if (!string.IsNullOrEmpty(pName) && pName == resolvedFullName)
+                        return true;
+                }
+                return false;
+            }
+
+            var today = DateTime.UtcNow.AddHours(5.5).Date;
+            var workshops = await _repository.GetAllWorkshopsAsync();
+            foreach (var w in workshops)
+            {
+                var status = (w.Status ?? string.Empty).Trim().ToLowerInvariant();
+                if (status == "cancelled" || status == "completed") continue;
+
+                var startDate = w.StartDate?.Date;
+                var endDate = w.EndDate?.Date ?? startDate;
+                var createdDate = w.CreatedAt.Date;
+                if (endDate.HasValue && endDate.Value < today && createdDate != today) continue;
+
+                var participants = w.Participants?.ToList() ?? new List<FacultyTrainingParticipation>();
+                bool isAssigned = participants.Any(p => MatchesStaffRecord(p.StaffId, p.Staff));
+                bool isVisible = isManager || (participants.Count > 0 ? isAssigned : MatchesRoleFilter(w.TargetRoleType));
+                if (!isVisible) continue;
+
+                var startStr = startDate?.ToString("yyyy-MM-dd") ?? today.ToString("yyyy-MM-dd");
+                var endStr = endDate?.ToString("yyyy-MM-dd") ?? startStr;
+                var displayDate = (startDate.HasValue && startDate.Value >= today)
+                    ? startStr
+                    : (endDate.HasValue && endDate.Value >= today ? endStr : today.ToString("yyyy-MM-dd"));
+                var dateLabel = endStr != startStr ? $"{startStr} to {endStr}" : startStr;
+                var timeLabel = !string.IsNullOrWhiteSpace(w.StartTime)
+                    ? $" ({w.StartTime}{(!string.IsNullOrWhiteSpace(w.EndTime) ? $" - {w.EndTime}" : "")})"
+                    : "";
+                var venueLabel = !string.IsNullOrWhiteSpace(w.Venue) ? $" at {w.Venue}" : "";
+                var trainerLabel = !string.IsNullOrWhiteSpace(w.TrainerName) ? $" Trainer: {w.TrainerName}." : "";
+                var targetLabel = string.IsNullOrWhiteSpace(w.TargetRoleType) ? "All Staff" : w.TargetRoleType;
+                var summary = isManager
+                    ? $" Assigned to {participants.Count} employee{(participants.Count == 1 ? "" : "s")} ({targetLabel})."
+                    : " You are enrolled in this workshop.";
+
+                result.Add(new TrainingNotificationDto
+                {
+                    Id = $"training-workshop-{w.WorkshopId}",
+                    ProgramId = w.WorkshopId,
+                    ProgramType = "Workshop",
+                    Title = $"Workshop: {w.Title}",
+                    Content = $"{w.Category} on {dateLabel}{timeLabel}{venueLabel}.{trainerLabel}{summary}",
+                    Category = "WORKSHOP",
+                    TargetAudience = targetLabel,
+                    Date = displayDate,
+                    StartDate = startStr,
+                    EndDate = endStr,
+                    StartTime = w.StartTime,
+                    EndTime = w.EndTime,
+                    Venue = w.Venue,
+                    Branch = w.Branch,
+                    Author = string.IsNullOrWhiteSpace(w.TrainerName) ? "School Administration" : w.TrainerName,
+                    Status = w.Status,
+                    IsAssignedToMe = isAssigned
+                });
+            }
+
+            var assessments = await _repository.GetAllAssessmentsAsync();
+            foreach (var a in assessments)
+            {
+                if (!a.NotifyParticipants) continue;
+                var status = (a.Status ?? string.Empty).Trim().ToLowerInvariant();
+                if (status == "cancelled" || status == "completed" || status == "evaluated") continue;
+
+                var scheduledDate = a.ScheduledDate?.Date;
+                var createdDate = a.CreatedAt.Date;
+                if (scheduledDate.HasValue && scheduledDate.Value < today && createdDate != today) continue;
+
+                var candidates = a.Candidates?.ToList() ?? new List<EmployeeAssessmentCandidate>();
+                bool isAssigned = candidates.Any(c => MatchesStaffRecord(c.StaffId, c.Staff));
+                bool isVisible = isManager || (candidates.Count > 0 ? isAssigned : MatchesRoleFilter(a.EmployeeTypeFilter));
+                if (!isVisible) continue;
+
+                var dateStr = scheduledDate?.ToString("yyyy-MM-dd") ?? today.ToString("yyyy-MM-dd");
+                var displayDate = (scheduledDate.HasValue && scheduledDate.Value >= today) ? dateStr : today.ToString("yyyy-MM-dd");
+                var timeLabel = !string.IsNullOrWhiteSpace(a.StartTime)
+                    ? $" ({a.StartTime}{(!string.IsNullOrWhiteSpace(a.EndTime) ? $" - {a.EndTime}" : "")})"
+                    : "";
+                var venueLabel = !string.IsNullOrWhiteSpace(a.Venue) ? $" at {a.Venue}" : "";
+                var evalLabel = !string.IsNullOrWhiteSpace(a.MainEvaluator) ? $" Evaluator: {a.MainEvaluator}." : "";
+                var targetLabel = string.IsNullOrWhiteSpace(a.EmployeeTypeFilter) ? "All Staff" : a.EmployeeTypeFilter;
+                var count = candidates.Count > 0 ? candidates.Count : a.CandidatesCount;
+                var summary = isManager
+                    ? $" Assigned to {count} candidate{(count == 1 ? "" : "s")} ({targetLabel})."
+                    : " You are assigned to this assessment.";
+
+                result.Add(new TrainingNotificationDto
+                {
+                    Id = $"training-assessment-{a.AssessmentId}",
+                    ProgramId = a.AssessmentId,
+                    ProgramType = "Assessment",
+                    Title = $"Assessment: {a.AssessmentName}",
+                    Content = $"{a.AssessmentType} on {dateStr}{timeLabel}{venueLabel}.{evalLabel}{summary}",
+                    Category = "ASSESSMENT",
+                    TargetAudience = targetLabel,
+                    Date = displayDate,
+                    StartDate = dateStr,
+                    EndDate = dateStr,
+                    StartTime = a.StartTime,
+                    EndTime = a.EndTime,
+                    Venue = a.Venue,
+                    Branch = a.BranchFilter,
+                    Author = string.IsNullOrWhiteSpace(a.MainEvaluator) ? "School Administration" : a.MainEvaluator,
+                    Status = a.Status,
+                    IsAssignedToMe = isAssigned
+                });
+            }
+
+            return result.OrderByDescending(x => x.Date).ThenByDescending(x => x.ProgramId).ToList();
         }
     }
 }

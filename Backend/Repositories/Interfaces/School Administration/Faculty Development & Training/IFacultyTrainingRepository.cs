@@ -41,6 +41,10 @@ namespace SMS.Api.Repositories.Interfaces
         Task<List<FacultyTrainingParticipation>> GetParticipationsByStaffIdAsync(int staffId);
         Task<List<EmployeeAssessmentCandidate>> GetCandidatesByStaffIdAsync(int staffId);
 
+        // Notifications & Identity Resolution
+        Task AddSystemNotificationAsync(SystemNotification notification);
+        Task<Staff?> ResolveStaffMemberAsync(int? staffId, string? employeeId, string? email, string? phone, string? fullName, int? userId);
+
         // Save
         Task SaveChangesAsync();
     }

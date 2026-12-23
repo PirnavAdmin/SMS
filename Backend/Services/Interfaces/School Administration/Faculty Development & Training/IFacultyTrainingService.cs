@@ -62,5 +62,15 @@ namespace SMS.Api.Services.Interfaces
         // Staff Development View
         Task<List<FacultyStaffDropdownDto>> GetStaffDropdownAsync();
         Task<StaffDevelopmentProfileDto> GetStaffDevelopmentProfileAsync(int staffId);
+
+        // Role- & Staff-Scoped Notifications
+        Task<List<TrainingNotificationDto>> GetMyTrainingNotificationsAsync(
+            int? staffId,
+            string? employeeId,
+            string? email,
+            string? phone,
+            string? fullName,
+            int? userId,
+            string? role);
     }
 }

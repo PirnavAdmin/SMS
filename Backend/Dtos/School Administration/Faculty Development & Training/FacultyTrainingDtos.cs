@@ -191,6 +191,8 @@ namespace SMS.Api.Dtos
         public int WorkshopId { get; set; }
         public int StaffId { get; set; }
         public string StaffName { get; set; } = string.Empty;
+        public string? StaffEmployeeId { get; set; }
+        public string? StaffEmail { get; set; }
         public string RegistrationStatus { get; set; } = string.Empty;
         public decimal? AssessmentScore { get; set; }
         public bool CertificateIssued { get; set; }
@@ -219,6 +221,8 @@ namespace SMS.Api.Dtos
         public int AssessmentId { get; set; }
         public int StaffId { get; set; }
         public string StaffName { get; set; } = string.Empty;
+        public string? StaffEmployeeId { get; set; }
+        public string? StaffEmail { get; set; }
         public string Status { get; set; } = string.Empty;
         public decimal? Score { get; set; }
         public string? Grade { get; set; }
@@ -346,5 +350,29 @@ namespace SMS.Api.Dtos
         public string ProgramName { get; set; } = string.Empty;
         public string ProgramType { get; set; } = string.Empty; // "Workshop" or "Assessment"
         public DateTime? IssuedDate { get; set; }
+    }
+
+    // ==========================================
+    // Role- & Staff-Scoped Notification DTO
+    // ==========================================
+    public class TrainingNotificationDto
+    {
+        public string Id { get; set; } = string.Empty;
+        public int ProgramId { get; set; }
+        public string ProgramType { get; set; } = string.Empty; // "Workshop" or "Assessment"
+        public string Title { get; set; } = string.Empty;
+        public string Content { get; set; } = string.Empty;
+        public string Category { get; set; } = string.Empty; // "WORKSHOP" or "ASSESSMENT"
+        public string TargetAudience { get; set; } = string.Empty;
+        public string Date { get; set; } = string.Empty;
+        public string? StartDate { get; set; }
+        public string? EndDate { get; set; }
+        public string? StartTime { get; set; }
+        public string? EndTime { get; set; }
+        public string? Venue { get; set; }
+        public string? Branch { get; set; }
+        public string? Author { get; set; }
+        public string Status { get; set; } = string.Empty;
+        public bool IsAssignedToMe { get; set; }
     }
 }

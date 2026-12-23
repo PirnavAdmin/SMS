@@ -371,6 +371,92 @@ namespace SMS.Api.Repositories.Implementations
             }
         }
 
+        public async Task AddSystemNotificationAsync(SystemNotification notification)
+        {
+            try
+            {
+                await _context.SystemNotifications.AddAsync(notification);
+            }
+            catch { }
+        }
+
+        public async Task<Staff?> ResolveStaffMemberAsync(
+            int? staffId,
+            string? employeeId,
+            string? email,
+            string? phone,
+            string? fullName,
+            int? userId)
+        {
+            try
+            {
+                var query = _context.Staff.AsNoTracking();
+
+                if (staffId.HasValue && staffId.Value > 0)
+                {
+                    var byId = await query.FirstOrDefaultAsync(s => s.StaffId == staffId.Value);
+                    if (byId != null) return byId;
+                }
+
+                if (!string.IsNullOrWhiteSpace(employeeId))
+                {
+                    var cleanEmp = employeeId.Trim().ToLower();
+                    var byEmp = await query.FirstOrDefaultAsync(s => s.EmployeeId != null && s.EmployeeId.ToLower() == cleanEmp);
+                    if (byEmp != null) return byEmp;
+                }
+
+                if (!string.IsNullOrWhiteSpace(email))
+                {
+                    var cleanEmail = email.Trim().ToLower();
+                    var byEmail = await query.FirstOrDefaultAsync(s => s.Email != null && s.Email.ToLower() == cleanEmail);
+                    if (byEmail != null) return byEmail;
+                }
+
+                if (!string.IsNullOrWhiteSpace(phone))
+                {
+                    var cleanPhone = phone.Trim();
+                    var byPhone = await query.FirstOrDefaultAsync(s => s.Phone != null && s.Phone == cleanPhone);
+                    if (byPhone != null) return byPhone;
+                }
+
+                if (userId.HasValue && userId.Value > 0)
+                {
+                    var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == userId.Value);
+                    if (user != null)
+                    {
+                        if (!string.IsNullOrWhiteSpace(user.Email))
+                        {
+                            var uEmail = user.Email.Trim().ToLower();
+                            var byUserEmail = await query.FirstOrDefaultAsync(s => s.Email != null && s.Email.ToLower() == uEmail);
+                            if (byUserEmail != null) return byUserEmail;
+                        }
+                        if (!string.IsNullOrWhiteSpace(user.MobileNumber))
+                        {
+                            var uPhone = user.MobileNumber.Trim();
+                            var byUserPhone = await query.FirstOrDefaultAsync(s => s.Phone != null && s.Phone == uPhone);
+                            if (byUserPhone != null) return byUserPhone;
+                        }
+                        if (string.IsNullOrWhiteSpace(fullName) && !string.IsNullOrWhiteSpace(user.FullName))
+                        {
+                            fullName = user.FullName;
+                        }
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(fullName))
+                {
+                    var cleanName = fullName.Trim().ToLower();
+                    var candidates = await query.ToListAsync();
+                    var byName = candidates.FirstOrDefault(s =>
+                        $"{s.FirstName ?? ""} {s.LastName ?? ""}".Trim().ToLower() == cleanName);
+                    if (byName != null) return byName;
+                }
+            }
+            catch { }
+
+            return null;
+        }
+
         public async Task SaveChangesAsync()
         {
             try

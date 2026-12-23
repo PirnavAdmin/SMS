@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using System.Collections.Generic;
+using System.Linq;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using SMS.Api.Dtos;
@@ -303,6 +305,49 @@ namespace SMS.Api.Controllers
         {
             var result = await _service.GetStaffDevelopmentProfileAsync(id);
             return Ok(result);
+        }
+
+        // ==========================================
+        // Role- & Staff-Scoped Notifications
+        // ==========================================
+        [HttpGet("my-notifications")]
+        [HttpGet("notifications")]
+        public async Task<IActionResult> GetMyTrainingNotifications()
+        {
+            var staffIdClaim = User.FindFirst("StaffId")?.Value
+                ?? User.FindFirst("staff_id")?.Value;
+            int? staffId = int.TryParse(staffIdClaim, out var parsedStaffId) && parsedStaffId > 0
+                ? parsedStaffId
+                : null;
+
+            var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                ?? User.FindFirst("sub")?.Value
+                ?? User.FindFirst("id")?.Value
+                ?? User.FindFirst("UserId")?.Value
+                ?? Request.Headers["X-User-Id"].FirstOrDefault();
+            int? userId = int.TryParse(userIdClaim, out var parsedUserId) && parsedUserId > 0
+                ? parsedUserId
+                : null;
+
+            var employeeId = User.FindFirst("EmployeeId")?.Value;
+            var email = User.FindFirst(ClaimTypes.Email)?.Value ?? User.FindFirst("email")?.Value;
+            var phone = User.FindFirst(ClaimTypes.MobilePhone)?.Value ?? User.FindFirst("phone_number")?.Value;
+            var fullName = User.FindFirst(ClaimTypes.Name)?.Value ?? User.FindFirst("name")?.Value;
+            var role = User.FindFirst(ClaimTypes.Role)?.Value
+                ?? User.FindFirst("role")?.Value
+                ?? Request.Headers["X-User-Role"].FirstOrDefault()
+                ?? Request.Headers["User-Role"].FirstOrDefault();
+
+            var notifications = await _service.GetMyTrainingNotificationsAsync(
+                staffId,
+                employeeId,
+                email,
+                phone,
+                fullName,
+                userId,
+                role);
+
+            return Ok(new { success = true, data = notifications });
         }
     }
 }
