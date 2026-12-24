@@ -261,6 +261,8 @@ export const StaffAttendanceView: React.FC<{ onNavigate?: (module: string) => vo
   const [persCheckInTime, setPersCheckInTime] = useState<string | null>(null);
   const [persCheckOutTime, setPersCheckOutTime] = useState<string | null>(null);
   const [persIsCheckedOut, setPersIsCheckedOut] = useState<boolean>(false);
+  const [persCheckingIn, setPersCheckingIn] = useState<boolean>(false);
+  const [persCheckingOut, setPersCheckingOut] = useState<boolean>(false);
 
   useEffect(() => {
     if (!activeTeacherId && !user?.email) {
@@ -664,6 +666,8 @@ export const StaffAttendanceView: React.FC<{ onNavigate?: (module: string) => vo
   }, [todayDateStr, user?.email, user?.id]);
 
   const handlePersCheckIn = async () => {
+    if (persCheckingIn || persCheckingOut || persCheckInTime) return;
+    setPersCheckingIn(true);
     try {
       try { await teacherCheckInApi(); } catch {}
       const now = new Date();
@@ -706,10 +710,14 @@ export const StaffAttendanceView: React.FC<{ onNavigate?: (module: string) => vo
     } catch (err: any) {
       console.error("Personal check-in error:", err);
       addToast("error", "Check In Failed", err.message || "Could not record check in");
+    } finally {
+      setPersCheckingIn(false);
     }
   };
 
   const handlePersCheckOut = async () => {
+    if (persCheckingOut || persCheckingIn || !persCheckInTime) return;
+    setPersCheckingOut(true);
     try {
       try { await teacherCheckOutApi(); } catch {}
       const now = new Date();
@@ -741,13 +749,15 @@ export const StaffAttendanceView: React.FC<{ onNavigate?: (module: string) => vo
       }
 
       addToast(
-        "info",
+        "success",
         "Checked Out Successfully",
         `Recorded check-out at ${formattedTime}`,
       );
     } catch (err: any) {
       console.error("Personal check-out error:", err);
       addToast("error", "Check Out Failed", err.message || "Could not record check out");
+    } finally {
+      setPersCheckingOut(false);
     }
   };
 
@@ -1367,22 +1377,52 @@ export const StaffAttendanceView: React.FC<{ onNavigate?: (module: string) => vo
                 );
               }
             })() : (
-              <div className="flex gap-2 mt-2">
+              <div className="flex gap-2 mt-2 transition-all duration-300">
                 <button
                   type="button"
-                  disabled={!!persCheckInTime}
+                  disabled={!!persCheckInTime || persCheckingIn || persCheckingOut}
+                  aria-busy={persCheckingIn}
                   onClick={handlePersCheckIn}
-                  className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-200 dark:disabled:bg-slate-800/40 disabled:text-slate-400 text-white font-black shadow-md flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className={`flex-1 py-2.5 rounded-xl font-black shadow-md flex items-center justify-center gap-1.5 transition-all duration-300 ease-out active:scale-[0.98] disabled:cursor-not-allowed cursor-pointer ${
+                    persCheckingIn
+                      ? "bg-emerald-600/90 text-white shadow-emerald-600/25"
+                      : "bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-200 dark:disabled:bg-slate-800/40 disabled:text-slate-400 text-white"
+                  }`}
                 >
-                  <CheckCircle className="w-4 h-4" /> Check In
+                  {persCheckingIn ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin text-white" />
+                      <span>Checking In...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle className="w-4 h-4 transition-transform duration-200" />
+                      <span>Check In</span>
+                    </>
+                  )}
                 </button>
                 <button
                   type="button"
-                  disabled={!persCheckInTime}
+                  disabled={!persCheckInTime || persCheckingOut || persCheckingIn}
+                  aria-busy={persCheckingOut}
                   onClick={handlePersCheckOut}
-                  className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:bg-slate-200 dark:disabled:bg-slate-800/40 disabled:text-slate-400 text-white font-black shadow-md flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className={`flex-1 py-2.5 rounded-xl font-black shadow-md flex items-center justify-center gap-1.5 transition-all duration-300 ease-out active:scale-[0.98] disabled:cursor-not-allowed cursor-pointer ${
+                    persCheckingOut
+                      ? "bg-rose-600/90 text-white shadow-rose-600/25"
+                      : "bg-rose-600 hover:bg-rose-500 disabled:bg-slate-200 dark:disabled:bg-slate-800/40 disabled:text-slate-400 text-white"
+                  }`}
                 >
-                  <LogOut className="w-4 h-4" /> Check Out
+                  {persCheckingOut ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin text-white" />
+                      <span>Checking Out...</span>
+                    </>
+                  ) : (
+                    <>
+                      <LogOut className="w-4 h-4 transition-transform duration-200" />
+                      <span>Check Out</span>
+                    </>
+                  )}
                 </button>
               </div>
             )}

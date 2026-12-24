@@ -548,7 +548,9 @@ export const getHeaderContextPermissions = (
     (userRole || '').toLowerCase().includes('super');
 
   const hasContextRole = Boolean(role && HEADER_CONTEXT_ROLES.has(role));
-  const canViewBranch = !isSuperAdmin && !isHostelWarden && hasContextRole && role !== 'Teacher';
+  const isAccountant = (role || '').trim().toLowerCase() === 'accountant';
+  const canViewBranch =
+    !isSuperAdmin && !isHostelWarden && hasContextRole && role !== 'Teacher' && !isAccountant;
   const canCreateBranch = !isSuperAdmin && !isHostelWarden && role === 'Admin';
   const canManageBranch = !isSuperAdmin && !isHostelWarden && role === 'Admin';
   const canViewAcademicYear = !isSuperAdmin && !isHostelWarden && hasContextRole;

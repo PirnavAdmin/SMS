@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  CalendarCheck, Clock, CheckCircle2, AlertCircle, LogIn, LogOut,
+  CalendarCheck, Clock, CheckCircle2, AlertCircle, LogIn, LogOut, Loader2,
   ChevronLeft, ChevronRight, UserCheck, Calendar, Activity,
   Layers, FileText
 } from 'lucide-react';
@@ -81,6 +81,8 @@ export const DriverAttendanceView: React.FC = () => {
   const [checkInTime, setCheckInTime] = useState<string | null>(null);
   const [checkOutTime, setCheckOutTime] = useState<string | null>(null);
   const [isCheckedOut, setIsCheckedOut] = useState<boolean>(false);
+  const [isCheckingIn, setIsCheckingIn] = useState<boolean>(false);
+  const [isCheckingOut, setIsCheckingOut] = useState<boolean>(false);
 
   // Sync attendance state from DataContext attendance records
   useEffect(() => {
@@ -201,6 +203,8 @@ export const DriverAttendanceView: React.FC = () => {
 
   const handleCheckIn = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isCheckingIn || isCheckingOut) return;
+    setIsCheckingIn(true);
     try {
       try { await teacherCheckInApi(); } catch {}
       const isoStr = new Date().toISOString();
@@ -256,11 +260,16 @@ export const DriverAttendanceView: React.FC = () => {
       addToast('success', 'Duty Check-In Marked', `Checked in successfully at ${formattedTime}`);
     } catch (err: any) {
       console.error('Driver check-in error:', err);
+      addToast('error', 'Check In Failed', err?.message || 'Could not record check in.');
+    } finally {
+      setIsCheckingIn(false);
     }
   };
 
   const handleCheckOut = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isCheckingOut || isCheckingIn) return;
+    setIsCheckingOut(true);
     try {
       try { await teacherCheckOutApi(); } catch {}
       const isoStr = new Date().toISOString();
@@ -300,6 +309,9 @@ export const DriverAttendanceView: React.FC = () => {
       addToast('success', 'Duty Check-Out Marked', `Checked out successfully at ${formattedTime}`);
     } catch (err: any) {
       console.error('Driver check-out error:', err);
+      addToast('error', 'Check Out Failed', err?.message || 'Could not record check out.');
+    } finally {
+      setIsCheckingOut(false);
     }
   };
 
@@ -422,22 +434,44 @@ export const DriverAttendanceView: React.FC = () => {
             <div className="flex items-center gap-2">
               {!checkInTime ? (
                 <button
+                  disabled={isCheckingIn}
+                  aria-busy={isCheckingIn}
                   onClick={handleCheckIn}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-sm flex items-center gap-1.5 transition-all cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-75 disabled:cursor-not-allowed text-white font-black text-xs shadow-sm flex items-center gap-1.5 transition-all duration-300 ease-out active:scale-[0.98] cursor-pointer"
                 >
-                  <LogIn className="w-4 h-4" />
-                  <span>Duty Check In</span>
+                  {isCheckingIn ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Checking In...</span>
+                    </>
+                  ) : (
+                    <>
+                      <LogIn className="w-4 h-4" />
+                      <span>Duty Check In</span>
+                    </>
+                  )}
                 </button>
               ) : !isCheckedOut ? (
                 <button
+                  disabled={isCheckingOut}
+                  aria-busy={isCheckingOut}
                   onClick={handleCheckOut}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs shadow-sm flex items-center gap-1.5 transition-all cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-75 disabled:cursor-not-allowed text-white font-black text-xs shadow-sm flex items-center gap-1.5 transition-all duration-300 ease-out active:scale-[0.98] cursor-pointer"
                 >
-                  <LogOut className="w-4 h-4" />
-                  <span>Duty Check Out</span>
+                  {isCheckingOut ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Checking Out...</span>
+                    </>
+                  ) : (
+                    <>
+                      <LogOut className="w-4 h-4" />
+                      <span>Duty Check Out</span>
+                    </>
+                  )}
                 </button>
               ) : (
-                <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold text-xs border border-emerald-200 dark:border-emerald-800">
+                <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold text-xs border border-emerald-200 dark:border-emerald-800 animate-in fade-in duration-300">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   <span>Shift Completed</span>
                 </div>

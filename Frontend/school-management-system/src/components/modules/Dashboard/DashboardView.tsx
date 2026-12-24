@@ -1025,7 +1025,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   if (['librarian', 'library'].includes(userRole)) return <LibrarianDashboardView onNavigate={onNavigate} />;
   if (userRole.includes('warden') || userRole === 'hostel warden') return <WardenDashboardView onNavigate={onNavigate} />;
   if (['driver', 'bus driver', 'chauffeur'].includes(userRole)) return <DriverDashboardView onNavigate={onNavigate} />;
-  if (['accountant', 'accounts', 'finance'].includes(userRole)) return <FinanceDashboardView />;
+  if (['accountant', 'accounts', 'finance'].includes(userRole)) {
+    return (
+      <FinanceDashboardView
+        isHomeDashboard
+        onNavigate={(tab) => onNavigate(tab.startsWith('finance-') ? tab : `finance-${tab}`)}
+      />
+    );
+  }
   if (['transport manager', 'transport_manager', 'transport'].includes(userRole)) {
     return (
       <TransportDashboardView

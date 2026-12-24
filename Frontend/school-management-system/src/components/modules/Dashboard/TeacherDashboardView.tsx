@@ -4,7 +4,7 @@ import {
   BookOpen, Calendar, Clock, Award, FileText, CheckCircle2, 
   User, Users, Bell, AlertCircle, ArrowRight, ChevronRight, 
   Sparkles, CheckSquare, Info, ExternalLink, RefreshCw,
-  AlertTriangle, Play, HelpCircle, UserCheck, LogIn, LogOut,
+  AlertTriangle, Play, HelpCircle, UserCheck, LogIn, LogOut, Loader2,
   TrendingUp, ClipboardList, ShieldAlert, MessagesSquare, Zap, BookMarked,
   GraduationCap, UtensilsCrossed
 } from 'lucide-react';
@@ -277,6 +277,8 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
   const [checkInTime, setCheckInTime] = useState<string | null>(null);
   const [checkOutTime, setCheckOutTime] = useState<string | null>(null);
   const [isCheckedOut, setIsCheckedOut] = useState<boolean>(false);
+  const [isCheckingIn, setIsCheckingIn] = useState<boolean>(false);
+  const [isCheckingOut, setIsCheckingOut] = useState<boolean>(false);
 
   const [workingHours, setWorkingHours] = useState<string>('0h 0m');
 
@@ -352,6 +354,8 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
 
   const handleCheckIn = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isCheckingIn || isCheckingOut) return;
+    setIsCheckingIn(true);
     try {
       await teacherCheckInApi();
       const isoStr = new Date().toISOString();
@@ -366,11 +370,15 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
     } catch (err: any) {
       console.error('Teacher check-in API error:', err);
       addToast('error', 'Check-In Failed', err?.message || 'Unable to record check-in on server.');
+    } finally {
+      setIsCheckingIn(false);
     }
   };
 
   const handleCheckOut = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isCheckingOut || isCheckingIn) return;
+    setIsCheckingOut(true);
     try {
       await teacherCheckOutApi();
       const isoStr = new Date().toISOString();
@@ -384,6 +392,8 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
     } catch (err: any) {
       console.error('Teacher check-out API error:', err);
       addToast('error', 'Check-Out Failed', err?.message || 'Unable to record check-out on server.');
+    } finally {
+      setIsCheckingOut(false);
     }
   };
 
@@ -633,23 +643,45 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
                   {!checkInTime && !isTeacherAttendanceMarkedToday ? (
                     <button
                       type="button"
+                      disabled={isCheckingIn}
+                      aria-busy={isCheckingIn}
                       onClick={handleCheckIn}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors cursor-pointer"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-75 disabled:cursor-not-allowed text-white font-bold text-xs transition-all duration-300 ease-out active:scale-[0.98] cursor-pointer"
                     >
-                      <LogIn className="w-3.5 h-3.5" />
-                      <span>Check In</span>
+                      {isCheckingIn ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Checking In...</span>
+                        </>
+                      ) : (
+                        <>
+                          <LogIn className="w-3.5 h-3.5" />
+                          <span>Check In</span>
+                        </>
+                      )}
                     </button>
                   ) : !isCheckedOut ? (
                     <button
                       type="button"
+                      disabled={isCheckingOut}
+                      aria-busy={isCheckingOut}
                       onClick={handleCheckOut}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition-colors cursor-pointer"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-75 disabled:cursor-not-allowed text-white font-bold text-xs transition-all duration-300 ease-out active:scale-[0.98] cursor-pointer"
                     >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>Check Out</span>
+                      {isCheckingOut ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Checking Out...</span>
+                        </>
+                      ) : (
+                        <>
+                          <LogOut className="w-3.5 h-3.5" />
+                          <span>Check Out</span>
+                        </>
+                      )}
                     </button>
                   ) : (
-                    <div className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-xs">
+                    <div className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-xs animate-in fade-in duration-300">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                       <span>Shift Completed</span>
                     </div>

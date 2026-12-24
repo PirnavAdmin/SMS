@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React, { useState, useEffect, useMemo } from 'react';
-import { Calendar, CalendarCheck, CheckCircle2, XCircle, Clock, Plus, Users, User, ShieldAlert, Search, Printer, Download, Sparkles } from 'lucide-react';
+import { Calendar, CalendarCheck, CheckCircle2, XCircle, Clock, Plus, Users, User, ShieldAlert, Search, Printer, Download, Sparkles, Loader2 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { useData } from '../../../context/DataContext';
 import { useToast } from '../../../context/ToastContext';
@@ -108,6 +108,8 @@ export const LibrarianAttendanceView: React.FC = () => {
   const isReadOnlyAccess = !canManageAttendance;
 
   const [librarianAttendance, setLibrarianAttendance] = useState<LibrarianAttendanceRecord[]>([]);
+  const [isCheckingIn, setIsCheckingIn] = useState(false);
+  const [isCheckingOut, setIsCheckingOut] = useState(false);
 
   const [attendanceViewMode, setAttendanceViewMode] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [selectedAttendanceDate, setSelectedAttendanceDate] = useState<string>(new Date().toISOString().split('T')[0]);
@@ -518,7 +520,12 @@ export const LibrarianAttendanceView: React.FC = () => {
           <div className="flex items-center gap-3 w-full md:w-auto">
             {!todayRecord ? (
               <button
+                disabled={isCheckingIn}
+                aria-busy={isCheckingIn}
                 onClick={async () => {
+                  if (isCheckingIn) return;
+                  setIsCheckingIn(true);
+                  try {
                   const now = new Date();
                   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
                   const isLate = now.getHours() > 8 || (now.getHours() === 8 && now.getMinutes() > 30);
@@ -568,14 +575,30 @@ export const LibrarianAttendanceView: React.FC = () => {
                   }
 
                   addToast('success', 'Checked In', `Successfully checked in at ${timeStr}`);
+                  } finally {
+                    setIsCheckingIn(false);
+                  }
                 }}
-                className="w-full md:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className="w-full md:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-75 disabled:cursor-not-allowed text-white font-extrabold text-xs shadow-xs flex items-center justify-center gap-2 transition-all duration-300 ease-out active:scale-[0.98] cursor-pointer"
               >
-                <CheckCircle2 className="w-4 h-4" /> Check In
+                {isCheckingIn ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" /> Checking In...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" /> Check In
+                  </>
+                )}
               </button>
             ) : !todayRecord.checkOutTime ? (
               <button
+                disabled={isCheckingOut}
+                aria-busy={isCheckingOut}
                 onClick={async () => {
+                  if (isCheckingOut) return;
+                  setIsCheckingOut(true);
+                  try {
                   const now = new Date();
                   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
                   const calcHours = calculateWorkedHours(todayRecord.checkInTime, timeStr);
@@ -630,10 +653,21 @@ export const LibrarianAttendanceView: React.FC = () => {
                   }
 
                   addToast('success', 'Checked Out', `Successfully checked out at ${timeStr}`);
+                  } finally {
+                    setIsCheckingOut(false);
+                  }
                 }}
-                className="w-full md:w-auto px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs shadow-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className="w-full md:w-auto px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-75 disabled:cursor-not-allowed text-white font-extrabold text-xs shadow-xs flex items-center justify-center gap-2 transition-all duration-300 ease-out active:scale-[0.98] cursor-pointer"
               >
-                <Clock className="w-4 h-4" /> Check Out
+                {isCheckingOut ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" /> Checking Out...
+                  </>
+                ) : (
+                  <>
+                    <Clock className="w-4 h-4" /> Check Out
+                  </>
+                )}
               </button>
             ) : (
               <div className="px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950 border border-emerald-200 dark:border-emerald-800 text-xs font-extrabold text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
