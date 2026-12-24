@@ -5065,6 +5065,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   const fetchSchoolEventsData = useCallback(async () => {
     if (!isAuthenticated || !token) return;
     try {
+      // Let apiClient attach branch, branchId, and X-Branch-Id header automatically
       const response: any = await fetchSchoolEventsApi();
       const rawList = Array.isArray(response)
         ? response
@@ -5074,7 +5075,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
           .map((raw: any) => ({
             id: String(raw.eventId || raw.id || ''),
             title: raw.title || raw.eventName || '',
-            category: raw.category || 'Sports Day',
+            category: raw.category || '',
             venue: raw.venue || '',
             startDate: String(raw.startDate || raw.date || '').split('T')[0],
             endDate: String(raw.endDate || raw.startDate || raw.date || '').split('T')[0],
@@ -5084,7 +5085,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
             organizer: raw.organizer || '',
             description: raw.description || '',
             status: raw.status || 'Published',
-            branch: raw.applicableBranch || raw.branch || '',
+            branch: String(raw.applicableBranch || raw.branch || raw.branchName || raw.campus || raw.campusName || raw.branchId || '').trim(),
             academicYear: raw.academicYear || '',
             participants: raw.participants || '',
             applicableClasses: raw.applicableClasses || [],
@@ -5096,11 +5097,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.warn("Failed to fetch school events from API", err);
     }
-  }, [isAuthenticated, token]);
+  }, [isAuthenticated, token, selectedBranch]);
 
   const fetchHolidaysData = useCallback(async () => {
     if (!isAuthenticated || !token) return;
     try {
+      // Let apiClient attach branch, branchId, and X-Branch-Id header automatically
       const response: any = await fetchHolidaysApi();
       const rawList = Array.isArray(response)
         ? response
@@ -5129,7 +5131,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
               startDate,
               endDate: endDate || startDate,
               description: raw.description || '',
-              branch: raw.applicableBranch || raw.branch || '',
+              branch: String(raw.applicableBranch || raw.branch || raw.branchName || raw.campus || raw.campusName || raw.branchId || '').trim(),
               status: raw.status || 'Active',
               applicableTo: raw.applicableTo || 'All'
             };
@@ -5140,7 +5142,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.warn("Failed to fetch holidays from API", err);
     }
-  }, [isAuthenticated, token]);
+  }, [isAuthenticated, token, selectedBranch]);
 
   const announcementsFetchSeqRef = useRef<number>(0);
 
@@ -5179,7 +5181,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
               category: (item.category || "GENERAL").toUpperCase(),
               targetClass: item.targetClass || "",
               targetSection: item.targetSection || "",
-              branch: item.branch || item.branchId || item.campus || "",
+              branch: item.applicableBranch || item.branch || item.branchName || item.branchId || item.campus || "",
               academicYear: item.academicYear || item.academicYearName || "",
             });
           }
@@ -24734,35 +24736,44 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   // Holiday CRUD - Direct Database API Sync (No LocalStorage)
   const addHoliday = async (hData: Omit<Holiday, "id">) => {
     try {
+      const targetBranch = hData.branch || selectedBranch || "";
       const payload = {
         holidayName: hData.name,
         holidayType: hData.type,
         startDate: hData.startDate,
         endDate: hData.endDate || hData.startDate,
         description: hData.description || "",
-        applicableBranch: hData.branch || selectedBranch || ""
+        applicableTo: hData.applicableTo || "All",
+        applicableBranch: targetBranch,
+        branch: targetBranch,
       };
       await createHolidayApi(payload);
       await fetchHolidaysData();
-    } catch (err) {
+    } catch (err: any) {
       console.warn("Failed to create holiday on backend", err);
+      addToast("error", "Holiday Save Failed", err?.message || "Failed to save holiday on server.");
       await fetchHolidaysData();
     }
   };
 
   const updateHoliday = async (id: string, updates: Partial<Holiday>) => {
     try {
+      const targetBranch = updates.branch || selectedBranch || "";
       const payload = {
         holidayName: updates.name,
         holidayType: updates.type,
         startDate: updates.startDate,
         endDate: updates.endDate,
-        description: updates.description
+        description: updates.description,
+        applicableTo: updates.applicableTo,
+        applicableBranch: targetBranch,
+        branch: targetBranch,
       };
       await updateHolidayApi(id, payload);
       await fetchHolidaysData();
-    } catch (err) {
+    } catch (err: any) {
       console.warn("Failed to update holiday on backend", err);
+      addToast("error", "Holiday Update Failed", err?.message || "Failed to update holiday on server.");
       await fetchHolidaysData();
     }
   };
@@ -24789,17 +24800,19 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       updatedAt: new Date().toISOString().split("T")[0],
     };
 
+    const targetBranch = eventData.branch || selectedBranch || "";
     const payload = {
       title: eventData.title,
       category: eventData.category,
-      venue: eventData.venue || "School Auditorium",
+      venue: eventData.venue || "",
       startDate: eventData.startDate,
       endDate: eventData.endDate || eventData.startDate,
-      time: eventData.startTime ? `${eventData.startTime} - ${eventData.endTime || ''}`.trim() : (eventData.time || "08:30 AM"),
-      organizer: eventData.organizer || "School Administration",
+      time: eventData.startTime ? `${eventData.startTime}${eventData.endTime ? ` - ${eventData.endTime}` : ''}`.trim() : (eventData.time || ""),
+      organizer: eventData.organizer || "",
       description: eventData.description || "",
       status: eventData.status || "Published",
-      applicableBranch: eventData.branch || selectedBranch || ""
+      applicableBranch: targetBranch,
+      branch: targetBranch,
     };
 
     createSchoolEventApi(payload)
@@ -24811,16 +24824,19 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const updateSchoolEvent = async (id: string, updates: Partial<SchoolEvent>) => {
     try {
+      const targetBranch = updates.branch || selectedBranch || "";
       const payload = {
         title: updates.title,
         category: updates.category,
         venue: updates.venue,
         startDate: updates.startDate,
         endDate: updates.endDate,
-        time: updates.startTime ? `${updates.startTime} - ${updates.endTime || ''}`.trim() : (updates.time || undefined),
+        time: updates.startTime ? `${updates.startTime}${updates.endTime ? ` - ${updates.endTime}` : ''}`.trim() : (updates.time || undefined),
         organizer: updates.organizer,
         description: updates.description,
-        status: updates.status
+        status: updates.status,
+        applicableBranch: targetBranch,
+        branch: targetBranch,
       };
       await updateSchoolEventApi(id, payload);
       await fetchSchoolEventsData();
@@ -24952,6 +24968,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const updateWorkshop = (id: string, updates: Partial<WorkshopTraining>) => {
+    const existingWorkshop = workshops.find((w) => w.id === id);
     setWorkshops((prev) =>
       prev.map((w) => (w.id === id ? { ...w, ...updates } : w)),
     );
@@ -24974,15 +24991,46 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
       if (updates.branch !== undefined) payload.branch = updates.branch;
       if (updates.status !== undefined) payload.status = updates.status;
 
-      updateWorkshopApi(dbId, payload).catch((err) =>
-        console.warn("Failed to update workshop in DB", err),
-      );
+      updateWorkshopApi(dbId, payload)
+        .then(async () => {
+          if (updates.status === "Cancelled" && existingWorkshop?.workshopName) {
+            const targetKey = `[workshop] ${existingWorkshop.workshopName}`.toLowerCase().replace(/[^a-z0-9]/g, "");
+            const orphanedEvents = schoolEvents.filter(
+              (ev) => (ev.title || "").toLowerCase().replace(/[^a-z0-9]/g, "") === targetKey
+            );
+            if (orphanedEvents.length > 0) {
+              await Promise.allSettled(orphanedEvents.map((ev) => deleteSchoolEventApi(ev.id)));
+              await fetchSchoolEventsData();
+            }
+          }
+          window.dispatchEvent(new Event("notifications_updated"));
+        })
+        .catch((err) =>
+          console.warn("Failed to update workshop in DB", err),
+        );
     }
   };
 
   const deleteWorkshop = (id: string) => {
+    const existingWorkshop = workshops.find((w) => w.id === id);
     setWorkshops((prev) => prev.filter((w) => w.id !== id));
     logActivity("Deleted Workshop", `Removed workshop ID ${id}`);
+
+    // Remove matching synced [Workshop] school event(s) so deleted workshops don't stay orphaned on Dashboard/Calendar
+    if (existingWorkshop?.workshopName) {
+      const targetKey = `[workshop] ${existingWorkshop.workshopName}`.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const syncedEvents = schoolEvents.filter(
+        (ev) => (ev.title || "").toLowerCase().replace(/[^a-z0-9]/g, "") === targetKey
+      );
+      if (syncedEvents.length > 0) {
+        setSchoolEvents((prev) =>
+          prev.filter((ev) => (ev.title || "").toLowerCase().replace(/[^a-z0-9]/g, "") !== targetKey)
+        );
+        Promise.allSettled(syncedEvents.map((ev) => deleteSchoolEventApi(ev.id)))
+          .then(() => fetchSchoolEventsData())
+          .catch(() => {});
+      }
+    }
 
     const dbId = parseInt(id.replace(/\D/g, ""), 10);
     if (!isNaN(dbId) && dbId > 0) {

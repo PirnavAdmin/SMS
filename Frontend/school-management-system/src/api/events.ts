@@ -4,6 +4,7 @@ export interface SchoolEventsQueryParams {
   search?: string;
   status?: string;
   category?: string;
+  branch?: string;
   page?: number;
   pageSize?: number;
 }
@@ -11,6 +12,7 @@ export interface SchoolEventsQueryParams {
 export interface HolidaysQueryParams {
   search?: string;
   type?: string;
+  branch?: string;
   page?: number;
   pageSize?: number;
 }
@@ -19,6 +21,7 @@ export interface UpcomingEventsQueryParams {
   search?: string;
   date?: string;
   category?: string;
+  branch?: string;
   page?: number;
   pageSize?: number;
 }
@@ -26,6 +29,7 @@ export interface UpcomingEventsQueryParams {
 export interface AcademicCalendarEventsQueryParams {
   search?: string;
   type?: string;
+  branch?: string;
   page?: number;
   pageSize?: number;
 }
@@ -38,10 +42,11 @@ export const fetchEventsOptionsApi = async () => {
   return apiClient('/api/events/options', { method: 'GET' });
 };
 
-export const fetchCalendarEventsApi = async (month?: number, year?: number) => {
+export const fetchCalendarEventsApi = async (month?: number, year?: number, branch?: string) => {
   const params = new URLSearchParams();
   if (month) params.append('month', String(month));
   if (year) params.append('year', String(year));
+  if (branch) params.append('branch', branch);
   const query = params.toString();
   return apiClient(`/api/events/calendar${query ? `?${query}` : ''}`, { method: 'GET' });
 };
@@ -57,6 +62,7 @@ export const fetchUpcomingEventsApi = async (
     if (searchOrParams.search) params.append('search', searchOrParams.search);
     if (searchOrParams.date) params.append('date', searchOrParams.date);
     if (searchOrParams.category) params.append('category', searchOrParams.category);
+    if (searchOrParams.branch) params.append('branch', searchOrParams.branch);
     if (searchOrParams.page !== undefined && searchOrParams.page !== null) params.append('page', String(searchOrParams.page));
     if (searchOrParams.pageSize !== undefined && searchOrParams.pageSize !== null) params.append('pageSize', String(searchOrParams.pageSize));
   } else {
@@ -80,6 +86,7 @@ export const fetchSchoolEventsApi = async (
     if (searchOrParams.search) params.append('search', searchOrParams.search);
     if (searchOrParams.status) params.append('status', searchOrParams.status);
     if (searchOrParams.category) params.append('category', searchOrParams.category);
+    if (searchOrParams.branch) params.append('branch', searchOrParams.branch);
     if (searchOrParams.page !== undefined && searchOrParams.page !== null) params.append('page', String(searchOrParams.page));
     if (searchOrParams.pageSize !== undefined && searchOrParams.pageSize !== null) params.append('pageSize', String(searchOrParams.pageSize));
   } else {
@@ -128,6 +135,7 @@ export const fetchHolidaysApi = async (
   if (typeof searchOrParams === 'object' && searchOrParams !== null) {
     if (searchOrParams.search) params.append('search', searchOrParams.search);
     if (searchOrParams.type) params.append('type', searchOrParams.type);
+    if (searchOrParams.branch) params.append('branch', searchOrParams.branch);
     if (searchOrParams.page !== undefined && searchOrParams.page !== null) params.append('page', String(searchOrParams.page));
     if (searchOrParams.pageSize !== undefined && searchOrParams.pageSize !== null) params.append('pageSize', String(searchOrParams.pageSize));
   } else {
@@ -180,6 +188,7 @@ export const fetchAcademicCalendarEventsApi = async (
   if (typeof searchOrParams === 'object' && searchOrParams !== null) {
     if (searchOrParams.search) params.append('search', searchOrParams.search);
     if (searchOrParams.type) params.append('type', searchOrParams.type);
+    if (searchOrParams.branch) params.append('branch', searchOrParams.branch);
     if (searchOrParams.page !== undefined && searchOrParams.page !== null) params.append('page', String(searchOrParams.page));
     if (searchOrParams.pageSize !== undefined && searchOrParams.pageSize !== null) params.append('pageSize', String(searchOrParams.pageSize));
   } else {

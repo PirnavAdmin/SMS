@@ -229,11 +229,12 @@ const PremiumDonutChart: React.FC<{
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const { user, role, selectedAcademicYear, selectedBranch } = useAuth();
   const {
-    students = [], staff = [], announcements = [], holidays = [], schoolEvents = [],
+    students = [], staff = [], announcements = [], holidays = [], schoolEvents = [], workshops = [],
     schoolProfile, admissions = [], leaveApplications = [], attendance = [],
     academicClasses = [], departments = [], birthdays = [], exams = [],
     branches = [], branchesLoaded = false,
     fetchStudents, fetchAdmissions, fetchAcademicClasses,
+    fetchHolidays, fetchSchoolEvents, fetchFacultyTrainingData,
     totalStudentCount, todayStudentAttendanceSummary, fetchTodayStudentAttendanceSummary
   } = useData();
   const fetchStaff = (useData() as any).fetchStaff || (async () => {});
@@ -317,6 +318,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           typeof fetchStaff === 'function' ? fetchStaff(true) : Promise.resolve(),
           canViewAdmissions && typeof fetchAdmissions === 'function' ? fetchAdmissions(true) : Promise.resolve(),
           typeof fetchAcademicClasses === 'function' ? fetchAcademicClasses(true) : Promise.resolve(),
+          typeof fetchHolidays === 'function' ? fetchHolidays() : Promise.resolve(),
+          typeof fetchSchoolEvents === 'function' ? fetchSchoolEvents() : Promise.resolve(),
+          typeof fetchFacultyTrainingData === 'function' ? fetchFacultyTrainingData().catch(() => {}) : Promise.resolve(),
           typeof fetchTodayStudentAttendanceSummary === 'function' ? fetchTodayStudentAttendanceSummary(true) : Promise.resolve()
         ]);
       } catch (err) {
@@ -884,29 +888,83 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const eventsList = (schoolEvents || []).map(e => ({
-      id: `SE-${e.id}`,
-      title: e.title,
-      category: e.category || 'School Event',
-      date: e.startDate,
-      type: 'Event'
-    }));
+    const matchesCalendarBranch = (item: any, allowUnscoped = false) => {
+      if (!selectedBranch || !selectedBranch.trim()) return false;
+      const selBranch = selectedBranch.trim().toLowerCase();
+      if (['all', 'all branches', 'all campuses'].includes(selBranch)) return true;
+      const rawBranch = String(
+        item?.branch ||
+        item?.applicableBranch ||
+        item?.branchName ||
+        item?.campus ||
+        item?.campusName ||
+        item?.campusLocation ||
+        item?.branchId ||
+        ''
+      ).trim().toLowerCase();
+      if (!rawBranch) return allowUnscoped;
+      if (['all', 'all branches', 'all campuses'].includes(rawBranch)) return true;
+      const matchedBranchObj = (branches || []).find((b: any) => String(b.id || b.branchId || '') === rawBranch);
+      const resolvedBranch = String(matchedBranchObj?.name || (matchedBranchObj as any)?.branchName || rawBranch).trim().toLowerCase();
+      const rawBase = resolvedBranch.replace(/\s*(branch|campus)\s*$/i, '').trim();
+      const selBase = selBranch.replace(/\s*(branch|campus)\s*$/i, '').trim();
+      return (
+        resolvedBranch === selBranch ||
+        resolvedBranch.includes(selBranch) ||
+        selBranch.includes(resolvedBranch) ||
+        (Boolean(rawBase && selBase) && (rawBase === selBase || rawBase.includes(selBase) || selBase.includes(rawBase)))
+      );
+    };
 
-    const announces = (announcements || []).map(a => ({
-      id: `AN-${a.id}`,
-      title: a.title,
-      category: a.category || 'Event',
-      date: a.date,
-      type: 'Event'
-    }));
+    const activeWorkshopKeys = new Set(
+      (workshops || [])
+        .filter(w => String(w.status || '').toLowerCase() !== 'cancelled')
+        .map(w => (w.workshopName || '').toLowerCase().replace(/[^a-z0-9]/g, ''))
+        .filter(Boolean)
+    );
 
-    const hols = (holidays || []).map(h => ({
-      id: `HL-${h.id}`,
-      title: h.name,
-      category: h.type || 'Holiday',
-      date: h.startDate,
-      type: 'Holiday'
-    }));
+    const eventsList = (schoolEvents || [])
+      .filter(e => {
+        const st = String(e.status || '').toLowerCase();
+        if (st === 'cancelled' || st === 'inactive' || st === 'draft') return false;
+        // Hide orphaned [Workshop] rows whose underlying workshop was deleted or cancelled
+        if (/^\[workshop\]\s*/i.test(e.title || '')) {
+          const cleanName = (e.title || '').replace(/^\[workshop\]\s*/i, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (!activeWorkshopKeys.has(cleanName)) return false;
+        }
+        return matchesCalendarBranch(e, true);
+      })
+      .map(e => ({
+        id: `SE-${e.id}`,
+        title: e.title,
+        category: e.category || 'School Event',
+        date: e.startDate,
+        type: 'Event'
+      }));
+
+    const announces = (announcements || [])
+      .filter(a => matchesCalendarBranch(a, false))
+      .map(a => ({
+        id: `AN-${a.id}`,
+        title: a.title,
+        category: a.category || 'Event',
+        date: a.date,
+        type: 'Event'
+      }));
+
+    const hols = (holidays || [])
+      .filter(h => {
+        const st = String(h.status || '').toLowerCase();
+        if (st === 'inactive' || st === 'cancelled') return false;
+        return matchesCalendarBranch(h, true);
+      })
+      .map(h => ({
+        id: `HL-${h.id}`,
+        title: h.name,
+        category: h.type || 'Holiday',
+        date: h.startDate,
+        type: 'Holiday'
+      }));
 
     const all = [...eventsList, ...announces, ...hols].filter(item => Boolean(item.date));
 
@@ -926,7 +984,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     });
 
     return deduplicated.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()).slice(0, 8);
-  }, [schoolEvents, announcements, holidays, hasSelectedBranch]);
+  }, [schoolEvents, announcements, holidays, workshops, hasSelectedBranch, selectedBranch, branches]);
 
   // Valid examinations (upcoming or ongoing, sorted by date)
   const validExams = useMemo(() => {

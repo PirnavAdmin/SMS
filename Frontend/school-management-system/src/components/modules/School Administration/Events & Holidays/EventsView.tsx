@@ -12,7 +12,6 @@ import { useToast } from '../../../../context/ToastContext';
 import {
   Holiday, SchoolEvent, UnifiedCalendarEvent, UnifiedEventType, HolidayType, EventCategory, Student, Staff
 } from '../../../../types';
-import { fetchHolidaysApi, fetchSchoolEventsApi } from '../../../../api/events';
 import {
   SportsEventDto,
   SportsRegistrationDto,
@@ -36,7 +35,7 @@ const isValidCalendarYear = (val: string): boolean => {
 export const EventsView: React.FC = () => {
   const {
     holidays = [], addHoliday, updateHoliday, deleteHoliday, fetchHolidays,
-    schoolEvents = [], addSchoolEvent, updateSchoolEvent, deleteSchoolEvent, fetchSchoolEvents,
+    schoolEvents = [], workshops = [], addSchoolEvent, updateSchoolEvent, deleteSchoolEvent, fetchSchoolEvents, fetchFacultyTrainingData,
     birthdays, students, staff, exams, examSchedules, meetings, admissions, homework,
     announcements, branches = []
   } = useData();
@@ -45,19 +44,55 @@ export const EventsView: React.FC = () => {
     ? selectedBranch
     : ((branches?.[0]?.name || (branches?.[0] as any)?.branchName || '') as string);
 
-  // Fetch real-time backend holidays & events from Database API on mount
+  // Re-fetch real-time backend holidays & events whenever branch changes
   React.useEffect(() => {
     if (fetchHolidays) fetchHolidays();
     if (fetchSchoolEvents) fetchSchoolEvents();
-  }, [fetchHolidays, fetchSchoolEvents]);
+    if (fetchFacultyTrainingData) fetchFacultyTrainingData().catch(() => {});
+  }, [fetchHolidays, fetchSchoolEvents, fetchFacultyTrainingData, selectedBranch]);
+
+  const matchesSelectedBranch = React.useCallback((itemBranch?: string, allowUnscoped = false) => {
+    const selBranch = (selectedBranch || '').trim().toLowerCase();
+    if (!selBranch || ['all', 'all branches', 'all campuses'].includes(selBranch)) return true;
+    const rawBranch = String(itemBranch || '').trim().toLowerCase();
+    // If backend omits branch on a record (e.g. legacy/unscoped holiday already filtered by X-Branch-Id), allow only when requested
+    if (!rawBranch) return allowUnscoped;
+    if (['all', 'all branches', 'all campuses'].includes(rawBranch)) return true;
+    const matchedBranchObj = (branches || []).find((b: any) => String(b.id || b.branchId || '') === rawBranch);
+    const resolvedBranch = String(matchedBranchObj?.name || (matchedBranchObj as any)?.branchName || rawBranch).trim().toLowerCase();
+    const selBase = selBranch.replace(/\s*(branch|campus)\s*$/i, '').trim();
+    const rawBase = resolvedBranch.replace(/\s*(branch|campus)\s*$/i, '').trim();
+    return (
+      resolvedBranch === selBranch ||
+      resolvedBranch.includes(selBranch) ||
+      selBranch.includes(resolvedBranch) ||
+      (Boolean(rawBase && selBase) && (rawBase === selBase || rawBase.includes(selBase) || selBase.includes(rawBase)))
+    );
+  }, [selectedBranch, branches]);
 
   const displayHolidays = useMemo(() => {
-    return holidays || [];
-  }, [holidays]);
+    return (holidays || []).filter(h =>
+      matchesSelectedBranch(h.branch || (h as any).applicableBranch || (h as any).branchName || (h as any).branchId, true)
+    );
+  }, [holidays, matchesSelectedBranch]);
 
   const displaySchoolEvents = useMemo(() => {
-    return schoolEvents || [];
-  }, [schoolEvents]);
+    const activeWorkshopKeys = new Set(
+      (workshops || [])
+        .filter(w => String(w.status || '').toLowerCase() !== 'cancelled')
+        .map(w => (w.workshopName || '').toLowerCase().replace(/[^a-z0-9]/g, ''))
+        .filter(Boolean)
+    );
+    return (schoolEvents || []).filter(e => {
+      const st = String(e.status || '').toLowerCase();
+      if (st === 'cancelled' || st === 'inactive' || st === 'draft') return false;
+      if (/^\[workshop\]\s*/i.test(e.title || '')) {
+        const cleanName = (e.title || '').replace(/^\[workshop\]\s*/i, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (!activeWorkshopKeys.has(cleanName)) return false;
+      }
+      return matchesSelectedBranch(e.branch || (e as any).applicableBranch || (e as any).branchName || (e as any).branchId, true);
+    });
+  }, [schoolEvents, workshops, matchesSelectedBranch]);
 
   const { role, user } = useAuth();
   const cleanRole = (role || user?.role || '').toLowerCase().trim();
@@ -358,7 +393,7 @@ export const EventsView: React.FC = () => {
     const eventsList: UnifiedCalendarEvent[] = [];
 
     // 1. School Events (Blue)
-    (schoolEvents || []).forEach(evt => {
+    (displaySchoolEvents || []).forEach(evt => {
       eventsList.push({
         id: `SE-${evt.id}`,
         title: evt.title,
@@ -422,11 +457,12 @@ export const EventsView: React.FC = () => {
 
     // 3. Examinations (Rose / Red)
     (exams || []).forEach(ex => {
+      if (!ex.startDate) return;
       eventsList.push({
         id: `EXM-${ex.id}`,
         title: `Exam: ${ex.name} (${ex.className || 'All Classes'})`,
-        date: ex.startDate || '2026-09-10',
-        endDate: ex.endDate || ex.startDate || '2026-09-20',
+        date: ex.startDate,
+        endDate: ex.endDate || ex.startDate,
         type: 'Examination',
         category: ex.examType,
         venue: 'Examination Halls',
@@ -439,6 +475,7 @@ export const EventsView: React.FC = () => {
     });
 
     (examSchedules || []).forEach(sch => {
+      if (!sch.date) return;
       eventsList.push({
         id: `SCH-${sch.id}`,
         title: `${sch.subject} Exam (${sch.className}-${sch.section})`,
@@ -458,18 +495,19 @@ export const EventsView: React.FC = () => {
 
     // 4. Meetings & PTMs (Orange / Indigo)
     (meetings || []).forEach(m => {
+      if (!m.meetingDate) return;
       const isPTM = (m.title || '').toLowerCase().includes('ptm') || (m.title || '').toLowerCase().includes('parent');
       eventsList.push({
         id: `MTG-${m.id}`,
         title: m.title,
-        date: m.meetingDate || '2026-08-10',
-        endDate: m.meetingDate || '2026-08-10',
+        date: m.meetingDate,
+        endDate: m.meetingDate,
         time: `${m.startTime} - ${m.endTime}`,
         type: isPTM ? 'Parent Teacher Meeting' : 'Staff Meeting',
         category: m.participantType || 'Meeting',
-        venue: m.roomVenue || m.building || 'Conference Hall',
+        venue: m.roomVenue || m.building || '',
         organizer: m.organizerName,
-        description: m.description || m.targetGroupDescription || 'Official School Meeting',
+        description: m.description || m.targetGroupDescription || '',
         color: isPTM ? 'orange' : 'blue',
         sourceModule: 'Meeting Management',
         branch: m.branch,
@@ -479,7 +517,8 @@ export const EventsView: React.FC = () => {
 
     // 5. Admissions Schedule (Teal)
     (admissions || []).forEach(adm => {
-      const dateStr = adm.submissionDate || new Date().toISOString().split('T')[0];
+      if (!adm.submissionDate) return;
+      const dateStr = adm.submissionDate;
       eventsList.push({
         id: `ADM-${adm.id}`,
         title: `Admission Review: ${(adm.applicantName || `${adm.firstName || ''} ${adm.lastName || ''}`).trim()}${adm.appliedClass ? ` (${adm.appliedClass})` : ''}`,
@@ -490,14 +529,15 @@ export const EventsView: React.FC = () => {
         description: `Status: ${adm.status}. Parent: ${adm.parentName}`,
         color: 'teal',
         sourceModule: 'Admissions Module',
-        branch: adm.branch || (selectedBranch && selectedBranch !== 'All' && selectedBranch !== 'All Branches' ? selectedBranch : '') || defaultBranch,
+        branch: adm.branch || '',
         rawItem: adm
       });
     });
 
     // 6. Communication Hub Broadcast Announcements (Purple)
     (announcements || []).forEach(ann => {
-      const dateStr = ann.date || (ann as any).createdAt || '2026-08-17';
+      const dateStr = ann.date || (ann as any).createdAt || '';
+      if (!dateStr) return;
       eventsList.push({
         id: `ANN-${ann.id}`,
         title: `📢 Circular: ${ann.title}`,
@@ -505,10 +545,10 @@ export const EventsView: React.FC = () => {
         endDate: dateStr,
         type: 'Broadcast Circular' as any,
         category: ann.category || 'General',
-        description: ann.content || 'Official Communication Hub Broadcast Circular',
+        description: ann.content || '',
         color: 'purple',
         sourceModule: 'Communication Hub',
-        branch: (ann as any).branch || (selectedBranch && selectedBranch !== 'All' && selectedBranch !== 'All Branches' ? selectedBranch : '') || defaultBranch,
+        branch: (ann as any).branch || (ann as any).applicableBranch || '',
         rawItem: ann
       });
     });
@@ -567,11 +607,22 @@ export const EventsView: React.FC = () => {
     });
 
     return deduplicatedEventsList;
-  }, [schoolEvents, sportsEvents, displayHolidays, exams, examSchedules, meetings, admissions, announcements, students, staff, currentDate]);
+  }, [displaySchoolEvents, sportsEvents, displayHolidays, exams, examSchedules, meetings, admissions, announcements, students, staff, currentDate]);
 
   // Filtered Events for Calendar & Agenda
   const filteredEvents = useMemo(() => {
     return unifiedEvents.filter(evt => {
+      const rawBranch = String(
+        evt.branch ||
+        (evt.rawItem as any)?.applicableBranch ||
+        (evt.rawItem as any)?.branch ||
+        (evt.rawItem as any)?.branchName ||
+        (evt.rawItem as any)?.branchId ||
+        ''
+      );
+      const allowUnscoped = evt.type === 'Holiday' || evt.type === 'School Event';
+      const matchesBranch = matchesSelectedBranch(rawBranch, allowUnscoped);
+
       const matchesSearch =
         evt.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (evt.description || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -581,9 +632,9 @@ export const EventsView: React.FC = () => {
       const matchesCategory = categoryFilter === 'All' || evt.category === categoryFilter;
       const matchesAgendaDate = !agendaDateFilter || evt.date === agendaDateFilter || (evt.endDate && agendaDateFilter >= evt.date && agendaDateFilter <= evt.endDate);
 
-      return matchesSearch && matchesType && matchesCategory && matchesAgendaDate;
+      return matchesBranch && matchesSearch && matchesType && matchesCategory && matchesAgendaDate;
     });
-  }, [unifiedEvents, searchQuery, eventTypeFilter, categoryFilter, agendaDateFilter]);
+  }, [unifiedEvents, matchesSelectedBranch, searchQuery, eventTypeFilter, categoryFilter, agendaDateFilter]);
 
   // Reset agenda page when filters change
   React.useEffect(() => {
@@ -729,7 +780,8 @@ export const EventsView: React.FC = () => {
         startDate: holidayForm.startDate,
         endDate: holidayForm.endDate || holidayForm.startDate,
         description: holidayForm.description,
-        applicableTo: holidayForm.applicableTo
+        applicableTo: holidayForm.applicableTo,
+        branch: editingHoliday.branch || selectedBranch || defaultBranch || ''
       });
       addToast('success', 'Holiday Updated', 'Official holiday updated successfully in database.');
       setEditingHoliday(null);
@@ -740,7 +792,8 @@ export const EventsView: React.FC = () => {
         startDate: holidayForm.startDate,
         endDate: holidayForm.endDate || holidayForm.startDate,
         description: holidayForm.description,
-        applicableTo: holidayForm.applicableTo
+        applicableTo: holidayForm.applicableTo,
+        branch: selectedBranch || defaultBranch || ''
       });
       addToast('success', 'Holiday Added', 'Official holiday recorded in database master.');
     }
@@ -1416,7 +1469,7 @@ export const EventsView: React.FC = () => {
                           {calculateDaysDuration(h.startDate, h.endDate)}
                         </td>
                         <td className="px-4 py-3.5 text-slate-500 max-w-[240px] truncate">
-                          {h.description || 'Government gazetted holiday'}
+                          {h.description || '—'}
                         </td>
                         {canManageEvents && (
                           <td className="px-4 py-3.5 text-center whitespace-nowrap">
@@ -1703,7 +1756,7 @@ export const EventsView: React.FC = () => {
               )}
               <div className="flex justify-between">
                 <span>🏢 <strong>Branch:</strong></span>
-                <span>{selectedEventForDetail.branch || defaultBranch || 'All Branches'}</span>
+                <span>{selectedEventForDetail.branch || 'All Branches'}</span>
               </div>
             </div>
 
