@@ -12,6 +12,7 @@ import {
   GraduationCap,
   Sparkles,
   CheckCircle2,
+  Loader2,
 } from "lucide-react";
 import { Discount, DiscountType, StudentDiscount } from "../../../types";
 import { useData } from "../../../context/DataContext";
@@ -70,6 +71,8 @@ export const DiscountsView: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingDisc, setEditingDisc] = useState<Discount | null>(null);
   const [deletingDisc, setDeletingDisc] = useState<Discount | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isAllocating, setIsAllocating] = useState(false);
 
   // Grant Concession Modal with Class Filter & Search
   const [isAllocOpen, setIsAllocOpen] = useState(false);
@@ -175,23 +178,30 @@ export const DiscountsView: React.FC = () => {
 
   const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     if (!formData.name || !formData.code) {
       addToast("warning", "Validation Error", "Name and code are required.");
       return;
     }
 
-    if (editingDisc) {
-      await updateDiscount(editingDisc.id, formData);
-      addToast("success", "Discount Updated", `Updated ${formData.name}`);
-    } else {
-      await addDiscount(formData as Omit<Discount, "id">);
-      addToast("success", "Discount Created", `Created ${formData.name}`);
+    setIsSaving(true);
+    try {
+      if (editingDisc) {
+        await updateDiscount(editingDisc.id, formData);
+        addToast("success", "Discount Updated", `Updated ${formData.name}`);
+      } else {
+        await addDiscount(formData as Omit<Discount, "id">);
+        addToast("success", "Discount Created", `Created ${formData.name}`);
+      }
+      setIsModalOpen(false);
+    } finally {
+      setIsSaving(false);
     }
-    setIsModalOpen(false);
   };
 
   const handleAllocSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
+    if (isAllocating) return;
     if (!allocStudentId || !allocDiscountId) {
       addToast(
         "warning",
@@ -200,13 +210,18 @@ export const DiscountsView: React.FC = () => {
       );
       return;
     }
-    await assignDiscountToStudent(allocStudentId, allocDiscountId);
-    addToast(
-      "success",
-      "Concession Granted",
-      "Applied concession to student successfully.",
-    );
-    setIsAllocOpen(false);
+    setIsAllocating(true);
+    try {
+      await assignDiscountToStudent(allocStudentId, allocDiscountId);
+      addToast(
+        "success",
+        "Concession Granted",
+        "Applied concession to student successfully.",
+      );
+      setIsAllocOpen(false);
+    } finally {
+      setIsAllocating(false);
+    }
   };
 
   return (
@@ -546,9 +561,16 @@ export const DiscountsView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 font-bold bg-[var(--primary-color)] hover:opacity-90 text-white rounded-xl shadow-md shadow-[var(--primary-color)]/20 transition-all cursor-pointer"
+                  disabled={isSaving}
+                  className="px-4 py-2 font-bold bg-[var(--primary-color)] hover:opacity-90 text-white rounded-xl shadow-md shadow-[var(--primary-color)]/20 transition-all cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed"
                 >
-                  Save Discount
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...
+                    </>
+                  ) : (
+                    "Save Discount"
+                  )}
                 </button>
               </div>
             </form>
@@ -744,9 +766,18 @@ export const DiscountsView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 font-bold bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl shadow-md shadow-emerald-600/20 transition-all flex items-center gap-1.5"
+                  disabled={isAllocating}
+                  className="px-5 py-2.5 font-bold bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl shadow-md shadow-emerald-600/20 transition-all flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed"
                 >
-                  <UserPlus className="w-4 h-4" /> Grant Concession
+                  {isAllocating ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Saving...
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-4 h-4" /> Grant Concession
+                    </>
+                  )}
                 </button>
               </div>
             </form>

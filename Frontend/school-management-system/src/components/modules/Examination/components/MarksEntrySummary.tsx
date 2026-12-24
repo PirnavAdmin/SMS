@@ -1,5 +1,5 @@
 import React from 'react';
-import { Save, Send, CheckCircle, Lock, Unlock } from 'lucide-react';
+import { Save, Send, CheckCircle, Lock, Unlock, Loader2 } from 'lucide-react';
 
 interface MarksEntrySummaryProps {
   total: number;
@@ -8,6 +8,8 @@ interface MarksEntrySummaryProps {
   avgMarks: number;
   onSaveDraft: () => void;
   onSubmit: () => void;
+  isSavingDraft?: boolean;
+  isSubmitting?: boolean;
   isLocked: boolean;
   maxMarks: number;
   isUserAdmin?: boolean;
@@ -24,6 +26,8 @@ export const MarksEntrySummary: React.FC<MarksEntrySummaryProps> = ({
   avgMarks,
   onSaveDraft,
   onSubmit,
+  isSavingDraft = false,
+  isSubmitting = false,
   isLocked,
   maxMarks,
   isUserAdmin = false,
@@ -87,20 +91,36 @@ export const MarksEntrySummary: React.FC<MarksEntrySummaryProps> = ({
             <>
               <button
                 type="button"
-                disabled={isLocked}
+                disabled={isLocked || isSavingDraft || isSubmitting}
                 onClick={onSaveDraft}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-extrabold text-xs flex items-center gap-1.5 shadow-sm transition disabled:opacity-60 h-[34px] cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-extrabold text-xs flex items-center gap-1.5 shadow-sm transition disabled:opacity-60 disabled:cursor-not-allowed h-[34px] cursor-pointer"
               >
-                <Save className="w-3.5 h-3.5 text-slate-400" /> Save Draft
+                {isSavingDraft ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" /> Saving...
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-3.5 h-3.5 text-slate-400" /> Save Draft
+                  </>
+                )}
               </button>
 
               <button
                 type="button"
-                disabled={isLocked}
+                disabled={isLocked || isSavingDraft || isSubmitting}
                 onClick={onSubmit}
-                className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs flex items-center gap-1.5 shadow-sm transition disabled:opacity-60 h-[34px] cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs flex items-center gap-1.5 shadow-sm transition disabled:opacity-60 disabled:cursor-not-allowed h-[34px] cursor-pointer"
               >
-                <Send className="w-3.5 h-3.5" /> Submit Marks
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> Submitting...
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-3.5 h-3.5" /> Submit Marks
+                  </>
+                )}
               </button>
             </>
           )}

@@ -359,7 +359,7 @@ export const HRProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
       const response = await assignSalaryStructureApi(payload);
       if (response && (response.success || response.data)) {
-        addToast("success", "Salary Structure Assigned", `${assignmentData.employeeName || 'Employee'} is now linked to ${assignmentData.salaryStructureName || 'salary structure'}.`);
+        addToast("success", "Salary Structure Assigned", `${assignmentData.employeeName || 'Employee'}'s salary structure is assigned.`);
         await fetchSalaryAssignments();
         return response.data || response;
       }

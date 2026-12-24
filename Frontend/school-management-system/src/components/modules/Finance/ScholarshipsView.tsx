@@ -13,6 +13,7 @@ import {
   Filter,
   GraduationCap,
   Award,
+  Loader2,
 } from "lucide-react";
 import {
   Scholarship,
@@ -80,6 +81,8 @@ export const ScholarshipsView: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSch, setEditingSch] = useState<Scholarship | null>(null);
   const [deletingSch, setDeletingSch] = useState<Scholarship | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isAllocating, setIsAllocating] = useState(false);
 
   // Allocation Modal with Class Filter & Search
   const [isAllocModalOpen, setIsAllocModalOpen] = useState(false);
@@ -199,6 +202,7 @@ export const ScholarshipsView: React.FC = () => {
 
   const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     if (!formData.name || !formData.code) {
       addToast(
         "warning",
@@ -208,18 +212,24 @@ export const ScholarshipsView: React.FC = () => {
       return;
     }
 
-    if (editingSch) {
-      await updateScholarship(editingSch.id, formData);
-      addToast("success", "Scholarship Updated", `Updated ${formData.name}`);
-    } else {
-      await addScholarship(formData as Omit<Scholarship, "id">);
-      addToast("success", "Scholarship Created", `Created ${formData.name}`);
+    setIsSaving(true);
+    try {
+      if (editingSch) {
+        await updateScholarship(editingSch.id, formData);
+        addToast("success", "Scholarship Updated", `Updated ${formData.name}`);
+      } else {
+        await addScholarship(formData as Omit<Scholarship, "id">);
+        addToast("success", "Scholarship Created", `Created ${formData.name}`);
+      }
+      setIsModalOpen(false);
+    } finally {
+      setIsSaving(false);
     }
-    setIsModalOpen(false);
   };
 
   const handleAllocSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
+    if (isAllocating) return;
     if (!allocStudentId || !allocScholarshipId) {
       addToast(
         "warning",
@@ -228,13 +238,18 @@ export const ScholarshipsView: React.FC = () => {
       );
       return;
     }
-    await assignScholarshipToStudent(allocStudentId, allocScholarshipId);
-    addToast(
-      "success",
-      "Scholarship Awarded",
-      "Awarded scholarship to student successfully.",
-    );
-    setIsAllocModalOpen(false);
+    setIsAllocating(true);
+    try {
+      await assignScholarshipToStudent(allocStudentId, allocScholarshipId);
+      addToast(
+        "success",
+        "Scholarship Awarded",
+        "Awarded scholarship to student successfully.",
+      );
+      setIsAllocModalOpen(false);
+    } finally {
+      setIsAllocating(false);
+    }
   };
 
   return (
@@ -601,9 +616,16 @@ export const ScholarshipsView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 font-bold bg-[var(--primary-color)] hover:opacity-90 text-white rounded-xl shadow-md shadow-[var(--primary-color)]/20 transition-all cursor-pointer"
+                  disabled={isSaving}
+                  className="px-4 py-2 font-bold bg-[var(--primary-color)] hover:opacity-90 text-white rounded-xl shadow-md shadow-[var(--primary-color)]/20 transition-all cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed"
                 >
-                  Save Scheme
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...
+                    </>
+                  ) : (
+                    "Save Scheme"
+                  )}
                 </button>
               </div>
             </form>
@@ -795,9 +817,18 @@ export const ScholarshipsView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 font-bold bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl shadow-md shadow-emerald-600/20 transition-all flex items-center gap-1.5"
+                  disabled={isAllocating}
+                  className="px-5 py-2.5 font-bold bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl shadow-md shadow-emerald-600/20 transition-all flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed"
                 >
-                  <UserPlus className="w-4 h-4" /> Award Scholarship
+                  {isAllocating ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Saving...
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-4 h-4" /> Award Scholarship
+                    </>
+                  )}
                 </button>
               </div>
             </form>

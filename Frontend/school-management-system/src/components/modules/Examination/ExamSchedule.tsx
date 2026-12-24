@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React, { useState, useEffect, useMemo } from 'react';
-import { Calendar, Save, AlertTriangle, Eye, Layers, UserCheck } from 'lucide-react';
+import { Calendar, Save, AlertTriangle, Eye, Layers, UserCheck, Loader2 } from 'lucide-react';
 import { ExamScheduleTable } from './components/ExamScheduleTable';
 import { ExamConflictAlert } from './components/ExamConflictAlert';
 import { ExamTimetablePreview } from './components/ExamTimetablePreview';
@@ -71,6 +71,7 @@ export const ExamSchedule: React.FC<ExamScheduleProps> = ({
   }, [academicClasses, selectedClass]);
 
   const [isEditing, setIsEditing] = useState(false);
+  const [isSavingTimetable, setIsSavingTimetable] = useState(false);
   const [scheduleMode, setScheduleMode] = useState<'build' | 'preview'>('build');
 
   const [auditClassFilter, setAuditClassFilter] = useState('All');
@@ -525,8 +526,14 @@ export const ExamSchedule: React.FC<ExamScheduleProps> = ({
   };
 
   const handleToggleEdit = async () => {
+    if (isSavingTimetable) return;
     if (isEditing) {
-      await handleSaveTimetable();
+      setIsSavingTimetable(true);
+      try {
+        await handleSaveTimetable();
+      } finally {
+        setIsSavingTimetable(false);
+      }
     }
     setIsEditing(prev => !prev);
   };
@@ -655,13 +662,21 @@ export const ExamSchedule: React.FC<ExamScheduleProps> = ({
                   <button
                     type="button"
                     onClick={handleToggleEdit}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition shadow-xs cursor-pointer ${
+                    disabled={isSavingTimetable}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition shadow-xs cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed ${
                       isEditing
                         ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
                         : 'border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50'
                     }`}
                   >
-                    {isEditing ? 'Done Editing' : 'Edit Timetable'}
+                    {isSavingTimetable ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Saving...</span>
+                      </>
+                    ) : (
+                      isEditing ? 'Done Editing' : 'Edit Timetable'
+                    )}
                   </button>
                 </div>
               )}

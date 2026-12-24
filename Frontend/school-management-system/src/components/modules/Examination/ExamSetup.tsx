@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Award, Save, AlertTriangle, Plus, Trash2, ArrowRight } from 'lucide-react';
+import { Award, Save, AlertTriangle, Plus, Trash2, ArrowRight, Loader2 } from 'lucide-react';
 import { ExamGeneralForm } from './components/ExamGeneralForm';
 import { ExamSubjectConfiguration } from './components/ExamSubjectConfiguration';
 import { ExamSetup as ExamSetupType, SubjectItem } from '../../../types';
@@ -739,9 +739,18 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
                     <button
                       type="button"
                       onClick={handleSaveSubjects}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 transition shadow-sm shadow-emerald-600/20 cursor-pointer"
+                      disabled={loadingSubjects}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 transition shadow-sm shadow-emerald-600/20 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
                     >
-                      <Save className="w-3.5 h-3.5" /> Save & Proceed to Schedule
+                      {loadingSubjects ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...
+                        </>
+                      ) : (
+                        <>
+                          <Save className="w-3.5 h-3.5" /> Save & Proceed to Schedule
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>

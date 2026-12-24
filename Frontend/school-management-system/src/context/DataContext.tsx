@@ -25643,7 +25643,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({
         addToast(
           "success",
           "Salary Structure Assigned",
-          "Employee salary assignment saved successfully.",
+          `${assignmentData.employeeName || "Employee"}'s salary structure is assigned.`,
         );
         await fetchSalaryAssignments();
         await fetchStaff();

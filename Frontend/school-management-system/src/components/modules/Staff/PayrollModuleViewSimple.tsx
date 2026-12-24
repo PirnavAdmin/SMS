@@ -16,6 +16,7 @@ import {
   FileText,
   Filter,
   Layers,
+  Loader2,
   Mail,
   Plus,
   ReceiptText,
@@ -112,8 +113,8 @@ type AssignmentDraft = {
 };
 
 const payrollTabs: { id: PayrollTabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'staff-payroll-employees', label: 'Employees', icon: Users },
   { id: 'staff-payroll-structures', label: 'Salary Structures', icon: Layers },
+  { id: 'staff-payroll-employees', label: 'Employees', icon: Users },
   { id: 'staff-payroll-payslips', label: 'Generate Payslips', icon: ReceiptText },
   { id: 'staff-payroll-history', label: 'Payslip History', icon: Clock3 }
 ];
@@ -176,7 +177,8 @@ export const isFutureMonthYear = (monthName: string, yearStr: string | number): 
   const moIndex = monthOptions.indexOf(monthName);
   if (moIndex === -1) return false;
   if (yr > currentYr) return true;
-  if (yr === currentYr && moIndex > currentMo) return true;
+  // Block both the current running month and future months; only completed months can be generated
+  if (yr === currentYr && moIndex >= currentMo) return true;
   return false;
 };
 
@@ -205,12 +207,21 @@ export const getAvailableMonthsForYear = (yearStr: string | number): string[] =>
   const currentYr = now.getFullYear();
   const currentMo = now.getMonth();
   if (yr === currentYr) {
-    return monthOptions.slice(0, currentMo + 1);
+    return monthOptions.slice(0, currentMo);
   }
   if (yr < currentYr) {
     return monthOptions;
   }
   return [];
+};
+
+const getDefaultPayrollPeriod = () => {
+  const now = new Date();
+  const prevCompletedMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  return {
+    month: monthOptions[prevCompletedMonth.getMonth()],
+    year: String(prevCompletedMonth.getFullYear())
+  };
 };
 
 const inputClass =
@@ -379,6 +390,24 @@ const periodLabel = (month: string, year: string) => {
 
 const todayString = () => new Date().toISOString().split('T')[0];
 
+const formatDateForInput = (dateStr?: string): string => {
+  if (!dateStr) return '';
+  const trimmed = String(dateStr).trim();
+  const isoMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (isoMatch) return isoMatch[1];
+  const dmyMatch = trimmed.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+  if (dmyMatch) {
+    const [, day, mo, yr] = dmyMatch;
+    return `${yr}-${mo.padStart(2, '0')}-${day.padStart(2, '0')}`;
+  }
+  const d = new Date(trimmed);
+  if (isNaN(d.getTime())) return '';
+  const yr = d.getFullYear();
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${yr}-${mo}-${day}`;
+};
+
 const normalizePayrollTab = (tab?: string): PayrollTabId => {
   switch (tab) {
     case 'staff-payroll-employees':
@@ -394,9 +423,9 @@ const normalizePayrollTab = (tab?: string): PayrollTabId => {
     case 'staff-payroll-assignment':
     case 'staff-payroll-processing':
     case 'staff-payroll-reports':
-      return 'staff-payroll-employees';
+      return 'staff-payroll-structures';
     default:
-      return 'staff-payroll-employees';
+      return 'staff-payroll-structures';
   }
 };
 
@@ -743,42 +772,67 @@ const findLineAmount = (lines: { name: string; amount: number }[] = [], keywords
   return match?.amount ?? 0;
 };
 
-const getStructureDraftFromStructure = (structure: SalaryStructure, mode: 'add' | 'edit' | 'duplicate'): StructureDraft => ({
-  id: structure.id,
-  staffId: (structure as any).staffId || (structure as any).employeeId || '',
-  department: (structure as any).department || '',
-  structureName: mode === 'duplicate' ? `${structure.structureName} Copy` : structure.structureName,
-  employeeCategory: structure.employeeCategory || '',
-  designation: structure.designation || '',
-  basicPercentage: String(structure.basicPercentage ?? 50),
-  hraPercentage: String(structure.hraPercentage ?? 40),
-  status: mode === 'duplicate' ? 'Inactive' : structure.status,
-  effectiveDate: structure.effectiveDate || defaultEffectiveDate,
-  payrollFrequency: (structure.payrollFrequency as any) || '',
-  salaryPaymentDay: structure.salaryPaymentDay || '5',
-  pfApplicable: structure.pfApplicable ?? findLineAmount(structure.deductions, ['employee pf', 'employer pf', 'provident fund']) > 0,
-  pfPercentage: String(structure.pfPercentage ?? 12),
-  esiApplicable: structure.esiApplicable ?? findLineAmount(structure.deductions, ['esi', 'employee state insurance']) > 0,
-  esiPercentage: String(structure.esiPercentage ?? 1.75),
-  professionalTaxApplicable: structure.professionalTaxApplicable ?? findLineAmount(structure.deductions, ['professional tax']) > 0,
-  professionalTaxAmount: String(structure.professionalTaxAmount ?? (findLineAmount(structure.deductions, ['professional tax']) || 200)),
-  notes: structure.notes || '',
-  basicSalary: String(findLineAmount(structure.earnings, ['basic salary', 'basic'])),
-  hra: String(findLineAmount(structure.earnings, ['hra', 'house rent allowance'])),
-  da: String(findLineAmount(structure.earnings, ['da', 'dearness allowance'])),
-  medicalAllowance: String(findLineAmount(structure.earnings, ['medical allowance', 'medical'])),
-  travelAllowance: String(findLineAmount(structure.earnings, ['travel allowance', 'conveyance', 'transport allowance'])),
-  specialAllowance: String(findLineAmount(structure.earnings, ['special allowance'])),
-  performanceAllowance: String(findLineAmount(structure.earnings, ['performance allowance', 'incentive'])),
-  otherAllowance: String(findLineAmount(structure.earnings, ['other allowance', 'allowances'])),
-  employeePf: String(findLineAmount(structure.deductions, ['employee pf', 'provident fund', 'pf'])),
-  employerPf: String(findLineAmount(structure.deductions, ['employer pf'])),
-  esi: String(findLineAmount(structure.deductions, ['esi', 'employee state insurance'])),
-  professionalTax: String(findLineAmount(structure.deductions, ['professional tax'])),
-  incomeTax: String(findLineAmount(structure.deductions, ['income tax', 'tds'])),
-  loanDeduction: String(findLineAmount(structure.deductions, ['loan deduction', 'loan'])),
-  otherDeduction: String(findLineAmount(structure.deductions, ['other deduction', 'deductions']))
-});
+const getStructureDraftFromStructure = (
+  structure: SalaryStructure,
+  mode: 'add' | 'edit' | 'duplicate',
+  linkedEmployee?: Staff | null
+): StructureDraft => {
+  const earningsSum = (structure.earnings || []).reduce((sum, line) => sum + (Number(line.amount) || 0), 0);
+  const monthlyGross = Number(structure.grossSalary) || earningsSum;
+  const resolvedAnnualCtc =
+    Number((structure as any).annualCtc || (structure as any).ctc || 0) ||
+    (monthlyGross > 0 ? Math.round(monthlyGross * 12) : 0);
+
+  const rawCategory = String(structure.employeeCategory || (linkedEmployee ? resolveCategory(linkedEmployee) : '') || '');
+  const normalizedCategory: CategoryValue | '' =
+    rawCategory === 'Teaching Staff' || rawCategory === 'Teacher'
+      ? 'Teacher'
+      : rawCategory === 'Non-Teaching Staff' || rawCategory === 'Staff'
+      ? 'Staff'
+      : '';
+
+  const resolvedStaffId = linkedEmployee?.id
+    ? String(linkedEmployee.id)
+    : String((structure as any).staffId || (structure as any).employeeId || '');
+
+  return {
+    id: structure.id,
+    annualCtc: resolvedAnnualCtc > 0 ? String(resolvedAnnualCtc) : '',
+    staffId: resolvedStaffId,
+    department: linkedEmployee?.department || (structure as any).department || '',
+    structureName: mode === 'duplicate' ? `${structure.structureName} Copy` : structure.structureName,
+    employeeCategory: normalizedCategory,
+    designation: structure.designation || linkedEmployee?.designation || linkedEmployee?.role || '',
+    basicPercentage: String(structure.basicPercentage ?? 50),
+    hraPercentage: String(structure.hraPercentage ?? 40),
+    status: mode === 'duplicate' ? 'Inactive' : structure.status,
+    effectiveDate: formatDateForInput(structure.effectiveDate || defaultEffectiveDate),
+    payrollFrequency: ((structure.payrollFrequency as any) || 'Monthly'),
+    salaryPaymentDay: structure.salaryPaymentDay || '5',
+    pfApplicable: structure.pfApplicable ?? findLineAmount(structure.deductions, ['employee pf', 'employer pf', 'provident fund']) > 0,
+    pfPercentage: String(structure.pfPercentage ?? 12),
+    esiApplicable: structure.esiApplicable ?? findLineAmount(structure.deductions, ['esi', 'employee state insurance']) > 0,
+    esiPercentage: String(structure.esiPercentage ?? 1.75),
+    professionalTaxApplicable: structure.professionalTaxApplicable ?? findLineAmount(structure.deductions, ['professional tax']) > 0,
+    professionalTaxAmount: String(structure.professionalTaxAmount ?? (findLineAmount(structure.deductions, ['professional tax']) || 200)),
+    notes: structure.notes || '',
+    basicSalary: String(findLineAmount(structure.earnings, ['basic salary', 'basic'])),
+    hra: String(findLineAmount(structure.earnings, ['hra', 'house rent allowance'])),
+    da: String(findLineAmount(structure.earnings, ['da', 'dearness allowance'])),
+    medicalAllowance: String(findLineAmount(structure.earnings, ['medical allowance', 'medical'])),
+    travelAllowance: String(findLineAmount(structure.earnings, ['travel allowance', 'conveyance', 'transport allowance'])),
+    specialAllowance: String(findLineAmount(structure.earnings, ['special allowance'])),
+    performanceAllowance: String(findLineAmount(structure.earnings, ['performance allowance', 'incentive'])),
+    otherAllowance: String(findLineAmount(structure.earnings, ['other allowance', 'allowances'])),
+    employeePf: String(findLineAmount(structure.deductions, ['employee pf', 'provident fund', 'pf'])),
+    employerPf: String(findLineAmount(structure.deductions, ['employer pf'])),
+    esi: String(findLineAmount(structure.deductions, ['esi', 'employee state insurance'])),
+    professionalTax: String(findLineAmount(structure.deductions, ['professional tax'])),
+    incomeTax: String(findLineAmount(structure.deductions, ['income tax', 'tds'])),
+    loanDeduction: String(findLineAmount(structure.deductions, ['loan deduction', 'loan'])),
+    otherDeduction: String(findLineAmount(structure.deductions, ['other deduction', 'deductions']))
+  };
+};
 
 const computeStatutoryValues = (draft: Partial<StructureDraft>) => {
   const basic = parseMoney(draft.basicSalary || '0');
@@ -855,6 +909,8 @@ const buildStructurePayload = (draft: StructureDraft): Omit<SalaryStructure, 'id
   return {
     staffId: draft.staffId || undefined,
     employeeId: draft.staffId || undefined,
+    department: draft.department?.trim() || undefined,
+    annualCtc: parseMoney(draft.annualCtc || '0') || (totals.grossSalary > 0 ? totals.grossSalary * 12 : 0),
     structureName: draft.structureName.trim(),
     employeeCategory: (draft.employeeCategory || 'Staff') as 'Teacher' | 'Staff',
     branch: (draft as any).branch || '',
@@ -909,7 +965,7 @@ const assignmentDraftDefaults: AssignmentDraft = {
   effectiveDate: ''
 };
 
-export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab = 'staff-payroll-employees', onTabChange }) => {
+export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab = 'staff-payroll-structures', onTabChange }) => {
   const {
     staff,
     salaryStructures,
@@ -1022,8 +1078,9 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
     setStructureSearchError(undefined);
     setStructurePage(1);
   };
-  const [generationMonth, setGenerationMonth] = useState(monthOptions[new Date().getMonth()]);
-  const [generationYear, setGenerationYear] = useState(String(currentYear));
+  const defaultPayrollPeriod = getDefaultPayrollPeriod();
+  const [generationMonth, setGenerationMonth] = useState(defaultPayrollPeriod.month);
+  const [generationYear, setGenerationYear] = useState(defaultPayrollPeriod.year);
 
   useEffect(() => {
     const monthNum = monthOptions.indexOf(generationMonth) + 1;
@@ -1391,6 +1448,8 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
   const [structureDraft, setStructureDraft] = useState<StructureDraft>(structureDraftDefaults);
   const [assignmentModalOpen, setAssignmentModalOpen] = useState(false);
   const [assignmentDraft, setAssignmentDraft] = useState<AssignmentDraft>(assignmentDraftDefaults);
+  const [isSavingStructure, setIsSavingStructure] = useState(false);
+  const [isAssigningSalary, setIsAssigningSalary] = useState(false);
 
   useEffect(() => {
     if (initialTab) {
@@ -1530,6 +1589,16 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
     return staff.filter(s => resolveCategory(s) === cat);
   }, [staff, structureDraft.employeeCategory]);
 
+  const unassignedStaffForAssignment = useMemo(() => {
+    return staff.filter(member => {
+      const row = employeeRows.find(
+        r => String(r.member.id) === String(member.id) || (member.empId && r.member.empId === member.empId)
+      );
+      const isAssigned = Boolean(row?.structure) && (row?.payrollStatus === 'Active' || row?.assignment?.status === 'Active');
+      return !isAssigned || String(member.id) === String(assignmentDraft.employeeId);
+    });
+  }, [assignmentDraft.employeeId, employeeRows, staff]);
+
   const annualCtcError = useMemo(() => validateAnnualCtc(structureDraft.annualCtc), [structureDraft.annualCtc]);
 
   const autoCalculateCorporateSalary = (inputCtc?: string, customBasicPct?: string, customHraPct?: string) => {
@@ -1650,8 +1719,9 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
       if (isBeforeJoiningDate(row.member.joiningDate, generationMonth, generationYear)) {
         return false;
       }
-      const isSelected = selectedGenerationIds.includes(row.member.id);
-      if (!isSelected && row.payrollStatus !== 'Active' && (!row.assignment || row.assignment.status !== 'Active')) return false;
+      if (!row.structure || (row.payrollStatus !== 'Active' && (!row.assignment || row.assignment.status !== 'Active'))) {
+        return false;
+      }
       const staffBranch = row.member.branch || '';
       const matchesBranch = generationBranch === 'All Branches' || !generationBranch || staffBranch === generationBranch || !staffBranch;
       const matchesDepartment = generationDepartment === 'All Departments' || row.member.department === generationDepartment;
@@ -1665,7 +1735,7 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
         `${row.member.firstName} ${row.member.lastName}`.trim() === generationEmployee;
       return matchesBranch && matchesDepartment && matchesCategory && matchesEmployee;
     });
-  }, [employeeRows, generationBranch, generationCategory, generationDepartment, generationEmployee, generationMonth, generationYear, selectedGenerationIds]);
+  }, [employeeRows, generationBranch, generationCategory, generationDepartment, generationEmployee, generationMonth, generationYear]);
 
   const generationRows = useMemo(() => {
     const monthIdx = monthOptions.indexOf(generationMonth);
@@ -1810,12 +1880,14 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
 
   const currentPreviewStaff = drawerStaff;
 
-  const openStructureModal = (mode: 'add' | 'edit' | 'duplicate', structure?: SalaryStructure) => {
+  const openStructureModal = (mode: 'add' | 'edit' | 'duplicate', structure?: SalaryStructure, linkedEmployee?: Staff | null) => {
     setStructureMode(mode);
     setStructureEditingId(structure?.id || null);
+    const matchedRow = structure ? structureRows.find(r => String(r.structure.id) === String(structure.id)) : undefined;
+    const resolvedLinkedEmployee = linkedEmployee || matchedRow?.linkedEmployee || matchedRow?.assignedEmployees?.[0] || null;
     setStructureDraft(
       structure
-        ? getStructureDraftFromStructure(structure, mode)
+        ? getStructureDraftFromStructure(structure, mode, resolvedLinkedEmployee)
         : structureDraftDefaults
     );
     setStructureModalOpen(true);
@@ -1850,7 +1922,7 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
       basicSalary: structure ? String(activeAssignment?.overrideBasicSalary ?? breakdown.basicSalary) : '',
       allowances: structure ? String(activeAssignment?.overrideAllowances ?? breakdown.allowances) : '',
       deductions: structure ? String(activeAssignment?.overrideDeductions ?? breakdown.deductions) : '',
-      effectiveDate: activeAssignment?.effectiveDate || ''
+      effectiveDate: formatDateForInput(activeAssignment?.effectiveDate || member?.joiningDate)
     });
     setAssignmentModalOpen(true);
   };
@@ -1916,6 +1988,7 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
   }, [assignmentDraft.employeeId, assignmentModalOpen, salaryStructures, staff]);
 
   const saveStructure = async () => {
+    if (isSavingStructure) return;
     if (!structureDraft.structureName.trim() || !structureDraft.designation.trim()) {
       addToast('warning', 'Missing details', 'Please enter a structure name and designation before saving.');
       return;
@@ -1941,75 +2014,81 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
 
     const payload = buildStructurePayload(structureDraft);
 
-    if (structureMode === 'edit' && structureEditingId) {
-      await updateSalaryStructure(structureEditingId, payload);
-      if (structureDraft.staffId) {
-        const linkedStaffMember = staff.find(s => String(s.id) === String(structureDraft.staffId));
-        if (linkedStaffMember) {
-          const breakdown = getStructureBreakdown(payload as any, undefined, linkedStaffMember);
-          const empFullName = `${linkedStaffMember.firstName || ''} ${linkedStaffMember.lastName || ''}`.trim() || linkedStaffMember.name || 'Staff Member';
-          await assignEmployeeSalaryStructure({
-            employeeId: linkedStaffMember.id,
-            employeeName: empFullName,
-            empId: linkedStaffMember.empId,
-            employeeCategory: resolveCategory(linkedStaffMember),
-            branch: linkedStaffMember.branch || '',
-            department: linkedStaffMember.department,
-            salaryStructureId: structureEditingId,
-            salaryStructureName: payload.structureName,
-            effectiveDate: structureDraft.effectiveDate || '',
-            status: 'Active',
-            salaryOverride: false,
-            overrideBasicSalary: breakdown.basicSalary,
-            overrideAllowances: breakdown.allowances,
-            overrideDeductions: breakdown.deductions,
-            overrideNetSalary: breakdown.netSalary,
-            monthlyGross: breakdown.grossSalary
-          });
+    setIsSavingStructure(true);
+    try {
+      if (structureMode === 'edit' && structureEditingId) {
+        await updateSalaryStructure(structureEditingId, payload);
+        if (structureDraft.staffId) {
+          const linkedStaffMember = staff.find(s => String(s.id) === String(structureDraft.staffId));
+          if (linkedStaffMember) {
+            const breakdown = getStructureBreakdown(payload as any, undefined, linkedStaffMember);
+            const empFullName = `${linkedStaffMember.firstName || ''} ${linkedStaffMember.lastName || ''}`.trim() || linkedStaffMember.name || 'Staff Member';
+            await assignEmployeeSalaryStructure({
+              employeeId: linkedStaffMember.id,
+              employeeName: empFullName,
+              empId: linkedStaffMember.empId,
+              employeeCategory: resolveCategory(linkedStaffMember),
+              branch: linkedStaffMember.branch || '',
+              department: linkedStaffMember.department,
+              salaryStructureId: structureEditingId,
+              salaryStructureName: payload.structureName,
+              effectiveDate: structureDraft.effectiveDate || '',
+              status: 'Active',
+              salaryOverride: false,
+              overrideBasicSalary: breakdown.basicSalary,
+              overrideAllowances: breakdown.allowances,
+              overrideDeductions: breakdown.deductions,
+              overrideNetSalary: breakdown.netSalary,
+              monthlyGross: breakdown.grossSalary
+            });
+          }
         }
-      }
-      addToast('success', 'Salary structure updated', `${payload.structureName} was updated and assigned to employee.`);
-    } else {
-      const tempStructureId = `struct-${Date.now()}`;
-      const result = await addSalaryStructure({ ...payload, id: tempStructureId } as any);
-      const newStructureId = result?.id ? String(result.id) : (result?.data?.id ? String(result.data.id) : tempStructureId);
+        addToast('success', 'Salary structure updated', `${payload.structureName} was updated and assigned to employee.`);
+      } else {
+        const tempStructureId = `struct-${Date.now()}`;
+        const result = await addSalaryStructure({ ...payload, id: tempStructureId } as any);
+        const newStructureId = result?.id ? String(result.id) : (result?.data?.id ? String(result.data.id) : tempStructureId);
 
-      if (structureDraft.staffId) {
-        const linkedStaffMember = staff.find(s => String(s.id) === String(structureDraft.staffId));
-        if (linkedStaffMember) {
-          const breakdown = getStructureBreakdown(payload as any, undefined, linkedStaffMember);
-          const empFullName = `${linkedStaffMember.firstName || ''} ${linkedStaffMember.lastName || ''}`.trim() || linkedStaffMember.name || 'Staff Member';
-          await assignEmployeeSalaryStructure({
-            employeeId: linkedStaffMember.id,
-            employeeName: empFullName,
-            empId: linkedStaffMember.empId,
-            employeeCategory: resolveCategory(linkedStaffMember),
-            branch: linkedStaffMember.branch || '',
-            department: linkedStaffMember.department,
-            salaryStructureId: newStructureId,
-            salaryStructureName: payload.structureName,
-            effectiveDate: structureDraft.effectiveDate || '',
-            status: 'Active',
-            salaryOverride: false,
-            overrideBasicSalary: breakdown.basicSalary,
-            overrideAllowances: breakdown.allowances,
-            overrideDeductions: breakdown.deductions,
-            overrideNetSalary: breakdown.netSalary,
-            monthlyGross: breakdown.grossSalary
-          });
+        if (structureDraft.staffId) {
+          const linkedStaffMember = staff.find(s => String(s.id) === String(structureDraft.staffId));
+          if (linkedStaffMember) {
+            const breakdown = getStructureBreakdown(payload as any, undefined, linkedStaffMember);
+            const empFullName = `${linkedStaffMember.firstName || ''} ${linkedStaffMember.lastName || ''}`.trim() || linkedStaffMember.name || 'Staff Member';
+            await assignEmployeeSalaryStructure({
+              employeeId: linkedStaffMember.id,
+              employeeName: empFullName,
+              empId: linkedStaffMember.empId,
+              employeeCategory: resolveCategory(linkedStaffMember),
+              branch: linkedStaffMember.branch || '',
+              department: linkedStaffMember.department,
+              salaryStructureId: newStructureId,
+              salaryStructureName: payload.structureName,
+              effectiveDate: structureDraft.effectiveDate || '',
+              status: 'Active',
+              salaryOverride: false,
+              overrideBasicSalary: breakdown.basicSalary,
+              overrideAllowances: breakdown.allowances,
+              overrideDeductions: breakdown.deductions,
+              overrideNetSalary: breakdown.netSalary,
+              monthlyGross: breakdown.grossSalary
+            });
+          }
         }
+        addToast('success', 'Salary structure created', `${payload.structureName} was created and directly assigned to employee.`);
       }
-      addToast('success', 'Salary structure created', `${payload.structureName} was created and directly assigned to employee.`);
+
+      if (fetchStaff) await fetchStaff();
+      if (fetchSalaryAssignments) await fetchSalaryAssignments();
+      if (fetchSalaryStructures) await fetchSalaryStructures();
+
+      closeStructureModal();
+    } finally {
+      setIsSavingStructure(false);
     }
-
-    if (fetchStaff) await fetchStaff();
-    if (fetchSalaryAssignments) await fetchSalaryAssignments();
-    if (fetchSalaryStructures) await fetchSalaryStructures();
-
-    closeStructureModal();
   };
 
   const assignSalary = async () => {
+    if (isAssigningSalary) return;
     const member = staff.find(item => item.id === assignmentDraft.employeeId);
     const structure = salaryStructures.find(item => item.id === assignmentDraft.salaryStructureId);
     if (!member || !structure) {
@@ -2023,29 +2102,34 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
       overrideDeductions: Number(assignmentDraft.deductions) || 0
     } : undefined);
 
-    await assignEmployeeSalaryStructure({
-      employeeId: member.id,
-      employeeName: `${member.firstName} ${member.lastName}`.trim(),
-      empId: member.empId,
-      employeeCategory: resolveCategory(member),
-      branch: member.branch || '',
-      department: member.department,
-      salaryStructureId: structure.id,
-      salaryStructureName: structure.structureName,
-      effectiveDate: assignmentDraft.effectiveDate || '',
-      status: 'Active',
-      salaryOverride: assignmentDraft.salaryOverride,
-      overrideBasicSalary: assignmentDraft.salaryOverride ? Number(assignmentDraft.basicSalary) || breakdown.basicSalary : undefined,
-      overrideAllowances: assignmentDraft.salaryOverride ? Number(assignmentDraft.allowances) || breakdown.allowances : undefined,
-      overrideDeductions: assignmentDraft.salaryOverride ? Number(assignmentDraft.deductions) || breakdown.deductions : undefined,
-      overrideNetSalary: assignmentDraft.salaryOverride ? breakdown.netSalary : undefined,
-      monthlyGross: breakdown.grossSalary
-    });
+    setIsAssigningSalary(true);
+    try {
+      await assignEmployeeSalaryStructure({
+        employeeId: member.id,
+        employeeName: `${member.firstName} ${member.lastName}`.trim(),
+        empId: member.empId,
+        employeeCategory: resolveCategory(member),
+        branch: member.branch || '',
+        department: member.department,
+        salaryStructureId: structure.id,
+        salaryStructureName: structure.structureName,
+        effectiveDate: assignmentDraft.effectiveDate || '',
+        status: 'Active',
+        salaryOverride: assignmentDraft.salaryOverride,
+        overrideBasicSalary: assignmentDraft.salaryOverride ? Number(assignmentDraft.basicSalary) || breakdown.basicSalary : undefined,
+        overrideAllowances: assignmentDraft.salaryOverride ? Number(assignmentDraft.allowances) || breakdown.allowances : undefined,
+        overrideDeductions: assignmentDraft.salaryOverride ? Number(assignmentDraft.deductions) || breakdown.deductions : undefined,
+        overrideNetSalary: assignmentDraft.salaryOverride ? breakdown.netSalary : undefined,
+        monthlyGross: breakdown.grossSalary
+      });
 
-    if (fetchStaff) await fetchStaff();
-    if (fetchSalaryAssignments) await fetchSalaryAssignments();
+      if (fetchStaff) await fetchStaff();
+      if (fetchSalaryAssignments) await fetchSalaryAssignments();
 
-    closeAssignmentModal();
+      closeAssignmentModal();
+    } finally {
+      setIsAssigningSalary(false);
+    }
   };
 
   const createPayslipForRow = (row: (typeof generationRows)[number], silent = false) => {
@@ -2056,12 +2140,19 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
 
     const member = row.member;
     if (isFutureMonthYear(generationMonth, generationYear)) {
-      addToast('error', 'Generation Blocked', 'Cannot generate payroll for future dates or months.');
+      addToast('error', 'Generation Blocked', 'Cannot generate payroll for the current running month or future months. Please select a completed month.');
       return null;
     }
 
     if (isBeforeJoiningDate(member.joiningDate, generationMonth, generationYear)) {
       addToast('error', 'Generation Blocked', `${member.firstName} ${member.lastName} joined on ${member.joiningDate} and cannot receive payroll for ${payrollMonthLabel}.`);
+      return null;
+    }
+
+    if (!row.structure || (row.payrollStatus !== 'Active' && (!row.assignment || row.assignment.status !== 'Active'))) {
+      if (!silent) {
+        addToast('error', 'Generation Blocked', `${member.firstName} ${member.lastName} does not have an assigned salary structure.`);
+      }
       return null;
     }
 
@@ -2126,7 +2217,7 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
 
   const handleBulkGenerate = () => {
     if (isFutureMonthYear(generationMonth, generationYear)) {
-      addToast('error', 'Cannot Generate Payroll', 'Payroll cannot be generated for future dates or months.');
+      addToast('error', 'Cannot Generate Payroll', 'Payroll cannot be generated for the current running month or future months. Please select a completed month.');
       return;
     }
     const isDeductionInvalid = Boolean(deductionError) || (globalDeduction !== '' && (Number(globalDeduction) > MAX_DEDUCTION_AMOUNT || Number(globalDeduction) < 0 || isNaN(Number(globalDeduction))));
@@ -2145,7 +2236,7 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
   const confirmBulkGenerate = () => {
     setIsGenerateModalOpen(false);
     if (isFutureMonthYear(generationMonth, generationYear)) {
-      addToast('error', 'Cannot Generate Payroll', 'Payroll cannot be generated for future dates or months.');
+      addToast('error', 'Cannot Generate Payroll', 'Payroll cannot be generated for the current running month or future months. Please select a completed month.');
       return;
     }
     const isDeductionInvalid = Boolean(deductionError) || (globalDeduction !== '' && (Number(globalDeduction) > MAX_DEDUCTION_AMOUNT || Number(globalDeduction) < 0 || isNaN(Number(globalDeduction))));
@@ -2161,7 +2252,12 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
     const targetRows = selectedGenerationIds.length > 0
       ? generationRows.filter(row => selectedGenerationIds.includes(row.member.id))
       : generationRows;
-    const validRows = targetRows.filter(row => !isBeforeJoiningDate(row.member.joiningDate, generationMonth, generationYear));
+    const validRows = targetRows.filter(
+      row =>
+        !isBeforeJoiningDate(row.member.joiningDate, generationMonth, generationYear) &&
+        Boolean(row.structure) &&
+        (row.payrollStatus === 'Active' || row.assignment?.status === 'Active')
+    );
     const created = validRows.filter(row => !row.existing).map(row => createPayslipForRow(row, true)).filter(Boolean).length;
     addToast('success', 'Payslips generated', created > 0 ? `${created} payslip${created === 1 ? '' : 's'} generated for ${payrollMonthLabel}.` : 'Nothing new to generate for this payroll period.');
   };
@@ -2523,6 +2619,20 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
           <StatCard label="Net Salary Preview" value={formatCurrency(totalPreviewNet)} icon={CheckCircle2} tone="amber" />
         </div>
 
+        <div className="flex items-start gap-3 rounded-2xl border border-brand-200/80 bg-brand-50/70 px-4 py-3 text-slate-700 shadow-xs dark:border-brand-900/50 dark:bg-brand-950/30 dark:text-slate-200">
+          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-brand-600 shadow-xs dark:bg-slate-900 dark:text-brand-400">
+            <AlertCircle className="h-4 w-4" />
+          </div>
+          <div className="min-w-0 text-xs leading-relaxed">
+            <p className="font-black text-slate-900 dark:text-white">
+              Step 1: Create a salary structure first
+            </p>
+            <p className="mt-0.5 text-slate-600 dark:text-slate-300">
+              Click <span className="font-bold text-slate-900 dark:text-white">+ Create Structure</span> to define earnings and deductions (PF, ESI, PT). Then assign it to staff in the <span className="font-bold text-slate-900 dark:text-white">Employees</span> tab before generating monthly payslips for completed months in <span className="font-bold text-slate-900 dark:text-white">Generate Payslips</span>.
+            </p>
+          </div>
+        </div>
+
         <Panel
           title="Salary Structures"
           action={(
@@ -2768,19 +2878,11 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
                         <div className="flex items-center justify-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => openStructureModal('edit', row.structure)}
+                            onClick={() => openStructureModal('edit', row.structure, row.linkedEmployee || row.assignedEmployees?.[0] || null)}
                             className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition-colors"
                             title="Edit Structure"
                           >
                             <Edit3 className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openStructureModal('duplicate', row.structure)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-700 hover:bg-sky-100 dark:bg-sky-950/40 dark:text-sky-300 dark:hover:bg-sky-900/60 transition-colors"
-                            title="Duplicate Structure"
-                          >
-                            <Copy className="h-3.5 w-3.5" />
                           </button>
                           <button
                             type="button"
@@ -2840,8 +2942,15 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
       return matchesCategory && matchesSearch;
     });
 
+    const hasAssignedStructure = (member: Staff) => {
+      const row = employeeRows.find(
+        r => String(r.member.id) === String(member.id) || (member.empId && r.member.empId === member.empId)
+      );
+      return Boolean(row?.structure) && (row?.payrollStatus === 'Active' || row?.assignment?.status === 'Active');
+    };
+
     const eligibleLeftStaff = filteredLeftStaff.filter(
-      member => !isBeforeJoiningDate(member.joiningDate, generationMonth, generationYear)
+      member => !isBeforeJoiningDate(member.joiningDate, generationMonth, generationYear) && hasAssignedStructure(member)
     );
     const eligibleLeftStaffIds = eligibleLeftStaff.map((s, idx) => getEmployeeUniqueId(s, idx));
     const isAllEligibleSelected = eligibleLeftStaffIds.length > 0 && eligibleLeftStaffIds.every(id => selectedGenerationIds.includes(id));
@@ -2849,10 +2958,11 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
 
     const eligibleSelectedCount = selectedGenerationIds.filter(id => {
       const s = staff.find((m, idx) => getEmployeeUniqueId(m, idx) === id || m.id === id);
-      return s && !isBeforeJoiningDate(s.joiningDate, generationMonth, generationYear);
+      return s && !isBeforeJoiningDate(s.joiningDate, generationMonth, generationYear) && hasAssignedStructure(s);
     }).length;
     const isFutureSelected = isFutureMonthYear(generationMonth, generationYear);
     const availableMonths = getAvailableMonthsForYear(generationYear);
+    const availableYears = yearOptions.filter(year => getAvailableMonthsForYear(year).length > 0);
 
     return (
       <div className="space-y-6">
@@ -3035,7 +3145,9 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
               {filteredLeftStaff.map((member, idx) => {
                 const memberId = getEmployeeUniqueId(member, idx);
                 const isBeforeJoin = isBeforeJoiningDate(member.joiningDate, generationMonth, generationYear);
-                const isChecked = selectedGenerationIds.includes(memberId) && !isBeforeJoin;
+                const hasStructure = hasAssignedStructure(member);
+                const isIneligible = isBeforeJoin || !hasStructure;
+                const isChecked = selectedGenerationIds.includes(memberId) && !isIneligible;
                 const dept = member.department || member.designation || member.role || 'Staff';
                 return (
                   <div
@@ -3049,6 +3161,14 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
                         );
                         return;
                       }
+                      if (!hasStructure) {
+                        addToast(
+                          'warning',
+                          'No Salary Structure',
+                          `Please assign a salary structure to ${member.firstName} ${member.lastName} before generating payroll.`
+                        );
+                        return;
+                      }
                       if (isChecked) {
                         setSelectedGenerationIds(prev => prev.filter(id => id !== memberId));
                       } else {
@@ -3056,7 +3176,7 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
                       }
                     }}
                     className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
-                      isBeforeJoin
+                      isIneligible
                         ? 'opacity-60 bg-slate-100/70 border-slate-200 dark:bg-slate-900/60 dark:border-slate-800 cursor-not-allowed'
                         : isChecked
                         ? 'bg-sky-50/70 border-sky-300 dark:bg-sky-950/40 dark:border-sky-800 cursor-pointer'
@@ -3067,7 +3187,7 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
                       <input
                         type="checkbox"
                         checked={isChecked}
-                        disabled={isBeforeJoin}
+                        disabled={isIneligible}
                         onChange={() => {}}
                         className="rounded border-slate-300 text-brand-600 focus:ring-brand-600 h-4 w-4 disabled:opacity-40"
                       />
@@ -3079,6 +3199,11 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
                         {isBeforeJoin && (
                           <span className="inline-block mt-0.5 text-[9px] font-bold text-amber-600 dark:text-amber-400">
                             Joined: {member.joiningDate || 'Later'} (Not in Service)
+                          </span>
+                        )}
+                        {!isBeforeJoin && !hasStructure && (
+                          <span className="inline-block mt-0.5 text-[9px] font-bold text-rose-600 dark:text-rose-400">
+                            No Salary Structure Assigned
                           </span>
                         )}
                       </div>
@@ -3110,7 +3235,7 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
               {isFutureSelected && (
                 <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs font-bold flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
-                  <span>Future month/year payroll cannot be generated. Please select the current or a past month.</span>
+                  <span>Current running month and future month payroll cannot be generated. Please select a completed past month.</span>
                 </div>
               )}
 
@@ -3147,7 +3272,7 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
                       onChange={e => {
                         const val = e.target.value;
                         if (isFutureMonthYear(val, generationYear)) {
-                          addToast('warning', 'Future Month Blocked', 'Cannot select a future month for payroll generation.');
+                          addToast('warning', 'Period Blocked', 'Cannot select the current running month or a future month for payroll generation.');
                           return;
                         }
                         setGenerationMonth(val);
@@ -3168,7 +3293,7 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
                         }
                       }}
                     >
-                      {yearOptions.map(year => (
+                      {availableYears.map(year => (
                         <option key={year} value={year}>{year}</option>
                       ))}
                     </SelectField>
@@ -3194,7 +3319,7 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
                   >
                     <ReceiptText className="w-4 h-4" />
                     {isFutureSelected
-                      ? 'Cannot generate payroll for future period'
+                      ? 'Cannot generate payroll for running or future period'
                       : isDeductionInvalid
                       ? `Enter valid deduction amount (₹0 - ₹${MAX_DEDUCTION_AMOUNT.toLocaleString('en-IN')}) to generate`
                       : isTdsInvalid
@@ -4102,16 +4227,26 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
                 <button
                   type="button"
                   onClick={closeStructureModal}
-                  className="inline-flex h-11 min-w-[120px] items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 text-sm font-bold text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-900 cursor-pointer"
+                  disabled={isSavingStructure}
+                  className="inline-flex h-11 min-w-[120px] items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 text-sm font-bold text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-900 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={saveStructure}
-                  className="inline-flex h-11 min-w-[150px] items-center justify-center gap-2 rounded-2xl bg-sky-600 px-6 text-sm font-black text-white shadow-lg shadow-sky-500/20 hover:bg-sky-700 transition-all cursor-pointer"
+                  disabled={isSavingStructure}
+                  className="inline-flex h-11 min-w-[150px] items-center justify-center gap-2 rounded-2xl bg-sky-600 px-6 text-sm font-black text-white shadow-lg shadow-sky-500/20 hover:bg-sky-700 transition-all cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
                 >
-                  <Save className="h-4 w-4" /> {structureMode === 'edit' ? 'Update Structure' : 'Save Structure'}
+                  {isSavingStructure ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" /> {structureMode === 'edit' ? 'Updating...' : 'Saving...'}
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-4 w-4" /> {structureMode === 'edit' ? 'Update Structure' : 'Save Structure'}
+                    </>
+                  )}
                 </button>
               </div>
             </div>
@@ -4133,12 +4268,12 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
                 </label>
                 <SearchableStaffSelect
                   value={assignmentDraft.employeeId}
-                  staffList={staff}
+                  staffList={unassignedStaffForAssignment}
                   placeholder="Select Employee"
                   onChange={employeeId => {
                     const member = staff.find(item => String(item.id) === String(employeeId));
                     if (!member) {
-                      setAssignmentDraft(prev => ({ ...prev, employeeId: '' }));
+                      setAssignmentDraft(prev => ({ ...prev, employeeId: '', effectiveDate: '' }));
                       return;
                     }
                     const category = resolveCategory(member);
@@ -4165,7 +4300,8 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
                       salaryStructureId: selectedStructure?.id || '',
                       basicSalary: String(activeAssignment?.overrideBasicSalary ?? breakdown.basicSalary),
                       allowances: String(activeAssignment?.overrideAllowances ?? breakdown.allowances),
-                      deductions: String(activeAssignment?.overrideDeductions ?? breakdown.deductions)
+                      deductions: String(activeAssignment?.overrideDeductions ?? breakdown.deductions),
+                      effectiveDate: formatDateForInput(activeAssignment?.effectiveDate || member.joiningDate)
                     }));
                   }}
                 />
@@ -4323,16 +4459,26 @@ export const PayrollModuleView: React.FC<PayrollModuleViewProps> = ({ initialTab
                 <button
                   type="button"
                   onClick={closeAssignmentModal}
-                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-900"
+                  disabled={isAssigningSalary}
+                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-900 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={assignSalary}
-                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-brand-600 px-4 text-sm font-black text-white shadow-lg shadow-brand-500/20"
+                  disabled={isAssigningSalary}
+                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-brand-600 px-4 text-sm font-black text-white shadow-lg shadow-brand-500/20 hover:bg-brand-700 disabled:opacity-70 disabled:cursor-not-allowed"
                 >
-                  <Save className="h-4 w-4" /> Assign
+                  {isAssigningSalary ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" /> Assigning...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-4 w-4" /> Assign
+                    </>
+                  )}
                 </button>
               </div>
             </div>

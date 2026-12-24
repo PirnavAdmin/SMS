@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, Edit, Trash2, Ruler, X, Filter } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Ruler, X, Filter, Loader2 } from 'lucide-react';
 import { useData } from '../../../context/DataContext';
 import { useToast } from '../../../context/ToastContext';
 import { UniformSize } from '../../../types';
@@ -23,6 +23,7 @@ export const UniformSizeView: React.FC<{tabs?: React.ReactNode}> = ({ tabs }) =>
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSize, setEditingSize] = useState<UniformSize | null>(null);
   const [deletingSize, setDeletingSize] = useState<UniformSize | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const [form, setForm] = useState<Partial<UniformSize>>({
     sizeName: '',
@@ -67,6 +68,7 @@ export const UniformSizeView: React.FC<{tabs?: React.ReactNode}> = ({ tabs }) =>
 
   const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     const sName = form.sizeName?.trim() || (form as any).sizeCodeName?.trim();
     if (!sName) {
       addToast('error', 'Validation Error', 'Size name is required.');
@@ -74,6 +76,7 @@ export const UniformSizeView: React.FC<{tabs?: React.ReactNode}> = ({ tabs }) =>
     }
 
     const payload = { ...form, sizeName: sName, sizeCodeName: sName, gender: form.gender || 'Unisex' };
+    setIsSaving(true);
     try {
       if (editingSize) {
         await updateUniformSize(editingSize.id, payload);
@@ -85,6 +88,8 @@ export const UniformSizeView: React.FC<{tabs?: React.ReactNode}> = ({ tabs }) =>
       setIsModalOpen(false);
     } catch (err: any) {
       addToast('error', 'Update Failed', err?.message || 'Failed to save size configuration');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -341,8 +346,16 @@ export const UniformSizeView: React.FC<{tabs?: React.ReactNode}> = ({ tabs }) =>
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-2">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all">Cancel</button>
-                <button type="submit" className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-all">Save</button>
+                <button type="button" onClick={() => setIsModalOpen(false)} disabled={isSaving} className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all disabled:opacity-50">Cancel</button>
+                <button type="submit" disabled={isSaving} className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-all inline-flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed">
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...
+                    </>
+                  ) : (
+                    'Save'
+                  )}
+                </button>
               </div>
             </form>
           </div>

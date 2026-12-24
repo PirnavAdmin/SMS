@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Tag, Plus, Search, Edit, Trash2, CheckCircle2, XCircle, Building2, Bus, Shirt, BookOpen, AlertTriangle, Calculator, Calendar, UserCheck } from 'lucide-react';
+import { Tag, Plus, Search, Edit, Trash2, CheckCircle2, XCircle, Building2, Bus, Shirt, BookOpen, AlertTriangle, Calculator, Calendar, UserCheck, Loader2 } from 'lucide-react';
 import { FeeHead, FeeHeadCategory, FeeHeadFrequency, FeePaymentEligibility } from '../../../types';
 import { useData, matchesAcademicYear } from '../../../context/DataContext';
 import { useAuth } from '../../../context/AuthContext';
@@ -156,6 +156,7 @@ export const FeeHeadsView: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingHead, setEditingHead] = useState<FeeHead | null>(null);
   const [deletingHead, setDeletingHead] = useState<FeeHead | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const [liveHostelBlocks, setLiveHostelBlocks] = useState<Array<{ id: string; hostelName: string }>>([]);
 
@@ -364,6 +365,8 @@ const exportData = useMemo(() => {
 
   const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
+    if (isSaving) return;
+    setIsSaving(true);
     try {
       const errors: Record<string, string> = {};
 
@@ -484,6 +487,8 @@ const exportData = useMemo(() => {
       setIsModalOpen(false);
     } catch (err: any) {
       addToast('error', 'Validation Error', err.message || 'Validation failed for Fee Type.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -1314,8 +1319,16 @@ const exportData = useMemo(() => {
               </label>
 
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 font-semibold bg-slate-100 dark:bg-slate-800 rounded-xl">Cancel</button>
-                <button type="submit" className="px-4 py-2 font-bold bg-sky-600 text-white rounded-xl">Save</button>
+                <button type="button" onClick={() => setIsModalOpen(false)} disabled={isSaving} className="px-4 py-2 font-semibold bg-slate-100 dark:bg-slate-800 rounded-xl disabled:opacity-50">Cancel</button>
+                <button type="submit" disabled={isSaving} className="px-4 py-2 font-bold bg-sky-600 text-white rounded-xl inline-flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed">
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...
+                    </>
+                  ) : (
+                    'Save'
+                  )}
+                </button>
               </div>
             </form>
           </div>

@@ -4,6 +4,7 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
+  Loader2,
   Pencil,
   Plus,
   Printer,
@@ -222,9 +223,11 @@ export const HeightWeightMonitoringView: React.FC = () => {
   }, [page, form.personType, healthFilter]);
 
   const [measErrors, setMeasErrors] = useState<Record<string, string>>({});
+  const [isSavingMeas, setIsSavingMeas] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingMeas) return;
     const errs: Record<string, string> = {};
     if (!form.personType) {
       errs.personType = 'Select patient type.';
@@ -246,6 +249,7 @@ export const HeightWeightMonitoringView: React.FC = () => {
       return;
     }
     setMeasFormError('');
+    setIsSavingMeas(true);
     try {
       await recordHealthMeasurementApi({
         personType: form.personType,
@@ -260,6 +264,8 @@ export const HeightWeightMonitoringView: React.FC = () => {
       load();
     } catch (err: any) {
       addToast('error', err.message || 'Unable to save measurement.');
+    } finally {
+      setIsSavingMeas(false);
     }
   };
 
@@ -463,7 +469,15 @@ export const HeightWeightMonitoringView: React.FC = () => {
           <input placeholder="Optional notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="w-full rounded-xl border border-slate-200 p-2" />
         </div>
         <div className="md:pt-[22px]">
-          <button type="submit" className="w-full rounded-xl bg-[var(--primary-color)] px-4 py-2 font-semibold text-white hover:opacity-90 whitespace-nowrap cursor-pointer">Record Measurement</button>
+          <button type="submit" disabled={isSavingMeas} className="w-full rounded-xl bg-[var(--primary-color)] px-4 py-2 font-semibold text-white hover:opacity-90 whitespace-nowrap cursor-pointer inline-flex items-center justify-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed">
+            {isSavingMeas ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving...
+              </>
+            ) : (
+              'Record Measurement'
+            )}
+          </button>
         </div>
       </form>
 
@@ -733,8 +747,14 @@ export const HeightWeightMonitoringView: React.FC = () => {
               <button type="button" onClick={() => setBookingTarget(null)} className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold text-slate-600 cursor-pointer">
                 Cancel
               </button>
-              <button type="submit" disabled={bookingSaving} className="rounded-xl bg-[var(--primary-color)] px-4 py-2 font-semibold text-white hover:opacity-90 cursor-pointer disabled:opacity-60">
-                {bookingSaving ? 'Booking & Notifying...' : 'Confirm & Notify'}
+              <button type="submit" disabled={bookingSaving} className="rounded-xl bg-[var(--primary-color)] px-4 py-2 font-semibold text-white hover:opacity-90 cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5">
+                {bookingSaving ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Booking & Notifying...
+                  </>
+                ) : (
+                  'Confirm & Notify'
+                )}
               </button>
             </div>
           </form>
@@ -847,9 +867,11 @@ export const PeriodicCheckupsView: React.FC = () => {
   };
 
   const [schedErrors, setSchedErrors] = useState<Record<string, string>>({});
+  const [isSavingSched, setIsSavingSched] = useState(false);
 
   const handleCreateSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingSched) return;
     const errs: Record<string, string> = {};
     if (!schedForm.examinationName.trim()) {
       errs.examinationName = 'Enter examination name.';
@@ -872,6 +894,7 @@ export const PeriodicCheckupsView: React.FC = () => {
       addToast('warning', Object.values(errs)[0]);
       return;
     }
+    setIsSavingSched(true);
     try {
       const payload = {
         ...schedForm,
@@ -889,13 +912,16 @@ export const PeriodicCheckupsView: React.FC = () => {
       load();
     } catch (err: any) {
       addToast(err.message || 'Failed to save schedule', 'error');
+    } finally {
+      setIsSavingSched(false);
     }
   };
 
   const [resErrors, setResErrors] = useState<Record<string, string>>({});
+  const [isSavingResult, setIsSavingResult] = useState(false);
   const handleRecordResult = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSchedule || !resultTarget) return;
+    if (!selectedSchedule || !resultTarget || isSavingResult) return;
     const errs: Record<string, string> = {};
     const hErr = validateHeightCm(resForm.heightCm, false);
     const wErr = validateWeightKg(resForm.weightKg, false);
@@ -908,6 +934,7 @@ export const PeriodicCheckupsView: React.FC = () => {
       addToast('warning', Object.values(errs)[0]);
       return;
     }
+    setIsSavingResult(true);
     try {
       await recordCheckupResultApi({
         scheduleId: selectedSchedule.id,
@@ -940,6 +967,8 @@ export const PeriodicCheckupsView: React.FC = () => {
       load();
     } catch (err: any) {
       addToast(err.message || 'Failed to record result', 'error');
+    } finally {
+      setIsSavingResult(false);
     }
   };
 
@@ -1195,8 +1224,16 @@ export const PeriodicCheckupsView: React.FC = () => {
               </div>
             )}
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setShowNew(false)} className="rounded-lg border border-slate-200 px-4 py-2 font-semibold text-slate-600 cursor-pointer">Cancel</button>
-              <button type="submit" className="rounded-xl bg-[var(--primary-color)] px-4 py-2 font-semibold text-white hover:opacity-90 cursor-pointer">Save</button>
+              <button type="button" onClick={() => setShowNew(false)} disabled={isSavingSched} className="rounded-lg border border-slate-200 px-4 py-2 font-semibold text-slate-600 cursor-pointer disabled:opacity-50">Cancel</button>
+              <button type="submit" disabled={isSavingSched} className="rounded-xl bg-[var(--primary-color)] px-4 py-2 font-semibold text-white hover:opacity-90 cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed">
+                {isSavingSched ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving...
+                  </>
+                ) : (
+                  'Save'
+                )}
+              </button>
             </div>
           </form>
         </div>
@@ -1260,8 +1297,16 @@ export const PeriodicCheckupsView: React.FC = () => {
             <textarea placeholder="Doctor's Findings" value={resForm.doctorsFindings} onChange={(e) => setResForm({ ...resForm, doctorsFindings: e.target.value })} rows={2} className="w-full rounded-lg border border-slate-200 p-2" />
             <textarea placeholder="Recommendations" value={resForm.recommendations} onChange={(e) => setResForm({ ...resForm, recommendations: e.target.value })} rows={2} className="w-full rounded-lg border border-slate-200 p-2" />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setResultTarget(null)} className="rounded-lg border border-slate-200 px-4 py-2 font-semibold text-slate-600 cursor-pointer">Cancel</button>
-              <button type="submit" className="rounded-xl bg-[var(--primary-color)] px-4 py-2 font-semibold text-white hover:opacity-90 cursor-pointer">Save Result</button>
+              <button type="button" onClick={() => setResultTarget(null)} disabled={isSavingResult} className="rounded-lg border border-slate-200 px-4 py-2 font-semibold text-slate-600 cursor-pointer disabled:opacity-50">Cancel</button>
+              <button type="submit" disabled={isSavingResult} className="rounded-xl bg-[var(--primary-color)] px-4 py-2 font-semibold text-white hover:opacity-90 cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed">
+                {isSavingResult ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving...
+                  </>
+                ) : (
+                  'Save Result'
+                )}
+              </button>
             </div>
           </form>
         </div>
@@ -1305,9 +1350,11 @@ export const PrescriptionsView: React.FC = () => {
   }, []);
 
   const [rxFormErrors, setRxFormErrors] = useState<Record<string, string>>({});
+  const [isSavingRx, setIsSavingRx] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingRx) return;
     const errs: Record<string, string> = {};
     if (!form.personType) {
       errs.personType = 'Select patient type.';
@@ -1327,6 +1374,7 @@ export const PrescriptionsView: React.FC = () => {
       addToast('warning', Object.values(errs)[0]);
       return;
     }
+    setIsSavingRx(true);
     try {
       let documentUrl: string | undefined;
       let documentName: string | undefined;
@@ -1383,6 +1431,8 @@ export const PrescriptionsView: React.FC = () => {
       load();
     } catch (err: any) {
       addToast('error', err.message || 'Unable to save prescription.');
+    } finally {
+      setIsSavingRx(false);
     }
   };
 
@@ -1524,8 +1574,16 @@ export const PrescriptionsView: React.FC = () => {
               <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
             </label>
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setShowNew(false)} className="rounded-lg border border-slate-200 px-4 py-2 font-semibold text-slate-600 cursor-pointer">Cancel</button>
-              <button type="submit" className="rounded-xl bg-[var(--primary-color)] px-4 py-2 font-semibold text-white hover:opacity-90 cursor-pointer">Save</button>
+              <button type="button" onClick={() => setShowNew(false)} disabled={isSavingRx} className="rounded-lg border border-slate-200 px-4 py-2 font-semibold text-slate-600 cursor-pointer disabled:opacity-50">Cancel</button>
+              <button type="submit" disabled={isSavingRx} className="rounded-xl bg-[var(--primary-color)] px-4 py-2 font-semibold text-white hover:opacity-90 cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed">
+                {isSavingRx ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving...
+                  </>
+                ) : (
+                  'Save'
+                )}
+              </button>
             </div>
           </form>
         </div>

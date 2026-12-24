@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Users, Edit, Trash2, Plus, Search, ShieldCheck, History, UserCheck, Layers, Building, Filter, Eye, X, AlertCircle } from 'lucide-react';
+import { Users, Edit, Trash2, Plus, Search, ShieldCheck, History, UserCheck, Layers, Building, Filter, Eye, X, AlertCircle, Loader2 } from 'lucide-react';
 import { validateSearchQuery } from '../../../utils/validation';
 import { useData } from '../../../context/DataContext';
 import { useToast } from '../../../context/ToastContext';
@@ -81,6 +81,7 @@ export const WardenMasterView: React.FC<WardenMasterViewProps> = ({
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deletingWarden, setDeletingWarden] = useState<WardenRecord | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const [selectedStaffId, setSelectedStaffId] = useState('');
   const [selectedHostelId, setSelectedHostelId] = useState('');
@@ -235,6 +236,7 @@ export const WardenMasterView: React.FC<WardenMasterViewProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     if (!selectedStaffId) {
       addToast('warning', 'Selection Required', 'Please select a hostel warden.');
       return;
@@ -255,6 +257,7 @@ export const WardenMasterView: React.FC<WardenMasterViewProps> = ({
       return;
     }
 
+    setIsSaving(true);
     try {
       await assignWarden({
         hostelId: Number(selectedHostelId),
@@ -274,6 +277,8 @@ export const WardenMasterView: React.FC<WardenMasterViewProps> = ({
       fetchData();
     } catch (error: any) {
       addToast('error', 'Assignment Failed', error.message);
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -508,8 +513,16 @@ export const WardenMasterView: React.FC<WardenMasterViewProps> = ({
               </div>
 
               <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">Cancel</button>
-                <button type="submit" className="btn-glass-primary px-5 py-2 rounded-xl text-white text-xs font-bold shadow-md transition-all">Save</button>
+                <button type="button" onClick={() => setIsModalOpen(false)} disabled={isSaving} className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors disabled:opacity-50">Cancel</button>
+                <button type="submit" disabled={isSaving} className="btn-glass-primary px-5 py-2 rounded-xl text-white text-xs font-bold shadow-md transition-all inline-flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed">
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...
+                    </>
+                  ) : (
+                    'Save'
+                  )}
+                </button>
               </div>
             </form>
           </div>

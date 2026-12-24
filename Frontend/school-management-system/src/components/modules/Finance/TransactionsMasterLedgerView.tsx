@@ -3,7 +3,7 @@ import {
   FileSpreadsheet, ArrowUpRight, ArrowDownLeft, Plus, Search, Filter, Calendar,
   Building2, CreditCard, Eye, RotateCcw, AlertTriangle, ShieldCheck, CheckCircle2,
   Printer, Download, FileText, IndianRupee, Layers, SlidersHorizontal, BookOpen, Clock,
-  ChevronRight, ExternalLink, X, Paperclip, Lock, RefreshCw, PieChart, Sparkles, TrendingUp, Edit, Trash2
+  ChevronRight, ExternalLink, X, Paperclip, Lock, RefreshCw, PieChart, Sparkles, TrendingUp, Edit, Trash2, Loader2
 } from 'lucide-react';
 import { formatCurrency } from '../../../utils/currency';
 import { formatDateForDisplay } from '../../../utils/dateValidation';
@@ -162,6 +162,7 @@ export const TransactionsMasterLedgerView: React.FC<TransactionsMasterLedgerView
   // Budget Modal State & Handlers
   const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
   const [editingBudget, setEditingBudget] = useState<FinancialBudget | null>(null);
+  const [isSavingBudget, setIsSavingBudget] = useState(false);
   const [budgetForm, setBudgetForm] = useState({
     categoryName: '',
     allocatedAmount: '',
@@ -193,6 +194,7 @@ export const TransactionsMasterLedgerView: React.FC<TransactionsMasterLedgerView
 
   const handleSaveBudget = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingBudget) return;
     const amount = parseFloat(budgetForm.allocatedAmount);
     if (isNaN(amount) || amount <= 0) {
       addToast('warning', 'Invalid Amount', 'Allocated budget must be greater than 0');
@@ -203,25 +205,30 @@ export const TransactionsMasterLedgerView: React.FC<TransactionsMasterLedgerView
       return;
     }
 
-    if (editingBudget) {
-      await updateFinancialBudget(editingBudget.id, amount, {
-        categoryName: budgetForm.categoryName.trim(),
-        branch: budgetForm.branch || (selectedBranch && selectedBranch !== 'All' && selectedBranch !== 'All Branches' ? selectedBranch : '') || '',
-        academicYear: budgetForm.academicYear || selectedAcademicYear || '',
-      });
-      addToast('success', 'Budget Updated', 'Budget allocation updated successfully.');
-    } else {
-      await addFinancialBudget({
-        categoryName: budgetForm.categoryName.trim(),
-        allocatedAmount: amount,
-        branch: budgetForm.branch || (selectedBranch && selectedBranch !== 'All' && selectedBranch !== 'All Branches' ? selectedBranch : '') || '',
-        academicYear: budgetForm.academicYear || selectedAcademicYear || '',
-        status: 'Active',
-      });
-      addToast('success', 'Budget Allocated', `Budget allocated for ${budgetForm.categoryName.trim()}`);
+    setIsSavingBudget(true);
+    try {
+      if (editingBudget) {
+        await updateFinancialBudget(editingBudget.id, amount, {
+          categoryName: budgetForm.categoryName.trim(),
+          branch: budgetForm.branch || (selectedBranch && selectedBranch !== 'All' && selectedBranch !== 'All Branches' ? selectedBranch : '') || '',
+          academicYear: budgetForm.academicYear || selectedAcademicYear || '',
+        });
+        addToast('success', 'Budget Updated', 'Budget allocation updated successfully.');
+      } else {
+        await addFinancialBudget({
+          categoryName: budgetForm.categoryName.trim(),
+          allocatedAmount: amount,
+          branch: budgetForm.branch || (selectedBranch && selectedBranch !== 'All' && selectedBranch !== 'All Branches' ? selectedBranch : '') || '',
+          academicYear: budgetForm.academicYear || selectedAcademicYear || '',
+          status: 'Active',
+        });
+        addToast('success', 'Budget Allocated', `Budget allocated for ${budgetForm.categoryName.trim()}`);
+      }
+      setIsBudgetModalOpen(false);
+      setEditingBudget(null);
+    } finally {
+      setIsSavingBudget(false);
     }
-    setIsBudgetModalOpen(false);
-    setEditingBudget(null);
   };
 
   const handleDeleteBudget = async (id: string, name: string) => {
@@ -1686,9 +1693,16 @@ export const TransactionsMasterLedgerView: React.FC<TransactionsMasterLedgerView
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 rounded-xl bg-[var(--primary-color)] hover:opacity-90 text-white font-bold shadow-xs cursor-pointer"
+                  disabled={isSavingBudget}
+                  className="px-4 py-1.5 rounded-xl bg-[var(--primary-color)] hover:opacity-90 text-white font-bold shadow-xs cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed"
                 >
-                  {editingBudget ? 'Update Budget' : 'Save Allocation'}
+                  {isSavingBudget ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...
+                    </>
+                  ) : (
+                    editingBudget ? 'Update Budget' : 'Save Allocation'
+                  )}
                 </button>
               </div>
             </form>

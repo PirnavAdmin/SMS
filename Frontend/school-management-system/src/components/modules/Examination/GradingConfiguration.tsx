@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { Award, Plus, Trash2, Save, CheckCircle2, Sliders, Layers, RefreshCw } from 'lucide-react';
+import { Award, Plus, Trash2, Save, CheckCircle2, Sliders, Layers, RefreshCw, Loader2 } from 'lucide-react';
 import { useData } from '../../../context/DataContext';
 import { useAuth } from '../../../context/AuthContext';
 import { Panel } from './components/SharedUI';
@@ -44,6 +44,7 @@ export const GradingConfiguration: React.FC<GradingConfigurationProps> = ({
   const [localGrades, setLocalGrades] = useState<GradeConfig[]>(gradeConfigurations || []);
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [isCustomExamType, setIsCustomExamType] = useState(false);
   const [customExamTypeInput, setCustomExamTypeInput] = useState('');
 
@@ -243,6 +244,7 @@ export const GradingConfiguration: React.FC<GradingConfigurationProps> = ({
     });
 
     try {
+      setIsSaving(true);
       setLoading(true);
       const res: any = await saveGradingScaleRulesApi({
         examType: selectedExamType,
@@ -260,6 +262,7 @@ export const GradingConfiguration: React.FC<GradingConfigurationProps> = ({
     } catch (err: any) {
       addToast('error', 'API Error', err?.message || 'Failed to save grading scale rules.');
     } finally {
+      setIsSaving(false);
       setLoading(false);
     }
   };
@@ -289,10 +292,18 @@ export const GradingConfiguration: React.FC<GradingConfigurationProps> = ({
                 <button
                   type="button"
                   onClick={handleSave}
-                  disabled={loading}
-                  className="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-black text-xs shadow-sm shadow-sky-600/20 flex items-center gap-1.5 transition-all cursor-pointer h-[34px]"
+                  disabled={loading || isSaving}
+                  className="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-70 disabled:cursor-not-allowed text-white font-black text-xs shadow-sm shadow-sky-600/20 flex items-center gap-1.5 transition-all cursor-pointer h-[34px]"
                 >
-                  <Save className="w-3.5 h-3.5" /> Save Changes
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-3.5 h-3.5" /> Save Changes
+                    </>
+                  )}
                 </button>
               </div>
             ) : (

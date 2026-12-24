@@ -61,6 +61,8 @@ export const MarksEntry: React.FC<MarksEntryProps> = ({
   const setSelectedSubject = propSetSubject !== undefined ? propSetSubject : setLocalSubject;
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [showVerifyModal, setShowVerifyModal] = useState<boolean>(false);
+  const [isSavingDraft, setIsSavingDraft] = useState<boolean>(false);
+  const [isSubmittingMarks, setIsSubmittingMarks] = useState<boolean>(false);
 
   // active state
   const [marksState, setMarksState] = useState<Record<string, RosterMarkRowState>>({});
@@ -241,7 +243,8 @@ export const MarksEntry: React.FC<MarksEntryProps> = ({
   };
 
   const handleSaveDraft = async () => {
-    if (!exam || !selectedClass || !selectedSection || !selectedSubject) return;
+    if (!exam || !selectedClass || !selectedSection || !selectedSubject || isSavingDraft) return;
+    setIsSavingDraft(true);
     try {
       await saveRosterMarksDraft(exam.id, selectedClass, selectedSection, selectedSubject, marksState);
       setMarksState(prev => {
@@ -254,11 +257,13 @@ export const MarksEntry: React.FC<MarksEntryProps> = ({
       addToast('success', 'Draft Saved', 'Marks entry draft has been saved to server.');
     } catch (err: any) {
       addToast('error', 'Save Failed', err?.message || 'Unable to save marks draft.');
+    } finally {
+      setIsSavingDraft(false);
     }
   };
 
   const handleSubmitMarks = async () => {
-    if (!exam || !selectedClass || !selectedSection || !selectedSubject) return;
+    if (!exam || !selectedClass || !selectedSection || !selectedSubject || isSubmittingMarks) return;
     
     // Check validation of marks boundaries
     const invalid = Object.entries(marksState).some(([id, s]) => {
@@ -272,6 +277,7 @@ export const MarksEntry: React.FC<MarksEntryProps> = ({
       return;
     }
 
+    setIsSubmittingMarks(true);
     try {
       await submitRosterMarks(exam.id, selectedClass, selectedSection, selectedSubject, marksState, maxMarks, passMarks);
       setMarksState(prev => {
@@ -284,6 +290,8 @@ export const MarksEntry: React.FC<MarksEntryProps> = ({
       addToast('success', 'Marks Submitted', 'Successfully submitted student marks for verification.');
     } catch (err: any) {
       addToast('error', 'Submission Failed', err?.message || 'Unable to submit marks.');
+    } finally {
+      setIsSubmittingMarks(false);
     }
   };
 
@@ -505,6 +513,8 @@ export const MarksEntry: React.FC<MarksEntryProps> = ({
                   avgMarks={averageMarks}
                   onSaveDraft={handleSaveDraft}
                   onSubmit={handleSubmitMarks}
+                  isSavingDraft={isSavingDraft}
+                  isSubmitting={isSubmittingMarks}
                   isLocked={isMarksLocked}
                   maxMarks={maxMarks}
                   isUserAdmin={isUserAdmin}
