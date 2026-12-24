@@ -21,6 +21,7 @@ import { DirectCallProvider } from "./components/modules/School Administration/C
 import { createPortal } from "react-dom";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
 import { LoadingSpinner } from "./components/common/LoadingSpinner";
+import { GlobalSelectEnhancer } from "./components/common/GlobalSelectEnhancer";
 import { DashboardShimmer } from "./components/common/DashboardShimmer";
 import { LandingExperience } from "./components/modules/Auth/LandingExperience";
 import { LoginView } from "./components/modules/Auth/LoginView";
@@ -1651,7 +1652,7 @@ const MainLayout: React.FC = () => {
         />
 
         <main
-          className={`${hasMobileSubRow ? "pt-[124px]" : "pt-[72px]"} sm:pt-20 pb-4 sm:pb-6 px-3 sm:px-6 transition-all duration-300 print:ml-0 print:m-0 print:p-0 print:w-full ml-0 ${
+          className={`${hasMobileSubRow ? "pt-[124px]" : "pt-[72px]"} sm:pt-[76px] pb-2 sm:pb-3 px-2 sm:px-3 transition-all duration-300 print:ml-0 print:m-0 print:p-0 print:w-full ml-0 ${
             collapsed ? "lg:ml-20" : "lg:ml-56"
           }`}
         >
@@ -1743,6 +1744,7 @@ export function App() {
                     <DataProvider>
                       <DirectCallProvider>
                         <MainLayout />
+                        <GlobalSelectEnhancer />
                       </DirectCallProvider>
                     </DataProvider>
                   </HRProvider>

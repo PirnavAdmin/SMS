@@ -19,12 +19,10 @@ import {
 const HEALTH_GROUPS = {
   dashboard: {
     title: 'Health Dashboard',
-    subtitle: 'Live medical telemetry, checkup compliance, and clinical trends',
     tabs: [{ id: 'health-dashboard', label: 'Health Dashboard' }],
   },
   profiles: {
     title: 'Health Profiles & Growth',
-    subtitle: 'Student & staff health profiles, blood group verification, and pediatric growth monitoring',
     tabs: [
       { id: 'health-students', label: 'Student Health Profiles' },
       { id: 'health-staff', label: 'Staff Health Profiles' },
@@ -34,7 +32,6 @@ const HEALTH_GROUPS = {
   },
   clinical: {
     title: 'Medical & Clinical Care',
-    subtitle: 'Medical visits, periodic health checkups, prescriptions, medication & referrals',
     tabs: [
       { id: 'health-visits', label: 'Medical Visits' },
       { id: 'health-checkups', label: 'Periodic Health Checkups' },
@@ -47,7 +44,6 @@ const HEALTH_GROUPS = {
   },
   admin: {
     title: 'Communication, Reports & Settings',
-    subtitle: 'Parent notifications, confidential medical documents, 16 exports & privacy policy',
     tabs: [
       { id: 'health-notifications', label: 'Parent Notifications' },
       { id: 'health-documents', label: 'Health Documents' },
@@ -97,39 +93,41 @@ export const HealthContainerView: React.FC<{
   };
 
   return (
-    <div className="space-y-2.5 p-1 sm:p-2">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-gradient-to-r from-sky-50/70 to-white px-3.5 py-2.5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--primary-color)] text-white shadow-sm">
-            <HeartPulse className="h-6 w-6" />
+    <div className="space-y-3 w-full min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--primary-color)]/15 bg-white px-4 py-3 shadow-xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-color)] text-white shadow-sm">
+            <HeartPulse className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold text-[#172334]">{groupConfig.title}</h1>
-            <p className="text-xs text-slate-500">{groupConfig.subtitle}</p>
-          </div>
+          <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">{groupConfig.title}</h1>
         </div>
       </div>
 
       {groupConfig.tabs.length > 1 && (
-        <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-white p-2">
-          {groupConfig.tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => switchTab(t.id)}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                activeTab === t.id
-                  ? 'bg-[var(--primary-color)] text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+        <div className="w-full overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex items-center gap-1.5 flex-nowrap sm:flex-wrap min-w-max sm:min-w-0">
+            {groupConfig.tabs.map((t) => {
+              const isActive = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => switchTab(t.id)}
+                  className={`inline-flex items-center justify-center rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 min-h-[36px] transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-[var(--primary-color)] text-white shadow-sm'
+                      : 'text-slate-600 hover:bg-[var(--primary-color)]/8 hover:text-[var(--primary-color)]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
-      <div>
+      <div className="min-w-0 w-full">
         {activeTab === 'health-dashboard' && <HealthDashboardView onNavigateTab={switchTab} />}
         {activeTab === 'health-visits' && <InfirmaryVisitsView />}
         {activeTab === 'health-students' && <StudentHealthProfilesView />}

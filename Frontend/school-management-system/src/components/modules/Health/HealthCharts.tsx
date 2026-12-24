@@ -35,14 +35,14 @@ export const PediatricGrowthChart: React.FC<{ measurements: HealthMeasurement[] 
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <div className="mb-2 flex items-center justify-between text-xs">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-semibold text-slate-700">Growth History (Height cm &amp; Weight kg)</span>
         <div className="flex items-center gap-4">
-          <span className="flex items-center gap-1.5 text-sky-700">
-            <span className="h-2.5 w-2.5 rounded-full bg-sky-500" /> Height (cm)
+          <span className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--primary-color)' }}>
+            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: 'var(--primary-color)' }} /> Height (cm)
           </span>
-          <span className="flex items-center gap-1.5 text-emerald-700">
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Weight (kg)
+          <span className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--secondary-color)' }}>
+            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: 'var(--secondary-color)' }} /> Weight (kg)
           </span>
         </div>
       </div>
@@ -51,14 +51,14 @@ export const PediatricGrowthChart: React.FC<{ measurements: HealthMeasurement[] 
         <line x1={padX} y1={padY} x2={padX} y2={h - padY} stroke="#e2e8f0" strokeWidth="1" />
         {sorted.length > 1 && (
           <>
-            <path d={heightPath} fill="none" stroke="#0ea5e9" strokeWidth="2.5" strokeLinecap="round" />
-            <path d={weightPath} fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" />
+            <path d={heightPath} fill="none" stroke="var(--primary-color)" strokeWidth="2.5" strokeLinecap="round" />
+            <path d={weightPath} fill="none" stroke="var(--secondary-color)" strokeWidth="2.5" strokeLinecap="round" />
           </>
         )}
         {sorted.map((m, i) => (
           <g key={m.id}>
-            <circle cx={xPos(i)} cy={yHeight(m.heightCm)} r="4" fill="#0ea5e9" />
-            <circle cx={xPos(i)} cy={yWeight(m.weightKg)} r="4" fill="#10b981" />
+            <circle cx={xPos(i)} cy={yHeight(m.heightCm)} r="4" fill="var(--primary-color)" />
+            <circle cx={xPos(i)} cy={yWeight(m.weightKg)} r="4" fill="var(--secondary-color)" />
             <text x={xPos(i)} y={h - 6} textAnchor="middle" className="fill-slate-400 text-[9px]">
               {new Date(m.measurementDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
             </text>
@@ -73,13 +73,13 @@ export const SimpleBarChart: React.FC<{
   title: string;
   items: { label: string; value: number }[];
   barColor?: string;
-}> = ({ title, items, barColor = '#087bae' }) => {
+}> = ({ title, items, barColor = 'var(--primary-color)' }) => {
   const max = Math.max(1, ...items.map((i) => i.value));
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
       <h4 className="mb-3 text-sm font-semibold text-slate-800">{title}</h4>
       {items.length === 0 ? (
-        <div className="flex h-36 items-center justify-center text-xs text-slate-400">No database records yet</div>
+        <div className="flex h-36 items-center justify-center text-xs text-slate-400">No records yet</div>
       ) : (
         <div className="space-y-2.5">
           {items.map((item) => (

@@ -19,6 +19,7 @@ import {
   submitCheckupConsentApi,
 } from '../../../api/healthApi';
 import { ParentStudentSelector, useParentWards } from '../../common/ParentStudentSelector';
+import { LoadingSpinner } from '../../common/LoadingSpinner';
 import { useToast } from '../../../context/ToastContext';
 import { PediatricGrowthChart } from './HealthCharts';
 import type { HealthCheckupSchedule, HealthNotification, StudentHealthDetailResponse } from '../../../types/health';
@@ -43,7 +44,13 @@ export const StudentHealthPortalView: React.FC = () => {
       .finally(() => setLoading(false));
   }, []);
 
-  if (loading) return <div className="p-8 text-center text-xs text-slate-500">Loading your Health Portal...</div>;
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <LoadingSpinner text="Loading..." />
+      </div>
+    );
+  }
   if (!detail?.student) {
     return (
       <div className="m-6 rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
@@ -53,10 +60,10 @@ export const StudentHealthPortalView: React.FC = () => {
   }
 
   return (
-    <div className="space-y-5 p-4 sm:p-6">
+    <div className="space-y-4 p-1 sm:p-2">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-gradient-to-r from-[#f0f9ff] to-white p-5">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#087bae] text-white">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--primary-color)] text-white shadow-sm">
             <HeartPulse className="h-6 w-6" />
           </div>
           <div>
@@ -100,7 +107,7 @@ export const StudentHealthPortalView: React.FC = () => {
           ) : detail.prescriptions.map((rx) => (
             <div key={rx.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs space-y-1">
               <div className="flex justify-between font-semibold text-slate-800">
-                <span>{rx.prescriptionCode} • Dr. {rx.doctorName}</span>
+                <span>{rx.prescriptionCode} • {rx.doctorName}</span>
                 <span className="text-slate-500">{new Date(rx.prescriptionDate).toLocaleDateString()}</span>
               </div>
               {rx.diagnosis && <div className="text-slate-600">{rx.diagnosis}</div>}
@@ -150,7 +157,7 @@ export const StudentHealthPortalView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => downloadMedicalDocumentApi(d.id, d.fileName)}
-                className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2.5 py-1 font-semibold text-sky-700 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl bg-[var(--primary-color)]/10 px-2.5 py-1 font-semibold text-[var(--primary-color)] cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" /> Download
               </button>
@@ -163,7 +170,7 @@ export const StudentHealthPortalView: React.FC = () => {
           {((detail as any).followUps ?? []).map((a: any) => (
             <div key={`appt-${a.id}`} className="rounded-lg border border-sky-200 bg-sky-50/60 p-2.5 text-xs space-y-1">
               <div className="flex items-center justify-between font-semibold text-sky-900">
-                <span>Dr. {a.assignedDoctor || 'Doctor'}</span>
+                <span>{a.assignedDoctor || '-'}</span>
                 <span className="rounded-full bg-white px-2 py-0.5 text-[10px] border border-sky-200">{a.status}</span>
               </div>
               <div className="text-slate-700">{new Date(a.scheduledDate).toLocaleString()}</div>
@@ -173,7 +180,7 @@ export const StudentHealthPortalView: React.FC = () => {
                   href={a.onlineMeetingUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                  className="inline-flex items-center gap-1 rounded-xl bg-[var(--secondary-color)] px-3 py-1.5 text-[11px] font-semibold text-white hover:opacity-90"
                 >
                   <Video className="h-3 w-3" /> Join Virtual Consultation
                 </a>
@@ -238,10 +245,10 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
   };
 
   return (
-    <div className="space-y-5 p-4 sm:p-6">
+    <div className="space-y-4 p-1 sm:p-2">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-gradient-to-r from-[#f0f9ff] to-white p-5">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#087bae] text-white">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--primary-color)] text-white shadow-sm">
             <HeartPulse className="h-6 w-6" />
           </div>
           <div>
@@ -258,7 +265,7 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
           <button
             type="button"
             onClick={() => onNavigateModule?.('communication')}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#087bae] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary-color)] px-3.5 py-2 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
           >
             <MessageSquare className="h-4 w-4" /> Chat with Medical Room
           </button>
@@ -313,7 +320,7 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
 
                     return (
                       <div key={v.id} className="relative rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs space-y-1.5">
-                        <span className="absolute -left-[13px] top-4 h-2.5 w-2.5 rounded-full bg-[#087bae] ring-4 ring-white" />
+                        <span className="absolute -left-[13px] top-4 h-2.5 w-2.5 rounded-full bg-[var(--primary-color)] ring-4 ring-white" />
                         <div className="flex flex-wrap items-center justify-between gap-1 font-semibold">
                           <span className="text-sky-700">{v.complaintCategory} ({v.visitCode})</span>
                           <span className="text-[11px] text-slate-500">{new Date(v.visitDateTime).toLocaleString()}</span>
@@ -362,7 +369,7 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
               <h3 className="text-sm font-bold text-slate-900">Prescriptions &amp; Secure Documents</h3>
               {(detail.prescriptions ?? []).map((rx) => (
                 <div key={rx.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 text-xs space-y-0.5">
-                  <div className="font-semibold">{rx.prescriptionCode} • Dr. {rx.doctorName}</div>
+                  <div className="font-semibold">{rx.prescriptionCode} • {rx.doctorName}</div>
                   {rx.diagnosis && <div className="text-slate-700">{rx.diagnosis}</div>}
                   {rx.items?.map((it, i) => <div key={i} className="text-slate-600">• {it.medicineName} ({it.dosage}) — {it.frequency} {it.duration}</div>)}
                 </div>
@@ -370,7 +377,7 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
               {(detail.documents ?? []).map((d) => (
                 <div key={d.id} className="flex items-center justify-between rounded-lg border border-slate-100 p-2.5 text-xs">
                   <span>{d.title}</span>
-                  <button type="button" onClick={() => downloadMedicalDocumentApi(d.id, d.fileName)} className="rounded-md bg-sky-50 px-2.5 py-1 font-semibold text-sky-700 cursor-pointer">
+                  <button type="button" onClick={() => downloadMedicalDocumentApi(d.id, d.fileName)} className="rounded-xl bg-[var(--primary-color)]/10 px-2.5 py-1 font-semibold text-[var(--primary-color)] cursor-pointer">
                     Download
                   </button>
                 </div>
@@ -382,7 +389,7 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
               {((detail as any).followUps ?? []).map((a: any) => (
                 <div key={`appt-${a.id}`} className="rounded-lg border border-sky-200 bg-sky-50/60 p-2.5 text-xs space-y-1">
                   <div className="flex items-center justify-between font-semibold text-sky-900">
-                    <span>Dr. {a.assignedDoctor || 'Doctor'}</span>
+                    <span>{a.assignedDoctor || '-'}</span>
                     <span className="rounded-full bg-white px-2 py-0.5 text-[10px] border border-sky-200">{a.status}</span>
                   </div>
                   <div className="text-slate-700">{new Date(a.scheduledDate).toLocaleString()}</div>
@@ -392,7 +399,7 @@ export const ParentHealthPortalView: React.FC<{ onNavigateModule?: (mod: string)
                       href={a.onlineMeetingUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                      className="inline-flex items-center gap-1 rounded-xl bg-[var(--secondary-color)] px-3 py-1.5 text-[11px] font-semibold text-white hover:opacity-90"
                     >
                       <Video className="h-3 w-3" /> Join Virtual Consultation
                     </a>
@@ -428,10 +435,10 @@ export const StaffHealthPortalView: React.FC = () => {
   }, []);
 
   return (
-    <div className="space-y-5 p-4 sm:p-6">
+    <div className="space-y-4 p-1 sm:p-2">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-gradient-to-r from-[#f0f9ff] to-white p-5">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#087bae] text-white">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--primary-color)] text-white shadow-sm">
             <Stethoscope className="h-6 w-6" />
           </div>
           <div>
@@ -439,11 +446,11 @@ export const StaffHealthPortalView: React.FC = () => {
             <p className="text-xs text-slate-500">Your personal medical records, prescriptions &amp; restricted classroom safety alerts</p>
           </div>
         </div>
-        <div className="flex gap-2">
-          <button type="button" onClick={() => setTab('my-health')} className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${tab === 'my-health' ? 'bg-[#087bae] text-white' : 'bg-white border border-slate-200 text-slate-600'}`}>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setTab('my-health')} className={`rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap cursor-pointer ${tab === 'my-health' ? 'bg-[var(--primary-color)] text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-600'}`}>
             My Health Records
           </button>
-          <button type="button" onClick={() => setTab('safety-alerts')} className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${tab === 'safety-alerts' ? 'bg-[#087bae] text-white' : 'bg-white border border-slate-200 text-slate-600'}`}>
+          <button type="button" onClick={() => setTab('safety-alerts')} className={`rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap cursor-pointer ${tab === 'safety-alerts' ? 'bg-[var(--primary-color)] text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-600'}`}>
             Classroom Safety Alerts ({safetyAlerts.length})
           </button>
         </div>
@@ -476,7 +483,7 @@ export const StaffHealthPortalView: React.FC = () => {
                 {(detail.followUps ?? []).map((a: any) => (
                   <div key={`staff-appt-${a.id}`} className="rounded-lg border border-sky-200 bg-sky-50/60 p-2.5 space-y-1">
                     <div className="flex items-center justify-between font-semibold text-sky-900">
-                      <span>Dr. {a.assignedDoctor || 'Doctor'}</span>
+                      <span>{a.assignedDoctor || '-'}</span>
                       <span className="rounded-full bg-white px-2 py-0.5 text-[10px] border border-sky-200">{a.status}</span>
                     </div>
                     <div className="text-slate-700">{new Date(a.scheduledDate).toLocaleString()}</div>
@@ -486,7 +493,7 @@ export const StaffHealthPortalView: React.FC = () => {
                         href={a.onlineMeetingUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                        className="inline-flex items-center gap-1 rounded-xl bg-[var(--secondary-color)] px-3 py-1.5 text-[11px] font-semibold text-white hover:opacity-90"
                       >
                         <Video className="h-3 w-3" /> Join Virtual Consultation
                       </a>
@@ -495,7 +502,7 @@ export const StaffHealthPortalView: React.FC = () => {
                 ))}
                 {(detail.prescriptions ?? []).map((rx: any) => (
                   <div key={rx.id} className="rounded-lg bg-slate-50 p-2.5 space-y-0.5">
-                    <div className="font-semibold">{rx.prescriptionCode} • Dr. {rx.doctorName}</div>
+                    <div className="font-semibold">{rx.prescriptionCode} • {rx.doctorName}</div>
                     {rx.diagnosis && <div className="text-slate-600">{rx.diagnosis}</div>}
                     {(rx.items ?? []).map((it: any, idx: number) => (
                       <div key={idx} className="text-slate-600">• {it.medicineName} ({it.dosage}) — {it.frequency} {it.duration}</div>
@@ -508,7 +515,7 @@ export const StaffHealthPortalView: React.FC = () => {
                 {(detail.documents ?? []).map((d: any) => (
                   <div key={d.id} className="flex items-center justify-between rounded-lg bg-slate-50 p-2.5">
                     <span>{d.title}</span>
-                    <button type="button" onClick={() => downloadMedicalDocumentApi(d.id, d.fileName)} className="rounded-md bg-sky-50 px-2.5 py-1 font-semibold text-sky-700 cursor-pointer">
+                    <button type="button" onClick={() => downloadMedicalDocumentApi(d.id, d.fileName)} className="rounded-xl bg-[var(--primary-color)]/10 px-2.5 py-1 font-semibold text-[var(--primary-color)] cursor-pointer">
                       Download
                     </button>
                   </div>

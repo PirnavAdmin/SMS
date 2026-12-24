@@ -31,7 +31,6 @@ import {
   ChatContact,
   ChatMessage 
 } from '../../../../api/chatApi';
-import { scheduleMeetingApi } from '../../../../api/communication';
 
 interface ChatViewProps {
   preselectedContactId?: string;
@@ -44,7 +43,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 }) => {
   const { user, role, selectedBranch, selectedAcademicYear } = useAuth();
   const { addToast } = useToast();
-  const { academicClasses, students, staff, refreshMeetings } = useData();
+  const { academicClasses, students, staff } = useData();
   const { startDirectCall, addParticipantToCall, isInCall } = useDirectCall();
 
   // Live Contacts & Messages state loaded from Backend
@@ -943,142 +942,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
     }
   };
 
-  // 5. In-Chat Formal Meeting Scheduler Modal (Connected to backend meetings)
-  const getLocalDateTimeDefaults = (offsetMinutes = 15) => {
-    const start = new Date(Date.now() + offsetMinutes * 60000);
-    const end = new Date(start.getTime() + 30 * 60000);
-    const fmtDate = (d: Date) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const fmtTime = (d: Date) =>
-      `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    return {
-      todayDate: fmtDate(new Date()),
-      nowTime: fmtTime(new Date()),
-      date: fmtDate(start),
-      startTime: fmtTime(start),
-      endTime: fmtTime(end)
-    };
-  };
-
-  const [isMeetingModalOpen, setIsMeetingModalOpen] = useState(false);
-  const [meetingTitle, setMeetingTitle] = useState('');
-  const [meetingDate, setMeetingDate] = useState(() => getLocalDateTimeDefaults().date);
-  const [meetingStartTime, setMeetingStartTime] = useState(() => getLocalDateTimeDefaults().startTime);
-  const [meetingEndTime, setMeetingEndTime] = useState(() => getLocalDateTimeDefaults().endTime);
-  const [meetingMode, setMeetingMode] = useState<'Online' | 'In-Person'>('Online');
-  const [meetingRoomVenue, setMeetingRoomVenue] = useState('');
-  const [meetingAgenda, setMeetingAgenda] = useState('');
-
-  const openScheduleMeetingModal = () => {
-    if (!activeContact) return;
-    const defaults = getLocalDateTimeDefaults(15);
-    const defaultTopic = safeRole === 'student' 
-      ? (activeContact.role === 'teacher' ? `Academic Doubt Session with ${activeContact.name}` : `Peer Study Group with ${activeContact.name}`)
-      : safeRole === 'parent'
-      ? `Parent-Teacher Conference with ${activeContact.name}`
-      : `Meeting with ${activeContact.name}`;
-    setMeetingTitle(defaultTopic);
-    setMeetingDate(defaults.date);
-    setMeetingStartTime(defaults.startTime);
-    setMeetingEndTime(defaults.endTime);
-    setIsMeetingModalOpen(true);
-  };
-
-  const handleConfirmMeetingSchedule = async () => {
-    if (!meetingTitle.trim() || !activeContact) {
-      addToast('warning', 'Title Required', 'Please enter a title or topic for the meeting.');
-      return;
-    }
-
-    const { todayDate, nowTime } = getLocalDateTimeDefaults(0);
-    if (!meetingDate || meetingDate < todayDate) {
-      addToast('error', 'Past Date Blocked', 'You cannot schedule a meeting on a past date.');
-      return;
-    }
-    if (!meetingStartTime || (meetingDate === todayDate && meetingStartTime < nowTime)) {
-      addToast('error', 'Past Time Blocked', 'You cannot schedule a meeting in a past time. Please select a current or upcoming time.');
-      return;
-    }
-
-    const [sh, sm] = meetingStartTime.split(':').map(Number);
-    const endDt = new Date();
-    endDt.setHours(sh, sm + 30, 0, 0);
-    const computedEndTime = `${String(endDt.getHours()).padStart(2, '0')}:${String(endDt.getMinutes()).padStart(2, '0')}`;
-
-    const videoUrl = meetingMode === 'Online' 
-      ? `https://meet.jit.si/SMS-Meet-${Date.now().toString(36)}`
-      : undefined;
-
-    const isNonTeachingParticipant =
-      activeContact.role === 'teacher' &&
-      (activeContact.staffCategory?.toLowerCase().includes('non-teaching') || false);
-    const resolvedParticipantType =
-      activeContact.role === 'admin'
-        ? 'Admin'
-        : isNonTeachingParticipant
-        ? 'Non-Teaching Staff'
-        : activeContact.role === 'teacher'
-        ? 'Teaching Staff'
-        : activeContact.role === 'student'
-        ? 'Student'
-        : 'Parent';
-    const resolvedOrganizerRole =
-      safeRole === 'student'
-        ? 'Student'
-        : safeRole === 'parent'
-        ? 'Parent'
-        : safeRole.includes('admin') || safeRole.includes('principal')
-        ? 'Admin'
-        : 'Teacher';
-
-    try {
-      // 1. Post to Backend Meetings API
-      await scheduleMeetingApi({
-        meetingAudience: 'Individual Meeting',
-        participantType: resolvedParticipantType,
-        participantName: activeContact.name,
-        participantPhone: activeContact.phone || '',
-        wardStudentName: activeContact.role === 'student' ? activeContact.name : undefined,
-        wardAdmissionNo: activeContact.admissionNo,
-        wardClass: activeContact.className,
-        meetingTitle: meetingTitle.trim(),
-        agenda: meetingAgenda || `Scheduled via Direct Chat between ${currentUserName} and ${activeContact.name}`,
-        meetingMode: meetingMode,
-        meetingRoom: meetingMode === 'In-Person' ? meetingRoomVenue : undefined,
-        onlineMeetingUrl: videoUrl,
-        meetingDate: meetingDate,
-        startTime: meetingStartTime,
-        endTime: computedEndTime || meetingEndTime,
-        meetingStatus: 'SCHEDULED',
-        organizerName: currentUserName,
-        organizerRole: resolvedOrganizerRole
-      });
-
-      // 2. Dispatch Invitation Message in Direct Chat stream
-      const msgText = videoUrl 
-        ? `I have scheduled an online meeting with you: "${meetingTitle.trim()}" on ${meetingDate} from ${meetingStartTime} to ${computedEndTime || meetingEndTime}.`
-        : `I have scheduled an in-person meeting with you: "${meetingTitle.trim()}" on ${meetingDate} at ${meetingRoomVenue} (${meetingStartTime} - ${computedEndTime || meetingEndTime}).`;
-
-      await sendChatMessageApi({
-        receiverId: activeContact.id,
-        receiverName: activeContact.name,
-        receiverRole: activeContact.role,
-        messageText: msgText,
-        callType: videoUrl ? 'meeting' : undefined,
-        callMeetingUrl: videoUrl
-      });
-
-      // Refresh messages and meetings list
-      loadMessages(activeContact.id, true);
-      refreshMeetings?.();
-
-      setIsMeetingModalOpen(false);
-      addToast('success', 'Meeting Scheduled', `Meeting invitation sent to ${activeContact.name} in Direct Chat and added to Meetings & Schedules.`);
-    } catch (err: any) {
-      addToast('error', 'Failed to Schedule Meeting', err?.message || 'Could not save meeting.');
-    }
-  };
-
   // Add Emoji to Input
   const handleAddEmoji = (emoji: string) => {
     setInputText(prev => prev + emoji);
@@ -1483,20 +1346,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
               </div>
 
               {/* Quick Actions in Header */}
-              <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 sm:border-t-0 sm:pt-0 sm:flex sm:items-center sm:gap-2 shrink-0">
-                <button
-                  onClick={openScheduleMeetingModal}
-                  className="h-8 px-2 sm:w-auto sm:px-3 sm:py-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/25 text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95 shrink-0"
-                  title="Schedule a formal meeting with this person"
-                >
-                  <Calendar className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-                  <span className="sm:hidden truncate">Meeting</span>
-                  <span className="hidden sm:inline">Schedule Meeting</span>
-                </button>
-
+              <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 sm:border-t-0 sm:pt-0 sm:flex sm:items-center sm:gap-2 shrink-0">
                 <button
                   onClick={handleLaunchInstantVoiceCall}
-                  className="h-8 px-2 sm:w-8 sm:px-0 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 shadow-md shadow-emerald-500/20 transition-all cursor-pointer active:scale-95 shrink-0"
+                  className="h-8 px-2 sm:w-8 sm:px-0 rounded-xl bg-[var(--secondary-color)] hover:opacity-90 text-white text-[11px] font-bold flex items-center justify-center gap-1 shadow-sm transition-all cursor-pointer active:scale-95 shrink-0"
                   title="Start instant voice call"
                 >
                   <Phone className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
@@ -1505,7 +1358,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
                 <button
                   onClick={handleLaunchInstantVideoCall}
-                  className="h-8 px-2 sm:w-8 sm:px-0 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 shadow-md shadow-sky-500/20 transition-all cursor-pointer active:scale-95 shrink-0"
+                  className="h-8 px-2 sm:w-8 sm:px-0 rounded-xl bg-[var(--secondary-color)] hover:opacity-90 text-white text-[11px] font-bold flex items-center justify-center gap-1 shadow-sm transition-all cursor-pointer active:scale-95 shrink-0"
                   title="Start instant video call"
                 >
                   <Video className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
@@ -2074,168 +1927,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </div>
         )}
       </div>
-
-      {/* ========================================================================= */}
-      {/* SCHEDULE MEETING MODAL */}
-      {/* ========================================================================= */}
-      {isMeetingModalOpen && activeContact && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-6 shadow-2xl space-y-4">
-            
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400">
-                  <Calendar className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Schedule Meeting</h3>
-                  <p className="text-[11px] text-slate-500">Attendees: You & {activeContact.name} (Invite sent in Chat & Meetings tab)</p>
-                </div>
-              </div>
-              <button onClick={() => setIsMeetingModalOpen(false)} className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs font-semibold">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Meeting Topic / Title <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={meetingTitle}
-                  onChange={e => setMeetingTitle(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Meeting Mode
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setMeetingMode('Online')}
-                    className={`py-2 rounded-xl border font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      meetingMode === 'Online'
-                        ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
-                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    <Video className="w-3.5 h-3.5" />
-                    <span>Online (Video)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMeetingMode('In-Person')}
-                    className={`py-2 rounded-xl border font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      meetingMode === 'In-Person'
-                        ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
-                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    <Users className="w-3.5 h-3.5" />
-                    <span>In-Person</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Date</label>
-                  <input
-                    type="date"
-                    min={getLocalDateTimeDefaults(0).todayDate}
-                    value={meetingDate}
-                    onChange={e => {
-                      const val = e.target.value;
-                      const { todayDate, nowTime } = getLocalDateTimeDefaults(0);
-                      if (val && val < todayDate) {
-                        addToast('warning', 'Past Date Blocked', 'Please select today or a future date.');
-                        setMeetingDate(todayDate);
-                        return;
-                      }
-                      setMeetingDate(val);
-                      if (val === todayDate && meetingStartTime < nowTime) {
-                        const bumped = getLocalDateTimeDefaults(15);
-                        setMeetingStartTime(bumped.startTime);
-                        setMeetingEndTime(bumped.endTime);
-                      }
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Start Time</label>
-                  <input
-                    type="time"
-                    min={meetingDate === getLocalDateTimeDefaults(0).todayDate ? getLocalDateTimeDefaults(0).nowTime : undefined}
-                    value={meetingStartTime}
-                    onChange={e => {
-                      const val = e.target.value;
-                      const { todayDate, nowTime } = getLocalDateTimeDefaults(0);
-                      if (meetingDate === todayDate && val && val < nowTime) {
-                        addToast('warning', 'Past Time Blocked', 'Please choose a present or upcoming time.');
-                        return;
-                      }
-                      setMeetingStartTime(val);
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs font-bold"
-                  />
-                </div>
-              </div>
-              {meetingDate === getLocalDateTimeDefaults(0).todayDate && meetingStartTime < getLocalDateTimeDefaults(0).nowTime && (
-                <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
-                  Selected time has already passed. Please choose an upcoming time.
-                </p>
-              )}
-
-              {meetingMode === 'In-Person' && (
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Room / Venue</label>
-                  <input
-                    type="text"
-                    value={meetingRoomVenue}
-                    onChange={e => setMeetingRoomVenue(e.target.value)}
-                    placeholder="e.g. Conference Room 102"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Agenda / Details</label>
-                <textarea
-                  rows={2}
-                  value={meetingAgenda}
-                  onChange={e => setMeetingAgenda(e.target.value)}
-                  placeholder="Key questions or topics to discuss..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => setIsMeetingModalOpen(false)}
-                className="px-3.5 py-2 rounded-xl text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold transition-all cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmMeetingSchedule}
-                className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-md shadow-sky-600/20 transition-all cursor-pointer"
-              >
-                Schedule & Send Invite
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Delete Conversation Confirmation Modal */}
       {isDeleteDialogOpen && (
