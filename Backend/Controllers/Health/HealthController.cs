@@ -2639,15 +2639,6 @@ public class HealthController : ControllerBase
         };
         _db.InfirmaryParentNotifications.Add(notif);
 
-        _db.SystemNotifications.Add(new SystemNotification
-        {
-            Title = title,
-            Message = message,
-            Type = "Health",
-            IsRead = false,
-            CreatedAt = DateTime.UtcNow
-        });
-
         await _db.SaveChangesAsync();
         return notif;
     }
@@ -3399,7 +3390,7 @@ public class HealthController : ControllerBase
         var whenFormatted = scheduledUtc.ToString("dd MMM yyyy, hh:mm tt");
         var msgSummary = $"Doctor Appointment Scheduled for {patientName} with {appt.AssignedDoctor} on {whenFormatted}. Reason: {appt.Reason}.{(isVirtual ? $" Join Virtual Consultation: {meetingUrl}" : "")}";
 
-        // 1. In-app message & notification to Parent (or Staff member)
+        // 1. In-app message & notification to Parent (and Student) or Staff member
         bool parentMessaged = false;
         if (!string.IsNullOrWhiteSpace(parentUserIdStr))
         {
@@ -3420,6 +3411,19 @@ public class HealthController : ControllerBase
 
         if (dto.PersonType == "Student" && dto.StudentId.HasValue)
         {
+            _db.DirectChatMessages.Add(new DirectChatMessage
+            {
+                SenderId = senderId,
+                SenderName = senderName,
+                SenderRole = senderRole,
+                ReceiverId = $"STU-{dto.StudentId.Value}",
+                ReceiverName = patientName,
+                ReceiverRole = "Student",
+                MessageText = $"[Health & Wellness] {msgSummary}",
+                IsRead = false,
+                CreatedAt = DateTime.UtcNow
+            });
+
             await CreateDeduplicatedNotificationAsync(
                 dto.StudentId.Value,
                 parentUserIdInt,
@@ -3546,20 +3550,9 @@ public class HealthController : ControllerBase
             }
         }
 
-        // 3b. Publish Notification Circular for Doctor bell icon
-        _db.Circulars.Add(new Circular
-        {
-            Title = $"Doctor Appointment: {patientName}",
-            Category = "HEALTH",
-            Content = msgSummary,
-            TargetAudience = "Doctor",
-            CreatedDate = scheduledUtc.Date >= DateTime.UtcNow.Date ? scheduledUtc : DateTime.UtcNow,
-            SmsSent = false,
-            EmailSent = doctorEmailSent || parentEmailSent,
-            PushDelivered = true
-        });
-        await _db.SaveChangesAsync();
-
+        // Individual doctor appointments are delivered strictly to the concerned
+        // student/parent (or staff) and assigned doctor via DirectChatMessages,
+        // InfirmaryParentNotifications, Meetings, and email — never as a broadcast Circular.
         await LogHealthAuditAsync("HEALTH_APPOINTMENT_BOOK", $"Booked AppointmentId={appt.Id} for {dto.PersonType} ID={dto.StudentId ?? dto.StaffId} with {appt.AssignedDoctor}");
 
         return Ok(new

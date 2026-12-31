@@ -208,6 +208,13 @@ namespace SMS.Api.Repositories.Implementations.Parent
 
             var notices = await _context.Circulars
                 .AsNoTracking()
+                .Where(c =>
+                    (c.Category == null || (c.Category.ToUpper() != "HEALTH" && c.Category.ToUpper() != "FACULTY" && c.Category.ToUpper() != "WORKSHOP" && c.Category.ToUpper() != "ASSESSMENT")) &&
+                    (c.Category != null && (c.Category.ToUpper() == "URGENT" || c.Category.ToUpper() == "HOLIDAY") ||
+                     c.TargetAudience == null || c.TargetAudience == "" ||
+                     c.TargetAudience.ToUpper() == "ALL" || c.TargetAudience.ToUpper() == "ALL AUDIENCES" ||
+                     c.TargetAudience.ToUpper() == "GENERAL" || c.TargetAudience.ToUpper() == "EVERYONE" ||
+                     c.TargetAudience.ToUpper().Contains("PARENT") || c.TargetAudience.ToUpper().Contains("STUDENT")))
                 .OrderByDescending(c => c.CreatedDate)
                 .Take(5)
                 .Select(c => new ParentNoticeDto
@@ -1103,6 +1110,13 @@ namespace SMS.Api.Repositories.Implementations.Parent
             {
                 var circulars = await _context.Circulars
                     .AsNoTracking()
+                    .Where(c =>
+                        (c.Category == null || (c.Category.ToUpper() != "HEALTH" && c.Category.ToUpper() != "FACULTY" && c.Category.ToUpper() != "WORKSHOP" && c.Category.ToUpper() != "ASSESSMENT")) &&
+                        (c.Category != null && (c.Category.ToUpper() == "URGENT" || c.Category.ToUpper() == "HOLIDAY") ||
+                         c.TargetAudience == null || c.TargetAudience == "" ||
+                         c.TargetAudience.ToUpper() == "ALL" || c.TargetAudience.ToUpper() == "ALL AUDIENCES" ||
+                         c.TargetAudience.ToUpper() == "GENERAL" || c.TargetAudience.ToUpper() == "EVERYONE" ||
+                         c.TargetAudience.ToUpper().Contains("PARENT") || c.TargetAudience.ToUpper().Contains("STUDENT")))
                     .OrderByDescending(c => c.CreatedDate)
                     .Take(20)
                     .ToListAsync();

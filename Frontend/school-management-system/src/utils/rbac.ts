@@ -543,9 +543,9 @@ export const isAnnouncementAudienceMatch = (
     return true;
   }
 
-  // 2b. Doctor / Nurse specific notices
-  if (role.includes('doctor') && aud.includes('DOCTOR')) {
-    return true;
+  // 2b. Doctor / Nurse specific notices — never broadcast to unrelated roles
+  if (aud.includes('DOCTOR')) {
+    return role.includes('doctor');
   }
 
   // 3. Staff members (Teachers, Support Staff, Doctor, Nurse, Driver, Warden, Librarian, Accountant, Receptionist, HR, Transport, Sports, Canteen, etc.)
@@ -578,6 +578,9 @@ export const isAnnouncementAudienceMatch = (
   }
 
   if (isStaff) {
+    if (cat === 'HEALTH') {
+      return role.includes('doctor') || role.includes('nurse');
+    }
     // Staff notices are visible to all staff
     if (aud.includes('STAFF') || aud === 'STAFF ONLY') {
       return true;

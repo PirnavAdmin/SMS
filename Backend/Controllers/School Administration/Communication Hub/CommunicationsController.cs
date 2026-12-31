@@ -33,7 +33,10 @@ public class CommunicationsController : ControllerBase
     [RequirePermission("communication.hub.circulars_emergency.view")]
     public async Task<IActionResult> GetAllCirculars()
     {
-        var list = await _context.Circulars.AsNoTracking().OrderByDescending(c => c.CreatedDate).ToListAsync();
+        var list = await _context.Circulars.AsNoTracking()
+            .Where(c => !(c.Category != null && c.Category.ToUpper() == "HEALTH" && c.Title != null && c.Title.StartsWith("Doctor Appointment:")))
+            .OrderByDescending(c => c.CreatedDate)
+            .ToListAsync();
         
         var dtos = list
             .GroupBy(c => new { Title = (c.Title ?? "").Trim().ToLower(), Date = c.CreatedDate.Date, Target = (c.TargetAudience ?? "").Trim().ToLower() })
