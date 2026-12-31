@@ -107,33 +107,35 @@ export const AcademicDashboardView: React.FC<AcademicDashboardViewProps> = ({
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in pb-12 text-slate-900 dark:text-slate-100 text-left">
+    <div className="space-y-4 animate-in fade-in pb-12 text-slate-900 dark:text-slate-100 text-left">
       
-      {/* Header Cockpit Card - Vertically Compact */}
-      <div className="glass-card py-3 px-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+      {/* Header Cockpit Card - Compact */}
+      <div className="glass-card py-2.5 px-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
         <div className="flex items-center gap-2.5">
-          <GraduationCap className="w-5 h-5 text-brand-600 dark:text-brand-400 shrink-0" />
-          <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-color)] text-white shadow-sm">
+            <GraduationCap className="h-5 w-5" />
+          </div>
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white">
             Academic Dashboard
           </h2>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div 
           onClick={() => {
             setSelectedClassId('');
             setClassWorkspaceTab('overview');
             onNavigate('academic-class');
           }}
-          className="group p-4 bg-gradient-to-br from-sky-50/95 via-sky-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-sky-100/80 dark:border-slate-800 rounded-2xl flex items-center justify-between gap-3 cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300"
+          className="group px-4 py-2.5 bg-gradient-to-br from-sky-50/95 via-sky-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 border border-sky-100/80 dark:border-slate-800 hover:border-[var(--primary-color)] rounded-xl flex items-center justify-between gap-3 cursor-pointer shadow-xs hover:shadow-sm hover:-translate-y-0.5 transition-all"
         >
-          <div>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-bold uppercase tracking-wider">Total Classes</span>
-            <span className="text-2xl font-extrabold text-[#172334] dark:text-white">{totalClasses}</span>
+          <div className="min-w-0">
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-bold uppercase tracking-wider truncate">Total Classes</span>
+            <span className="mt-0.5 block text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{totalClasses}</span>
           </div>
-          <div className="w-11 h-11 bg-[#087bae] text-white rounded-2xl shadow-md shadow-sky-500/20 flex items-center justify-center shrink-0">
-            <School className="w-5 h-5" />
+          <div className="w-8 h-8 bg-[#087bae] text-white rounded-lg shadow-sm flex items-center justify-center shrink-0">
+            <School className="w-4 h-4" />
           </div>
         </div>
 
@@ -143,40 +145,40 @@ export const AcademicDashboardView: React.FC<AcademicDashboardViewProps> = ({
             setClassWorkspaceTab('sections');
             onNavigate('academic-class');
           }}
-          className="group p-4 bg-gradient-to-br from-emerald-50/95 via-emerald-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-emerald-100/80 dark:border-slate-800 rounded-2xl flex items-center justify-between gap-3 cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300"
+          className="group px-4 py-2.5 bg-gradient-to-br from-emerald-50/95 via-emerald-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 border border-emerald-100/80 dark:border-slate-800 hover:border-[var(--primary-color)] rounded-xl flex items-center justify-between gap-3 cursor-pointer shadow-xs hover:shadow-sm hover:-translate-y-0.5 transition-all"
         >
-          <div>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-bold uppercase tracking-wider">Total Sections</span>
-            <span className="text-2xl font-extrabold text-[#172334] dark:text-white">{totalSections}</span>
+          <div className="min-w-0">
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-bold uppercase tracking-wider truncate">Total Sections</span>
+            <span className="mt-0.5 block text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{totalSections}</span>
           </div>
-          <div className="w-11 h-11 bg-emerald-600 text-white rounded-2xl shadow-md shadow-emerald-500/20 flex items-center justify-center shrink-0">
-            <Layers className="w-5 h-5" />
+          <div className="w-8 h-8 bg-emerald-600 text-white rounded-lg shadow-sm flex items-center justify-center shrink-0">
+            <Layers className="w-4 h-4" />
           </div>
         </div>
 
         <div 
           onClick={() => onNavigate('subjects')}
-          className="group p-4 bg-gradient-to-br from-amber-50/95 via-amber-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-amber-100/80 dark:border-slate-800 rounded-2xl flex items-center justify-between gap-3 cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300"
+          className="group px-4 py-2.5 bg-gradient-to-br from-amber-50/95 via-amber-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 border border-amber-100/80 dark:border-slate-800 hover:border-[var(--primary-color)] rounded-xl flex items-center justify-between gap-3 cursor-pointer shadow-xs hover:shadow-sm hover:-translate-y-0.5 transition-all"
         >
-          <div>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-bold uppercase tracking-wider">Total Subjects</span>
-            <span className="text-2xl font-extrabold text-[#172334] dark:text-white">{totalSubjects}</span>
+          <div className="min-w-0">
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-bold uppercase tracking-wider truncate">Total Subjects</span>
+            <span className="mt-0.5 block text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{totalSubjects}</span>
           </div>
-          <div className="w-11 h-11 bg-amber-500 text-white rounded-2xl shadow-md shadow-amber-500/20 flex items-center justify-center shrink-0">
-            <BookOpen className="w-5 h-5" />
+          <div className="w-8 h-8 bg-amber-500 text-white rounded-lg shadow-sm flex items-center justify-center shrink-0">
+            <BookOpen className="w-4 h-4" />
           </div>
         </div>
 
         <div 
           onClick={() => onNavigate('students')}
-          className="group p-4 bg-gradient-to-br from-indigo-50/95 via-indigo-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-indigo-100/80 dark:border-slate-800 rounded-2xl flex items-center justify-between gap-3 cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300"
+          className="group px-4 py-2.5 bg-gradient-to-br from-indigo-50/95 via-indigo-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 border border-indigo-100/80 dark:border-slate-800 hover:border-[var(--primary-color)] rounded-xl flex items-center justify-between gap-3 cursor-pointer shadow-xs hover:shadow-sm hover:-translate-y-0.5 transition-all"
         >
-          <div>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-bold uppercase tracking-wider">Total Students</span>
-            <span className="text-2xl font-extrabold text-[#172334] dark:text-white">{totalStudents}</span>
+          <div className="min-w-0">
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-bold uppercase tracking-wider truncate">Total Students</span>
+            <span className="mt-0.5 block text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{totalStudents}</span>
           </div>
-          <div className="w-11 h-11 bg-indigo-500 text-white rounded-2xl shadow-md shadow-indigo-500/20 flex items-center justify-center shrink-0">
-            <Users className="w-5 h-5" />
+          <div className="w-8 h-8 bg-indigo-500 text-white rounded-lg shadow-sm flex items-center justify-center shrink-0">
+            <Users className="w-4 h-4" />
           </div>
         </div>
       </div>

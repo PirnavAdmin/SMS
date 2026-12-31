@@ -172,7 +172,7 @@ export const ExamDashboard: React.FC<ExamDashboardProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <button
               onClick={() => onNavigate('schedule')}
-              className="p-4 bg-gradient-to-br from-indigo-50/95 via-indigo-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-indigo-100/80 dark:border-slate-800 rounded-2xl text-left flex items-center justify-between gap-2 transition-all duration-200 shadow-sm hover:shadow-md group cursor-pointer"
+              className="p-4 bg-gradient-to-br from-indigo-50/95 via-indigo-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 border border-indigo-100/80 dark:border-slate-800 rounded-2xl text-left flex items-center justify-between gap-2 transition-all duration-200 shadow-sm hover:shadow-md group cursor-pointer"
             >
               <div>
                 <span className="block text-xs font-extrabold text-[#172334] dark:text-white">Exam Timetable</span>
@@ -185,7 +185,7 @@ export const ExamDashboard: React.FC<ExamDashboardProps> = ({
 
             <button
               onClick={() => onNavigate('evaluation')}
-              className="p-4 bg-gradient-to-br from-amber-50/95 via-amber-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-amber-100/80 dark:border-slate-800 rounded-2xl text-left flex items-center justify-between gap-2 transition-all duration-200 shadow-sm hover:shadow-md group cursor-pointer"
+              className="p-4 bg-gradient-to-br from-amber-50/95 via-amber-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 border border-amber-100/80 dark:border-slate-800 rounded-2xl text-left flex items-center justify-between gap-2 transition-all duration-200 shadow-sm hover:shadow-md group cursor-pointer"
             >
               <div>
                 <span className="block text-xs font-extrabold text-[#172334] dark:text-white">Marks Entry</span>
@@ -198,7 +198,7 @@ export const ExamDashboard: React.FC<ExamDashboardProps> = ({
 
             <button
               onClick={() => onNavigate('results')}
-              className="p-4 bg-gradient-to-br from-emerald-50/95 via-emerald-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-emerald-100/80 dark:border-slate-800 rounded-2xl text-left flex items-center justify-between gap-2 transition-all duration-200 shadow-sm hover:shadow-md group cursor-pointer"
+              className="p-4 bg-gradient-to-br from-emerald-50/95 via-emerald-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 border border-emerald-100/80 dark:border-slate-800 rounded-2xl text-left flex items-center justify-between gap-2 transition-all duration-200 shadow-sm hover:shadow-md group cursor-pointer"
             >
               <div>
                 <span className="block text-xs font-extrabold text-[#172334] dark:text-white">Results &amp; Ranking</span>
@@ -211,7 +211,7 @@ export const ExamDashboard: React.FC<ExamDashboardProps> = ({
 
             <button
               onClick={() => onNavigate('report-cards')}
-              className="p-4 bg-gradient-to-br from-sky-50/95 via-sky-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-sky-100/80 dark:border-slate-800 rounded-2xl text-left flex items-center justify-between gap-2 transition-all duration-200 shadow-sm hover:shadow-md group cursor-pointer"
+              className="p-4 bg-gradient-to-br from-sky-50/95 via-sky-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 border border-sky-100/80 dark:border-slate-800 rounded-2xl text-left flex items-center justify-between gap-2 transition-all duration-200 shadow-sm hover:shadow-md group cursor-pointer"
             >
               <div>
                 <span className="block text-xs font-extrabold text-[#172334] dark:text-white">Report Cards</span>

@@ -227,29 +227,32 @@ export const AlumniView: React.FC<AlumniViewProps> = ({ onNavigate }) => {
   }, [selectedAlumniProfile, students]);
 
   return (
-    <div className="space-y-6 animate-in fade-in pb-12">
+    <div className="space-y-4 animate-in fade-in pb-12">
       {/* Top Banner Header */}
-      <div className="glass-card py-3 px-5 rounded-2xl border border-slate-200/60 dark:border-slate-800/60 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-        <div>
-          <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white flex items-center gap-2">
-            <Award className="w-5 h-5 text-brand-600 dark:text-brand-400 shrink-0" /> Alumni
-          </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-color)] text-white shadow-sm">
+            <Award className="h-5 w-5" />
+          </div>
+          <h1 className="text-lg font-bold text-slate-900 dark:text-white">
+            Alumni
+          </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl w-full sm:w-auto">
             <button
               onClick={() => setActiveTab('directory')}
-              className={`flex-1 sm:flex-initial min-w-fit px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center justify-center gap-1.5 ${
-                activeTab === 'directory' ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+              className={`flex-1 sm:flex-initial min-w-fit px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                activeTab === 'directory' ? 'bg-white dark:bg-slate-900 text-[var(--primary-color)] shadow-sm' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
               <User className="w-3.5 h-3.5 shrink-0" /> Alumni Directory
             </button>
             <button
               onClick={() => setActiveTab('reports')}
-              className={`flex-1 sm:flex-initial min-w-fit px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center justify-center gap-1.5 ${
-                activeTab === 'reports' ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+              className={`flex-1 sm:flex-initial min-w-fit px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                activeTab === 'reports' ? 'bg-white dark:bg-slate-900 text-[var(--primary-color)] shadow-sm' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
               <BarChart3 className="w-3.5 h-3.5 shrink-0" /> Alumni Reports
@@ -259,10 +262,10 @@ export const AlumniView: React.FC<AlumniViewProps> = ({ onNavigate }) => {
           <button
             onClick={handleSyncFromDb}
             disabled={isSyncing}
-            className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 shadow-xs flex items-center gap-1.5 transition-colors disabled:opacity-50"
+            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-[var(--primary-color)] hover:text-[var(--primary-color)] text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
             title="Sync alumni records from backend database"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-brand-600 dark:text-brand-400 ${isSyncing ? "animate-spin" : ""}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-[var(--primary-color)] ${isSyncing ? "animate-spin" : ""}`} />
             <span>{isSyncing ? "Syncing..." : "Sync with DB"}</span>
           </button>
 
@@ -271,48 +274,50 @@ export const AlumniView: React.FC<AlumniViewProps> = ({ onNavigate }) => {
       </div>
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="glass-card p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex items-center gap-3.5">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-950/50 dark:text-brand-300 shrink-0">
-            <GraduationCap className="h-6 w-6" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Total Alumni</p>
+            <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{masterAlumniList.length}</p>
           </div>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Total Alumni</p>
-            <p className="text-xl font-black text-slate-900 dark:text-white mt-0.5">{masterAlumniList.length}</p>
-          </div>
-        </div>
-
-        <div className="glass-card p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex items-center gap-3.5">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-300 shrink-0">
-            <Building2 className="h-6 w-6" />
-          </div>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">In Higher Studies</p>
-            <p className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
-              {higherStudiesCount} <span className="text-xs font-normal text-slate-400">({masterAlumniList.length > 0 ? Math.round((higherStudiesCount / masterAlumniList.length) * 100) : 0}%)</span>
-            </p>
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 dark:bg-sky-950/60 text-[var(--primary-color)] border border-sky-200/70 dark:border-sky-800">
+            <GraduationCap className="h-4 w-4" />
           </div>
         </div>
 
-        <div className="glass-card p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex items-center gap-3.5">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300 shrink-0">
-            <Briefcase className="h-6 w-6" />
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">In Higher Studies</p>
+            <div className="mt-0.5 flex items-baseline gap-1.5">
+              <p className="text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{higherStudiesCount}</p>
+              <span className="text-[10px] font-semibold text-slate-400">({masterAlumniList.length > 0 ? Math.round((higherStudiesCount / masterAlumniList.length) * 100) : 0}%)</span>
+            </div>
           </div>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Working / Business</p>
-            <p className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
-              {workingCount} <span className="text-xs font-normal text-slate-400">({masterAlumniList.length > 0 ? Math.round((workingCount / masterAlumniList.length) * 100) : 0}%)</span>
-            </p>
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800">
+            <Building2 className="h-4 w-4" />
           </div>
         </div>
 
-        <div className="glass-card p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex items-center gap-3.5">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-50 text-sky-600 dark:bg-sky-950/50 dark:text-sky-300 shrink-0">
-            <Award className="h-6 w-6" />
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Working / Business</p>
+            <div className="mt-0.5 flex items-baseline gap-1.5">
+              <p className="text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{workingCount}</p>
+              <span className="text-[10px] font-semibold text-slate-400">({masterAlumniList.length > 0 ? Math.round((workingCount / masterAlumniList.length) * 100) : 0}%)</span>
+            </div>
           </div>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Graduation Batches</p>
-            <p className="text-xl font-black text-slate-900 dark:text-white mt-0.5">{uniqueBatches.length}</p>
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/70 dark:border-amber-800">
+            <Briefcase className="h-4 w-4" />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Graduation Batches</p>
+            <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{uniqueBatches.length}</p>
+          </div>
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-800">
+            <Award className="h-4 w-4" />
           </div>
         </div>
       </div>
@@ -320,7 +325,7 @@ export const AlumniView: React.FC<AlumniViewProps> = ({ onNavigate }) => {
       {activeTab === 'directory' ? (
         <>
           {/* Filters Toolbar */}
-          <div className="glass-card p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
             <div className="flex flex-col lg:flex-row items-center justify-between gap-3">
               <div className="w-full lg:w-72">
                 <input
