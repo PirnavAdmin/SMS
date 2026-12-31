@@ -8,7 +8,6 @@ import {
   Clock,
   Edit3,
   Eye,
-  Filter,
   GraduationCap,
   Layers,
   ListChecks,
@@ -1033,123 +1032,120 @@ export const CurriculumSyllabusView: React.FC = () => {
 
       {/* Filters Bar */}
       <div className="glass-card rounded-2xl p-3 border border-slate-200/70 dark:border-slate-700/70 bg-white/80 dark:bg-slate-900/75">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-2.5 items-start">
-          <div className="lg:col-span-2">
-            <div className="relative">
-              <Search
-                className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 ${
-                  searchError ? "text-rose-500" : "text-slate-400"
-                }`}
-              />
-              <input
-                type="text"
-                maxLength={65}
-                value={searchTerm}
-                onChange={(e) => handleSearchChange(e.target.value)}
-                onBlur={() => {
-                  const check = validateSearchQuery(searchTerm, 60);
-                  setSearchError(check.isValid ? undefined : check.error);
-                }}
-                aria-invalid={Boolean(searchError)}
-                placeholder="Search by syllabus, subject, chapter or topic..."
-                className={`w-full pl-10 pr-9 py-2.5 rounded-xl border bg-white dark:bg-slate-800/80 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 transition-colors ${
-                  searchError
-                    ? "border-rose-400 dark:border-rose-500 focus:ring-rose-500/30"
-                    : "border-slate-200 dark:border-slate-700 focus:ring-sky-500/30"
-                }`}
-              />
-              {searchTerm && (
-                <button
-                  type="button"
-                  onClick={() => handleSearchChange("")}
-                  title="Clear search"
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-            {searchError && (
-              <p className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-rose-600 dark:text-rose-400">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                {searchError}
-              </p>
+        <div className="flex flex-wrap xl:flex-nowrap gap-2.5 items-center">
+          <div className="relative w-full xl:w-auto xl:flex-1 min-w-[200px]">
+            <Search
+              className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none ${
+                searchError ? "text-rose-500" : "text-slate-400"
+              }`}
+            />
+            <input
+              type="text"
+              maxLength={65}
+              value={searchTerm}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onBlur={() => {
+                const check = validateSearchQuery(searchTerm, 60);
+                setSearchError(check.isValid ? undefined : check.error);
+              }}
+              aria-invalid={Boolean(searchError)}
+              placeholder="Search by syllabus, subject, chapter or topic..."
+              className={`w-full h-[42px] pl-10 pr-9 rounded-xl border bg-white dark:bg-slate-800/80 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 transition-colors ${
+                searchError
+                  ? "border-rose-500 dark:border-rose-500 focus:border-rose-500 focus:ring-rose-500/25"
+                  : "border-slate-200 dark:border-slate-700 focus:ring-sky-500/30"
+              }`}
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => handleSearchChange("")}
+                title="Clear search"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             )}
           </div>
 
           {!isViewOnly && (
-            <div>
-              <select
-                value={filterClass}
-                onChange={(e) => setFilterClass(e.target.value)}
-                disabled={optionsLoading}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500/30"
-              >
-                <option value="All">All Classes</option>
-                {options.classes.map((cls) => (
-                  <option key={cls} value={cls}>
-                    {cls}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              value={filterClass}
+              onChange={(e) => setFilterClass(e.target.value)}
+              disabled={optionsLoading}
+              className="w-full sm:flex-1 xl:flex-none xl:w-[185px] h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-sm text-slate-800 dark:text-slate-100 truncate focus:outline-none focus:ring-2 focus:ring-sky-500/30 cursor-pointer shrink-0"
+            >
+              <option value="All">All Classes</option>
+              {options.classes.map((cls) => (
+                <option key={cls} value={cls}>
+                  {cls}
+                </option>
+              ))}
+            </select>
           )}
 
-          <div>
-            <select
-              value={filterSubject}
-              onChange={(e) => setFilterSubject(e.target.value)}
-              disabled={optionsLoading}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500/30"
-            >
-              <option value="All">All Subjects</option>
-              {options.subjects.map((sub) => (
-                <option key={sub} value={sub}>
-                  {sub}
-                </option>
-              ))}
-            </select>
-          </div>
+          <select
+            value={filterSubject}
+            onChange={(e) => setFilterSubject(e.target.value)}
+            disabled={optionsLoading}
+            className="w-full sm:flex-1 xl:flex-none xl:w-[185px] h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-sm text-slate-800 dark:text-slate-100 truncate focus:outline-none focus:ring-2 focus:ring-sky-500/30 cursor-pointer shrink-0"
+          >
+            <option value="All">All Subjects</option>
+            {options.subjects.map((sub) => (
+              <option key={sub} value={sub}>
+                {sub}
+              </option>
+            ))}
+          </select>
 
-          <div>
-            <select
-              value={filterAcademicYear}
-              onChange={(e) => setFilterAcademicYear(e.target.value)}
-              disabled={optionsLoading}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500/30"
-            >
-              <option value="All">All Academic Years</option>
-              {options.academicYears.map((yr) => (
-                <option key={yr} value={yr}>
-                  {yr}
-                </option>
-              ))}
-            </select>
-          </div>
+          <select
+            value={filterAcademicYear}
+            onChange={(e) => setFilterAcademicYear(e.target.value)}
+            disabled={optionsLoading}
+            className="w-full sm:flex-1 xl:flex-none xl:w-[185px] h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-sm text-slate-800 dark:text-slate-100 truncate focus:outline-none focus:ring-2 focus:ring-sky-500/30 cursor-pointer shrink-0"
+          >
+            <option value="All">All Academic Years</option>
+            {options.academicYears.map((yr) => (
+              <option key={yr} value={yr}>
+                {yr}
+              </option>
+            ))}
+          </select>
 
           {!isViewOnly && (
-            <div className="lg:col-span-5 flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                <Filter className="w-3.5 h-3.5" />
-                <span>Status Filter:</span>
-                {(["All", "Published", "Draft", "Archived"] as const).map(
-                  (st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setFilterStatus(st)}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                        filterStatus === st
-                          ? "bg-sky-600 text-white"
-                          : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
-                      }`}
-                    >
-                      {st}
-                    </button>
-                  ),
-                )}
-              </div>
-              {(searchTerm ||
+            <select
+              id="syllabus-status-filter"
+              aria-label="Filter by status"
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="w-full sm:flex-1 xl:flex-none xl:w-[185px] h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-sm text-slate-800 dark:text-slate-100 truncate focus:outline-none focus:ring-2 focus:ring-sky-500/30 cursor-pointer shrink-0"
+            >
+              <option value="All">All Statuses</option>
+              <option value="Published">Published</option>
+              <option value="Draft">Draft</option>
+              <option value="Archived">Archived</option>
+            </select>
+          )}
+        </div>
+
+        {(searchError ||
+          (!isViewOnly &&
+            (searchTerm ||
+              filterClass !== "All" ||
+              filterSubject !== "All" ||
+              filterAcademicYear !== "All" ||
+              filterStatus !== "All"))) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 mt-2">
+            <div>
+              {searchError && (
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  {searchError}
+                </p>
+              )}
+            </div>
+            {!isViewOnly &&
+              (searchTerm ||
                 filterClass !== "All" ||
                 filterSubject !== "All" ||
                 filterAcademicYear !== "All" ||
@@ -1164,14 +1160,13 @@ export const CurriculumSyllabusView: React.FC = () => {
                     setFilterAcademicYear("All");
                     setFilterStatus("All");
                   }}
-                  className="text-xs font-bold text-sky-600 hover:text-sky-700 dark:text-sky-400 cursor-pointer"
+                  className="text-xs font-bold text-sky-600 hover:text-sky-700 dark:text-sky-400 cursor-pointer shrink-0"
                 >
                   Clear Filters
                 </button>
               )}
-            </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Main Content */}
@@ -1360,7 +1355,7 @@ export const CurriculumSyllabusView: React.FC = () => {
               setItemsPerPage(size);
               setCurrentPage(1);
             }}
-            label="syllabi"
+            label={visibleSyllabi.length === 1 ? "syllabus" : "syllabi"}
           />
         </>
       )}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Home, Building2, Bed, Users, IndianRupee, Shield, Plus, CheckCircle2, AlertCircle, ArrowUpRight, TrendingUp, PieChart, Layers, Search, Eye } from 'lucide-react';
+import { Home, Building2, Bed, Users, IndianRupee, Shield, Plus, CheckCircle2, AlertCircle, ArrowUpRight, TrendingUp, PieChart, Layers, Search, Eye, X } from 'lucide-react';
 import { useToast } from '../../../context/ToastContext';
 import { useAuth } from '../../../context/AuthContext';
 import { useData } from '../../../context/DataContext';
@@ -8,6 +8,7 @@ import { LoadingSpinner } from '../../common/LoadingSpinner';
 import { getHostelBlocks, getRooms, getAllocations, getWardens, formatRoomNumber, HostelBlock, HostelRoom, BedAllocation } from '../../../api/hostel';
 import { formatCurrency } from '../../../utils/currency';
 import { isClassInRange } from '../../../utils/classSorter';
+import { validateSearchQuery } from '../../../utils/validation';
 
 interface HostelDashboardViewProps {
   onNavigate?: (tab: string) => void;
@@ -426,6 +427,13 @@ export const HostelDashboardView: React.FC<HostelDashboardViewProps> = ({
 
   const [dashboardBlockFilter, setDashboardBlockFilter] = useState<string>('');
   const [dashboardSearchQuery, setDashboardSearchQuery] = useState('');
+  const [dashboardSearchError, setDashboardSearchError] = useState<string | undefined>(undefined);
+
+  const handleDashboardSearchChange = (value: string) => {
+    setDashboardSearchQuery(value);
+    const check = validateSearchQuery(value, 60);
+    setDashboardSearchError(check.isValid ? undefined : check.error);
+  };
 
   const filteredBlocksList = displayBlocks.filter((b) => {
     const blockTitle =
@@ -647,61 +655,95 @@ export const HostelDashboardView: React.FC<HostelDashboardViewProps> = ({
 
           {/* HOSTEL BLOCK OVERVIEW */}
           <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 shadow-xs">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-[var(--primary-color)]" /> Hostel Block
-                Overview
-              </h3>
-              {!isWarden && (
-                <div className="flex items-center gap-2.5 w-full sm:w-auto flex-wrap sm:flex-nowrap">
-                  {/* Optional Search Input */}
-                  <div className="relative w-full sm:w-52">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      placeholder="Search block name or code..."
-                      value={dashboardSearchQuery}
-                      onChange={(e) => setDashboardSearchQuery(e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white outline-none"
-                    />
-                  </div>
-
-                  {/* Block Name Filter Dropdown */}
-                  <select
-                    value={dashboardBlockFilter}
-                    onChange={(e) => setDashboardBlockFilter(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-xs font-bold text-sky-900 dark:text-sky-100 outline-none hover:border-sky-400 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 cursor-pointer"
-                  >
-                    <option value="" className="bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100">Select Hostel Block...</option>
-                    <option value="All" className="bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100">All Hostel Blocks</option>
-                    {(displayBlocks || [])
-                      .filter((b) => b != null)
-                      .map((b, idx) => {
-                        const rawName =
-                          b.hostelName ||
-                          (b as any).name ||
-                          (b as any).blockName ||
-                          "";
-                        const title =
-                          rawName && isNaN(Number(rawName))
-                            ? rawName
-                            : `Hostel Block #${b.hostelId || idx + 1}`;
-                        const idKey =
-                          b.hostelId !== undefined && b.hostelId !== null
-                            ? String(b.hostelId)
-                            : `dash_blk_${idx}`;
-                        return (
-                          <option
-                            key={`dash_opt_${idKey}_${idx}`}
-                            value={title}
+            <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="flex flex-col sm:flex-row items-start justify-between gap-3">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 sm:h-[34px]">
+                  <Building2 className="w-4 h-4 text-[var(--primary-color)]" /> Hostel Block
+                  Overview
+                </h3>
+                {!isWarden && (
+                  <div className="flex items-start gap-2.5 w-full sm:w-auto flex-wrap sm:flex-nowrap">
+                    {/* Optional Search Input */}
+                    <div className="w-full sm:w-56">
+                      <div className="relative">
+                        <Search
+                          className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
+                            dashboardSearchError ? 'text-rose-500' : 'text-slate-400'
+                          }`}
+                        />
+                        <input
+                          type="text"
+                          maxLength={65}
+                          placeholder="Search block name or code..."
+                          value={dashboardSearchQuery}
+                          onChange={(e) => handleDashboardSearchChange(e.target.value)}
+                          onBlur={() => {
+                            const check = validateSearchQuery(dashboardSearchQuery, 60);
+                            setDashboardSearchError(check.isValid ? undefined : check.error);
+                          }}
+                          aria-invalid={Boolean(dashboardSearchError)}
+                          className={`w-full h-[34px] pl-8 pr-8 rounded-xl bg-slate-50 dark:bg-slate-800 border text-xs text-slate-900 dark:text-white outline-none focus:ring-2 transition-colors ${
+                            dashboardSearchError
+                              ? 'border-rose-500 dark:border-rose-500 focus:border-rose-500 focus:ring-rose-500/25'
+                              : 'border-slate-200 dark:border-slate-700 focus:ring-sky-500/20'
+                          }`}
+                        />
+                        {dashboardSearchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => handleDashboardSearchChange('')}
+                            title="Clear search"
+                            className="p-0.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
                           >
-                            {title}
-                          </option>
-                        );
-                      })}
-                  </select>
-                </div>
-              )}
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      {dashboardSearchError && (
+                        <p className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 sm:whitespace-nowrap">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          {dashboardSearchError}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Block Name Filter Dropdown */}
+                    <select
+                      value={dashboardBlockFilter}
+                      onChange={(e) => setDashboardBlockFilter(e.target.value)}
+                      className="w-full sm:w-auto h-[34px] px-3 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-xs font-bold text-sky-900 dark:text-sky-100 outline-none hover:border-sky-400 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 cursor-pointer shrink-0"
+                    >
+                      <option value="" className="bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100">Select Hostel Block</option>
+                      <option value="All" className="bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100">All Hostel Blocks</option>
+                      {(displayBlocks || [])
+                        .filter((b) => b != null)
+                        .map((b, idx) => {
+                          const rawName =
+                            b.hostelName ||
+                            (b as any).name ||
+                            (b as any).blockName ||
+                            "";
+                          const title =
+                            rawName && isNaN(Number(rawName))
+                              ? rawName
+                              : `Hostel Block #${b.hostelId || idx + 1}`;
+                          const idKey =
+                            b.hostelId !== undefined && b.hostelId !== null
+                              ? String(b.hostelId)
+                              : `dash_blk_${idx}`;
+                          return (
+                            <option
+                              key={`dash_opt_${idKey}_${idx}`}
+                              value={title}
+                            >
+                              {title}
+                            </option>
+                          );
+                        })}
+                    </select>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Render Empty State Prompt if not selected or no blocks found for branch */}

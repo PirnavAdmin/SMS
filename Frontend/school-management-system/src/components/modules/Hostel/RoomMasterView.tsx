@@ -347,7 +347,7 @@ export const RoomMasterView: React.FC<RoomMasterViewProps> = ({ selectedHostelFi
               onChange={e => { setFilterHostel(e.target.value); setCurrentPage(1); }}
               className="px-3 py-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-xs font-bold text-sky-900 dark:text-sky-100 outline-none cursor-pointer h-[36px] hover:border-sky-400 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all"
             >
-              <option value="" className="bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100">Select Hostel...</option>
+              <option value="" className="bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100">Select Hostel</option>
               <option value="All" className="bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100">All Hostels</option>
               {(targetBlocks || [])
                 .filter(h => h != null)

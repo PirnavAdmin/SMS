@@ -538,7 +538,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({ onNavigateTo
       {activeTab === 'generate' && (
         <div className="space-y-4">
           {/* SEARCH & FILTERS BAR */}
-          <div className="glass-card p-4 rounded-3xl border border-slate-200/80 dark:border-slate-800 flex flex-col md:flex-row md:items-start justify-between gap-3">
+          <div className="relative z-20 glass-card p-4 rounded-3xl border border-slate-200/80 dark:border-slate-800 flex flex-col md:flex-row md:items-start justify-between gap-3">
             {/* Search Student Name & Admission Number */}
             <div className="relative flex-1 min-w-[240px]">
               <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />

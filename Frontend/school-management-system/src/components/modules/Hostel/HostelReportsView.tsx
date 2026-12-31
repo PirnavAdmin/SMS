@@ -49,7 +49,6 @@ export const HostelReportsView: React.FC = () => {
   const admissions = Array.isArray(dataContext?.admissions) ? dataContext.admissions : [];
 
   const [selectedReport, setSelectedReport] = useState<string>('');
-  const [manualReportInput, setManualReportInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchError, setSearchError] = useState<string | undefined>(undefined);
 
@@ -64,9 +63,7 @@ export const HostelReportsView: React.FC = () => {
     }
   };
   const [filterHostel, setFilterHostel] = useState('');
-  const [manualHostelInput, setManualHostelInput] = useState('');
   const [tabFilter, setTabFilter] = useState('');
-  const [manualTabInput, setManualTabInput] = useState('');
 
   const [blocks, setBlocks] = useState<HostelBlock[]>([]);
   const [rooms, setRooms] = useState<HostelRoom[]>([]);
@@ -110,9 +107,6 @@ export const HostelReportsView: React.FC = () => {
     setTabFilter('');
     setFilterHostel('');
     setSearchQuery('');
-    setManualReportInput('');
-    setManualHostelInput('');
-    setManualTabInput('');
     setCurrentPage(1);
   }, [selectedReport]);
 
@@ -140,9 +134,9 @@ export const HostelReportsView: React.FC = () => {
   }, []);
 
   // Effective filter values
-  const effectiveHostel = filterHostel === 'MANUAL' ? manualHostelInput : filterHostel;
-  const effectiveTabFilter = tabFilter === 'MANUAL' ? manualTabInput : tabFilter;
-  const effectiveReportName = selectedReport === 'MANUAL' ? (manualReportInput || 'Custom Report') : selectedReport;
+  const effectiveHostel = filterHostel;
+  const effectiveTabFilter = tabFilter;
+  const effectiveReportName = selectedReport;
 
   // Live options for Hostel Block Filter
   const blockFilterOptions = useMemo(() => {
@@ -154,49 +148,45 @@ export const HostelReportsView: React.FC = () => {
       const bName = b.hostelName || (b as any).name || `Block #${b.hostelId}`;
       opts.push({ value: bName, label: bName });
     });
-    opts.push({ value: 'MANUAL', label: '✍️ Custom / Manual Block Entry' });
     return opts;
   }, [blocks]);
 
   // Tab-Specific Secondary Filter Options
   const tabFilterOptions = useMemo(() => {
-    const baseOpts = (() => {
-      switch (selectedReport) {
-        case 'Hostel Report':
-        case 'Block Report':
-          return [
-            { value: '', label: '-- Filter by Category --' },
-            { value: 'All', label: 'All Categories' },
-            { value: 'Boys Hostel', label: 'Boys Hostel' },
-            { value: 'Girls Hostel', label: 'Girls Hostel' }
-          ];
-        case 'Warden Report':
-          return [
-            { value: '', label: '-- Filter Warden Status --' },
-            { value: 'All', label: 'All Wardens' },
-            { value: 'Assigned', label: 'Assigned Wardens' },
-            { value: 'Unassigned', label: 'Unassigned Wardens' }
-          ];
-        case 'Room Occupancy Report':
-          return [
-            { value: '', label: '-- Filter Occupancy Status --' },
-            { value: 'All', label: 'All Occupancy Status' },
-            { value: 'VACANT', label: 'Vacant Rooms' },
-            { value: 'PARTIAL', label: 'Partially Occupied' },
-            { value: 'FULL', label: 'Fully Occupied' }
-          ];
-        case 'Student Hostel Report':
-          return [
-            { value: '', label: '-- Filter Allocation Status --' },
-            { value: 'All', label: 'All Allocation Status' },
-            { value: 'Active', label: 'Active Allocated' },
-            { value: 'Pending Allocation', label: 'Pending Allocation' }
-          ];
-        default:
-          return [{ value: '', label: '-- Select Category Filter --' }, { value: 'All', label: 'All Records' }];
-      }
-    })();
-    return [...baseOpts, { value: 'MANUAL', label: '✍️ Custom / Manual Filter Entry' }];
+    switch (selectedReport) {
+      case 'Hostel Report':
+      case 'Block Report':
+        return [
+          { value: '', label: '-- Filter by Category --' },
+          { value: 'All', label: 'All Categories' },
+          { value: 'Boys Hostel', label: 'Boys Hostel' },
+          { value: 'Girls Hostel', label: 'Girls Hostel' }
+        ];
+      case 'Warden Report':
+        return [
+          { value: '', label: '-- Filter Warden Status --' },
+          { value: 'All', label: 'All Wardens' },
+          { value: 'Assigned', label: 'Assigned Wardens' },
+          { value: 'Unassigned', label: 'Unassigned Wardens' }
+        ];
+      case 'Room Occupancy Report':
+        return [
+          { value: '', label: '-- Filter Occupancy Status --' },
+          { value: 'All', label: 'All Occupancy Status' },
+          { value: 'VACANT', label: 'Vacant Rooms' },
+          { value: 'PARTIAL', label: 'Partially Occupied' },
+          { value: 'FULL', label: 'Fully Occupied' }
+        ];
+      case 'Student Hostel Report':
+        return [
+          { value: '', label: '-- Filter Allocation Status --' },
+          { value: 'All', label: 'All Allocation Status' },
+          { value: 'Active', label: 'Active Allocated' },
+          { value: 'Pending Allocation', label: 'Pending Allocation' }
+        ];
+      default:
+        return [{ value: '', label: '-- Select Category Filter --' }, { value: 'All', label: 'All Records' }];
+    }
   }, [selectedReport]);
 
   // Generate Live Report Data JSON
@@ -490,116 +480,22 @@ export const HostelReportsView: React.FC = () => {
       </div>
 
       {/* Filter Bar with Report Selector (Hidden in Print) */}
-      <div className="glass-card p-3 rounded-xl space-y-2.5 border border-slate-200/80 dark:border-slate-800 shadow-xs text-xs no-print">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          
-          {/* 1. Hostel Block Filter */}
+      <div className="glass-card p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs text-xs no-print">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
+          {/* 1. Search Input */}
           <div>
-            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Hostel Block Filter</label>
-            {isWarden ? (
-              <div className="w-full px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-xs text-slate-700 dark:text-slate-200 flex items-center h-[34px]">
-                {targetBlocks[0]?.hostelName || 'Assigned Hostel Block'}
-              </div>
-            ) : (
-              <>
-                <select
-                  value={filterHostel}
-                  onChange={e => {
-                    setFilterHostel(e.target.value);
-                    if (e.target.value !== 'MANUAL') setManualHostelInput('');
-                    setCurrentPage(1);
-                  }}
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-xs cursor-pointer outline-none focus:border-sky-500 h-[34px]"
-                >
-                  {blockFilterOptions.map(opt => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
-
-                {filterHostel === 'MANUAL' && (
-                  <input
-                    type="text"
-                    placeholder="Type manual hostel block (e.g. Block C)..."
-                    value={manualHostelInput}
-                    onChange={e => setManualHostelInput(e.target.value)}
-                    className="w-full mt-2 px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-300 text-xs font-bold"
-                  />
-                )}
-              </>
-            )}
-          </div>
-
-          {/* 2. Report Category Select */}
-          <div>
-            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Hostel Report Category <span className="text-rose-500 font-bold ml-0.5">*</span></label>
-            <select
-              value={selectedReport}
-              onChange={e => {
-                setSelectedReport(e.target.value);
-                if (e.target.value !== 'MANUAL') setManualReportInput('');
-              }}
-              className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-xs cursor-pointer outline-none focus:border-sky-500 h-[34px]"
-            >
-              <option value="">-- Select Hostel Report Category --</option>
-              {ENTERPRISE_HOSTEL_REPORTS.map(r => (
-                <option key={r} value={r}>{r}</option>
-              ))}
-              <option value="MANUAL">✍️ Custom / Manual Report Entry</option>
-            </select>
-
-            {selectedReport === 'MANUAL' && (
+            <label htmlFor="hostel-reports-search" className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">Search</label>
+            <div className="relative w-full">
+              <Search className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none transition-colors ${searchError ? "text-rose-500" : "text-slate-400"}`} />
               <input
-                type="text"
-                placeholder="Type custom hostel report..."
-                value={manualReportInput}
-                onChange={e => setManualReportInput(e.target.value)}
-                className="w-full mt-2 px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-300 text-xs font-bold"
-              />
-            )}
-          </div>
-
-          {/* 3. Status / Sub-Category Filter Dropdown */}
-          <div>
-            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Category / Status Filter</label>
-            <select
-              value={tabFilter}
-              onChange={e => {
-                setTabFilter(e.target.value);
-                if (e.target.value !== 'MANUAL') setManualTabInput('');
-                setCurrentPage(1);
-              }}
-              className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-xs cursor-pointer outline-none focus:border-sky-500 h-[34px]"
-            >
-              {tabFilterOptions.map(opt => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-
-            {tabFilter === 'MANUAL' && (
-              <input
-                type="text"
-                placeholder="Type manual status/filter..."
-                value={manualTabInput}
-                onChange={e => setManualTabInput(e.target.value)}
-                className="w-full mt-2 px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-300 text-xs font-bold"
-              />
-            )}
-          </div>
-
-        </div>
-
-        <div className="flex flex-col lg:flex-row items-center justify-between gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
-          <div className="flex flex-col w-full">
-            <div className="relative w-full h-[36px]">
-              <Search className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none transition-colors ${searchError ? "text-rose-500" : "text-slate-400"}`} />
-              <input
+                id="hostel-reports-search"
                 type="text"
                 data-skip-global-validation="true"
                 data-search-input="true"
                 placeholder="Search hostel report records..."
                 value={searchQuery}
                 onChange={e => handleSearchQueryChange(e.target.value)}
-                className={`w-full h-[36px] pl-10 ${searchQuery ? "pr-8" : "pr-4"} rounded-xl bg-slate-50 dark:bg-slate-800 border text-xs font-semibold text-slate-900 dark:text-white outline-none transition-all ${
+                className={`w-full h-[38px] pl-9 ${searchQuery ? "pr-8" : "pr-3"} rounded-xl bg-slate-50 dark:bg-slate-800 border text-xs font-semibold text-slate-900 dark:text-white outline-none transition-all ${
                   searchError
                     ? "border-rose-500 focus:border-rose-500 ring-1 ring-rose-500/20"
                     : "border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
@@ -621,11 +517,66 @@ export const HostelReportsView: React.FC = () => {
               )}
             </div>
             {searchError && (
-              <p className="text-[11px] font-bold text-rose-500 flex items-center gap-1.5 mt-1.5 animate-in fade-in">
+              <p className="text-[11px] font-bold text-rose-500 flex items-center gap-1 mt-1.5 animate-in fade-in">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>{searchError}</span>
               </p>
             )}
+          </div>
+
+          {/* 2. Hostel Block Filter */}
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">Hostel Block Filter</label>
+            {isWarden ? (
+              <div className="w-full h-[38px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-xs text-slate-700 dark:text-slate-200 flex items-center truncate">
+                {targetBlocks[0]?.hostelName || 'Assigned Hostel Block'}
+              </div>
+            ) : (
+              <select
+                value={filterHostel}
+                onChange={e => {
+                  setFilterHostel(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full h-[38px] px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-xs text-slate-800 dark:text-slate-100 cursor-pointer outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 truncate transition-colors"
+              >
+                {blockFilterOptions.map(opt => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {/* 3. Report Category Select */}
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">Hostel Report Category <span className="text-rose-500 font-bold ml-0.5">*</span></label>
+            <select
+              value={selectedReport}
+              onChange={e => setSelectedReport(e.target.value)}
+              className="w-full h-[38px] px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-xs text-slate-800 dark:text-slate-100 cursor-pointer outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 truncate transition-colors"
+            >
+              <option value="">-- Select Hostel Report Category --</option>
+              {ENTERPRISE_HOSTEL_REPORTS.map(r => (
+                <option key={r} value={r}>{r}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* 4. Status / Sub-Category Filter Dropdown */}
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">Category / Status Filter</label>
+            <select
+              value={tabFilter}
+              onChange={e => {
+                setTabFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full h-[38px] px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-xs text-slate-800 dark:text-slate-100 cursor-pointer outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 truncate transition-colors"
+            >
+              {tabFilterOptions.map(opt => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
           </div>
         </div>
       </div>
@@ -638,7 +589,7 @@ export const HostelReportsView: React.FC = () => {
           <div>
             <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">No Hostel Report Selected</h3>
             <p className="text-xs text-slate-400 max-w-sm mx-auto mt-1">
-              Please select a hostel report category & block filter from the dropdowns above or use manual entry to load matching records.
+              Please select a hostel report category & block filter from the dropdowns above to load matching records.
             </p>
           </div>
         </div>

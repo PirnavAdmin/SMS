@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, Edit, Trash2, Layers, Tag, X, Filter, Loader2 } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Layers, Tag, X, Filter, Loader2, AlertCircle } from 'lucide-react';
 import { useData } from '../../../context/DataContext';
 import { useToast } from '../../../context/ToastContext';
 import { UniformCategory } from '../../../types';
 import { ConfirmModal } from '../../common/ConfirmModal';
 import { Pagination } from '../../common/Pagination';
+import { validateSearchQuery } from '../../../utils/validation';
 
 export const UniformCategoryView: React.FC<{tabs?: React.ReactNode}> = ({ tabs }) => {
   const { uniformCategories = [], addUniformCategory, updateUniformCategory, deleteUniformCategory, fetchUniformData } = useData();
@@ -17,7 +18,15 @@ export const UniformCategoryView: React.FC<{tabs?: React.ReactNode}> = ({ tabs }
   }, []);
 
   const [query, setQuery] = useState('');
+  const [searchError, setSearchError] = useState<string | undefined>(undefined);
   const [filterCategory, setFilterCategory] = useState('All');
+
+  const handleSearchChange = (value: string) => {
+    setQuery(value);
+    setCurrentPage(1);
+    const check = validateSearchQuery(value, 60);
+    setSearchError(check.isValid ? undefined : check.error);
+  };
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -106,47 +115,50 @@ export const UniformCategoryView: React.FC<{tabs?: React.ReactNode}> = ({ tabs }
 
       {tabs}
 
-      <div className="glass-card p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
-        <div className="flex flex-col justify-center w-full sm:w-72">
+      <div className="glass-card p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-start justify-between gap-3 shadow-sm">
+        <div className="flex flex-col w-full sm:w-72">
           <div className="relative w-full">
-            <Search className="w-4 h-4 absolute left-3.5 top-2.5 text-slate-400 pointer-events-none" />
+            <Search
+              className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none transition-colors ${
+                searchError ? 'text-rose-500' : 'text-slate-400'
+              }`}
+            />
             <input
               type="text"
+              data-skip-global-validation="true"
+              data-search-input="true"
+              maxLength={65}
               placeholder="Search by category name..."
               value={query}
-              onChange={e => {
-                setQuery(e.target.value);
-                if (!e.target.value) {
-                  e.target.removeAttribute('data-global-invalid');
-                  e.target.style.borderColor = '';
-                  const wrap = e.target.parentElement;
-                  wrap?.querySelectorAll('[data-global-validation-error="true"]').forEach(el => el.remove());
-                  wrap?.parentElement?.querySelectorAll('[data-global-validation-error="true"]').forEach(el => el.remove());
-                }
+              onChange={e => handleSearchChange(e.target.value)}
+              onBlur={() => {
+                const check = validateSearchQuery(query, 60);
+                setSearchError(check.isValid ? undefined : check.error);
               }}
-              className="w-full pl-9 pr-8 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all font-medium"
+              aria-invalid={Boolean(searchError)}
+              className={`w-full pl-9 pr-8 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border text-slate-900 dark:text-white outline-none focus:ring-2 transition-all font-medium ${
+                searchError
+                  ? 'border-rose-500 dark:border-rose-500 focus:border-rose-500 focus:ring-rose-500/25'
+                  : 'border-slate-200 dark:border-slate-700 focus:ring-sky-500/20 focus:border-sky-500'
+              }`}
             />
             {query && (
               <button
                 type="button"
                 aria-label="Clear search"
-                onClick={(e) => {
-                  setQuery('');
-                  const wrap = e.currentTarget.parentElement;
-                  const inp = wrap?.querySelector('input');
-                  if (inp) {
-                    inp.removeAttribute('data-global-invalid');
-                    inp.style.borderColor = '';
-                  }
-                  wrap?.querySelectorAll('[data-global-validation-error="true"]').forEach(el => el.remove());
-                  wrap?.parentElement?.querySelectorAll('[data-global-validation-error="true"]').forEach(el => el.remove());
-                }}
-                className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                onClick={() => handleSearchChange('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
+          {searchError && (
+            <p className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{searchError}</span>
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto">

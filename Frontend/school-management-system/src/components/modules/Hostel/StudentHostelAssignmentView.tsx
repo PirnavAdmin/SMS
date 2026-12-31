@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { UserPlus, Eye, Plus, Search, Shield, User, Edit, Trash2, ChevronDown, Building2, Layers, Home, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
+import { UserPlus, Eye, Plus, Search, Shield, User, Edit, Trash2, ChevronDown, Building2, Layers, Home, CheckCircle2, ShieldCheck, AlertCircle, X } from 'lucide-react';
 import { formatCurrency } from '../../../utils/currency';
 import { isClassInRange } from '../../../utils/classSorter';
 import * as FinanceAPI from '../../../api/finance';
@@ -13,6 +13,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { getAllocations, createAllocation, vacateAllocation, vacateStudentAllocation, getRooms, getHostelBlocks, formatRoomNumber, getEligibleStudentsForAllocation, BedAllocation, HostelRoom, HostelBlock, EligibleHostelStudent } from '../../../api/hostel';
 import { normalizeStudentType } from '../../../utils/studentTypeUtils';
 import { formatConfiguredStudentAdmissionNo } from '../../../utils/idGenerator';
+import { validateSearchQuery } from '../../../utils/validation';
 
 const getStudentUniqueKey = (st: any) => {
   if (!st) return "";
@@ -278,7 +279,14 @@ export const StudentHostelAssignmentView: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchError, setSearchError] = useState<string | undefined>(undefined);
   const [filterHostel, setFilterHostel] = useState("All");
+
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    const check = validateSearchQuery(value, 60);
+    setSearchError(check.isValid ? undefined : check.error);
+  };
 
   const wardenAssignedBlocks = React.useMemo(() => {
     if (!isWarden) return blocks;
@@ -1602,16 +1610,48 @@ export const StudentHostelAssignmentView: React.FC = () => {
       </div>
 
       {/* Filter Bar */}
-      <div className="glass-card p-3 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-2.5 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-          <input
-            type="text"
-            placeholder="Search ..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-8 pr-3.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border text-xs text-slate-900 dark:text-white outline-none h-[34px]"
-          />
+      <div className="glass-card p-3 rounded-xl flex flex-col sm:flex-row items-start justify-between gap-2.5 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <div className="w-full sm:w-72">
+          <div className="relative">
+            <Search
+              className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
+                searchError ? "text-rose-500" : "text-slate-400"
+              }`}
+            />
+            <input
+              type="text"
+              maxLength={65}
+              placeholder="Search student, ID, or room..."
+              value={searchQuery}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onBlur={() => {
+                const check = validateSearchQuery(searchQuery, 60);
+                setSearchError(check.isValid ? undefined : check.error);
+              }}
+              aria-invalid={Boolean(searchError)}
+              className={`w-full pl-9 pr-8 rounded-lg bg-slate-50 dark:bg-slate-800 border text-xs text-slate-900 dark:text-white outline-none h-[34px] focus:ring-2 transition-colors ${
+                searchError
+                  ? "border-rose-500 dark:border-rose-500 focus:border-rose-500 focus:ring-rose-500/25"
+                  : "border-slate-200 dark:border-slate-700 focus:ring-sky-500/20"
+              }`}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => handleSearchChange("")}
+                title="Clear search"
+                className="p-0.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          {searchError && (
+            <p className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              {searchError}
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap w-full sm:w-auto justify-end">

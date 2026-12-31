@@ -62,16 +62,12 @@ export const WardenMasterView: React.FC<WardenMasterViewProps> = ({
     ? ((selectedHostelFilter === 'All' || selectedHostelFilter === 'ALL_HOSTELS') ? 'ALL_HOSTELS' : selectedHostelFilter)
     : localFilterHostel;
 
-  const [manualHostelInput, setManualHostelInput] = useState('');
-  const effectiveHostel = filterHostel === 'MANUAL' ? manualHostelInput : filterHostel;
-
   const handleFilterHostelChange = (val: string) => {
     setCurrentPage(1);
     setLocalFilterHostel(val);
     if (onHostelFilterChange) {
       onHostelFilterChange(val === 'ALL_HOSTELS' ? 'All' : val);
     }
-    if (val !== 'MANUAL') setManualHostelInput('');
   };
 
   const [wardens, setWardens] = useState<WardenRecord[]>([]);
@@ -152,10 +148,10 @@ export const WardenMasterView: React.FC<WardenMasterViewProps> = ({
         (w.wardenName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
         (w.employeeId || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
         (w.hostelName || '').toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesHostel = !effectiveHostel || effectiveHostel === 'ALL_HOSTELS' || effectiveHostel === 'All' || (w.hostelName || '').toLowerCase().includes(effectiveHostel.toLowerCase().trim());
+      const matchesHostel = !filterHostel || filterHostel === 'ALL_HOSTELS' || filterHostel === 'All' || (w.hostelName || '').toLowerCase().includes(filterHostel.toLowerCase().trim());
       return matchesSearch && matchesHostel;
     });
-  }, [wardens, staffList, hostels, searchQuery, searchError, filterHostel, effectiveHostel]);
+  }, [wardens, staffList, hostels, searchQuery, searchError, filterHostel]);
 
   const paginatedWardens = useMemo(() => {
     const startIndex = (currentPage - 1) * itemsPerPage;
@@ -362,18 +358,7 @@ export const WardenMasterView: React.FC<WardenMasterViewProps> = ({
             <option value="" className="bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100">-- Select Hostel --</option>
             <option value="ALL_HOSTELS" className="bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100">All Hostels</option>
             {hostels.map(h => <option key={h.hostelId} value={h.hostelName} className="bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100">{h.hostelName}</option>)}
-            <option value="MANUAL" className="bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100">✍️ Custom / Manual Entry</option>
           </select>
-
-          {filterHostel === 'MANUAL' && (
-            <input
-              type="text"
-              placeholder="Type manual hostel..."
-              value={manualHostelInput}
-              onChange={e => setManualHostelInput(e.target.value)}
-              className="px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-300 text-xs font-bold text-slate-900 dark:text-white outline-none"
-            />
-          )}
         </div>
       </div>
 
@@ -385,7 +370,7 @@ export const WardenMasterView: React.FC<WardenMasterViewProps> = ({
           <div>
             <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">No Hostel Filter Selected</h3>
             <p className="text-xs text-slate-400 max-w-sm mx-auto mt-1">
-              Please select a hostel block from the filter dropdown above or use search/manual entry to load warden records.
+              Please select a hostel block from the filter dropdown above or use search to load warden records.
             </p>
           </div>
           <div className="pt-2">
