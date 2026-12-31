@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Plus, Edit, Trash2, RotateCcw, Search, Loader2, X, Layers, UtensilsCrossed
+  AlertCircle, Plus, Edit, Trash2, RotateCcw, Search, Loader2, X, Layers, UtensilsCrossed
 } from 'lucide-react';
 import {
   CanteenCategoryDto,
@@ -251,8 +251,8 @@ export const CanteenMenuTab: React.FC<CanteenMenuTabProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className={`${CANTEEN_UI.panel} flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
-        <div className="flex flex-wrap items-center gap-2">
+      <div className={`${CANTEEN_UI.panel} space-y-3`}>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className={CANTEEN_UI.subTabBar}>
             <button type="button" onClick={() => setSubTab('items')} className={CANTEEN_UI.subTabBtn(subTab === 'items')}>
               <UtensilsCrossed className="w-3.5 h-3.5" />
@@ -264,78 +264,112 @@ export const CanteenMenuTab: React.FC<CanteenMenuTabProps> = ({
             </button>
           </div>
 
-          {subTab === 'items' && (
-            <>
-              <div className="w-56">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    data-skip-global-validation="true"
-                    value={search}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setSearch(val);
-                      setSearchError(validateCanteenSearchInput(val));
+          {!isReadOnly && (
+            <div className="flex flex-wrap items-center gap-2">
+              {subTab === 'items' ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={resetBusy}
+                    onClick={async () => {
+                      try {
+                        setResetBusy(true);
+                        await resetCanteenMenuCapacityApi(selectedOutletId !== 'ALL' ? Number(selectedOutletId) : undefined);
+                        addToast('success', 'Capacity Reset', 'All daily menu capacities restored.');
+                        await onRefresh();
+                      } finally {
+                        setResetBusy(false);
+                      }
                     }}
-                    placeholder="Search food or code..."
-                    className={`${CANTEEN_UI.searchInput} ${searchError ? CANTEEN_UI.inputError : ''}`}
-                  />
-                </div>
-                {searchError && <p className={CANTEEN_UI.fieldError}>{searchError}</p>}
+                    className={CANTEEN_UI.btnSecondary}
+                  >
+                    {resetBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+                    Reset Daily Capacity
+                  </button>
+                  <button type="button" onClick={openAddItem} className={CANTEEN_UI.btnPrimary}>
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Menu Item
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingCat(null);
+                    setCatErrors({});
+                    setCatForm({ name: '', description: '', displayOrder: String(categories.length + 1), status: 'Active' });
+                    setCatModalOpen(true);
+                  }}
+                  className={CANTEEN_UI.btnPrimary}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add Category
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {subTab === 'items' && (
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="w-full sm:w-80">
+              <div className="relative">
+                <Search
+                  className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none transition-colors ${
+                    searchError ? 'text-rose-500' : 'text-slate-400'
+                  }`}
+                />
+                <input
+                  type="text"
+                  data-skip-global-validation="true"
+                  data-search-input="true"
+                  maxLength={55}
+                  value={search}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSearch(val);
+                    setSearchError(validateCanteenSearchInput(val));
+                  }}
+                  onBlur={() => setSearchError(validateCanteenSearchInput(search))}
+                  aria-invalid={Boolean(searchError)}
+                  placeholder="Search food or code..."
+                  className={`${CANTEEN_UI.searchInput} h-[38px] pr-8 ${searchError ? CANTEEN_UI.inputError : ''}`}
+                />
+                {search && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setSearch('');
+                      setSearchError('');
+                    }}
+                    className="p-0.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
-              <select value={foodTypeFilter} onChange={(e) => setFoodTypeFilter(e.target.value)} className={CANTEEN_UI.filterSelect}>
+              {searchError && (
+                <p className={`${CANTEEN_UI.fieldError} flex items-center gap-1.5 mt-1.5`}>
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{searchError}</span>
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+              <select
+                aria-label="Filter by food type"
+                value={foodTypeFilter}
+                onChange={(e) => setFoodTypeFilter(e.target.value)}
+                className={`${CANTEEN_UI.filterSelect} w-full sm:w-auto min-w-[140px] h-[38px]`}
+              >
                 <option value="ALL">All Types</option>
                 <option value="Veg">Veg</option>
                 <option value="Non-Veg">Non-Veg</option>
                 <option value="Egg">Egg</option>
               </select>
-            </>
-          )}
-        </div>
-
-        {!isReadOnly && (
-          <div className="flex items-center gap-2">
-            {subTab === 'items' ? (
-              <>
-                <button
-                  type="button"
-                  disabled={resetBusy}
-                  onClick={async () => {
-                    try {
-                      setResetBusy(true);
-                      await resetCanteenMenuCapacityApi(selectedOutletId !== 'ALL' ? Number(selectedOutletId) : undefined);
-                      addToast('success', 'Capacity Reset', 'All daily menu capacities restored.');
-                      await onRefresh();
-                    } finally {
-                      setResetBusy(false);
-                    }
-                  }}
-                  className={CANTEEN_UI.btnSecondary}
-                >
-                  {resetBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
-                  Reset Daily Capacity
-                </button>
-                <button type="button" onClick={openAddItem} className={CANTEEN_UI.btnPrimary}>
-                  <Plus className="w-3.5 h-3.5" />
-                  Add Menu Item
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingCat(null);
-                  setCatErrors({});
-                  setCatForm({ name: '', description: '', displayOrder: String(categories.length + 1), status: 'Active' });
-                  setCatModalOpen(true);
-                }}
-                className={CANTEEN_UI.btnPrimary}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Add Category
-              </button>
-            )}
+            </div>
           </div>
         )}
       </div>

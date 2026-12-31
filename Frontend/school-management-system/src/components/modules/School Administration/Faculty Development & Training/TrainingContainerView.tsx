@@ -1715,7 +1715,7 @@ export const TrainingContainerView: React.FC = () => {
             </div>
 
             {/* Quick Presets */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] font-black uppercase text-slate-400 shrink-0">Quick Presets:</span>
               {[
                 { title: 'AI & Machine Learning Tools in Modern Education', category: 'AI Training' },
@@ -2066,7 +2066,7 @@ export const TrainingContainerView: React.FC = () => {
               {assessmentWizardStep === 1 ? (
                 <div className="space-y-4">
                   {/* Quick Evaluation Presets */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[10px] font-black uppercase text-slate-400 shrink-0">Quick Presets:</span>
                     {[
                       { name: 'Digital Pedagogy & Smart Classroom Skills Assessment', type: 'Digital Skills Test', category: 'Knowledge', marks: 100, pass: 40 },

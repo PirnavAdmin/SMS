@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { 
   BarChart3, Download, UserCheck, Users, IndianRupee, CalendarCheck, 
-  Search, Filter, Printer, RefreshCw, Layers, ShieldCheck, CheckCircle2, ChevronLeft, ChevronRight, Edit3, HelpCircle
+  Search, Filter, Printer, RefreshCw, Layers, ShieldCheck, CheckCircle2, ChevronLeft, ChevronRight, HelpCircle
 } from 'lucide-react';
 import { useData } from '../../../../context/DataContext';
 import { useAuth } from '../../../../context/AuthContext';
@@ -17,13 +17,8 @@ export const ReportsView: React.FC = () => {
 
   // Dropdown Filter States
   const [selectedModule, setSelectedModule] = useState<string>(''); // Default empty prompt
-  const [manualModuleInput, setManualModuleInput] = useState<string>('');
-  
   const [selectedClass, setSelectedClass] = useState<string>(''); // Default empty prompt
-  const [manualClassInput, setManualClassInput] = useState<string>('');
-
   const [selectedDepartment, setSelectedDepartment] = useState<string>(''); // Default empty prompt
-  const [manualDeptInput, setManualDeptInput] = useState<string>('');
 
   const [searchQuery, setSearchQuery] = useState<string>('');
   
@@ -33,35 +28,29 @@ export const ReportsView: React.FC = () => {
 
   // Active module key
   const activeTab = useMemo(() => {
-    if (selectedModule === 'MANUAL') return 'students';
     return selectedModule || 'students';
   }, [selectedModule]);
 
   // Handle module change and reset irrelevant filter states
   const handleModuleChange = (newModule: string) => {
     setSelectedModule(newModule);
-    if (newModule !== 'MANUAL') {
-      setManualModuleInput('');
-    }
     // Clean up irrelevant filters when switching module to prevent hidden stale filters
     if (newModule === 'students' || newModule === 'fees' || newModule === 'exams') {
       setSelectedDepartment('');
-      setManualDeptInput('');
     } else if (newModule === 'staff') {
       setSelectedClass('');
-      setManualClassInput('');
     }
   };
 
   // Determine relevance of class and department filters per selected module
   const isClassFilterRelevant = useMemo(() => {
     if (!selectedModule) return true;
-    return selectedModule === 'students' || selectedModule === 'fees' || selectedModule === 'exams' || selectedModule === 'MANUAL';
+    return selectedModule === 'students' || selectedModule === 'fees' || selectedModule === 'exams';
   }, [selectedModule]);
 
   const isDeptFilterRelevant = useMemo(() => {
     if (!selectedModule) return true;
-    return selectedModule === 'staff' || selectedModule === 'MANUAL';
+    return selectedModule === 'staff';
   }, [selectedModule]);
 
   // Context-aware search placeholder
@@ -83,14 +72,14 @@ export const ReportsView: React.FC = () => {
   // Reset page when filters change
   React.useEffect(() => {
     setPage(1);
-  }, [selectedModule, selectedClass, selectedDepartment, searchQuery, manualModuleInput, manualClassInput, manualDeptInput]);
+  }, [selectedModule, selectedClass, selectedDepartment, searchQuery]);
 
-  // Effective filter values (handles dropdown selection OR manual input)
-  const effectiveClass = selectedClass === 'MANUAL' ? manualClassInput : selectedClass;
-  const effectiveDept = selectedDepartment === 'MANUAL' ? manualDeptInput : selectedDepartment;
+  // Effective filter values
+  const effectiveClass = selectedClass;
+  const effectiveDept = selectedDepartment;
 
-  // Active query term from search box or manual query input
-  const effectiveQuery = (searchQuery || (selectedModule === 'MANUAL' ? manualModuleInput : '')).toLowerCase().trim();
+  // Active query term from search box
+  const effectiveQuery = searchQuery.toLowerCase().trim();
 
   // Live Auto-Rendering Data Computations
   const totalRevenue = useMemo(() => {
@@ -107,29 +96,29 @@ export const ReportsView: React.FC = () => {
 
   // Filtered Student List
   const filteredStudents = useMemo(() => {
-    if (!selectedModule && !searchQuery && !manualModuleInput) return [];
+    if (!selectedModule && !searchQuery) return [];
     return (students || []).filter(s => {
       const q = effectiveQuery;
       const matchesSearch = !q || `${s.firstName} ${s.lastName} ${s.admissionNo} ${s.className} ${s.id || ''}`.toLowerCase().includes(q);
       const matchesClass = !effectiveClass || effectiveClass === 'All' || matchesClassName(s.className, effectiveClass);
       return matchesSearch && matchesClass;
     });
-  }, [students, effectiveQuery, effectiveClass, selectedModule, manualModuleInput, searchQuery]);
+  }, [students, effectiveQuery, effectiveClass, selectedModule, searchQuery]);
 
   // Filtered Staff List
   const filteredStaff = useMemo(() => {
-    if (!selectedModule && !searchQuery && !manualModuleInput) return [];
+    if (!selectedModule && !searchQuery) return [];
     return (staff || []).filter(s => {
       const q = effectiveQuery;
       const matchesSearch = !q || `${s.firstName} ${s.lastName} ${s.empId} ${s.department} ${s.designation}`.toLowerCase().includes(q);
       const matchesDept = !effectiveDept || effectiveDept === 'All' || (s.department || '').toLowerCase().includes(effectiveDept.toLowerCase());
       return matchesSearch && matchesDept;
     });
-  }, [staff, effectiveQuery, effectiveDept, selectedModule, manualModuleInput, searchQuery]);
+  }, [staff, effectiveQuery, effectiveDept, selectedModule, searchQuery]);
 
   // Filtered Fee Payments (Filters by Academic Class and Search Query)
   const filteredFeePayments = useMemo(() => {
-    if (!selectedModule && !searchQuery && !manualModuleInput) return [];
+    if (!selectedModule && !searchQuery) return [];
     const q = effectiveQuery;
     return (feePayments || []).filter(p => {
       const matchesSearch = !q || `${p.studentName || ''} ${p.receiptNo || ''} ${p.paymentMode || ''} ${p.feeHeadName || ''} ${p.className || ''}`.toLowerCase().includes(q);
@@ -144,18 +133,18 @@ export const ReportsView: React.FC = () => {
       const matchesClass = !effectiveClass || effectiveClass === 'All' || matchesClassName(paymentClass, effectiveClass);
       return matchesSearch && matchesClass;
     });
-  }, [feePayments, effectiveQuery, effectiveClass, selectedModule, students, manualModuleInput, searchQuery]);
+  }, [feePayments, effectiveQuery, effectiveClass, selectedModule, students, searchQuery]);
 
   // Filtered Exam Marks
   const filteredExamMarks = useMemo(() => {
-    if (!selectedModule && !searchQuery && !manualModuleInput) return [];
+    if (!selectedModule && !searchQuery) return [];
     const q = effectiveQuery;
     return (examMarks || []).filter(m => {
       const matchesSearch = !q || `${m.studentId} ${m.subject} ${m.grade || ''}`.toLowerCase().includes(q);
       const matchesClass = !effectiveClass || effectiveClass === 'All' || matchesClassName((m as any).className, effectiveClass);
       return matchesSearch && matchesClass;
     });
-  }, [examMarks, effectiveQuery, effectiveClass, selectedModule, manualModuleInput, searchQuery]);
+  }, [examMarks, effectiveQuery, effectiveClass, selectedModule, searchQuery]);
 
   // Student map helper for quick lookup
   const studentMap = useMemo(() => {
@@ -316,8 +305,25 @@ export const ReportsView: React.FC = () => {
 
         {/* Dynamic Context-Aware Filters Grid (expands to fill row when irrelevant filters are hidden) */}
         <div className={`grid grid-cols-1 md:grid-cols-2 ${visibleFilterCount === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-12'} gap-3 items-end`}>
-          
-          {/* 1. Report Module Dropdown */}
+          {/* 1. Search Filtered Records */}
+          <div className={visibleFilterCount === 3 ? 'lg:col-span-1' : 'lg:col-span-3'}>
+            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+              Search Filtered Records
+            </label>
+            <div className="relative">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <input
+                type="text"
+                placeholder={searchPlaceholder}
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                title={searchPlaceholder}
+                className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold outline-none focus:border-sky-500 transition h-[38px] text-xs"
+              />
+            </div>
+          </div>
+
+          {/* 2. Report Module Dropdown */}
           <div className={visibleFilterCount === 3 ? 'lg:col-span-1' : 'lg:col-span-3'}>
             <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
               Report Module <span className="text-rose-500 font-bold ml-0.5">*</span>
@@ -330,7 +336,6 @@ export const ReportsView: React.FC = () => {
                 selectedModule === 'staff' ? 'Staff HR & Payroll Report' :
                 selectedModule === 'fees' ? 'Financial Fee Ledger Report' :
                 selectedModule === 'exams' ? 'Academic Exam Marks Report' :
-                selectedModule === 'MANUAL' ? 'Custom / Manual Report Entry' :
                 '-- Select Report Module --'
               }
               className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-xs cursor-pointer outline-none focus:border-sky-500 h-[38px] truncate"
@@ -340,11 +345,10 @@ export const ReportsView: React.FC = () => {
               <option value="staff">👥 Staff HR & Payroll Report ({staff.length})</option>
               <option value="fees">💳 Financial Fee Ledger Report ({feePayments.length})</option>
               <option value="exams">📝 Academic Exam Marks Report ({examMarks.length})</option>
-              <option value="MANUAL">✍️ Custom / Manual Report Entry</option>
             </select>
           </div>
 
-          {/* 2. Academic Class Dropdown (displayed only when relevant to the report type) */}
+          {/* 3. Academic Class Dropdown (displayed only when relevant to the report type) */}
           {isClassFilterRelevant && (
             <div className={visibleFilterCount === 3 ? 'lg:col-span-1' : 'lg:col-span-3'}>
               <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -352,10 +356,7 @@ export const ReportsView: React.FC = () => {
               </label>
               <select
                 value={selectedClass}
-                onChange={e => {
-                  setSelectedClass(e.target.value);
-                  if (e.target.value !== 'MANUAL') setManualClassInput('');
-                }}
+                onChange={e => setSelectedClass(e.target.value)}
                 title={selectedClass ? `Class: ${selectedClass}` : '-- Select Academic Class --'}
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-xs cursor-pointer outline-none focus:border-sky-500 h-[38px] truncate"
               >
@@ -364,12 +365,11 @@ export const ReportsView: React.FC = () => {
                 {academicClasses.map(c => (
                   <option key={c.id} value={c.name}>{c.name}</option>
                 ))}
-                <option value="MANUAL">✍️ Custom / Manual Class Entry</option>
               </select>
             </div>
           )}
 
-          {/* 3. Department / Role Filter (displayed only when relevant to staff or custom) */}
+          {/* 4. Department / Role Filter (displayed only when relevant to staff) */}
           {isDeptFilterRelevant && (
             <div className={visibleFilterCount === 3 ? 'lg:col-span-1' : 'lg:col-span-3'}>
               <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -377,10 +377,7 @@ export const ReportsView: React.FC = () => {
               </label>
               <select
                 value={selectedDepartment}
-                onChange={e => {
-                  setSelectedDepartment(e.target.value);
-                  if (e.target.value !== 'MANUAL') setManualDeptInput('');
-                }}
+                onChange={e => setSelectedDepartment(e.target.value)}
                 title={selectedDepartment ? `Department: ${selectedDepartment}` : '-- Select Department --'}
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-xs cursor-pointer outline-none focus:border-sky-500 h-[38px] truncate"
               >
@@ -391,90 +388,10 @@ export const ReportsView: React.FC = () => {
                 <option value="Sports">Sports & Physical Ed.</option>
                 <option value="Accounts">Accounts & Finance</option>
                 <option value="Transport">Transport Cell</option>
-                <option value="MANUAL">✍️ Custom / Manual Dept Entry</option>
               </select>
             </div>
           )}
-
-          {/* 4. Search Filtered Records */}
-          <div className={visibleFilterCount === 3 ? 'lg:col-span-1' : 'lg:col-span-3'}>
-            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Search Filtered Records
-            </label>
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
-              <input
-                type="text"
-                placeholder={searchPlaceholder}
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                title={searchPlaceholder}
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold outline-none focus:border-sky-500 transition h-[38px] text-xs"
-              />
-            </div>
-          </div>
-
         </div>
-
-        {/* Custom / Manual Input Panel (Issues 1 & 2: Clear labels, placeholders, and guidance) */}
-        {(selectedModule === 'MANUAL' || selectedClass === 'MANUAL' || selectedDepartment === 'MANUAL') && (
-          <div className="p-3.5 rounded-2xl bg-sky-50/70 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/60 space-y-2.5 animate-in fade-in">
-            <div className="flex items-center gap-1.5 text-sky-700 dark:text-sky-300 font-black text-xs">
-              <Edit3 className="w-4 h-4" />
-              <span>Custom / Manual Entry Details</span>
-            </div>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {selectedModule === 'MANUAL' && (
-                <div className="space-y-1">
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 text-[11px]">
-                    Custom Report Query / Keywords
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Enter custom report title or search keywords..."
-                    value={manualModuleInput}
-                    onChange={e => setManualModuleInput(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700 text-xs font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-sky-500"
-                  />
-                  <p className="text-[10px] text-slate-400">Filters live records across all matching fields.</p>
-                </div>
-              )}
-
-              {selectedClass === 'MANUAL' && (
-                <div className="space-y-1">
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 text-[11px]">
-                    Manual Academic Class
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Type class name (e.g. Class 10-A)..."
-                    value={manualClassInput}
-                    onChange={e => setManualClassInput(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700 text-xs font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-sky-500"
-                  />
-                  <p className="text-[10px] text-slate-400">Matches any student class with this prefix.</p>
-                </div>
-              )}
-
-              {selectedDepartment === 'MANUAL' && (
-                <div className="space-y-1">
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 text-[11px]">
-                    Manual Department
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Type department name (e.g. Transport Cell)..."
-                    value={manualDeptInput}
-                    onChange={e => setManualDeptInput(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700 text-xs font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-sky-500"
-                  />
-                  <p className="text-[10px] text-slate-400">Matches faculty/staff department.</p>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* LIVE DATA TABLE PREVIEW */}
@@ -488,7 +405,7 @@ export const ReportsView: React.FC = () => {
             <div>
               <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">No Filter Selected</h3>
               <p className="text-xs text-slate-400 max-w-sm mx-auto mt-1">
-                Please select a report module & category filter from the dropdowns above or use manual entry to display live matching records.
+                Please select a report module & category filter from the dropdowns above to display live matching records.
               </p>
             </div>
           </div>

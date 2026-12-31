@@ -737,6 +737,9 @@ export function isGibberishSegment(seg: string): boolean {
     if (clean.length >= 8 && sorted[0] / clean.length > 0.65) return true;
   }
 
+  // 10. Repeated 4+ letter sequence within a single longer word (catches keyboard mashes like "hlfiudshciuds")
+  if (clean.length >= 9 && /([a-z]{4,})[a-z]*\1/i.test(clean)) return true;
+
   return false;
 }
 

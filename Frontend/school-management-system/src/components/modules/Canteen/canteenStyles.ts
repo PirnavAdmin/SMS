@@ -8,7 +8,7 @@ export const CANTEEN_UI = {
   modalBody: 'bg-white dark:bg-slate-900 p-5 sm:p-6 overflow-y-auto space-y-4 text-xs',
   modalFooter: 'flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900',
   fieldError: 'text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-1',
-  inputError: '!border-rose-400 dark:!border-rose-500 focus:!border-rose-500 focus:!ring-rose-500/20',
+  inputError: 'border-rose-500 !border-rose-500 dark:!border-rose-500 focus:!border-rose-500 focus:!ring-rose-500/25',
   badgeBase: 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold border whitespace-nowrap',
 } as const;
 
