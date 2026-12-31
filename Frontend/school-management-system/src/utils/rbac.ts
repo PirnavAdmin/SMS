@@ -513,12 +513,17 @@ export const hasModuleAccess = (
 export const isAnnouncementAudienceMatch = (
   targetAudience: string | undefined,
   category: string | undefined,
-  userRole: string | undefined
+  userRole: string | undefined,
+  title?: string | undefined
 ): boolean => {
+  const cat = (category || 'GENERAL').toUpperCase().trim();
+  // 0. Individual doctor appointments must never be displayed as broadcast circulars to anyone
+  if (cat === 'HEALTH' && (title || '').trim().toLowerCase().startsWith('doctor appointment')) {
+    return false;
+  }
   if (!userRole) return true;
   const role = userRole.toLowerCase().trim();
   const aud = (targetAudience || 'ALL').toUpperCase().trim();
-  const cat = (category || 'GENERAL').toUpperCase().trim();
 
   // 1. Super Admin, Admin, and Principal can see all circulars
   if (role.includes('admin') || role.includes('principal') || role.includes('super')) {

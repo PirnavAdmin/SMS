@@ -213,21 +213,7 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
           }
         });
 
-        setLocalList(prev => {
-          const combined = [...mapped, ...prev];
-          const s = new Set<string>();
-          const deduped: AnnouncementItem[] = [];
-          combined.forEach(it => {
-            const kId = String(it.id);
-            const kContent = `${(it.title || '').trim().toLowerCase()}_${it.date}_${(it.targetAudience || '').trim().toLowerCase()}`;
-            if (!s.has(kId) && !s.has(kContent)) {
-              s.add(kId);
-              s.add(kContent);
-              deduped.push(it);
-            }
-          });
-          return deduped;
-        });
+        setLocalList(mapped);
       }
     } catch (err) {
       console.warn("Backend notifications load notice:", err);
@@ -319,7 +305,7 @@ export const CommunicationView: React.FC<CommunicationViewProps> = ({
     }
 
     // 3. Audience & Role filter matching Header.tsx notifications logic
-    list = list.filter(a => isAnnouncementAudienceMatch(a.targetAudience, a.category, userRole));
+    list = list.filter(a => isAnnouncementAudienceMatch(a.targetAudience, a.category, userRole, a.title));
 
     // 4. Date Crossed filter: by default ('active'), remove notifications whose date has already passed
     if (dateFilter === 'active') {

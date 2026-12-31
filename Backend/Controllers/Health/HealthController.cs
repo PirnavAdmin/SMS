@@ -115,6 +115,48 @@ public class HealthController : ControllerBase
         return r == RoleHelper.Doctor || r == RoleHelper.Nurse || r == RoleHelper.MedicalStaff;
     }
 
+    private bool IsHealthAdminOrMedicalOverseer()
+    {
+        var r = GetUserRole();
+        return IsMedicalStaff()
+               || r == RoleHelper.SuperAdmin
+               || r == RoleHelper.CompanyAdmin
+               || r == RoleHelper.Admin
+               || r == RoleHelper.Principal;
+    }
+
+    private async Task<string?> ResolveCurrentDoctorDisplayNameAsync()
+    {
+        var claimName = User.FindFirst(ClaimTypes.Name)?.Value ?? User.FindFirst("name")?.Value;
+        if (!string.IsNullOrWhiteSpace(claimName))
+            return claimName.Trim();
+
+        var uid = GetUserId();
+        if (uid.HasValue)
+        {
+            var dbName = await _db.Users.AsNoTracking()
+                .Where(u => u.UserId == uid.Value)
+                .Select(u => u.FullName)
+                .FirstOrDefaultAsync();
+            if (!string.IsNullOrWhiteSpace(dbName))
+                return dbName.Trim();
+        }
+
+        var email = User.FindFirst(ClaimTypes.Email)?.Value;
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            var em = email.Trim().ToLowerInvariant();
+            var staffName = await _db.Staff.AsNoTracking()
+                .Where(s => s.Email != null && s.Email.ToLower() == em)
+                .Select(s => (s.FirstName + " " + s.LastName).Trim())
+                .FirstOrDefaultAsync();
+            if (!string.IsNullOrWhiteSpace(staffName))
+                return staffName;
+        }
+
+        return null;
+    }
+
     private bool IsHealthAdminOrPrincipal()
     {
         if (HttpContext?.GetEndpoint()?.Metadata.GetMetadata<SMS.Api.Authorization.RequirePermissionAttribute>() != null)
@@ -2365,7 +2407,7 @@ public class HealthController : ControllerBase
         var q = _db.InfirmaryParentNotifications.AsNoTracking().AsQueryable();
         if (branchId.HasValue) q = q.Where(n => n.BranchId == branchId.Value);
 
-        if (!IsHealthAdminOrPrincipal())
+        if (!IsHealthAdminOrMedicalOverseer())
         {
             if (role == RoleHelper.Parent)
             {
@@ -3235,7 +3277,14 @@ public class HealthController : ControllerBase
             if (!sid.HasValue) return Ok(Array.Empty<object>());
             q = q.Where(a => a.PersonType == "Student" && a.StudentId == sid.Value);
         }
-        else if (!IsHealthAdminOrPrincipal())
+        else if (role == RoleHelper.Doctor)
+        {
+            var docName = await ResolveCurrentDoctorDisplayNameAsync();
+            if (string.IsNullOrWhiteSpace(docName)) return Ok(Array.Empty<object>());
+            var docLower = docName.ToLowerInvariant();
+            q = q.Where(a => a.AssignedDoctor != null && a.AssignedDoctor.Trim().ToLower() == docLower);
+        }
+        else if (!IsHealthAdminOrMedicalOverseer())
         {
             var staffId = await ResolveCurrentStaffIdAsync();
             if (!staffId.HasValue) return Ok(Array.Empty<object>());
@@ -3355,8 +3404,9 @@ public class HealthController : ControllerBase
             patientOrParentEmail = staff.Email;
             patientPhone = staff.Phone;
 
-            var staffUser = !string.IsNullOrWhiteSpace(staff.Email)
-                ? await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == staff.Email.ToLower())
+            var staffEmailLower = staff.Email?.Trim().ToLowerInvariant();
+            var staffUser = !string.IsNullOrWhiteSpace(staffEmailLower)
+                ? await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == staffEmailLower)
                 : null;
             parentUserIdStr = staffUser != null ? $"USR-{staffUser.UserId}" : $"TEA-{staff.StaffId}";
         }
@@ -3450,8 +3500,18 @@ public class HealthController : ControllerBase
         }
         if (doctorUser == null)
         {
-            var dn = appt.AssignedDoctor.ToLowerInvariant();
-            doctorUser = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Role == "Doctor" && u.FullName != null && u.FullName.ToLower().Contains(dn));
+            var dn = appt.AssignedDoctor.Trim().ToLowerInvariant();
+            doctorUser = await _db.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.Role == "Doctor" && u.FullName != null && u.FullName.Trim().ToLower() == dn);
+            if (doctorUser == null)
+            {
+                var partialMatches = await _db.Users.AsNoTracking()
+                    .Where(u => u.Role == "Doctor" && u.FullName != null && u.FullName.ToLower().Contains(dn))
+                    .Take(2)
+                    .ToListAsync();
+                if (partialMatches.Count == 1)
+                    doctorUser = partialMatches[0];
+            }
         }
 
         Staff? doctorStaff = null;

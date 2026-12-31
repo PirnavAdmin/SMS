@@ -309,10 +309,185 @@ public class CommunicationController : ControllerBase
     // 2. BROADCAST NOTIFICATIONS (CIRCULARS) — DIRECT DATABASE CRUD
     // =========================================================
 
-    private static bool IsIndividualAppointmentCircular(Circular c)
+    internal static bool IsIndividualAppointmentCircular(Circular c)
     {
         return string.Equals(c.Category?.Trim(), "HEALTH", StringComparison.OrdinalIgnoreCase) &&
-               (c.Title?.Trim().StartsWith("Doctor Appointment:", StringComparison.OrdinalIgnoreCase) ?? false);
+               (c.Title?.Trim().StartsWith("Doctor Appointment", StringComparison.OrdinalIgnoreCase) ?? false);
+    }
+
+    internal static async Task<IQueryable<Meeting>> ApplyMeetingVisibilityScopeAsync(
+        AppDbContext db,
+        ClaimsPrincipal user,
+        IQueryable<Meeting> query)
+    {
+        var userRole = (user.FindFirst(ClaimTypes.Role)?.Value ?? user.FindFirst("role")?.Value ?? string.Empty).Trim();
+        var userName = (user.FindFirst(ClaimTypes.Name)?.Value ?? user.FindFirst("name")?.Value ?? string.Empty).Trim();
+        var userId = (user.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? user.FindFirst("sub")?.Value
+            ?? user.FindFirst("id")?.Value
+            ?? user.FindFirst("UserId")?.Value
+            ?? string.Empty).Trim();
+        var userEmail = (user.FindFirst(ClaimTypes.Email)?.Value ?? user.FindFirst("email")?.Value ?? string.Empty).Trim();
+
+        var isAdminOrPrincipal = string.Equals(userRole, "Admin", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(userRole, "Super Admin", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(userRole, "SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(userRole, "CompanyAdmin", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(userRole, "Company Admin", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(userRole, "Principal", StringComparison.OrdinalIgnoreCase) ||
+                                 user.IsInRole("Admin") || user.IsInRole("SuperAdmin") || user.IsInRole("Principal");
+
+        if (isAdminOrPrincipal)
+            return query;
+
+        var isStudent = string.Equals(userRole, "Student", StringComparison.OrdinalIgnoreCase) || user.IsInRole("Student");
+        var isParent = string.Equals(userRole, "Parent", StringComparison.OrdinalIgnoreCase) ||
+                       string.Equals(userRole, "Parent / Guardian", StringComparison.OrdinalIgnoreCase) ||
+                       user.IsInRole("Parent");
+        var isDoctor = string.Equals(userRole, "Doctor", StringComparison.OrdinalIgnoreCase) || user.IsInRole("Doctor");
+
+        if (isDoctor)
+        {
+            var docName = userName;
+            if (string.IsNullOrWhiteSpace(docName) && int.TryParse(userId, out var docUid) && docUid > 0)
+            {
+                docName = await db.Users.AsNoTracking()
+                    .Where(u => u.UserId == docUid)
+                    .Select(u => u.FullName)
+                    .FirstOrDefaultAsync() ?? string.Empty;
+            }
+            if (string.IsNullOrWhiteSpace(docName) && !string.IsNullOrWhiteSpace(userEmail))
+            {
+                var em = userEmail.ToLowerInvariant();
+                docName = await db.Users.AsNoTracking()
+                    .Where(u => u.Email != null && u.Email.ToLower() == em)
+                    .Select(u => u.FullName)
+                    .FirstOrDefaultAsync() ?? string.Empty;
+            }
+            if (string.IsNullOrWhiteSpace(docName) && !string.IsNullOrWhiteSpace(userEmail))
+            {
+                var em = userEmail.ToLowerInvariant();
+                docName = await db.Staff.AsNoTracking()
+                    .Where(s => s.Email != null && s.Email.ToLower() == em)
+                    .Select(s => (s.FirstName + " " + s.LastName).Trim())
+                    .FirstOrDefaultAsync() ?? string.Empty;
+            }
+            var docLower = docName.Trim().ToLowerInvariant();
+            if (!string.IsNullOrEmpty(docLower))
+            {
+                return query.Where(m =>
+                    (m.OrganizerName != null && m.OrganizerName.Trim().ToLower() == docLower) ||
+                    ((m.Agenda == null || !m.Agenda.Contains("[APPT:")) && (
+                        (m.ParticipantName != null && (m.ParticipantName.Trim().ToLower() == docLower || m.ParticipantName.Trim().ToLower().StartsWith(docLower + " ("))) ||
+                        (m.MeetingTitle != null && m.MeetingTitle.ToLower().Contains(docLower)))));
+            }
+            return query.Where(m =>
+                (m.Agenda == null || !m.Agenda.Contains("[APPT:")) &&
+                m.OrganizerRole != null && m.OrganizerRole.ToLower() == "doctor");
+        }
+
+        if (isStudent)
+        {
+            int.TryParse(userId, out int parsedId);
+            var student = await db.Students
+                .Include(s => s.ClassGrade)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s =>
+                    (!string.IsNullOrEmpty(userEmail) && s.Email != null && s.Email.ToLower() == userEmail.ToLower()) ||
+                    (!string.IsNullOrEmpty(userId) && !string.IsNullOrEmpty(s.AdmissionNumber) && s.AdmissionNumber.ToLower() == userId.ToLower()) ||
+                    (!string.IsNullOrEmpty(userName) && s.StudentName.ToLower() == userName.ToLower()) ||
+                    (parsedId > 0 && s.StudentId == parsedId));
+
+            var studentNameLower = (student?.StudentName ?? userName).Trim().ToLowerInvariant();
+            var studentAdmLower = (student?.AdmissionNumber ?? string.Empty).Trim().ToLowerInvariant();
+            var studentClassLower = (student?.ClassGrade?.ClassName ?? string.Empty).Trim().ToLowerInvariant();
+            var studentPhone = student?.MobileNumber ?? string.Empty;
+
+            return query.Where(m =>
+                (m.Agenda != null && m.Agenda.Contains("[APPT:")
+                    ? (m.ParticipantType != "Staff" &&
+                       ((!string.IsNullOrEmpty(studentAdmLower) && m.WardAdmissionNo != null && m.WardAdmissionNo.Trim().ToLower() == studentAdmLower) ||
+                        (!string.IsNullOrEmpty(studentNameLower) && m.WardStudentName != null && m.WardStudentName.Trim().ToLower() == studentNameLower)))
+                    : ((!string.IsNullOrEmpty(studentNameLower) && m.OrganizerName != null && m.OrganizerName.Trim().ToLower() == studentNameLower) ||
+                       (!string.IsNullOrEmpty(studentNameLower) && m.ParticipantName != null && (m.ParticipantName.ToLower().Contains(studentNameLower) || (!string.IsNullOrEmpty(studentAdmLower) && m.ParticipantName.ToLower().Contains(studentAdmLower)))) ||
+                       (!string.IsNullOrEmpty(studentPhone) && m.ParticipantPhone == studentPhone) ||
+                       (!string.IsNullOrEmpty(studentAdmLower) && m.WardAdmissionNo != null && m.WardAdmissionNo.Trim().ToLower() == studentAdmLower) ||
+                       (m.MeetingAudience != "Individual Meeting" && (
+                           (!string.IsNullOrEmpty(studentClassLower) && m.WardClass != null && m.WardClass.Trim().ToLower() == studentClassLower) ||
+                           (m.MeetingAudience != null && (m.MeetingAudience.ToLower().Contains("student") || m.MeetingAudience.ToLower().Contains("group"))))))));
+        }
+
+        if (isParent)
+        {
+            int.TryParse(userId, out int parsedParentUid);
+            var parentUser = parsedParentUid > 0
+                ? await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == parsedParentUid)
+                : null;
+            var parentPhone = parentUser?.MobileNumber ?? user.FindFirst(ClaimTypes.MobilePhone)?.Value ?? string.Empty;
+            var mappedStudentIds = parsedParentUid > 0
+                ? await db.ParentStudentMappings.AsNoTracking()
+                    .Where(pm => pm.ParentUserId == parsedParentUid && pm.Status != "Inactive")
+                    .Select(pm => pm.StudentId)
+                    .ToListAsync()
+                : new List<int>();
+            var children = await db.Students.AsNoTracking()
+                .Where(s => !s.IsDeleted &&
+                    (mappedStudentIds.Contains(s.StudentId) ||
+                     (!string.IsNullOrEmpty(parentPhone) && (s.FatherMobile == parentPhone || s.MotherMobile == parentPhone || s.MobileNumber == parentPhone)) ||
+                     (!string.IsNullOrEmpty(userEmail) && s.Email != null && s.Email.ToLower() == userEmail.ToLower())))
+                .Select(s => new { s.StudentName, s.AdmissionNumber })
+                .ToListAsync();
+
+            var childNamesLower = children
+                .Select(c => (c.StudentName ?? string.Empty).Trim().ToLowerInvariant())
+                .Where(n => !string.IsNullOrEmpty(n))
+                .Distinct()
+                .ToList();
+            var childAdmNosLower = children
+                .Select(c => (c.AdmissionNumber ?? string.Empty).Trim().ToLowerInvariant())
+                .Where(a => !string.IsNullOrEmpty(a))
+                .Distinct()
+                .ToList();
+            var parentNameLower = userName.ToLowerInvariant();
+
+            return query.Where(m =>
+                (m.Agenda != null && m.Agenda.Contains("[APPT:")
+                    ? (m.ParticipantType != "Staff" &&
+                       ((childAdmNosLower.Count > 0 && m.WardAdmissionNo != null && childAdmNosLower.Contains(m.WardAdmissionNo.Trim().ToLower())) ||
+                        (childNamesLower.Count > 0 && m.WardStudentName != null && childNamesLower.Contains(m.WardStudentName.Trim().ToLower()))))
+                    : ((!string.IsNullOrEmpty(parentNameLower) && m.OrganizerName != null && m.OrganizerName.Trim().ToLower() == parentNameLower) ||
+                       (!string.IsNullOrEmpty(parentNameLower) && m.ParticipantName != null && m.ParticipantName.ToLower().Contains(parentNameLower)) ||
+                       (!string.IsNullOrEmpty(parentPhone) && m.ParticipantPhone == parentPhone) ||
+                       (childNamesLower.Count > 0 && m.WardStudentName != null && childNamesLower.Contains(m.WardStudentName.Trim().ToLower())) ||
+                       (m.MeetingAudience != null && (m.MeetingAudience.ToLower().Contains("parent") || m.MeetingAudience.ToLower().Contains("ptm") || m.MeetingAudience.ToLower().Contains("group"))))));
+        }
+
+        // All other non-admin staff roles (Teacher, HR, Nurse, Librarian, Accountant, Warden, etc.)
+        var staffName = userName;
+        if (string.IsNullOrWhiteSpace(staffName) && int.TryParse(userId, out var staffUid) && staffUid > 0)
+        {
+            staffName = await db.Users.AsNoTracking()
+                .Where(u => u.UserId == staffUid)
+                .Select(u => u.FullName)
+                .FirstOrDefaultAsync() ?? string.Empty;
+        }
+        if (string.IsNullOrWhiteSpace(staffName) && !string.IsNullOrWhiteSpace(userEmail))
+        {
+            var em = userEmail.ToLowerInvariant();
+            staffName = await db.Staff.AsNoTracking()
+                .Where(s => s.Email != null && s.Email.ToLower() == em)
+                .Select(s => (s.FirstName + " " + s.LastName).Trim())
+                .FirstOrDefaultAsync() ?? string.Empty;
+        }
+        var staffNameLower = staffName.Trim().ToLowerInvariant();
+
+        return query.Where(m =>
+            m.Agenda == null || !m.Agenda.Contains("[APPT:") ||
+            (!string.IsNullOrEmpty(staffNameLower) && (
+                (m.ParticipantType == "Staff" && m.ParticipantName != null && (
+                    m.ParticipantName.Trim().ToLower() == staffNameLower ||
+                    m.ParticipantName.Trim().ToLower().StartsWith(staffNameLower + " ("))) ||
+                (m.OrganizerName != null && m.OrganizerName.Trim().ToLower() == staffNameLower))));
     }
 
     private static bool IsCircularVisibleToRole(Circular c, string rawRole)
@@ -451,6 +626,14 @@ public class CommunicationController : ControllerBase
         var c = await _context.Circulars.FindAsync(id);
         if (c == null) return NotFound(new { success = false, message = "Notification circular not found." });
 
+        var callerRole = (User.FindFirst(ClaimTypes.Role)?.Value
+            ?? User.FindFirst("role")?.Value
+            ?? Request.Headers["X-User-Role"].FirstOrDefault()
+            ?? Request.Headers["User-Role"].FirstOrDefault()
+            ?? string.Empty).Trim();
+        if (!IsCircularVisibleToRole(c, callerRole))
+            return NotFound(new { success = false, message = "Notification circular not found." });
+
         var dto = new CircularDto
         {
             CircularId = c.CircularId,
@@ -537,6 +720,14 @@ public class CommunicationController : ControllerBase
     {
         var c = await _context.Circulars.FindAsync(id);
         if (c == null) return NotFound(new { success = false, message = "Notification circular not found." });
+
+        var callerRole = (User.FindFirst(ClaimTypes.Role)?.Value
+            ?? User.FindFirst("role")?.Value
+            ?? Request.Headers["X-User-Role"].FirstOrDefault()
+            ?? Request.Headers["User-Role"].FirstOrDefault()
+            ?? string.Empty).Trim();
+        if (!IsCircularVisibleToRole(c, callerRole))
+            return NotFound(new { success = false, message = "Notification circular not found." });
 
         if (!string.IsNullOrWhiteSpace(dto.Title)) c.Title = dto.Title.Trim();
         if (!string.IsNullOrWhiteSpace(dto.Category)) c.Category = dto.Category.Trim().ToUpper();
@@ -740,131 +931,7 @@ public class CommunicationController : ControllerBase
                                      (m.Agenda != null && m.Agenda.ToLower().Contains(s)));
         }
 
-        var userRole = User.FindFirst(ClaimTypes.Role)?.Value ?? User.FindFirst("role")?.Value ?? "Admin";
-        var userName = User.FindFirst(ClaimTypes.Name)?.Value ?? User.FindFirst("name")?.Value ?? "";
-        var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value ?? "";
-        var userEmail = User.FindFirst(ClaimTypes.Email)?.Value ?? "";
-
-        var isStudent = string.Equals(userRole, "Student", StringComparison.OrdinalIgnoreCase) || User.IsInRole("Student");
-        var isParent = string.Equals(userRole, "Parent", StringComparison.OrdinalIgnoreCase) || User.IsInRole("Parent");
-        var isDoctor = string.Equals(userRole, "Doctor", StringComparison.OrdinalIgnoreCase) || User.IsInRole("Doctor");
-        var isAdminOrPrincipal = string.Equals(userRole, "Admin", StringComparison.OrdinalIgnoreCase) ||
-                                 string.Equals(userRole, "Super Admin", StringComparison.OrdinalIgnoreCase) ||
-                                 string.Equals(userRole, "SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
-                                 string.Equals(userRole, "Principal", StringComparison.OrdinalIgnoreCase) ||
-                                 User.IsInRole("Admin") || User.IsInRole("SuperAdmin") || User.IsInRole("Principal");
-        var isAdminOrStaff = !isDoctor && (
-                              isAdminOrPrincipal ||
-                              string.Equals(userRole, "Teacher", StringComparison.OrdinalIgnoreCase) ||
-                              string.Equals(userRole, "HR", StringComparison.OrdinalIgnoreCase) ||
-                              string.Equals(userRole, "Nurse", StringComparison.OrdinalIgnoreCase) ||
-                              User.IsInRole("Teacher"));
-
-        if (isDoctor)
-        {
-            var docName = userName;
-            if (string.IsNullOrWhiteSpace(docName) && int.TryParse(userId, out var docUid) && docUid > 0)
-            {
-                docName = await _context.Users.AsNoTracking()
-                    .Where(u => u.UserId == docUid)
-                    .Select(u => u.FullName)
-                    .FirstOrDefaultAsync() ?? "";
-            }
-            if (string.IsNullOrWhiteSpace(docName) && !string.IsNullOrWhiteSpace(userEmail))
-            {
-                docName = await _context.Users.AsNoTracking()
-                    .Where(u => u.Email != null && u.Email.ToLower() == userEmail.ToLower())
-                    .Select(u => u.FullName)
-                    .FirstOrDefaultAsync() ?? "";
-            }
-            var docLower = (docName ?? "").Trim().ToLower();
-            if (!string.IsNullOrEmpty(docLower))
-            {
-                query = query.Where(m =>
-                    (m.OrganizerName != null && m.OrganizerName.ToLower().Contains(docLower)) ||
-                    (m.ParticipantName != null && m.ParticipantName.ToLower().Contains(docLower)) ||
-                    (m.MeetingTitle != null && m.MeetingTitle.ToLower().Contains(docLower)));
-            }
-            else
-            {
-                query = query.Where(m => m.OrganizerRole != null && m.OrganizerRole.ToLower() == "doctor");
-            }
-        }
-        else if (isAdminOrStaff && !isAdminOrPrincipal)
-        {
-            var staffNameLower = (userName ?? "").Trim().ToLower();
-            query = query.Where(m =>
-                m.Agenda == null || !m.Agenda.Contains("[APPT:") ||
-                (!string.IsNullOrEmpty(staffNameLower) && (
-                    (m.ParticipantName != null && m.ParticipantName.ToLower().Contains(staffNameLower)) ||
-                    (m.OrganizerName != null && m.OrganizerName.ToLower().Contains(staffNameLower)))));
-        }
-        else if (!isAdminOrStaff)
-        {
-            if (isStudent)
-            {
-                int.TryParse(userId, out int parsedId);
-                var student = await _context.Students
-                    .Include(s => s.ClassGrade)
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(s =>
-                        (!string.IsNullOrEmpty(userEmail) && s.Email != null && s.Email.ToLower() == userEmail.ToLower()) ||
-                        (!string.IsNullOrEmpty(userId) && !string.IsNullOrEmpty(s.AdmissionNumber) && s.AdmissionNumber.ToLower() == userId.ToLower()) ||
-                        (!string.IsNullOrEmpty(userName) && s.StudentName.ToLower() == userName.ToLower()) ||
-                        (parsedId > 0 && s.StudentId == parsedId));
-
-                var studentName = student?.StudentName ?? userName;
-                var studentAdm = student?.AdmissionNumber ?? "";
-                var studentClass = student?.ClassGrade?.ClassName ?? "";
-                var studentPhone = student?.MobileNumber ?? "";
-
-                query = query.Where(m =>
-                    (!string.IsNullOrEmpty(userName) && m.OrganizerName != null && m.OrganizerName.ToLower() == userName.ToLower()) ||
-                    (!string.IsNullOrEmpty(studentName) && m.ParticipantName != null && (m.ParticipantName.ToLower().Contains(studentName.ToLower()) || (!string.IsNullOrEmpty(studentAdm) && m.ParticipantName.ToLower().Contains(studentAdm.ToLower())))) ||
-                    (!string.IsNullOrEmpty(studentPhone) && m.ParticipantPhone == studentPhone) ||
-                    (!string.IsNullOrEmpty(studentAdm) && m.WardAdmissionNo != null && m.WardAdmissionNo.ToLower() == studentAdm.ToLower()) ||
-                    ((m.Agenda == null || !m.Agenda.Contains("[APPT:")) && m.MeetingAudience != "Individual Meeting" && (
-                        (!string.IsNullOrEmpty(studentClass) && m.WardClass != null && m.WardClass.ToLower() == studentClass.ToLower()) ||
-                        (m.MeetingAudience != null && (m.MeetingAudience.ToLower().Contains("student") || m.MeetingAudience.ToLower().Contains("group"))))));
-            }
-            else if (isParent)
-            {
-                int.TryParse(userId, out int parsedParentUid);
-                var parentUser = parsedParentUid > 0
-                    ? await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == parsedParentUid)
-                    : null;
-                var parentPhone = parentUser?.MobileNumber ?? User.FindFirst(ClaimTypes.MobilePhone)?.Value ?? "";
-                var mappedStudentIds = parsedParentUid > 0
-                    ? await _context.ParentStudentMappings.AsNoTracking()
-                        .Where(pm => pm.ParentUserId == parsedParentUid && pm.Status != "Inactive")
-                        .Select(pm => pm.StudentId)
-                        .ToListAsync()
-                    : new List<int>();
-                var childNames = await _context.Students.AsNoTracking()
-                    .Where(s => !s.IsDeleted &&
-                        (mappedStudentIds.Contains(s.StudentId) ||
-                         (!string.IsNullOrEmpty(parentPhone) && (s.FatherMobile == parentPhone || s.MotherMobile == parentPhone || s.MobileNumber == parentPhone)) ||
-                         (!string.IsNullOrEmpty(userEmail) && s.Email != null && s.Email.ToLower() == userEmail.ToLower())))
-                    .Select(s => s.StudentName)
-                    .ToListAsync();
-
-                query = query.Where(m =>
-                    (!string.IsNullOrEmpty(userName) && m.OrganizerName != null && m.OrganizerName.ToLower() == userName.ToLower()) ||
-                    (!string.IsNullOrEmpty(userName) && m.ParticipantName != null && m.ParticipantName.ToLower().Contains(userName.ToLower())) ||
-                    (!string.IsNullOrEmpty(parentPhone) && m.ParticipantPhone == parentPhone) ||
-                    (m.WardStudentName != null && childNames.Contains(m.WardStudentName)) ||
-                    ((m.Agenda == null || !m.Agenda.Contains("[APPT:")) && m.MeetingAudience != null && (m.MeetingAudience.ToLower().Contains("parent") || m.MeetingAudience.ToLower().Contains("ptm") || m.MeetingAudience.ToLower().Contains("group"))));
-            }
-            else
-            {
-                var staffNameLower = (userName ?? "").Trim().ToLower();
-                query = query.Where(m =>
-                    m.Agenda == null || !m.Agenda.Contains("[APPT:") ||
-                    (!string.IsNullOrEmpty(staffNameLower) && (
-                        (m.ParticipantName != null && m.ParticipantName.ToLower().Contains(staffNameLower)) ||
-                        (m.OrganizerName != null && m.OrganizerName.ToLower().Contains(staffNameLower)))));
-            }
-        }
+        query = await ApplyMeetingVisibilityScopeAsync(_context, User, query);
 
         var list = await query.OrderByDescending(m => m.CreatedAt).ToListAsync();
 
@@ -892,8 +959,13 @@ public class CommunicationController : ControllerBase
     [HttpGet("meetings/{id:int}")]
     public async Task<IActionResult> GetMeetingById(int id)
     {
-        var m = await _context.Meetings.FindAsync(id);
+        var m = await _context.Meetings.AsNoTracking().FirstOrDefaultAsync(x => x.MeetingId == id);
         if (m == null) return NotFound(new { success = false, message = "Meeting not found." });
+
+        var scopedQuery = await ApplyMeetingVisibilityScopeAsync(
+            _context, User, _context.Meetings.AsNoTracking().Where(x => x.MeetingId == id));
+        var visible = await scopedQuery.AnyAsync();
+        if (!visible) return Forbid();
 
         return Ok(new { success = true, data = MapToDto(m) });
     }
