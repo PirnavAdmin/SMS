@@ -1311,63 +1311,63 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {/* Total Students */}
         <DashboardReveal delayMs={0}>
-          <div onClick={() => onNavigate('students')} className="bg-gradient-to-br from-sky-50/95 via-sky-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-sky-100/80 dark:border-slate-800 hover-tilt py-2.5 px-3.5 rounded-xl flex items-center justify-between cursor-pointer group shadow-sm hover:shadow-md transition-all h-full">
-            <div className="space-y-0 text-left">
-              <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider">Total Students</span>
-              <p className="text-lg sm:text-xl font-extrabold text-[#172334] dark:text-white leading-tight mt-0.5">
+          <div onClick={() => onNavigate('students')} className="flex items-center justify-between gap-4 rounded-xl border border-sky-100/80 dark:border-slate-800 bg-gradient-to-br from-sky-50/95 via-sky-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-sky-300 dark:hover:border-[var(--primary-color)] hover:shadow-md cursor-pointer group h-full">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Total Students</p>
+              <p className="mt-0.5 text-lg font-extrabold text-[#172334] dark:text-white leading-tight">
                 <AnimatedCounter value={displayTotalStudents} duration={1400} />
               </p>
             </div>
-            <div className="w-9 h-9 rounded-xl bg-[#087bae] text-white shadow-md shadow-sky-500/20 flex items-center justify-center shrink-0">
-              <TrendingUp className="w-4 h-4 stroke-[2.2]" />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#087bae] text-white shadow-md shadow-sky-500/20">
+              <TrendingUp className="h-4 w-4" />
             </div>
           </div>
         </DashboardReveal>
         
         {/* Total Teaching Staff */}
         <DashboardReveal delayMs={50}>
-          <div onClick={() => onNavigate('staff')} className="bg-gradient-to-br from-emerald-50/95 via-emerald-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-emerald-100/80 dark:border-slate-800 hover-tilt py-2.5 px-3.5 rounded-xl flex items-center justify-between cursor-pointer group shadow-sm hover:shadow-md transition-all h-full">
-            <div className="space-y-0 text-left">
-              <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider">Teaching Staff</span>
-              <p className="text-lg sm:text-xl font-extrabold text-[#172334] dark:text-white leading-tight mt-0.5">
+          <div onClick={() => onNavigate('staff')} className="flex items-center justify-between gap-4 rounded-xl border border-emerald-100/80 dark:border-slate-800 bg-gradient-to-br from-emerald-50/95 via-emerald-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-emerald-300 dark:hover:border-[var(--primary-color)] hover:shadow-md cursor-pointer group h-full">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Teaching Staff</p>
+              <p className="mt-0.5 text-lg font-extrabold text-[#172334] dark:text-white leading-tight">
                 <AnimatedCounter value={displayTeachingStaff} duration={1400} />
               </p>
             </div>
-            <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white shadow-md shadow-emerald-500/20 flex items-center justify-center shrink-0">
-              <UserCheck className="w-4 h-4 stroke-[2.2]" />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-md shadow-emerald-500/20">
+              <UserCheck className="h-4 w-4" />
             </div>
           </div>
         </DashboardReveal>
 
         {/* Total Non-Teaching Staff */}
         <DashboardReveal delayMs={100}>
-          <div onClick={() => onNavigate('staff-non-teaching')} className="bg-gradient-to-br from-rose-50/95 via-rose-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-rose-100/80 dark:border-slate-800 hover-tilt py-2.5 px-3.5 rounded-xl flex items-center justify-between cursor-pointer group shadow-sm hover:shadow-md transition-all h-full">
-            <div className="space-y-0 text-left">
-              <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider">Non-Teaching Staff</span>
-              <p className="text-lg sm:text-xl font-extrabold text-[#172334] dark:text-white leading-tight mt-0.5">
+          <div onClick={() => onNavigate('staff-non-teaching')} className="flex items-center justify-between gap-4 rounded-xl border border-rose-100/80 dark:border-slate-800 bg-gradient-to-br from-rose-50/95 via-rose-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-rose-300 dark:hover:border-[var(--primary-color)] hover:shadow-md cursor-pointer group h-full">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Non-Teaching Staff</p>
+              <p className="mt-0.5 text-lg font-extrabold text-[#172334] dark:text-white leading-tight">
                 <AnimatedCounter value={displayNonTeachingStaff} duration={1400} />
               </p>
             </div>
-            <div className="w-9 h-9 rounded-xl bg-rose-500 text-white shadow-md shadow-rose-500/20 flex items-center justify-center shrink-0">
-              <Users className="w-4 h-4 stroke-[2.2]" />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-500 text-white shadow-md shadow-rose-500/20">
+              <Users className="h-4 w-4" />
             </div>
           </div>
         </DashboardReveal>
 
         {/* Total Classes */}
         <DashboardReveal delayMs={150}>
-          <div onClick={() => onNavigate('academics')} className="bg-gradient-to-br from-amber-50/95 via-amber-50/60 to-white dark:from-slate-900 dark:to-slate-900 border border-amber-100/80 dark:border-slate-800 hover-tilt py-2.5 px-3.5 rounded-xl flex items-center justify-between cursor-pointer group shadow-sm hover:shadow-md transition-all h-full">
-            <div className="space-y-0 text-left">
-              <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider">Total Classes</span>
-              <p className="text-lg sm:text-xl font-extrabold text-[#172334] dark:text-white leading-tight mt-0.5">
+          <div onClick={() => onNavigate('academics')} className="flex items-center justify-between gap-4 rounded-xl border border-amber-100/80 dark:border-slate-800 bg-gradient-to-br from-amber-50/95 via-amber-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-amber-300 dark:hover:border-[var(--primary-color)] hover:shadow-md cursor-pointer group h-full">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Total Classes</p>
+              <p className="mt-0.5 text-lg font-extrabold text-[#172334] dark:text-white leading-tight">
                 <AnimatedCounter value={hasSelectedBranch ? (summaryData ? summaryData.totalClasses : academicClasses.filter(isBranchMatch).length) : 0} duration={1400} />
               </p>
             </div>
-            <div className="w-9 h-9 rounded-xl bg-amber-500 text-white shadow-md shadow-amber-500/20 flex items-center justify-center shrink-0">
-              <BookOpen className="w-4 h-4 stroke-[2.2]" />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-white shadow-md shadow-amber-500/20">
+              <BookOpen className="h-4 w-4" />
             </div>
           </div>
         </DashboardReveal>

@@ -126,32 +126,39 @@ export const VehicleTripsView: React.FC<VehicleTripsViewProps> = ({ onOpenGps })
     const route = routeMasters.find(r => r.id === assignment.routeId || r.routeName === assignment.routeName || r.routeCode === assignment.routeName);
     const attendant = resolveAttendant(assignment);
 
-    const selectedRouteObj = routeMasters.find(r => r.id === filterRoute || r.routeName === filterRoute || r.routeCode === filterRoute);
+    const normalizedFilterRoute = String(filterRoute || '').trim();
+    const normalizedFilterRouteLower = normalizedFilterRoute.toLowerCase();
+    const selectedRouteObj = routeMasters.find(r =>
+      String(r.id) === normalizedFilterRoute ||
+      (r.routeName && r.routeName.trim().toLowerCase() === normalizedFilterRouteLower) ||
+      (r.routeCode && r.routeCode.trim().toLowerCase() === normalizedFilterRouteLower)
+    );
 
     const matchesSearch =
       searchQuery.trim() === '' ||
-      assignment.vehicleNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      assignment.routeName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (assignment.vehicleNumber || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (assignment.routeName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
       (route && route.routeName && route.routeName.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      assignment.driverName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (assignment.driverName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
       attendant.name.toLowerCase().includes(searchQuery.toLowerCase());
 
+    const assignRouteId = assignment.routeId != null ? String(assignment.routeId).trim() : '';
+    const assignRouteNameLower = (assignment.routeName || '').trim().toLowerCase();
+
     const matchesRoute =
-      filterRoute === '' ||
-      filterRoute === 'All' ||
-      assignment.routeId === filterRoute ||
-      assignment.routeName === filterRoute ||
-      (selectedRouteObj && (
-        assignment.routeId === selectedRouteObj.id ||
-        assignment.routeName === selectedRouteObj.routeName ||
-        assignment.routeName === selectedRouteObj.routeCode ||
-        (selectedRouteObj.routeName && assignment.routeName && selectedRouteObj.routeName.trim().toLowerCase() === selectedRouteObj.routeName.trim().toLowerCase())
+      normalizedFilterRoute === '' ||
+      normalizedFilterRoute === 'All' ||
+      (assignRouteId !== '' && assignRouteId === normalizedFilterRoute) ||
+      (assignRouteNameLower !== '' && assignRouteNameLower === normalizedFilterRouteLower) ||
+      Boolean(selectedRouteObj && (
+        (assignRouteId !== '' && String(selectedRouteObj.id) === assignRouteId) ||
+        (selectedRouteObj.routeName && assignRouteNameLower === selectedRouteObj.routeName.trim().toLowerCase()) ||
+        (selectedRouteObj.routeCode && assignRouteNameLower === selectedRouteObj.routeCode.trim().toLowerCase())
       )) ||
-      (route && (
-        route.id === filterRoute ||
-        route.routeName === filterRoute ||
-        route.routeCode === filterRoute ||
-        (route.routeName && filterRoute && route.routeName.trim().toLowerCase() === filterRoute.trim().toLowerCase())
+      Boolean(route && (
+        String(route.id) === normalizedFilterRoute ||
+        (route.routeName && route.routeName.trim().toLowerCase() === normalizedFilterRouteLower) ||
+        (route.routeCode && route.routeCode.trim().toLowerCase() === normalizedFilterRouteLower)
       ));
 
     return matchesSearch && matchesRoute;

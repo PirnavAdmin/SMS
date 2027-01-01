@@ -7771,7 +7771,7 @@ export const AdmissionsView: React.FC<AdmissionsViewProps> = ({
                 disabled={!selectedFile || isUploading}
                 className="btn-glass-primary px-5 py-2.5 rounded-xl disabled:bg-slate-200 dark:disabled:bg-slate-800 text-white disabled:text-slate-400 text-xs font-extrabold shadow-lg transition-all disabled:shadow-none cursor-pointer flex items-center gap-2"
               >
-                {isUploading ? "Uploading..." : "Upload Applications"}
+                {isUploading ? "Uploading..." : "Upload"}
               </button>
             </div>
           </div>

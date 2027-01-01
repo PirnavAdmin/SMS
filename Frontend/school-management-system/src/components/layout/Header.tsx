@@ -538,7 +538,7 @@ export const Header: React.FC<HeaderProps> = ({
       if (item.date && item.date < todayStr) {
         return false;
       }
-      if (!isAnnouncementAudienceMatch(item.targetAudience, item.category, userRole)) {
+      if (!isAnnouncementAudienceMatch(item.targetAudience, item.category, userRole, item.title)) {
         return false;
       }
       if (isStudentLogin && studentClassLower && item.targetClass && item.targetClass.trim().toUpperCase() !== 'ALL') {

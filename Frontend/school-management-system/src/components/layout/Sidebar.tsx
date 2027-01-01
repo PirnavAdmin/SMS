@@ -2603,7 +2603,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   (item.id === "student-promotion" && activeModule === "student-promotion") ||
                   (item.id === "alumni" && activeModule === "alumni") ||
                   (item.id === "attendance" && activeModule === "attendance") ||
-                  (item.id === "examination" && ["examination", "exam-results", "marks-entry"].includes(activeModule)) ||
+                  (item.id === "examination" && ["examination", "exam-results"].includes(activeModule)) ||
                   (item.id === "report-cards" && ["report-cards", "examination-report-cards"].includes(activeModule)) ||
                   (item.id === "homework" && activeModule === "homework") ||
                   (item.id === "curriculum" && ["curriculum", "academic-curriculum"].includes(activeModule)) ||

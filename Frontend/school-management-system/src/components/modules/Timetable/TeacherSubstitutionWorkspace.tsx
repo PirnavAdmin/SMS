@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  UserCheck, AlertTriangle, CheckCircle2, Clock, Calendar, RefreshCw,
+  UserCheck, AlertCircle, AlertTriangle, CheckCircle2, Clock, Calendar, RefreshCw,
   Sparkles, Plus, Trash2, Printer, Search, UserX, BookOpen, School,
   ArrowRight, ShieldCheck, ChevronDown, ChevronRight, Check, X, Filter,
   Layers, Info, Zap, Award, Coffee
@@ -20,6 +20,7 @@ import {
   deleteTeacherSubstitutionApi
 } from '../../../api/academic';
 import { TeacherSubstitution, AbsentTeacherSchedule, AbsentTeacherPeriod, AvailableLeisureTeacher } from '../../../types';
+import { validateSearchQuery } from '../../../utils/validation';
 
 export const TeacherSubstitutionWorkspace: React.FC<{
   onNavigate?: (module: string) => void;
@@ -36,7 +37,14 @@ export const TeacherSubstitutionWorkspace: React.FC<{
   const [absentSchedules, setAbsentSchedules] = useState<AbsentTeacherSchedule[]>([]);
   const [substitutions, setSubstitutions] = useState<TeacherSubstitution[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchError, setSearchError] = useState<string | undefined>(undefined);
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'replaced'>('all');
+
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    const check = validateSearchQuery(value, 60);
+    setSearchError(check.isValid ? undefined : check.error);
+  };
 
   // Assign Modal State
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
@@ -460,37 +468,70 @@ export const TeacherSubstitutionWorkspace: React.FC<{
       </div>
 
       {/* Search & Status Filters */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 glass-card p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 no-print">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search absent teacher, department, leave..."
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-sky-500/20"
-          />
+      <div className="glass-card p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 no-print">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="relative w-full sm:w-80">
+            <Search
+              className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
+                searchError ? 'text-rose-500' : 'text-slate-400'
+              }`}
+            />
+            <input
+              type="text"
+              maxLength={65}
+              placeholder="Search absent teacher, department, leave..."
+              value={searchQuery}
+              onChange={e => handleSearchChange(e.target.value)}
+              onBlur={() => {
+                const check = validateSearchQuery(searchQuery, 60);
+                setSearchError(check.isValid ? undefined : check.error);
+              }}
+              aria-invalid={Boolean(searchError)}
+              className={`w-full pl-9 pr-8 py-1.5 text-xs bg-white dark:bg-slate-900 border rounded-xl text-slate-900 dark:text-white outline-none focus:ring-2 transition-colors ${
+                searchError
+                  ? 'border-rose-500 dark:border-rose-500 focus:border-rose-500 focus:ring-rose-500/25'
+                  : 'border-slate-200 dark:border-slate-800 focus:ring-sky-500/20'
+              }`}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => handleSearchChange('')}
+                title="Clear search"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto">
+            {[
+              { id: 'all', label: `All Absent (${absentSchedules.length})` },
+              { id: 'pending', label: `Needs Replacement (${metrics.pendingPeriods})` },
+              { id: 'replaced', label: `Fully Covered` }
+            ].map(f => (
+              <button
+                key={f.id}
+                onClick={() => setFilterStatus(f.id as any)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+                  filterStatus === f.id
+                    ? 'bg-sky-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto">
-          {[
-            { id: 'all', label: `All Absent (${absentSchedules.length})` },
-            { id: 'pending', label: `Needs Replacement (${metrics.pendingPeriods})` },
-            { id: 'replaced', label: `Fully Covered` }
-          ].map(f => (
-            <button
-              key={f.id}
-              onClick={() => setFilterStatus(f.id as any)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-                filterStatus === f.id
-                  ? 'bg-sky-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
+        {searchError && (
+          <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            {searchError}
+          </p>
+        )}
       </div>
 
       {/* Main Content Area: Absent Teachers & Periods Section */}

@@ -630,17 +630,17 @@ export const FinanceReportsView: React.FC = () => {
       </div>
 
       {/* Report Selector & Filter Panel (Hidden in Print) */}
-      <div className="relative z-20 glass-card p-3.5 sm:p-4 rounded-2xl bg-white/70 dark:bg-slate-900/60 border border-[var(--primary-color)]/30 dark:border-[var(--primary-color)]/40 shadow-sm space-y-4 no-print">
+      <div className="relative z-20 glass-card p-4 sm:p-5 rounded-2xl bg-white/70 dark:bg-slate-900/60 border border-[var(--primary-color)]/30 dark:border-[var(--primary-color)]/40 shadow-sm space-y-4 no-print">
         <h3 className="text-xs font-extrabold text-slate-400 uppercase tracking-wider">Report Selection & Parameters</h3>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
           {/* Level 1: Report Category Dropdown */}
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold text-slate-500 block">Report Category</label>
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">Report Category</label>
             <select
               value={selectedCategory}
               onChange={e => handleCategoryChange(e.target.value as ReportCategory)}
-              className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer shadow-xs transition hover:border-slate-300 dark:hover:border-slate-600"
+              className="w-full h-[40px] px-3.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer shadow-xs transition hover:border-slate-300 dark:hover:border-slate-600"
             >
               {REPORT_CATEGORIES.map(cat => (
                 <option key={cat} value={cat}>{cat}</option>
@@ -649,12 +649,12 @@ export const FinanceReportsView: React.FC = () => {
           </div>
 
           {/* Level 2: Report Dropdown */}
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold text-slate-500 block">Report</label>
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">Report</label>
             <select
               value={selectedReport}
               onChange={e => handleReportChange(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer shadow-xs transition hover:border-slate-300 dark:hover:border-slate-600"
+              className="w-full h-[40px] px-3.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer shadow-xs transition hover:border-slate-300 dark:hover:border-slate-600"
             >
               {(REPORTS_BY_CATEGORY[selectedCategory] || []).map(rep => (
                 <option key={rep} value={rep}>{rep}</option>
@@ -663,12 +663,12 @@ export const FinanceReportsView: React.FC = () => {
           </div>
 
           {/* Class */}
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold text-slate-500 block">Class</label>
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">Class</label>
             <select
               value={filterClass}
               onChange={e => setFilterClass(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer"
+              className="w-full h-[40px] px-3.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer shadow-xs transition hover:border-slate-300 dark:hover:border-slate-600"
             >
               <option value="All">All Classes</option>
               {classesList.map(c => (
@@ -678,12 +678,12 @@ export const FinanceReportsView: React.FC = () => {
           </div>
 
           {/* Section */}
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold text-slate-500 block">Section</label>
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">Section</label>
             <select
               value={filterSection}
               onChange={e => setFilterSection(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer"
+              className="w-full h-[40px] px-3.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer shadow-xs transition hover:border-slate-300 dark:hover:border-slate-600"
             >
               <option value="All">All Sections</option>
               {sectionsList.map(s => (
@@ -693,17 +693,17 @@ export const FinanceReportsView: React.FC = () => {
           </div>
         </div>
 
-        {/* Dynamic / Optional Filters Panel */}
-        {(showPaymentModeFilter || showHostelFilter || showRouteFilter || showFeeHeadFilter || filterStartDate || filterEndDate) && (
-          <div className="border-t border-slate-100 dark:border-slate-800 pt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 animate-in fade-in duration-200">
+        {/* Dynamic / Optional Filters Panel + Generate Action */}
+        {(showPaymentModeFilter || showHostelFilter || showRouteFilter || showFeeHeadFilter || filterStartDate || filterEndDate) ? (
+          <div className="border-t border-slate-100 dark:border-slate-800 pt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end animate-in fade-in duration-200">
             {/* Payment Mode */}
             {showPaymentModeFilter && (
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 block">Payment Mode</label>
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">Payment Mode</label>
                 <select
                   value={filterPaymentMode}
                   onChange={e => setFilterPaymentMode(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer"
+                  className="w-full h-[40px] px-3.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer shadow-xs transition hover:border-slate-300 dark:hover:border-slate-600"
                 >
                   <option value="All">All Modes</option>
                   {paymentModes.map(m => (
@@ -715,12 +715,12 @@ export const FinanceReportsView: React.FC = () => {
 
             {/* Hostel Selector */}
             {showHostelFilter && (
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 block">Select Hostel</label>
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">Select Hostel</label>
                 <select
                   value={filterHostelName}
                   onChange={e => setFilterHostelName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer"
+                  className="w-full h-[40px] px-3.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer shadow-xs transition hover:border-slate-300 dark:hover:border-slate-600"
                 >
                   <option value="All">All Hostels</option>
                   {hostelNames.map(h => (
@@ -732,12 +732,12 @@ export const FinanceReportsView: React.FC = () => {
 
             {/* Route Selector */}
             {showRouteFilter && (
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 block">Select Route</label>
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">Select Route</label>
                 <select
                   value={filterRouteName}
                   onChange={e => setFilterRouteName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer"
+                  className="w-full h-[40px] px-3.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer shadow-xs transition hover:border-slate-300 dark:hover:border-slate-600"
                 >
                   <option value="All">All Routes</option>
                   {routeNames.map(r => (
@@ -749,12 +749,12 @@ export const FinanceReportsView: React.FC = () => {
 
             {/* Fee Head (for Fee Head Wise Collection) */}
             {showFeeHeadFilter && (
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 block">Select Fee Head</label>
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">Select Fee Head</label>
                 <select
                   value={filterFeeHead}
                   onChange={e => setFilterFeeHead(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer"
+                  className="w-full h-[40px] px-3.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer shadow-xs transition hover:border-slate-300 dark:hover:border-slate-600"
                 >
                   <option value="All">All Fee Types</option>
                   <option value="Tuition Fee">Tuition Fee</option>
@@ -767,38 +767,49 @@ export const FinanceReportsView: React.FC = () => {
             )}
 
             {/* Date Range Start */}
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-500 block">Start Date</label>
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">Start Date</label>
               <input
                 type="date"
                 value={filterStartDate}
                 onChange={e => setFilterStartDate(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer"
+                className="w-full h-[40px] px-3.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer shadow-xs transition hover:border-slate-300 dark:hover:border-slate-600"
               />
             </div>
 
             {/* Date Range End */}
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-500 block">End Date</label>
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">End Date</label>
               <input
                 type="date"
                 value={filterEndDate}
                 onChange={e => setFilterEndDate(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer"
+                className="w-full h-[40px] px-3.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold outline-none text-slate-800 dark:text-slate-200 cursor-pointer shadow-xs transition hover:border-slate-300 dark:hover:border-slate-600"
               />
+            </div>
+
+            {/* Generate Primary Button aligned in 4th column */}
+            <div className="lg:col-start-4">
+              <button
+                onClick={handleGenerate}
+                className="w-full h-[40px] px-5 text-xs font-bold text-white bg-[var(--primary-color)] hover:opacity-90 rounded-xl shadow-md shadow-[var(--primary-color)]/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <BarChart3 className="w-4 h-4 shrink-0" /> Generate Report
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="border-t border-slate-100 dark:border-slate-800 pt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="sm:col-start-2 lg:col-start-4">
+              <button
+                onClick={handleGenerate}
+                className="w-full h-[40px] px-5 text-xs font-bold text-white bg-[var(--primary-color)] hover:opacity-90 rounded-xl shadow-md shadow-[var(--primary-color)]/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <BarChart3 className="w-4 h-4 shrink-0" /> Generate Report
+              </button>
             </div>
           </div>
         )}
-
-        {/* Generate Primary Button */}
-        <div className="flex justify-end pt-2">
-          <button
-            onClick={handleGenerate}
-            className="px-5 py-2 text-xs font-bold text-white bg-[var(--primary-color)] hover:opacity-90 rounded-xl shadow-md shadow-[var(--primary-color)]/25 transition-all flex items-center gap-2 cursor-pointer"
-          >
-            <BarChart3 className="w-4 h-4" /> Generate Report
-          </button>
-        </div>
       </div>
 
       {/* Generated Report Output */}

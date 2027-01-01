@@ -497,7 +497,15 @@ export const HeightWeightMonitoringView: React.FC = () => {
       )}
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="w-full sm:w-64">
+          <input
+            value={growthSearch}
+            onChange={(e) => setGrowthSearch(e.target.value)}
+            placeholder="Search patient or notes..."
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs focus:border-[var(--primary-color)] focus:outline-none"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
           <span className="font-semibold text-slate-600">Health Status:</span>
           {([
             { id: 'All', label: 'All' },
@@ -519,14 +527,6 @@ export const HeightWeightMonitoringView: React.FC = () => {
               {hf.label}
             </button>
           ))}
-        </div>
-        <div className="flex items-center gap-2">
-          <input
-            value={growthSearch}
-            onChange={(e) => setGrowthSearch(e.target.value)}
-            placeholder="Search patient or notes..."
-            className="w-full sm:w-52 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs focus:border-[var(--primary-color)] focus:outline-none"
-          />
           <button
             type="button"
             onClick={handlePrintMeasurements}

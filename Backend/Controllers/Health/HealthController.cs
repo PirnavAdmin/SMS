@@ -115,6 +115,48 @@ public class HealthController : ControllerBase
         return r == RoleHelper.Doctor || r == RoleHelper.Nurse || r == RoleHelper.MedicalStaff;
     }
 
+    private bool IsHealthAdminOrMedicalOverseer()
+    {
+        var r = GetUserRole();
+        return IsMedicalStaff()
+               || r == RoleHelper.SuperAdmin
+               || r == RoleHelper.CompanyAdmin
+               || r == RoleHelper.Admin
+               || r == RoleHelper.Principal;
+    }
+
+    private async Task<string?> ResolveCurrentDoctorDisplayNameAsync()
+    {
+        var claimName = User.FindFirst(ClaimTypes.Name)?.Value ?? User.FindFirst("name")?.Value;
+        if (!string.IsNullOrWhiteSpace(claimName))
+            return claimName.Trim();
+
+        var uid = GetUserId();
+        if (uid.HasValue)
+        {
+            var dbName = await _db.Users.AsNoTracking()
+                .Where(u => u.UserId == uid.Value)
+                .Select(u => u.FullName)
+                .FirstOrDefaultAsync();
+            if (!string.IsNullOrWhiteSpace(dbName))
+                return dbName.Trim();
+        }
+
+        var email = User.FindFirst(ClaimTypes.Email)?.Value;
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            var em = email.Trim().ToLowerInvariant();
+            var staffName = await _db.Staff.AsNoTracking()
+                .Where(s => s.Email != null && s.Email.ToLower() == em)
+                .Select(s => (s.FirstName + " " + s.LastName).Trim())
+                .FirstOrDefaultAsync();
+            if (!string.IsNullOrWhiteSpace(staffName))
+                return staffName;
+        }
+
+        return null;
+    }
+
     private bool IsHealthAdminOrPrincipal()
     {
         if (HttpContext?.GetEndpoint()?.Metadata.GetMetadata<SMS.Api.Authorization.RequirePermissionAttribute>() != null)
@@ -2365,7 +2407,7 @@ public class HealthController : ControllerBase
         var q = _db.InfirmaryParentNotifications.AsNoTracking().AsQueryable();
         if (branchId.HasValue) q = q.Where(n => n.BranchId == branchId.Value);
 
-        if (!IsHealthAdminOrPrincipal())
+        if (!IsHealthAdminOrMedicalOverseer())
         {
             if (role == RoleHelper.Parent)
             {
@@ -2638,15 +2680,6 @@ public class HealthController : ControllerBase
             SentAt = DateTime.UtcNow
         };
         _db.InfirmaryParentNotifications.Add(notif);
-
-        _db.SystemNotifications.Add(new SystemNotification
-        {
-            Title = title,
-            Message = message,
-            Type = "Health",
-            IsRead = false,
-            CreatedAt = DateTime.UtcNow
-        });
 
         await _db.SaveChangesAsync();
         return notif;
@@ -3244,7 +3277,14 @@ public class HealthController : ControllerBase
             if (!sid.HasValue) return Ok(Array.Empty<object>());
             q = q.Where(a => a.PersonType == "Student" && a.StudentId == sid.Value);
         }
-        else if (!IsHealthAdminOrPrincipal())
+        else if (role == RoleHelper.Doctor)
+        {
+            var docName = await ResolveCurrentDoctorDisplayNameAsync();
+            if (string.IsNullOrWhiteSpace(docName)) return Ok(Array.Empty<object>());
+            var docLower = docName.ToLowerInvariant();
+            q = q.Where(a => a.AssignedDoctor != null && a.AssignedDoctor.Trim().ToLower() == docLower);
+        }
+        else if (!IsHealthAdminOrMedicalOverseer())
         {
             var staffId = await ResolveCurrentStaffIdAsync();
             if (!staffId.HasValue) return Ok(Array.Empty<object>());
@@ -3364,8 +3404,9 @@ public class HealthController : ControllerBase
             patientOrParentEmail = staff.Email;
             patientPhone = staff.Phone;
 
-            var staffUser = !string.IsNullOrWhiteSpace(staff.Email)
-                ? await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == staff.Email.ToLower())
+            var staffEmailLower = staff.Email?.Trim().ToLowerInvariant();
+            var staffUser = !string.IsNullOrWhiteSpace(staffEmailLower)
+                ? await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == staffEmailLower)
                 : null;
             parentUserIdStr = staffUser != null ? $"USR-{staffUser.UserId}" : $"TEA-{staff.StaffId}";
         }
@@ -3399,7 +3440,7 @@ public class HealthController : ControllerBase
         var whenFormatted = scheduledUtc.ToString("dd MMM yyyy, hh:mm tt");
         var msgSummary = $"Doctor Appointment Scheduled for {patientName} with {appt.AssignedDoctor} on {whenFormatted}. Reason: {appt.Reason}.{(isVirtual ? $" Join Virtual Consultation: {meetingUrl}" : "")}";
 
-        // 1. In-app message & notification to Parent (or Staff member)
+        // 1. In-app message & notification to Parent (and Student) or Staff member
         bool parentMessaged = false;
         if (!string.IsNullOrWhiteSpace(parentUserIdStr))
         {
@@ -3420,6 +3461,19 @@ public class HealthController : ControllerBase
 
         if (dto.PersonType == "Student" && dto.StudentId.HasValue)
         {
+            _db.DirectChatMessages.Add(new DirectChatMessage
+            {
+                SenderId = senderId,
+                SenderName = senderName,
+                SenderRole = senderRole,
+                ReceiverId = $"STU-{dto.StudentId.Value}",
+                ReceiverName = patientName,
+                ReceiverRole = "Student",
+                MessageText = $"[Health & Wellness] {msgSummary}",
+                IsRead = false,
+                CreatedAt = DateTime.UtcNow
+            });
+
             await CreateDeduplicatedNotificationAsync(
                 dto.StudentId.Value,
                 parentUserIdInt,
@@ -3446,8 +3500,18 @@ public class HealthController : ControllerBase
         }
         if (doctorUser == null)
         {
-            var dn = appt.AssignedDoctor.ToLowerInvariant();
-            doctorUser = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Role == "Doctor" && u.FullName != null && u.FullName.ToLower().Contains(dn));
+            var dn = appt.AssignedDoctor.Trim().ToLowerInvariant();
+            doctorUser = await _db.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.Role == "Doctor" && u.FullName != null && u.FullName.Trim().ToLower() == dn);
+            if (doctorUser == null)
+            {
+                var partialMatches = await _db.Users.AsNoTracking()
+                    .Where(u => u.Role == "Doctor" && u.FullName != null && u.FullName.ToLower().Contains(dn))
+                    .Take(2)
+                    .ToListAsync();
+                if (partialMatches.Count == 1)
+                    doctorUser = partialMatches[0];
+            }
         }
 
         Staff? doctorStaff = null;
@@ -3546,20 +3610,9 @@ public class HealthController : ControllerBase
             }
         }
 
-        // 3b. Publish Notification Circular for Doctor bell icon
-        _db.Circulars.Add(new Circular
-        {
-            Title = $"Doctor Appointment: {patientName}",
-            Category = "HEALTH",
-            Content = msgSummary,
-            TargetAudience = "Doctor",
-            CreatedDate = scheduledUtc.Date >= DateTime.UtcNow.Date ? scheduledUtc : DateTime.UtcNow,
-            SmsSent = false,
-            EmailSent = doctorEmailSent || parentEmailSent,
-            PushDelivered = true
-        });
-        await _db.SaveChangesAsync();
-
+        // Individual doctor appointments are delivered strictly to the concerned
+        // student/parent (or staff) and assigned doctor via DirectChatMessages,
+        // InfirmaryParentNotifications, Meetings, and email — never as a broadcast Circular.
         await LogHealthAuditAsync("HEALTH_APPOINTMENT_BOOK", $"Booked AppointmentId={appt.Id} for {dto.PersonType} ID={dto.StudentId ?? dto.StaffId} with {appt.AssignedDoctor}");
 
         return Ok(new

@@ -1698,34 +1698,34 @@ export const StudentList: React.FC<{ onNavigate?: (module: string) => void }> = 
           {/* SUMMARY METRIC CARDS */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {/* Total Classes */}
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm active:border-[var(--primary-color)]">
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-sky-100/80 dark:border-slate-800 bg-gradient-to-br from-sky-50/95 via-sky-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-sky-300 dark:hover:border-[var(--primary-color)] hover:shadow-md">
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Total Classes</p>
-                <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{summaryMetrics.totalClasses}</p>
+                <p className="mt-0.5 text-lg font-extrabold text-[#172334] dark:text-white leading-tight">{summaryMetrics.totalClasses}</p>
               </div>
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 dark:bg-sky-950/60 text-[var(--primary-color)] border border-sky-200/70 dark:border-sky-800">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#087bae] text-white shadow-md shadow-sky-500/20">
                 <School className="h-4 w-4" />
               </div>
             </div>
 
             {/* Total Sections */}
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm active:border-[var(--primary-color)]">
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-indigo-100/80 dark:border-slate-800 bg-gradient-to-br from-indigo-50/95 via-indigo-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-indigo-300 dark:hover:border-[var(--primary-color)] hover:shadow-md">
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Total Sections</p>
-                <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{summaryMetrics.totalSections}</p>
+                <p className="mt-0.5 text-lg font-extrabold text-[#172334] dark:text-white leading-tight">{summaryMetrics.totalSections}</p>
               </div>
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 dark:bg-sky-950/60 text-[var(--primary-color)] border border-sky-200/70 dark:border-sky-800">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500 text-white shadow-md shadow-indigo-500/20">
                 <BookOpen className="h-4 w-4" />
               </div>
             </div>
 
             {/* Total Active Students */}
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm active:border-[var(--primary-color)]">
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-emerald-100/80 dark:border-slate-800 bg-gradient-to-br from-emerald-50/95 via-emerald-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-emerald-300 dark:hover:border-[var(--primary-color)] hover:shadow-md">
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Active Students</p>
-                <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{summaryMetrics.totalActiveStudents.toLocaleString()}</p>
+                <p className="mt-0.5 text-lg font-extrabold text-[#172334] dark:text-white leading-tight">{summaryMetrics.totalActiveStudents.toLocaleString()}</p>
               </div>
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-md shadow-emerald-500/20">
                 <Users className="h-4 w-4" />
               </div>
             </div>
@@ -1734,25 +1734,25 @@ export const StudentList: React.FC<{ onNavigate?: (module: string) => void }> = 
             <button
               type="button"
               onClick={handleViewInactiveStudents}
-              className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm active:border-[var(--primary-color)] active:ring-2 active:ring-[var(--primary-color)]/20 cursor-pointer"
+              className="flex items-center justify-between gap-4 rounded-xl border border-rose-100/80 dark:border-slate-800 bg-gradient-to-br from-rose-50/95 via-rose-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-rose-300 dark:hover:border-[var(--primary-color)] hover:shadow-md active:ring-2 active:ring-rose-500/20 cursor-pointer"
               title="Click to view all inactive students"
             >
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Inactive Students</p>
-                <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{summaryMetrics.inactiveStudentsCount}</p>
+                <p className="mt-0.5 text-lg font-extrabold text-[#172334] dark:text-white leading-tight">{summaryMetrics.inactiveStudentsCount}</p>
               </div>
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-500 text-white shadow-md shadow-rose-500/20">
                 <UserX className="h-4 w-4" />
               </div>
             </button>
 
             {/* New Admissions */}
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--primary-color)] hover:shadow-sm active:border-[var(--primary-color)]">
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-amber-100/80 dark:border-slate-800 bg-gradient-to-br from-amber-50/95 via-amber-50/60 to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 px-4 py-2.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-amber-300 dark:hover:border-[var(--primary-color)] hover:shadow-md">
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">New Admissions</p>
-                <p className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white leading-tight">{summaryMetrics.newAdmissions}</p>
+                <p className="mt-0.5 text-lg font-extrabold text-[#172334] dark:text-white leading-tight">{summaryMetrics.newAdmissions}</p>
               </div>
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/70 dark:border-amber-800">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-white shadow-md shadow-amber-500/20">
                 <Sparkles className="h-4 w-4" />
               </div>
             </div>

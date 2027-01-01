@@ -33,7 +33,10 @@ public class CommunicationsController : ControllerBase
     [RequirePermission("communication.hub.circulars_emergency.view")]
     public async Task<IActionResult> GetAllCirculars()
     {
-        var list = await _context.Circulars.AsNoTracking().OrderByDescending(c => c.CreatedDate).ToListAsync();
+        var list = await _context.Circulars.AsNoTracking()
+            .Where(c => !(c.Category != null && c.Category.ToUpper() == "HEALTH" && c.Title != null && c.Title.StartsWith("Doctor Appointment")))
+            .OrderByDescending(c => c.CreatedDate)
+            .ToListAsync();
         
         var dtos = list
             .GroupBy(c => new { Title = (c.Title ?? "").Trim().ToLower(), Date = c.CreatedDate.Date, Target = (c.TargetAudience ?? "").Trim().ToLower() })
@@ -61,7 +64,7 @@ public class CommunicationsController : ControllerBase
         try
         {
             var c = await _context.Circulars.FindAsync(id);
-            if (c != null)
+            if (c != null && !CommunicationController.IsIndividualAppointmentCircular(c))
             {
                 var dto = new CircularDto
                 {
@@ -171,6 +174,8 @@ public class CommunicationsController : ControllerBase
         if (!string.IsNullOrWhiteSpace(search))
             query = query.Where(m => m.MeetingTitle.Contains(search) || m.ParticipantName.Contains(search) || (m.MeetingRoom != null && m.MeetingRoom.Contains(search)));
 
+        query = await CommunicationController.ApplyMeetingVisibilityScopeAsync(_context, User, query);
+
         var list = await query.OrderByDescending(m => m.CreatedAt).ToListAsync();
 
         // Do not return fallback mock meetings. Everything should come from the database.
@@ -207,9 +212,13 @@ public class CommunicationsController : ControllerBase
     {
         try
         {
-            var m = await _context.Meetings.FindAsync(id);
+            var m = await _context.Meetings.AsNoTracking().FirstOrDefaultAsync(x => x.MeetingId == id);
             if (m != null)
             {
+                var scopedQuery = await CommunicationController.ApplyMeetingVisibilityScopeAsync(
+                    _context, User, _context.Meetings.AsNoTracking().Where(x => x.MeetingId == id));
+                var visible = await scopedQuery.AnyAsync();
+                if (!visible) return Forbid();
                 var dto = new MeetingResponseDto
                 {
                     MeetingId = m.MeetingId,
